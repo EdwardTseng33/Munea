@@ -170,8 +170,24 @@ const payloads = {
     registrations: 12,
     freeToPaidConversion: 0.25,
     mrr: 2397,
+    activeSubscribersByPlan: { plus: 2, pro: 1 },
     churnRate: null,
     pending: {},
+  },
+  "/admin/voice-diagnostics": {
+    ok: true,
+    windowDays: 7,
+    count: 42,
+    successRate: 0.9286,
+    totals: {
+      byOutcome: { completed: 39, failed: 3 },
+      byFailedStage: { mic_permission: 2, voice_ws_open: 1 },
+      averageTotalMs: 184000,
+    },
+    recent: [
+      { callId: "c-1", eventTime: "2026-12-01T09:12:00Z", outcome: "failed", reason: "permission_denied", firstFailedStage: "mic_permission", appVersion: "1.0.73" },
+      { callId: "c-2", eventTime: "2026-11-30T13:40:00Z", outcome: "failed", reason: "timeout", firstFailedStage: "voice_ws_open", appVersion: "1.0.73" },
+    ],
   },
   "/admin/credits": {
     ok: true,
