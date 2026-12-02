@@ -109,9 +109,27 @@ def _comparison_paths(function: ast.AST, names: set[str]) -> set[str]:
     return paths
 
 
+def _module_dict_keys(tree: ast.Module, name: str) -> set[str]:
+    for node in tree.body:
+        if not isinstance(node, ast.Assign) or not isinstance(node.value, ast.Dict):
+            continue
+        if not any(isinstance(target, ast.Name) and target.id == name for target in node.targets):
+            continue
+        keys: set[str] = set()
+        for key in node.value.keys:
+            if not (isinstance(key, ast.Constant) and isinstance(key.value, str)):
+                raise ValueError(f"{name} keys must be literal paths")
+            keys.add(_canonical_path(key.value))
+        return keys
+    raise ValueError(f"module-level dict not found: {name}")
+
+
 def extract_brain_routes(root: Path) -> set[Route]:
     tree = ast.parse(_read(root, SOURCE_PATHS["brain"]), filename=SOURCE_PATHS["brain"])
     post_paths = _comparison_paths(_function(tree, "do_POST"), {"self.path", "request_path"})
+    # 2026-12-02: admin routes moved out of the do_POST if/elif chain into the module-level
+    # ADMIN_POST_ROUTES table (do_POST looks the path up there and checks the admin token once).
+    post_paths |= _module_dict_keys(tree, "ADMIN_POST_ROUTES")
     get_paths = _comparison_paths(_function(tree, "do_GET"), {"path"})
     routes = {Route("brain", "POST", path) for path in post_paths}
     # GET surfaces the brain really serves as API (everything else under do_GET is static files).

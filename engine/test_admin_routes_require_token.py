@@ -49,6 +49,15 @@ def main():
     base = f"http://127.0.0.1:{httpd.server_address[1]}"
     try:
         paths = sorted(p for p in server.ADMIN_POST_PATHS if p != "/admin/login")
+        # 12/02 起後台路由登記在 ADMIN_POST_ROUTES 表：表跟「免會員門清單」要一模一樣，
+        # 不然會有路由接了卻被會員門擋（表多）、或清單放行了卻沒人接（清單多）。
+        table = set(server.ADMIN_POST_ROUTES)
+        check("後台路由表＝免會員門清單（扣掉登入）"
+              + ("" if table == set(paths) else f"；表多 {sorted(table - set(paths))}、清單多 {sorted(set(paths) - table)}"),
+              table == set(paths))
+        check("60 秒快取的讀取路由都在路由表裡", server.ADMIN_READ_CACHE_PATHS <= table)
+        check("登入不在路由表（登入本身就是拿通行碼的地方）", "/admin/login" not in table)
+        check("路由表沒有非後台路徑", all(p.startswith("/admin/") for p in table))
         check(f"後台路由清單不是空的（{len(paths)} 條）", len(paths) >= 40)
         for label, headers in (("沒帶通行碼", {}), ("帶錯通行碼", {"X-Munea-Admin-Token": "wrong-token"})):
             leaked = []
