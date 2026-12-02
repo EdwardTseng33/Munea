@@ -43,6 +43,18 @@ PERSONA_BOOK_HOME_COUNTRY = {
 _PERSONA_CACHE = {}
 
 
+def _safe_book_token(value, fallback=""):
+    """語系代碼與零件名只會是英數字和連字號。
+
+    這兩個值會拿去拼說明書的檔名，其中語系是跟著請求進來的；
+    不是這個樣子的（含斜線、點、空白、太長）一律當成沒給，不拿去碰檔案。
+    """
+    text = str(value or "")
+    if text and len(text) <= 24 and all(ch.isascii() and (ch.isalnum() or ch == "-") for ch in text):
+        return text
+    return fallback
+
+
 def _persona_text(kind, locale=DEFAULT_PERSONA_LOCALE):
     """讀一份說明書零件（core / red / lookup-offline / lookup-online）。
 
@@ -54,10 +66,15 @@ def _persona_text(kind, locale=DEFAULT_PERSONA_LOCALE):
     找不到該語系的書就退回中文版（不會開天窗），但那代表那一國還沒授書、
     上架守門（scripts/i18n-release-readiness.js）會擋著不准開語系。
     """
-    key = (kind, locale)
-    if key in _PERSONA_CACHE:
-        return _PERSONA_CACHE[key]
+    kind = _safe_book_token(kind)
+    locale = _safe_book_token(locale, DEFAULT_PERSONA_LOCALE)
+    if not kind:
+        raise FileNotFoundError("persona book missing")
+    # 快取照「實際讀到的那本」記（不照請求帶來的語系記）：沒授書的語系不會一直長出新的快取格子。
     for candidate in (locale, DEFAULT_PERSONA_LOCALE):
+        key = (kind, candidate)
+        if key in _PERSONA_CACHE:
+            return _PERSONA_CACHE[key]
         path = os.path.join(PERSONA_DIR, f"{kind}.{candidate}.txt")
         if os.path.exists(path):
             with open(path, encoding="utf-8", newline="") as handle:
@@ -78,6 +95,7 @@ def characters_for(locale=DEFAULT_PERSONA_LOCALE):
     正本仍是 characters.json（繁中）；其他語系只覆寫 persona 與 style 兩欄，
     其餘（backendChar、聲音代號等）一律沿用正本，沒授書的角色自動用正本。
     """
+    locale = _safe_book_token(locale, DEFAULT_PERSONA_LOCALE)
     if locale == DEFAULT_PERSONA_LOCALE:
         return CHARS
     path = os.path.join(PERSONA_DIR, f"characters.{locale}.json")
