@@ -11603,7 +11603,9 @@ def voice_session(data):
 EXT = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
        ".css": "text/css; charset=utf-8", ".json": "application/json; charset=utf-8",
        ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
-       ".svg": "image/svg+xml", ".ico": "image/x-icon", ".webp": "image/webp", ".wav": "audio/wav"}
+       ".svg": "image/svg+xml", ".ico": "image/x-icon", ".webp": "image/webp", ".wav": "audio/wav",
+       # 2026-12-02：回應一律帶 nosniff 之後，瀏覽器不再幫忙猜類型，影片、字型、純文字要講清楚
+       ".mp4": "video/mp4", ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8"}
 
 DEFAULT_CORS_ORIGINS = {
     "capacitor://localhost",
@@ -11670,6 +11672,15 @@ def normalized_request_path(path):
     return "/" + posixpath.normpath(clean).lstrip("/")
 
 
+# 2026-12-02（送測前加固）：每一個回應都帶這兩條，不分後台或 App 接口，也不能被個別回應蓋掉。
+#   Strict-Transport-Security＝告訴瀏覽器這個網域之後一律走加密連線；
+#   X-Content-Type-Options＝不准瀏覽器自己猜檔案類型。
+BASELINE_SECURITY_HEADERS = {
+    "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+    "X-Content-Type-Options": "nosniff",
+}
+
+
 def admin_security_headers(path, content_type=""):
     clean_path = normalized_request_path(path)
     if clean_path in ORG_PORTAL_SURFACE:
@@ -11702,6 +11713,7 @@ class H(BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         response_headers = dict(extra_headers or {})
+        response_headers.update(BASELINE_SECURITY_HEADERS)
         response_headers.update(admin_security_headers(getattr(self, "path", ""), ctype))
         for name, value in response_headers.items():
             self.send_header(name, str(value))
