@@ -931,11 +931,11 @@ class SupabaseAdapter:
         if not self.enabled():
             return None
         limit = max(1, min(5000, int(limit or 2000)))
-        rows = self._select("feedback_items", {
+        rows = self._select_paged("feedback_items", {
             "select": "*",
             "order": "created_at.desc",
             "limit": str(limit),
-        })
+        }, limit)
         return [self.feedback_row_to_item(row) for row in rows or []]
 
     def load_admin_medication_doses(self, since_date=None, limit=3000):
@@ -950,7 +950,7 @@ class SupabaseAdapter:
         }
         if since_date:
             filters["scheduled_date"] = f"gte.{str(since_date)[:10]}"
-        rows = self._select("medication_dose_events", filters)
+        rows = self._select_paged("medication_dose_events", filters, limit)
         return [self.medication_dose_row_to_item(row) for row in rows or []]
 
     def load_admin_wellbeing_signals(self, since_iso=None, limit=5000):
@@ -967,7 +967,7 @@ class SupabaseAdapter:
         }
         if since_iso:
             filters["observed_at"] = f"gte.{since_iso}"
-        rows = self._select("wellbeing_signals", filters)
+        rows = self._select_paged("wellbeing_signals", filters, limit)
         signals = [self.wellbeing_row_to_signal(row) for row in rows or []]
         # 後台聚合用：mood 換成英文 key（App 顯示走 load_wellbeing_signals，不經這條，不受影響）。
         for signal in signals:
@@ -993,11 +993,11 @@ class SupabaseAdapter:
         if not self.enabled():
             return None
         limit = max(1, min(10000, int(limit or 5000)))
-        rows = self._select("family_memberships", {
+        rows = self._select_paged("family_memberships", {
             "select": "id,account_id,family_group_id,person_id,role,created_at,updated_at",
             "order": "family_group_id.asc,created_at.asc",
             "limit": str(limit),
-        })
+        }, limit)
         return [{
             "id": row.get("id"),
             "accountId": row.get("account_id"),
@@ -1016,7 +1016,7 @@ class SupabaseAdapter:
         filters = {"select": "*", "order": "created_at.desc", "limit": str(limit)}
         if since_iso:
             filters["created_at"] = f"gte.{since_iso}"
-        rows = self._select("family_invitations", filters)
+        rows = self._select_paged("family_invitations", filters, limit)
         return [self.family_invitation_row_to_invitation(row) for row in rows or []]
 
     def load_admin_family_relay_messages(self, since_iso=None, limit=5000):
@@ -1027,7 +1027,7 @@ class SupabaseAdapter:
         filters = {"select": "*", "order": "created_at.desc", "limit": str(limit)}
         if since_iso:
             filters["created_at"] = f"gte.{since_iso}"
-        rows = self._select("family_relay_messages", filters)
+        rows = self._select_paged("family_relay_messages", filters, limit)
         return [self.family_relay_row_to_relay(row) for row in rows or []]
 
     def load_admin_family_activities(self, since_iso=None, limit=3000):
@@ -1038,7 +1038,7 @@ class SupabaseAdapter:
         filters = {"select": "*", "order": "updated_at.desc", "limit": str(limit)}
         if since_iso:
             filters["updated_at"] = f"gte.{since_iso}"
-        rows = self._select("family_activities", filters)
+        rows = self._select_paged("family_activities", filters, limit)
         return [self.family_activity_row_to_activity(row) for row in rows or []]
 
     def load_admin_family_activity_participants(self, since_iso=None, limit=5000):
@@ -1049,7 +1049,7 @@ class SupabaseAdapter:
         filters = {"select": "*", "order": "updated_at.desc", "limit": str(limit)}
         if since_iso:
             filters["updated_at"] = f"gte.{since_iso}"
-        rows = self._select("family_activity_participants", filters)
+        rows = self._select_paged("family_activity_participants", filters, limit)
         return [self.family_activity_participant_row_to_participant(row) for row in rows or []]
 
     def load_admin_family_engagement_events(self, event_names, since_iso=None, limit=5000):
@@ -1068,7 +1068,7 @@ class SupabaseAdapter:
         }
         if since_iso:
             filters["event_time"] = f"gte.{since_iso}"
-        rows = self._select("product_events", filters)
+        rows = self._select_paged("product_events", filters, limit)
         return [self.product_event_row_to_event(row) for row in rows or []]
 
     def load_family_groups_by_ids(self, family_group_ids):
@@ -1100,24 +1100,24 @@ class SupabaseAdapter:
             if fg and ts and (fg not in last_seen or ts > last_seen[fg]):
                 last_seen[fg] = ts
 
-        relay_rows = self._select("family_relay_messages", {
+        relay_rows = self._select_paged("family_relay_messages", {
             "family_group_id": f"in.({id_list})",
             "select": "family_group_id,created_at",
             "order": "created_at.desc",
             "limit": str(limit),
-        }) or []
+        }, limit) or []
         for row in relay_rows:
             _bump(row.get("family_group_id"), row.get("created_at"))
 
         names = [str(name) for name in (event_names or []) if name]
         if names:
-            event_rows = self._select("product_events", {
+            event_rows = self._select_paged("product_events", {
                 "family_group_id": f"in.({id_list})",
                 "event_name": f"in.({','.join(names)})",
                 "select": "family_group_id,event_time",
                 "order": "event_time.desc",
                 "limit": str(limit),
-            }) or []
+            }, limit) or []
             for row in event_rows:
                 _bump(row.get("family_group_id"), row.get("event_time"))
 
@@ -1130,12 +1130,12 @@ class SupabaseAdapter:
         if not self.enabled():
             return None
         limit = max(1, min(10000, int(limit or 5000)))
-        rows = self._select("companion_relationship_states", {
+        rows = self._select_paged("companion_relationship_states", {
             "select": "person_id,account_id,rapport_level,created_at,updated_at",
             "deleted_at": "is.null",
             "order": "updated_at.desc",
             "limit": str(limit),
-        })
+        }, limit)
         return [{
             "personId": row.get("person_id"),
             "accountId": row.get("account_id"),
@@ -1151,12 +1151,12 @@ class SupabaseAdapter:
         if not self.enabled():
             return None
         limit = max(1, min(50000, int(limit or 20000)))
-        rows = self._select("memory_items", {
+        rows = self._select_paged("memory_items", {
             "select": "person_id,account_id,created_at",
             "deleted_at": "is.null",
             "order": "created_at.desc",
             "limit": str(limit),
-        })
+        }, limit)
         return [{
             "personId": row.get("person_id"),
             "accountId": row.get("account_id"),
@@ -1561,16 +1561,43 @@ class SupabaseAdapter:
         if not self.enabled():
             return None
         limit = max(1, min(50000, int(limit or 20000)))
-        rows = self._select("subscription_ledger", {
+        rows = self._select_paged("subscription_ledger", {
             "select": "account_id,status,active_plan,provider,created_at,updated_at",
             "order": "created_at.asc",
-            "limit": str(limit),
-        })
+        }, limit)
         return [{
             "accountId": row.get("account_id"),
             "status": row.get("status") or "inactive",
             "activePlan": row.get("active_plan") or "free",
             "provider": row.get("provider"),
+            "createdAt": row.get("created_at"),
+            "updatedAt": row.get("updated_at"),
+        } for row in rows or []]
+
+    def load_admin_account_ids(self, limit=20000):
+        """後台『啟用漏斗』註冊數：帳號表全部帳號的 id（不篩、不帶個資欄位）。"""
+        if not self.enabled():
+            return None
+        limit = max(1, min(50000, int(limit or 20000)))
+        rows = self._select_paged("accounts", {"select": "id", "order": "created_at.asc"}, limit)
+        return [row.get("id") for row in rows or [] if row.get("id")]
+
+    def load_admin_free_once_wallets(self, limit=20000):
+        """後台『新規則漏斗』：每個帳號註冊送的那一次 5 分鐘（035 起的 free_allowance／free-once 錢包）
+        現在還剩多少。只取漏斗要的欄位；送多少記在 metadata.grant（沒有就由呼叫端用預設 5 分鐘）。"""
+        if not self.enabled():
+            return None
+        limit = max(1, min(50000, int(limit or 20000)))
+        rows = self._select_paged("credit_wallets", {
+            "select": "account_id,balance,metadata,created_at,updated_at",
+            "wallet_type": "eq.free_allowance",
+            "period": "eq.free-once",
+            "order": "created_at.asc",
+        }, limit)
+        return [{
+            "accountId": row.get("account_id"),
+            "balance": row.get("balance"),
+            "grant": (row.get("metadata") or {}).get("grant"),
             "createdAt": row.get("created_at"),
             "updatedAt": row.get("updated_at"),
         } for row in rows or []]
@@ -2832,7 +2859,7 @@ class SupabaseAdapter:
             query["event_time"] = f"gte.{since_iso}"
         if event_name:
             query["event_name"] = f"eq.{event_name}"     # 只撈這一種（例：安全事件頁只要守護事件，#727）
-        rows = self._select("product_events", query)
+        rows = self._select_paged("product_events", query, limit)
         return [self.product_event_row_to_event(row) for row in rows or []]
 
     # ── 機構專區（org_portal）批次查詢：一次撈整組帳號，不是每戶一查 ──
@@ -5324,6 +5351,27 @@ class SupabaseAdapter:
 
     def _select(self, table, query):
         return self._request("GET", table, query=query)
+
+    # 雲端資料庫一次最多只回 1000 列（PostgREST max-rows），超過的直接被截掉、不報錯。
+    # 2026-12-02 查到：後台『成長與黏著』由舊到新撈事件，永遠只拿到最早 1000 筆（停在 7/30），
+    # 之後四個月的事件全沒進視野。後台跨帳號的大表一律走這支，一頁一頁撈到 limit 或撈完為止。
+    SELECT_PAGE_SIZE = 1000
+
+    def _select_paged(self, table, query, limit):
+        limit = max(1, int(limit or self.SELECT_PAGE_SIZE))
+        rows = []
+        offset = 0
+        while len(rows) < limit:
+            page_size = min(self.SELECT_PAGE_SIZE, limit - len(rows))
+            page_query = dict(query or {})
+            page_query["limit"] = str(page_size)
+            page_query["offset"] = str(offset)
+            page = self._select(table, page_query) or []
+            rows.extend(page)
+            if len(page) < page_size:
+                break
+            offset += len(page)
+        return rows
 
     def _request(self, method, table, query=None, payload=None, prefer=None):
         if not self.enabled():

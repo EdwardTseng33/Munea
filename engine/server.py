@@ -7121,6 +7121,116 @@ def load_admin_growth_subscription_rows(limit=20000):
     return rows
 
 
+def load_admin_free_once_wallet_rows(limit=20000):
+    """後台『新規則漏斗』：每個帳號註冊送的那一次免費分鐘（free-once 錢包）還剩多少。
+    Supabase 全表查；失敗或沒開雲端就退回本機這一戶的帳本（本地 JSON 模式沒有多帳號概念）。"""
+    backend = data_backend()
+    fallback_reason = "primary_disabled" if not backend.enabled() else "primary_unavailable"
+    try:
+        remote_rows = backend.load_admin_free_once_wallets(limit=limit)
+        if remote_rows is not None:
+            record_admin_data_source(
+                "free_once_wallets",
+                "supabase",
+                record_count=len(remote_rows),
+                data_as_of=latest_record_timestamp(remote_rows),
+            )
+            return remote_rows
+    except Exception as e:
+        if backend.enabled() and not is_missing_table_error(e):
+            raise e
+        log_fallback_exception("load admin free-once wallets", e)
+    raw_store = read_json_file(CREDITS_STORE_PATH, {})
+    rows = []
+    if isinstance(raw_store, dict):
+        for wallet in raw_store.get("wallets") or []:
+            if wallet.get("type") == credit_allowance.FREE_WALLET_TYPE and wallet.get("period") == credit_allowance.FREE_ONCE_PERIOD:
+                rows.append({
+                    "accountId": raw_store.get("accountId"),
+                    "balance": wallet.get("balance"),
+                    "grant": (wallet.get("metadata") or {}).get("grant"),
+                    "createdAt": wallet.get("createdAt"),
+                    "updatedAt": wallet.get("updatedAt"),
+                })
+    record_admin_data_source(
+        "free_once_wallets",
+        "json",
+        record_count=len(rows),
+        data_as_of=latest_record_timestamp(rows),
+        authority="fallback",
+        degraded=True,
+        degradation_reason=fallback_reason,
+    )
+    return rows
+
+
+def load_admin_growth_account_ids(limit=20000):
+    """後台『啟用漏斗』的註冊數：帳號表裡有幾個帳號（只取 id）。Supabase 不可用時回 None，
+    呼叫端退回只數註冊事件並老實標註；本機 JSON 模式回本機這一戶。"""
+    backend = data_backend()
+    try:
+        remote_ids = backend.load_admin_account_ids(limit=limit)
+        if remote_ids is not None:
+            record_admin_data_source("accounts", "supabase", record_count=len(remote_ids))
+            return remote_ids
+    except Exception as e:
+        if backend.enabled() and not is_missing_table_error(e):
+            raise e
+        log_fallback_exception("load admin account ids", e)
+    if backend.enabled():
+        return None
+    raw_store = read_json_file(BILLING_STORE_PATH, {})
+    if isinstance(raw_store, dict) and raw_store.get("accountId"):
+        return [raw_store.get("accountId")]
+    return []
+
+
+def free_minutes_funnel(wallet_rows, paid_accounts, excluded_ids=None):
+    """新規則漏斗（2026-11-26 起：註冊送一次 5 分鐘，用完要訂閱或加買）：
+    拿到送的分鐘 → 開始用 → 用完 → 付費。以『拿到送的分鐘』那群帳號為分母一路往下看，
+    每一關的比例都是『相對上一關』。測試帳號排除；11/26 以前的帳號那 5 點放在購買錢包，
+    分不出是送的還是買的，不算進這條線（誠實標在 note）。"""
+    excluded_ids = excluded_ids if excluded_ids is not None else set()
+    default_grant = float(credit_allowance.DEFAULT_FREE_ONCE_MINUTES)
+    received, started, used_up = set(), set(), set()
+    for row in wallet_rows or []:
+        acc = row.get("accountId")
+        if not acc or acc in excluded_ids:
+            continue
+        try:
+            grant = float(row.get("grant")) if row.get("grant") is not None else default_grant
+        except (TypeError, ValueError):
+            grant = default_grant
+        try:
+            balance = float(row.get("balance") or 0)
+        except (TypeError, ValueError):
+            balance = 0.0
+        received.add(acc)
+        if grant > 0 and balance < grant - 1e-9:
+            started.add(acc)
+        if balance <= 1e-9:
+            used_up.add(acc)
+    paid = {acc for acc in received if acc in (paid_accounts or set())}
+    paid_after_used = paid & used_up
+    steps = [
+        ("received", "拿到送的 5 分鐘", len(received)),
+        ("started", "開始用", len(started)),
+        ("usedUp", "5 分鐘用完", len(used_up)),
+        ("paid", "付費", len(paid_after_used)),
+    ]
+    out = []
+    prev = None
+    for step, label, count in steps:
+        out.append({"step": step, "label": label, "count": count,
+                    "rate": round(count / prev, 4) if prev else None})
+        prev = count
+    return {
+        "steps": out,
+        "paidWithoutUsingUp": len(paid - used_up),
+        "note": "從 11/26 新規則上線後註冊的帳號算起；之前的帳號送的 5 點放在購買錢包、分不出來，不算進這條線。",
+    }
+
+
 def admin_growth_metrics(data=None):
     """成長與黏著（PMF 先行指標）：App 還沒上架，營收類必為 0；但留不住人，上架也不會有營收，
     所以先看『有沒有回來』而不是『有沒有付錢』。
@@ -7237,10 +7347,28 @@ def admin_growth_metrics(data=None):
             )
 
     # 啟用漏斗：註冊→撥出第一通→第一次聊上→付費（帳號層級、全部歷史）
+    # 2026-12-02 修：「註冊」原本只數 App 送的 account_bootstrapped 事件（事件常漏送，正式 8 戶只數到 1），
+    # 「付費」讀訂閱帳本卻沒排除測試帳號（數到 2 戶全是測試帳號）→ 出現「註冊 1、付費 2」。
+    # 改成：註冊＝帳號表（加上有註冊事件的帳號）扣掉測試帳號；付費也扣測試帳號，
+    # 帳號表讀得到時只算帳號表裡還在的帳號（刪掉的帳號留下的訂閱紀錄不算）。
+    excluded_ids = analytics_excluded_id_set()
+    try:
+        table_account_ids = load_admin_growth_account_ids()
+    except Exception as e:
+        log_fallback_exception("load admin account ids for growth funnel", e)
+        table_account_ids = None
+    registered_accounts = set(account_first_bootstrap)
+    if table_account_ids is not None:
+        registered_accounts |= set(table_account_ids)
+    else:
+        notes.append("這次讀不到帳號表，『註冊』先只數 App 回傳的註冊紀錄，可能偏少。")
+    registered_accounts -= excluded_ids
     paid_accounts = set()
     for row in sub_rows:
         acc = row.get("accountId")
-        if not acc:
+        if not acc or acc in excluded_ids:
+            continue
+        if table_account_ids is not None and acc not in registered_accounts:
             continue
         status = str(row.get("status") or "").strip().lower()
         plan = str(row.get("activePlan") or "").strip().lower()
@@ -7248,7 +7376,7 @@ def admin_growth_metrics(data=None):
             paid_accounts.add(acc)
 
     funnel_steps = [
-        ("registered", "註冊", len(account_first_bootstrap)),
+        ("registered", "註冊", len(registered_accounts)),
         ("firstCall", "撥出第一通", len(account_first_call)),
         ("firstChat", "第一次真的聊上", len(account_first_meaningful)),
         ("paid", "付費", len(paid_accounts)),
@@ -7265,6 +7393,13 @@ def admin_growth_metrics(data=None):
             "不代表系統壞了——App 還沒上架，這是預期中的狀態。"
         )
 
+    try:
+        free_funnel = free_minutes_funnel(load_admin_free_once_wallet_rows(), paid_accounts, analytics_excluded_id_set())
+    except Exception as e:
+        log_fallback_exception("free minutes funnel", e)
+        free_funnel = None
+        notes.append("新規則漏斗這次讀不到送分鐘的紀錄，先不顯示，不拿 0 充數。")
+
     principle_text = (
         "黏著度＝近 " + str(days) + " 天內，平均每位長輩有幾天發生過『有意義互動』（跟其他頁同一套判準："
         "通話講滿 1 分鐘或說了 3 句以上、完成視訊臉、做到提醒、家人傳話或看家庭看板等任一項）。"
@@ -7280,6 +7415,7 @@ def admin_growth_metrics(data=None):
         "stickiness": stickiness,
         "retention": retention,
         "funnel": funnel,
+        "freeMinutesFunnel": free_funnel,
         "dataRange": {"earliestEventAt": earliest_event_at, "days": data_range_days},
         "notes": notes,
         "principle": principle_text,
@@ -7547,7 +7683,7 @@ ADMIN_READ_CACHE_PATHS = {
     "/admin/accounts", "/admin/north-star", "/admin/usage", "/admin/credits", "/admin/subscription-metrics",
     "/admin/conversation-summaries", "/admin/privacy-requests", "/admin/feedback", "/admin/safety-events",
     "/admin/audit-events", "/admin/medication-adherence", "/admin/family-health", "/admin/mood-trend",
-    "/admin/bond-depth", "/admin/growth-metrics",
+    "/admin/bond-depth", "/admin/growth-metrics", "/admin/voice-diagnostics",
 }
 _ADMIN_READ_CACHE = {}
 _ADMIN_READ_CACHE_LOCK = threading.Lock()
@@ -7934,7 +8070,17 @@ def enterprise_clients_response(data=None):
     """3.6 /admin/enterprise/clients：企業客戶列表。"""
     data = data or {}
     clients = enterprise_seats.clients_overview(query=data.get("query"), status=data.get("status"))
-    return {"ok": True, "clients": clients, "count": len(clients)}
+    totals = {"issued": 0, "redeemed": 0, "unused": 0, "released": 0}
+    for client in clients:
+        for key in totals:
+            totals[key] += int((client.get("codes") or {}).get(key) or 0)
+    try:
+        recent = enterprise_seats.recent_code_redemptions(clients)
+    except Exception as exc:
+        log_fallback_exception("recent enterprise code redemptions", exc)
+        recent = []
+    return {"ok": True, "clients": clients, "count": len(clients),
+            "codesOverview": {"totals": totals, "recentRedemptions": recent}}
 
 
 def enterprise_client_save_response(data=None):
@@ -11673,8 +11819,10 @@ class H(BaseHTTPRequestHandler):
                 self._json_error(403, "app_key_required", "App key required")
                 return
             data = self._read_json_body()
-            # 後台寫入動作（發點數、改方案、刪帳號、月結…）→ 讀接口的 60 秒快取整個作廢，下一眼一定是新的
-            if request_path.startswith("/admin/") and request_path not in ADMIN_READ_CACHE_PATHS and request_path != "/admin/login":
+            # 後台寫入動作（發分鐘、改方案、刪帳號、月結…）→ 讀接口的 60 秒快取整個作廢，下一眼一定是新的。
+            # 只有帶對管理通行碼才清（2026-12-02）：不然拿得到 App 大門鑰匙的人就能一直清快取、讓後台每次都直打資料庫。
+            if (request_path.startswith("/admin/") and request_path not in ADMIN_READ_CACHE_PATHS
+                    and request_path != "/admin/login" and admin_authorized(self.headers)[0]):
                 admin_read_cache_clear()
             # Voice→Brain 內部通道（通話記憶）：Voice 沒有用戶的登入 token，
             # 改用共用內部密語驗證（同家人傳話簽章密語的做法），身分由 call token
@@ -11997,7 +12145,7 @@ class H(BaseHTTPRequestHandler):
                 if not ok:
                     self._json_error(403, code, "Admin token is required")
                 else:
-                    self._json(admin_contract_response("munea.admin.voice-diagnostics.v1", lambda: admin_voice_diagnostics_summary(data)))
+                    self._json(admin_cached_read("munea.admin.voice-diagnostics.v1", data, lambda: admin_voice_diagnostics_summary(data)))
             elif self.path == "/admin/notifications/drain":
                 ok, code = admin_authorized(self.headers)
                 if not ok:
