@@ -692,7 +692,7 @@ pre { max-height: 320px; overflow: auto; margin: 12px 0 0; border-radius: var(--
 .u-fam{ font-weight:600; color:var(--ink-2); white-space:normal; overflow-wrap:anywhere; }
 /* 方案下面那行「企業席次 · 公司名」。跟表格其他次要文字同一個層級，
    不給 min-width（欄寬交給表格分配，2026-07-29 疊字事故的規則）。 */
-.plan-src{ margin-top:3px; font-size:11.5px; line-height:1.3; color:var(--muted);
+.plan-src{ margin-top:3px; font-size:12px; line-height:1.3; color:var(--muted);
   white-space:normal; overflow-wrap:anywhere; min-width:0; }
 .plan-src.is-ending{ color:var(--coral-text); font-weight:600; }
 .family-cell{ display:inline-flex; align-items:baseline; flex-wrap:wrap; column-gap:4px; white-space:normal; }
@@ -879,3 +879,12 @@ tr.tr-overdue { background: var(--danger-soft); }
 /* 2026-12-02 後台第二輪：新規則漏斗註腳、開通碼還沒人用 */
 .card-foot{margin:12px 0 0;line-height:1.6}
 .warn-text{color:var(--warn-fg);font-weight:700}
+
+/* 2026-12-02 後台第四輪：手機上手指按得到。小按鈕原本 30px 高、勾選框 18px、密碼「顯示」28px，
+   在 390 寬實測都小於好按的大小；桌機維持原樣不動。 */
+@media (max-width: 880px) {
+  .btn-sm { min-height: 40px; }
+  .eye-btn { min-height: 36px; }
+  .test-toggle { min-height: 40px; }
+  .test-toggle input[type="checkbox"] { width: 20px; height: 20px; }
+}
