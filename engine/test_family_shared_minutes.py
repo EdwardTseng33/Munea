@@ -192,7 +192,15 @@ class JsonFamilyShareTests(unittest.TestCase):
             self.saved_owner[account_id] = normalized
             return normalized
 
+        # 2026-12-02：固定「現在」——這組資料的圈主月額度 11/30 到期，用真實時間跑過了 12/1 就會自己變紅。
+        real_share_status = server.json_credit_share_status
+        fixed_now = utc("2026-11-20T04:00:00Z")
+
+        def share_status_at_fixed_now(data=None, now=None):
+            return real_share_status(data, now or fixed_now)
+
         return [
+            patch.object(server, "json_credit_share_status", side_effect=share_status_at_fixed_now),
             patch.object(server, "data_backend", return_value=DisabledBackend()),
             patch.object(server, "data_backend_status", return_value={"provider": "json"}),
             patch.object(server, "ensure_current_monthly_allowance", return_value=None),
