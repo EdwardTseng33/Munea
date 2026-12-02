@@ -2,6 +2,7 @@
 
 > Updated: 2026-07-01
 > Scope: model/service design for Munea's three-brain AI companion architecture.
+> Authority review 2026-12-02: this file owns design intent only. Model names below (for example Claude Sonnet 5, Gemini Live) are intent, not runtime evidence. Running models and provider status live in `PRODUCT-ALIGNMENT-REGISTER.md` and `engine/gemini_models.py` (text: Gemini 3.5 Flash-Lite with 3.1 fallback; TTS: 3.8; production voice: 3.8 Live since 2026-11-16).
 
 ## Executive Decision
 
