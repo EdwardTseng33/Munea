@@ -940,14 +940,25 @@ async function muneaAuthHeaders(base = {}) {
   try { if (typeof MUNEA_APP_KEY === 'string' && MUNEA_APP_KEY) headers['X-Munea-Key'] = MUNEA_APP_KEY; } catch (e) {}
   return headers;
 }
+// 雲端語音腦（正式／測試機）除了 /auth-status、/account-bootstrap 一律要登入（engine/server.py PUBLIC_POST_PATHS）。
+// 沒有登入憑證還照送＝一定被擋：2026-11-28 正式線一位還沒登入的用戶 13 分鐘被擋 40 多次（心情、家人、提醒、事件…）。
+// 拿完憑證才判斷（getAccessToken 會自己等登入狀態還原），已登入的人不會被誤擋；本機開發（相對路徑）不擋。
+const BRAIN_GUEST_PATHS = new Set(['/auth-status', '/account-bootstrap']);
+function brainRequestWouldBeRejected(path, headers) {
+  if (headers && headers.Authorization) return false;
+  if (BRAIN_GUEST_PATHS.has(path)) return false;
+  return /^https:\/\//.test(brainURL(path));
+}
 async function companionProfileApi(action, profile) {
   if (isStaticPreview()) return null;
   const ctrl = new AbortController();
   const to = setTimeout(() => ctrl.abort(), 2500);
   try {
+    const headers = await muneaAuthHeaders({ 'Content-Type': 'application/json' });
+    if (brainRequestWouldBeRejected('/companion-profile', headers)) return null;
     const r = await fetch(brainURL('/companion-profile'), {
       method: 'POST',
-      headers: await muneaAuthHeaders({ 'Content-Type': 'application/json' }),
+      headers,
       body: JSON.stringify({ action, profile }),
       signal: ctrl.signal,
     });
@@ -1249,7 +1260,9 @@ async function brainPost(url, body) {
   const ctrl = new AbortController();
   const to = setTimeout(() => ctrl.abort(), BRAIN_PATIENCE[url] || 6000);
   try {
-    const r = await fetch(brainURL(url), { method: 'POST', headers: await muneaAuthHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify(body), signal: ctrl.signal });
+    const headers = await muneaAuthHeaders({ 'Content-Type': 'application/json' });
+    if (brainRequestWouldBeRejected(url, headers)) return null;
+    const r = await fetch(brainURL(url), { method: 'POST', headers, body: JSON.stringify(body), signal: ctrl.signal });
     if (!r.ok) return null;
     return await r.json();
   } catch (e) { return null; }
@@ -1322,9 +1335,11 @@ async function routineRemindersPost(body) {
   const ctrl = new AbortController();
   const to = setTimeout(() => ctrl.abort(), 6000);
   try {
+    const headers = await muneaAuthHeaders({ 'Content-Type': 'application/json' });
+    if (brainRequestWouldBeRejected('/routine-reminders', headers)) return null;
     const r = await fetch(brainURL('/routine-reminders'), {
       method: 'POST',
-      headers: await muneaAuthHeaders({ 'Content-Type': 'application/json' }),
+      headers,
       body: JSON.stringify(body || {}),
       signal: ctrl.signal
     });
@@ -8146,6 +8161,7 @@ function syncPush(key, value) {
       _syncPushBodies.delete(key);
       if (!pendingBody) return;
       muneaAuthHeaders({ 'Content-Type': 'application/json' }).then(headers => {
+        if (brainRequestWouldBeRejected('/family/state', headers)) return;
         fetch(brainURL('/family/state'), { method: 'POST', headers, body: pendingBody })
           .then(response => {
             if (response.ok) { _syncPushLastSent.set(key, { body: pendingBody, at: Date.now() }); return; }
@@ -8167,7 +8183,9 @@ function syncPullAll(options) {
   if (!opts.force && Date.now() - _syncPullCompletedAt < minIntervalMs) return Promise.resolve();
   _syncPullPromise = (async () => {
    try {
-    const r = await fetch(brainURL('/family/state'), { method: 'POST', headers: await muneaAuthHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ action: 'load', familyGroupId: famGroupId() }) });
+    const pullHeaders = await muneaAuthHeaders({ 'Content-Type': 'application/json' });
+    if (brainRequestWouldBeRejected('/family/state', pullHeaders)) return;
+    const r = await fetch(brainURL('/family/state'), { method: 'POST', headers: pullHeaders, body: JSON.stringify({ action: 'load', familyGroupId: famGroupId() }) });
     if (!r.ok) return;
     const st = (await r.json()).state || {};
     const map = { activities: 'munea.activities', familyFeed: 'munea.familyFeed2', meds: 'munea.meds', visit: 'munea.visit', visits: 'munea.visits', routine: 'munea.routine', vitals: 'munea.famVitals' };
@@ -8879,7 +8897,9 @@ const MOOD_ZH2KEY = {
 async function loadMoodWeekReal() {
   try {
     // 2026-11-17：這支以前只帶 Content-Type、沒帶通行碼也沒帶登入證，正式環境每次都被後端薄門擋（403）。
-    const r = await fetch(brainURL('/wellbeing/trend'), { method: 'POST', headers: await muneaAuthHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ days: 7 }) });
+    const trendHeaders = await muneaAuthHeaders({ 'Content-Type': 'application/json' });
+    if (brainRequestWouldBeRejected('/wellbeing/trend', trendHeaders)) return null;
+    const r = await fetch(brainURL('/wellbeing/trend'), { method: 'POST', headers: trendHeaders, body: JSON.stringify({ days: 7 }) });
     if (!r.ok) return null;
     const d = await r.json();
     const daily = d.daily || [];
