@@ -7547,7 +7547,7 @@ ADMIN_READ_CACHE_PATHS = {
     "/admin/accounts", "/admin/north-star", "/admin/usage", "/admin/credits", "/admin/subscription-metrics",
     "/admin/conversation-summaries", "/admin/privacy-requests", "/admin/feedback", "/admin/safety-events",
     "/admin/audit-events", "/admin/medication-adherence", "/admin/family-health", "/admin/mood-trend",
-    "/admin/bond-depth", "/admin/growth-metrics",
+    "/admin/bond-depth", "/admin/growth-metrics", "/admin/voice-diagnostics",
 }
 _ADMIN_READ_CACHE = {}
 _ADMIN_READ_CACHE_LOCK = threading.Lock()
@@ -11673,8 +11673,10 @@ class H(BaseHTTPRequestHandler):
                 self._json_error(403, "app_key_required", "App key required")
                 return
             data = self._read_json_body()
-            # 後台寫入動作（發點數、改方案、刪帳號、月結…）→ 讀接口的 60 秒快取整個作廢，下一眼一定是新的
-            if request_path.startswith("/admin/") and request_path not in ADMIN_READ_CACHE_PATHS and request_path != "/admin/login":
+            # 後台寫入動作（發分鐘、改方案、刪帳號、月結…）→ 讀接口的 60 秒快取整個作廢，下一眼一定是新的。
+            # 只有帶對管理通行碼才清（2026-12-02）：不然拿得到 App 大門鑰匙的人就能一直清快取、讓後台每次都直打資料庫。
+            if (request_path.startswith("/admin/") and request_path not in ADMIN_READ_CACHE_PATHS
+                    and request_path != "/admin/login" and admin_authorized(self.headers)[0]):
                 admin_read_cache_clear()
             # Voice→Brain 內部通道（通話記憶）：Voice 沒有用戶的登入 token，
             # 改用共用內部密語驗證（同家人傳話簽章密語的做法），身分由 call token
@@ -11997,7 +11999,7 @@ class H(BaseHTTPRequestHandler):
                 if not ok:
                     self._json_error(403, code, "Admin token is required")
                 else:
-                    self._json(admin_contract_response("munea.admin.voice-diagnostics.v1", lambda: admin_voice_diagnostics_summary(data)))
+                    self._json(admin_cached_read("munea.admin.voice-diagnostics.v1", data, lambda: admin_voice_diagnostics_summary(data)))
             elif self.path == "/admin/notifications/drain":
                 ok, code = admin_authorized(self.headers)
                 if not ok:
