@@ -1,0 +1,97 @@
+#!/usr/bin/env node
+/* 外來文字畫到畫面上一定要先跳脫（2026-12-02，全 App 跳脫一輪）
+ *
+ * 家人暱稱、活動標題與地點、投票選項、獎品名稱、看診標題、AI 逐字稿、後端整理的一句話……
+ * 這些字不是我們寫的：有的是別的家人輸入後同步到全家手機，有的是後端或 AI 產生的。
+ * 以前有 22 處把它們直接接進 innerHTML（或 HTML 屬性）。這支守門三件事：
+ *   1) 跳脫函式本身五個字元都處理
+ *   2) 字幕（AI 逐字稿）實際跑一次，標籤不會變成真的元素
+ *   3) 那 22 處的「沒跳脫寫法」不准再出現，跳脫後的寫法要在
+ * 家人名單三處另有 scripts/test-family-names-escaped.js。
+ */
+const assert = require('assert');
+const fs = require('fs');
+const vm = require('vm');
+
+const app = fs.readFileSync('web/src/app.js', 'utf8');
+
+// ---- 1) 跳脫函式 ----
+const escSource = (app.match(/function muneaEscapeHtml\(raw\) \{[\s\S]*?\n\}/) || [])[0];
+assert.ok(escSource, '找不到 muneaEscapeHtml()');
+const sandbox = {};
+vm.runInNewContext(`${escSource}; this.esc = muneaEscapeHtml;`, sandbox);
+assert.strictEqual(sandbox.esc(`<img src=x onerror="a('b')">&`), '&lt;img src=x onerror=&quot;a(&#39;b&#39;)&quot;&gt;&amp;');
+assert.strictEqual(sandbox.esc(null), '');
+assert.strictEqual(sandbox.esc(12), '12');
+
+// ---- 2) 字幕實際跑一次 ----
+const capSource = (app.match(/function setCaption\(text, hint\) \{[\s\S]*?\n\}/) || [])[0];
+assert.ok(capSource, '找不到 setCaption()');
+const box = { innerHTML: '' };
+const capBox = { captionsOn: true, document: { querySelector: () => box, getElementById: () => null, createElement: () => box } };
+vm.runInNewContext(`${escSource}; ${capSource}; setCaption('<img src=x onerror=alert(1)>', '<b>粗體</b>');`, capBox);
+assert.ok(!/<img/i.test(box.innerHTML) && !/<b>/.test(box.innerHTML), '字幕：逐字稿或提示裡的標籤變成了真的元素');
+assert.ok(box.innerHTML.includes('&lt;img') && box.innerHTML.includes('<small>&lt;b&gt;粗體&lt;/b&gt;</small>'), '字幕：文字要原樣顯示（跳脫後）');
+
+// ---- 3) 22 處：沒跳脫的寫法不准回來 ----
+const RAW_FORMS = [
+  ["box.innerHTML = text + (hint ?", '字幕（AI 逐字稿）'],
+  ["'<div class=\"care-txt\"><p>' + it.title +", '首頁留意卡標題'],
+  ["'<small>' + it.sub + '</small>'", '首頁留意卡副標'],
+  ["'<span>' + (typeof c.t === 'function' ? c.t() : c.t) + '</span>'", '心情日詳情的一句話'],
+  ["'健康數據就會出現在這裡', { name: p ||", '家人頁空狀態的暱稱'],
+  ["{ day: familyDay }", '家人列的更新日'],
+  ["'等{name}連上沐寧，這裡就會長出他的真數據', { name })", '家人圖表空狀態的暱稱'],
+  ["'\">' + avInit + '</span></span>'", '排名的頭像首字'],
+  ["'<b>' + actDisplayName(r2[0]) + '</b>'", '排名的暱稱'],
+  ["'<b>' + act.title + '</b>'", '揪一攤的標題'],
+  ["'</b>' + (act.place ? ' · ' + act.place : '')", '揪一攤的地點'],
+  ["'<br>' + act.dateLabel : ''", '揪一攤的日期'],
+  [".map(actDisplayName).join(", '名單直接接成一句'],
+  ["{due}結算。', { due: act.dueLabel ||", '一起運動的截止標籤'],
+  ["'<span class=\"qc-days\">' + chip + '</span>'", '活動卡片的標籤'],
+  ["'<div class=\"qc-goal\">' + goal + '</div>'", '活動卡片的主文'],
+  ["'<div class=\"qc-num\">' + note + '</div>'", '活動卡片的說明'],
+  ["prize: r })", '小獎勵名稱'],
+  ["{ owner: act.owner || muneaT('common.you'", '獎品提供人'],
+  ["'<div class=\"ad-title\">' + title + '</div>'", '活動詳情標題'],
+  ["'<span class=\"ad-chip\">' + chip + '</span>'", '活動詳情標籤'],
+  ["names: (act.names || []).join(", '問答等待句的名單'],
+  ["data-o=\"' + o + '\"", '投票選項（屬性）'],
+  ["{ giver })", '領獎句的發起人'],
+  ["{ winner: actDisplayName(only.name) }", '得獎卡的得獎人'],
+  ["{ owner: muneaSafeDisplayText(act.owner, '') }", '等開獎的發起人'],
+  ["+ '</b><span>' + (v.label || '') + '</span>'", '看診清單的日期'],
+  ["data-id=\"' + v.id + '\"", '看診清單的編號（屬性）'],
+  ["data-id=\"' + m.personId + '\"", '緊急聯絡人的編號（屬性）'],
+  ["'<span class=\"sp-name\">' + m.name + '</span>'", '緊急聯絡人的名字'],
+  ["'\">' + item.opts[k] + '</button>'", '問答選項'],
+  ["都答完就看排名', { companion: cname(), names: st.act.names.join(", '問答結束句的名單'],
+];
+const back = RAW_FORMS.filter(([raw]) => app.includes(raw));
+assert.deepStrictEqual(back.map(([, label]) => label), [], '這些地方又把外來文字直接接進畫面了');
+
+const ESCAPED_FORMS = [
+  'box.innerHTML = muneaEscapeHtml(text) +',
+  "<p>' + muneaEscapeHtml(it.title) + '</p>'",
+  "muneaEscapeHtml(typeof c.t === 'function' ? c.t() : c.t)",
+  '{ day: muneaEscapeHtml(familyDay) }',
+  "<b>' + muneaEscapeHtml(act.title) + '</b>'",
+  "muneaEscapeHtml(chip) + '</span></div>'",
+  "data-o=\"' + muneaEscapeHtml(o) + '\"",
+  "data-id=\"' + muneaEscapeHtml(v.id) + '\"",
+  "data-id=\"' + muneaEscapeHtml(m.personId) + '\"",
+  "<span class=\"sp-name\">' + muneaEscapeHtml(m.name) + '</span>'",
+  'muneaEscapeHtml(item.opts[k])',
+  'st.act.names.map(n => muneaEscapeHtml(n)).join(',
+];
+for (const form of ESCAPED_FORMS) {
+  assert.ok(app.includes(form), `找不到跳脫後的寫法（被改掉了？）：${form}`);
+}
+
+// 翻譯函式不會幫忙跳脫：帶 {名字} 參數又整句進 innerHTML 的，要在代入前跳脫——這裡釘住這個事實，
+// 哪天翻譯函式改成自動跳脫，這條會紅，提醒把上面改成不重複跳脫。
+const runtime = fs.readFileSync('web/src/i18n/catalog-runtime.js', 'utf8');
+assert.ok(/String\(values\[name\]\)/.test(runtime), '翻譯函式的代入方式變了：重新確認要不要在呼叫端跳脫');
+
+console.log(`App HTML escaping guard PASS：${RAW_FORMS.length} 種沒跳脫寫法都不在、字幕實跑不會長出元素`);
