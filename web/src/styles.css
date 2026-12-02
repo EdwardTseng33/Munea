@@ -966,7 +966,7 @@ html[lang="es"] #connect .cn-row .cn-btn {
   color: #fff; font-family: var(--display); font-weight: 700; font-size: 18px;
   text-shadow: 0 1px 7px rgba(0,0,0,.5); }
 .face-name .dot { width: 9px; height: 9px; border-radius: 50%; background: #4ED6C4; box-shadow: 0 0 0 0 rgba(78,214,196,.6); animation: live 1.9s infinite; }
-.face-name.off .dot { background: #9aa4a0; animation: none; box-shadow: none; }
+.face-name.off .dot { background: #4ED6C4; animation: none; box-shadow: none; }
 
 .avatar-diagnostics { position: absolute; right: 18px; top: 52px; z-index: 6;
   max-width: calc(100% - 160px); padding: 7px 11px; border-radius: 999px;
