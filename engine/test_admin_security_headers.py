@@ -95,4 +95,22 @@ require("header path normalizes like file serving", server.normalized_request_pa
 link_portal = response_headers("/org-portal.html", "text/html; charset=utf-8")
 require("link-based org portal is unchanged", "Content-Security-Policy" not in link_portal and "X-Frame-Options" not in link_portal)
 
+# 2026-12-02（送測前加固）：每個回應都要帶加密連線與不猜檔案類型這兩條，個別回應不能蓋掉
+HSTS = "max-age=31536000; includeSubDomains"
+for label, path, ctype in [
+    ("app page", "/index.html", "text/html; charset=utf-8"),
+    ("app API", "/chat", "application/json; charset=utf-8"),
+    ("version", "/version", "application/json; charset=utf-8"),
+    ("admin API", "/admin/overview", "application/json; charset=utf-8"),
+    ("org portal", "/org.html", "text/html; charset=utf-8"),
+    ("static asset", "/src/app.js", "application/javascript; charset=utf-8"),
+]:
+    got = response_headers(path, ctype)
+    require(f"{label} sends HSTS", got.get("Strict-Transport-Security") == HSTS)
+    require(f"{label} disables MIME sniffing", got.get("X-Content-Type-Options") == "nosniff")
+weakened = response_headers("/chat", "application/json; charset=utf-8",
+                            extra_headers={"Strict-Transport-Security": "max-age=0", "X-Content-Type-Options": "sniff"})
+require("baseline headers cannot be weakened per response",
+        weakened.get("Strict-Transport-Security") == HSTS and weakened.get("X-Content-Type-Options") == "nosniff")
+
 print("Admin security header contract PASS")

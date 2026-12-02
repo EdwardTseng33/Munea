@@ -11603,7 +11603,9 @@ def voice_session(data):
 EXT = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
        ".css": "text/css; charset=utf-8", ".json": "application/json; charset=utf-8",
        ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
-       ".svg": "image/svg+xml", ".ico": "image/x-icon", ".webp": "image/webp", ".wav": "audio/wav"}
+       ".svg": "image/svg+xml", ".ico": "image/x-icon", ".webp": "image/webp", ".wav": "audio/wav",
+       # 2026-12-02：回應一律帶 nosniff 之後，瀏覽器不再幫忙猜類型，影片、字型、純文字要講清楚
+       ".mp4": "video/mp4", ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8"}
 
 DEFAULT_CORS_ORIGINS = {
     "capacitor://localhost",
@@ -11670,6 +11672,15 @@ def normalized_request_path(path):
     return "/" + posixpath.normpath(clean).lstrip("/")
 
 
+# 2026-12-02（送測前加固）：每一個回應都帶這兩條，不分後台或 App 接口，也不能被個別回應蓋掉。
+#   Strict-Transport-Security＝告訴瀏覽器這個網域之後一律走加密連線；
+#   X-Content-Type-Options＝不准瀏覽器自己猜檔案類型。
+BASELINE_SECURITY_HEADERS = {
+    "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+    "X-Content-Type-Options": "nosniff",
+}
+
+
 def admin_security_headers(path, content_type=""):
     clean_path = normalized_request_path(path)
     if clean_path in ORG_PORTAL_SURFACE:
@@ -11694,6 +11705,210 @@ def admin_security_headers(path, content_type=""):
     return headers
 
 
+# ── 後台 POST 路由表（2026-12-02）──────────────────────────────────────────────
+# 以前 do_POST 是一長串 if/elif，五十條後台路由每條都自己抄一次「先驗管理通行碼」。
+# 現在後台路由全部登記在這張表：do_POST 查表命中就先驗通行碼、沒過一律 403，
+# 處理函式本身不必再驗。新增後台路由＝在這裡加一行＋在 ADMIN_POST_PATHS 加一行
+# （test_admin_routes_require_token 會比對兩邊一致，並真的打每一條確認沒通行碼會被擋）。
+# 每個處理函式收 (h, data)：h 是當下的請求處理器（拿 headers、回應用）。
+# 名字一律在「被呼叫時」才查（lambda 包起來），測試換掉 server.xxx 一樣生效。
+# /admin/login 不在表裡：登入本身就是拿通行碼的地方，不能先要通行碼。
+
+
+def _admin_read(cache_key, build):
+    """後台讀取：走 60 秒快取（admin_cached_read）。"""
+    return lambda h, data: h._json(admin_cached_read(cache_key, data, lambda: build(data)))
+
+
+def _admin_json(build):
+    return lambda h, data: h._json(build(data))
+
+
+def _admin_scheduler(build):
+    """定時任務呼叫的路由：ok=false 要回 500，排程器才會記成失敗、會重試。"""
+    return lambda h, data: h._json_scheduler(build(data))
+
+
+def _admin_audited(build, audit, *, scheduler=False, should_audit=None):
+    """會動資料的後台寫入：成功才寫一筆稽核紀錄。audit(h, data, response) 回傳稽核內容。"""
+    def route(h, data):
+        response = build(h, data)
+        audit_it = should_audit(response) if should_audit else response.get("ok")
+        if audit_it:
+            append_audit_event(audit(h, data, response))
+        (h._json_scheduler if scheduler else h._json)(response)
+    return route
+
+
+def _admin_strict(build, fallback_code, message, status_for=None):
+    """會員維運操作（發分鐘、改方案…）：失敗要回 4xx，前端才會跳錯誤，不能回 200 假裝成功。
+    稽核紀錄由各處理函式自己寫（它們手上有改前改後的值）。"""
+    def route(h, data):
+        response = build(data, h.headers)
+        if response.get("ok"):
+            h._json(response)
+            return
+        error_code = (response.get("error") or {}).get("code")
+        status = status_for(error_code) if status_for else 400
+        h._json_error(status, error_code or fallback_code, message)
+    return route
+
+
+def _enterprise_client_audit(h, data, response):
+    client = response.get("client") or {}
+    return {
+        "eventType": "enterprise_client_created" if response.get("created") else "enterprise_client_updated",
+        "targetTable": "enterprise_clients",
+        "targetId": client.get("id"),
+        "details": {**privileged_actor_context(h.headers), "planTier": client.get("planTier")},
+    }
+
+
+def _summary_audit(event_type, target_table, *, target_client=False, with_period=False):
+    """多數企業寫入的稽核長一樣：誰做的＋處理函式回的 summary。"""
+    def audit(h, data, response):
+        event = {"eventType": event_type, "targetTable": target_table}
+        if target_client:
+            event["targetId"] = data.get("clientId") or data.get("client_id")
+        details = {**privileged_actor_context(h.headers), **(response.get("summary") or {})}
+        if with_period:
+            details["period"] = response.get("period")
+        event["details"] = details
+        return event
+    return audit
+
+
+def _invoice_audit(event_type, include_payment=False):
+    def audit(h, data, response):
+        invoice = response.get("invoice") or {}
+        details = {**privileged_actor_context(h.headers), "invoiceNo": invoice.get("invoiceNo")}
+        if include_payment:
+            details["status"] = invoice.get("status")
+            details["paidAmountTwd"] = invoice.get("paidAmountTwd")
+        return {
+            "eventType": event_type,
+            "targetTable": "enterprise_invoices",
+            "targetId": invoice.get("id"),
+            "details": details,
+        }
+    return audit
+
+
+def _billing_settings_save(h, data):
+    actor_name = str(data.get("updatedBy") or data.get("updated_by") or "admin")[:120]
+    return enterprise_billing_settings_save_response(data, actor=actor_name)
+
+
+def _billing_settings_audit(h, data, response):
+    saved = response.get("settings") or {}
+    return {
+        "eventType": "enterprise_billing_settings_updated",
+        "targetTable": "enterprise_billing_settings",
+        "details": {
+            **privileged_actor_context(h.headers),
+            "updatedBy": saved.get("updatedBy"),
+            "issuerCompanyName": saved.get("issuerCompanyName"),
+            "bankName": saved.get("bankName"),
+            "bankAccountNoMasked": _mask_account_tail(saved.get("bankAccountNo")),
+            "isConfigured": response.get("isConfigured"),
+        },
+    }
+
+
+def _person_id(data):
+    return data.get("personId") or data.get("person_id")
+
+
+ADMIN_POST_ROUTES = {
+    # 讀取（60 秒快取；清單要跟 ADMIN_READ_CACHE_PATHS 一致）
+    "/admin/accounts": _admin_read("munea.admin.accounts.v1", lambda d: admin_accounts_summary(d)),
+    "/admin/north-star": _admin_read("munea.admin.north-star.v1", lambda d: north_star_summary(d)),
+    "/admin/usage": _admin_read("munea.admin.usage.v1", lambda d: admin_usage_summary(d)),
+    "/admin/credits": _admin_read("munea.admin.credits.v1", lambda d: admin_credits_summary(d)),
+    "/admin/subscription-metrics": _admin_read("munea.admin.subscription-metrics.v1", lambda d: admin_subscription_metrics(d)),
+    "/admin/conversation-summaries": _admin_read("munea.admin.conversation-summaries.v1", lambda d: admin_conversation_summaries(d)),
+    "/admin/privacy-requests": _admin_read("munea.admin.privacy-requests.v1", lambda d: admin_privacy_requests_summary(d)),
+    "/admin/feedback": _admin_read("munea.admin.feedback.v1", lambda d: admin_feedback_summary(d)),
+    "/admin/safety-events": _admin_read("munea.admin.safety-events.v1", lambda d: admin_safety_events_summary(d)),
+    "/admin/audit-events": _admin_read("munea.admin.audit-events.v1", lambda d: admin_audit_events_summary(d)),
+    "/admin/medication-adherence": _admin_read("munea.admin.medication-adherence.v1", lambda d: admin_medication_adherence(d)),
+    "/admin/family-health": _admin_read("munea.admin.family-health.v1", lambda d: admin_family_health(d)),
+    "/admin/mood-trend": _admin_read("munea.admin.mood-trend.v1", lambda d: admin_mood_trend(d)),
+    "/admin/bond-depth": _admin_read("munea.admin.bond-depth.v1", lambda d: admin_bond_depth(d)),
+    "/admin/growth-metrics": _admin_read("munea.admin.growth-metrics.v1", lambda d: admin_growth_metrics(d)),
+    "/admin/voice-diagnostics": _admin_read("munea.admin.voice-diagnostics.v1", lambda d: admin_voice_diagnostics_summary(d)),
+
+    # 記憶維護（定時鬧鐘或手動）
+    "/admin/memory-consolidate": _admin_json(lambda d: consolidate_memory(_person_id(d))),
+    "/admin/memory-living-profile": _admin_json(lambda d: refresh_living_profile(_person_id(d))),
+
+    # 定時任務（失敗回 500）
+    "/admin/daily-briefing": _admin_scheduler(lambda d: refresh_daily_briefing(d.get("region"), _person_id(d))),
+    "/admin/worker-clock-patrol": _admin_scheduler(lambda d: worker_clock_patrol_response(d)),
+    "/admin/notifications/drain": _admin_scheduler(lambda d: drain_notification_outbox_response(d)),
+    "/admin/retention/run": _admin_scheduler(lambda d: admin_retention_run(d)),
+
+    # 會員維運（失敗回 4xx）
+    "/admin/credits/grant": _admin_strict(lambda d, hd: admin_grant_credits_response(d, hd),
+                                          "credit_grant_failed", "Credit grant could not be applied"),
+    "/admin/subscription/set-plan": _admin_strict(lambda d, hd: admin_set_plan_response(d, hd),
+                                                  "plan_change_failed", "Plan change could not be applied"),
+    "/admin/subscription/extend-days": _admin_strict(lambda d, hd: admin_extend_subscription_response(d, hd),
+                                                     "subscription_extension_failed", "Subscription extension could not be applied"),
+    "/admin/accounts/set-test-flag": _admin_strict(lambda d, hd: admin_set_test_account_flag_response(d, hd),
+                                                   "test_flag_update_failed", "Test account flag could not be updated"),
+    "/admin/accounts/delete": _admin_strict(
+        lambda d, hd: admin_delete_test_account_response(d, hd),
+        "account_deletion_failed", "Account could not be deleted",
+        status_for=lambda code: 403 if code == "account_deletion_requires_test_flag" else 400),
+
+    # 企業席次（B2B）
+    "/admin/enterprise/clients": _admin_json(lambda d: enterprise_clients_response(d)),
+    "/admin/enterprise/client/detail": _admin_json(lambda d: enterprise_client_detail_response(d)),
+    "/admin/enterprise/client/save": _admin_audited(
+        lambda h, d: enterprise_client_save_response(d), _enterprise_client_audit),
+    "/admin/enterprise/seats/import-preview": _admin_json(lambda d: enterprise_seats_import_preview_response(d)),
+    "/admin/enterprise/seats/import-commit": _admin_audited(
+        lambda h, d: enterprise_seats_import_commit_response(d),
+        _summary_audit("enterprise_seats_imported", "enterprise_seats", target_client=True)),
+    "/admin/enterprise/seats/export": _admin_json(lambda d: enterprise_seats_export_response(d)),
+    "/admin/enterprise/seats/grant": _admin_audited(
+        lambda h, d: enterprise_seats_grant_response(d),
+        _summary_audit("enterprise_seats_grant_attempted", "subscription_ledger")),
+    "/admin/enterprise/seats/create-codes": _admin_audited(
+        lambda h, d: enterprise_seats_create_codes_response(d),
+        _summary_audit("enterprise_seat_codes_created", "enterprise_seats", target_client=True)),
+    # 席次生命週期巡掃：排程打的；真的動了資料才記稽核（乾跑只是出報告）。
+    "/admin/enterprise/seats/sweep": _admin_audited(
+        lambda h, d: enterprise_seats_sweep_response(d),
+        _summary_audit("enterprise_seat_lifecycle_sweep", "enterprise_seats"),
+        scheduler=True, should_audit=lambda resp: resp.get("ok") and not resp.get("dryRun")),
+    "/admin/enterprise/invoices": _admin_json(lambda d: enterprise_invoices_response(d)),
+    "/admin/enterprise/invoice/mark-sent": _admin_audited(
+        lambda h, d: enterprise_invoice_mark_sent_response(d), _invoice_audit("enterprise_invoice_marked_sent")),
+    "/admin/enterprise/invoice/mark-paid": _admin_audited(
+        lambda h, d: enterprise_invoice_mark_paid_response(d),
+        _invoice_audit("enterprise_invoice_marked_paid", include_payment=True)),
+    "/admin/enterprise/monthly-close": _admin_audited(
+        lambda h, d: enterprise_monthly_close_response(d),
+        _summary_audit("enterprise_monthly_close_run", "enterprise_invoices", with_period=True)),
+    "/admin/enterprise/billing-settings": _admin_json(lambda d: enterprise_billing_settings_response(d)),
+    "/admin/enterprise/billing-settings/save": _admin_audited(_billing_settings_save, _billing_settings_audit),
+    "/admin/enterprise/portal/issue-link": _admin_json(lambda d: admin_enterprise_portal_issue_link_response(d)),
+    "/admin/enterprise/staff/invite": _admin_json(
+        lambda d: org_api.admin_org_staff_invite_response(d, actor=str(d.get("actor") or "admin"))),
+    "/admin/enterprise/consent/status": _admin_json(lambda d: org_api.admin_org_consent_status_response(d)),
+    "/admin/enterprise/alerts/export": _admin_json(lambda d: org_alerts.admin_alerts_export_response(d)),
+    # 排程：每一家照護機構的提醒算一次（沒人打開提醒匣也照樣發出）
+    "/admin/enterprise/alerts/refresh": _admin_scheduler(lambda d: org_alerts.admin_alerts_refresh_all_response(d)),
+}
+
+
+def dev_page_capture_allowed():
+    """畫面存檔接口只給本機開發用：雲端環境一定有設 MUNEA_APP_KEY，設了就關。"""
+    return not os.environ.get("MUNEA_APP_KEY", "").strip()
+
+
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -11702,6 +11917,7 @@ class H(BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         response_headers = dict(extra_headers or {})
+        response_headers.update(BASELINE_SECURITY_HEADERS)
         response_headers.update(admin_security_headers(getattr(self, "path", ""), ctype))
         for name, value in response_headers.items():
             self.send_header(name, str(value))
@@ -11879,6 +12095,16 @@ class H(BaseHTTPRequestHandler):
                 allow_missing=(self.path.split("?", 1)[0] == "/account-bootstrap" or request_path.startswith("/org/")),
             )
             authorize_request_data_scope(self.path, data, auth_gate)
+            # 後台路由：查 ADMIN_POST_ROUTES（在 class H 上面）。命中就一定先驗管理通行碼，
+            # 每條路由不用再各自寫一次；沒過一律 403。
+            admin_route = ADMIN_POST_ROUTES.get(self.path)
+            if admin_route is not None:
+                ok, code = admin_authorized(self.headers)
+                if not ok:
+                    self._json_error(403, code, "Admin token is required")
+                else:
+                    admin_route(self, data)
+                return
             char = data.get("char") or DEFAULT_CHAR
             if self.path == "/open":
                 t = eng.open_chat(char) if localization.normalize_locale(data.get("locale")) == "zh-TW" else reply_conv([], char, data)
@@ -11917,24 +12143,6 @@ class H(BaseHTTPRequestHandler):
             elif self.path == "/admin/login":
                 _cip = client_ip_from_headers(self.headers, self.client_address[0] if self.client_address else "")
                 self._json(admin_login_response(data, client_ip=_cip))
-            elif self.path == "/admin/memory-consolidate":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    self._json(consolidate_memory(data.get("personId") or data.get("person_id")))
-            elif self.path == "/admin/memory-living-profile":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    self._json(refresh_living_profile(data.get("personId") or data.get("person_id")))
-            elif self.path == "/admin/enterprise/portal/issue-link":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    self._json(admin_enterprise_portal_issue_link_response(data))
             elif self.path == "/enterprise/portal/summary":
                 # 機構窗口專區：不吃管理鑰匙，吃的是管理員發出去的簽章連結。
                 self._json(org_portal_summary_response(data))
@@ -11966,30 +12174,6 @@ class H(BaseHTTPRequestHandler):
                 self._json(org_api.org_consent_status_response(REQUEST_DATA_IDENTITY.get(), data))
             elif self.path == "/org-consent/set":
                 self._json(org_api.org_consent_set_response(REQUEST_DATA_IDENTITY.get(), data))
-            elif self.path == "/admin/enterprise/staff/invite":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    self._json(org_api.admin_org_staff_invite_response(data, actor=str(data.get("actor") or "admin")))
-            elif self.path == "/admin/enterprise/consent/status":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    self._json(org_api.admin_org_consent_status_response(data))
-            elif self.path == "/admin/enterprise/alerts/export":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    self._json(org_alerts.admin_alerts_export_response(data))
-            elif self.path == "/admin/enterprise/alerts/refresh":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    self._json_scheduler(org_alerts.admin_alerts_refresh_all_response(data))
             elif self.path == "/family/state":
                 self._json(family_state_response(data))
             elif self.path == "/family/membership":
@@ -12032,366 +12216,12 @@ class H(BaseHTTPRequestHandler):
                 self._json(proactive_opening_response(data))
             elif self.path == "/care-schedule":
                 self._json(care_schedule_response(data))
-            elif self.path == "/admin/daily-briefing":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    self._json_scheduler(refresh_daily_briefing(data.get("region"), data.get("personId") or data.get("person_id")))
-            elif self.path == "/admin/worker-clock-patrol":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    self._json_scheduler(worker_clock_patrol_response(data))
             elif self.path == "/guardian/evaluate":
                 self._json(guardian_evaluate_response(data))
             elif self.path == "/perception/topic-plan":
                 self._json(topic_perception_plan_response(data))
             elif self.path == "/perception/snapshot":
                 self._json(perception_snapshot_response(data))
-            elif self.path == "/admin/accounts":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    self._json(admin_cached_read("munea.admin.accounts.v1", data, lambda: admin_accounts_summary(data)))
-            elif self.path == "/admin/north-star":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    self._json(admin_cached_read("munea.admin.north-star.v1", data, lambda: north_star_summary(data)))
-            elif self.path == "/admin/usage":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    self._json(admin_cached_read("munea.admin.usage.v1", data, lambda: admin_usage_summary(data)))
-            elif self.path == "/admin/credits":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    self._json(admin_cached_read("munea.admin.credits.v1", data, lambda: admin_credits_summary(data)))
-            elif self.path == "/admin/subscription-metrics":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    self._json(admin_cached_read("munea.admin.subscription-metrics.v1", data, lambda: admin_subscription_metrics(data)))
-            elif self.path == "/admin/conversation-summaries":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    self._json(admin_cached_read("munea.admin.conversation-summaries.v1", data, lambda: admin_conversation_summaries(data)))
-            elif self.path == "/admin/privacy-requests":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    self._json(admin_cached_read("munea.admin.privacy-requests.v1", data, lambda: admin_privacy_requests_summary(data)))
-            elif self.path == "/admin/feedback":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    self._json(admin_cached_read("munea.admin.feedback.v1", data, lambda: admin_feedback_summary(data)))
-            elif self.path == "/admin/safety-events":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    self._json(admin_cached_read("munea.admin.safety-events.v1", data, lambda: admin_safety_events_summary(data)))
-            elif self.path == "/admin/audit-events":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    self._json(admin_cached_read("munea.admin.audit-events.v1", data, lambda: admin_audit_events_summary(data)))
-            elif self.path == "/admin/medication-adherence":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    self._json(admin_cached_read("munea.admin.medication-adherence.v1", data, lambda: admin_medication_adherence(data)))
-            elif self.path == "/admin/family-health":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    self._json(admin_cached_read("munea.admin.family-health.v1", data, lambda: admin_family_health(data)))
-            elif self.path == "/admin/mood-trend":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    self._json(admin_cached_read("munea.admin.mood-trend.v1", data, lambda: admin_mood_trend(data)))
-            elif self.path == "/admin/bond-depth":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    self._json(admin_cached_read("munea.admin.bond-depth.v1", data, lambda: admin_bond_depth(data)))
-            elif self.path == "/admin/growth-metrics":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    self._json(admin_cached_read("munea.admin.growth-metrics.v1", data, lambda: admin_growth_metrics(data)))
-            elif self.path == "/admin/voice-diagnostics":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    self._json(admin_cached_read("munea.admin.voice-diagnostics.v1", data, lambda: admin_voice_diagnostics_summary(data)))
-            elif self.path == "/admin/notifications/drain":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    self._json_scheduler(drain_notification_outbox_response(data))
-            elif self.path == "/admin/retention/run":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    self._json_scheduler(admin_retention_run(data))
-            elif self.path == "/admin/enterprise/clients":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    self._json(enterprise_clients_response(data))
-            elif self.path == "/admin/enterprise/client/save":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    response = enterprise_client_save_response(data)
-                    if response.get("ok"):
-                        append_audit_event({
-                            "eventType": "enterprise_client_created" if response.get("created") else "enterprise_client_updated",
-                            "targetTable": "enterprise_clients",
-                            "targetId": (response.get("client") or {}).get("id"),
-                            "details": {
-                                **privileged_actor_context(self.headers),
-                                "planTier": (response.get("client") or {}).get("planTier"),
-                            },
-                        })
-                    self._json(response)
-            elif self.path == "/admin/enterprise/client/detail":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    self._json(enterprise_client_detail_response(data))
-            elif self.path == "/admin/enterprise/seats/import-preview":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    self._json(enterprise_seats_import_preview_response(data))
-            elif self.path == "/admin/enterprise/seats/import-commit":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    response = enterprise_seats_import_commit_response(data)
-                    if response.get("ok"):
-                        append_audit_event({
-                            "eventType": "enterprise_seats_imported",
-                            "targetTable": "enterprise_seats",
-                            "targetId": data.get("clientId") or data.get("client_id"),
-                            "details": {**privileged_actor_context(self.headers), **(response.get("summary") or {})},
-                        })
-                    self._json(response)
-            elif self.path == "/admin/enterprise/seats/export":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    self._json(enterprise_seats_export_response(data))
-            elif self.path == "/admin/enterprise/seats/grant":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    response = enterprise_seats_grant_response(data)
-                    if response.get("ok"):
-                        append_audit_event({
-                            "eventType": "enterprise_seats_grant_attempted",
-                            "targetTable": "subscription_ledger",
-                            "details": {**privileged_actor_context(self.headers), **(response.get("summary") or {})},
-                        })
-                    self._json(response)
-            elif self.path == "/admin/enterprise/seats/create-codes":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    response = enterprise_seats_create_codes_response(data)
-                    if response.get("ok"):
-                        append_audit_event({
-                            "eventType": "enterprise_seat_codes_created",
-                            "targetTable": "enterprise_seats",
-                            "targetId": data.get("clientId") or data.get("client_id"),
-                            "details": {**privileged_actor_context(self.headers), **(response.get("summary") or {})},
-                        })
-                    self._json(response)
-            elif self.path == "/admin/enterprise/invoices":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    self._json(enterprise_invoices_response(data))
-            elif self.path == "/admin/enterprise/invoice/mark-sent":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    response = enterprise_invoice_mark_sent_response(data)
-                    if response.get("ok"):
-                        append_audit_event({
-                            "eventType": "enterprise_invoice_marked_sent",
-                            "targetTable": "enterprise_invoices",
-                            "targetId": (response.get("invoice") or {}).get("id"),
-                            "details": {**privileged_actor_context(self.headers), "invoiceNo": (response.get("invoice") or {}).get("invoiceNo")},
-                        })
-                    self._json(response)
-            elif self.path == "/admin/enterprise/invoice/mark-paid":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    response = enterprise_invoice_mark_paid_response(data)
-                    if response.get("ok"):
-                        append_audit_event({
-                            "eventType": "enterprise_invoice_marked_paid",
-                            "targetTable": "enterprise_invoices",
-                            "targetId": (response.get("invoice") or {}).get("id"),
-                            "details": {
-                                **privileged_actor_context(self.headers),
-                                "invoiceNo": (response.get("invoice") or {}).get("invoiceNo"),
-                                "status": (response.get("invoice") or {}).get("status"),
-                                "paidAmountTwd": (response.get("invoice") or {}).get("paidAmountTwd"),
-                            },
-                        })
-                    self._json(response)
-            elif self.path == "/admin/enterprise/monthly-close":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    response = enterprise_monthly_close_response(data)
-                    if response.get("ok"):
-                        append_audit_event({
-                            "eventType": "enterprise_monthly_close_run",
-                            "targetTable": "enterprise_invoices",
-                            "details": {**privileged_actor_context(self.headers), **(response.get("summary") or {}), "period": response.get("period")},
-                        })
-                    self._json(response)
-            elif self.path == "/admin/enterprise/seats/sweep":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    response = enterprise_seats_sweep_response(data)
-                    # 真的動了資料才記稽核（乾跑只是出報告、不必留痕）。
-                    if response.get("ok") and not response.get("dryRun"):
-                        append_audit_event({
-                            "eventType": "enterprise_seat_lifecycle_sweep",
-                            "targetTable": "enterprise_seats",
-                            "details": {**privileged_actor_context(self.headers), **(response.get("summary") or {})},
-                        })
-                    # Cloud Scheduler 直接打的定時任務（非乾跑的 enterprise seat sweep）之一，
-                    # 失敗要回非 2xx 才會被排程器記成失敗。
-                    self._json_scheduler(response)
-            elif self.path == "/admin/enterprise/billing-settings":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    self._json(enterprise_billing_settings_response(data))
-            elif self.path == "/admin/enterprise/billing-settings/save":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    actor_name = str(data.get("updatedBy") or data.get("updated_by") or "admin")[:120]
-                    response = enterprise_billing_settings_save_response(data, actor=actor_name)
-                    if response.get("ok"):
-                        saved = response.get("settings") or {}
-                        append_audit_event({
-                            "eventType": "enterprise_billing_settings_updated",
-                            "targetTable": "enterprise_billing_settings",
-                            "details": {
-                                **privileged_actor_context(self.headers),
-                                "updatedBy": saved.get("updatedBy"),
-                                "issuerCompanyName": saved.get("issuerCompanyName"),
-                                "bankName": saved.get("bankName"),
-                                "bankAccountNoMasked": _mask_account_tail(saved.get("bankAccountNo")),
-                                "isConfigured": response.get("isConfigured"),
-                            },
-                        })
-                    self._json(response)
-            elif self.path == "/admin/credits/grant":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    response = admin_grant_credits_response(data, self.headers)
-                    if response.get("ok"):
-                        self._json(response)
-                    else:
-                        error = response.get("error") or {}
-                        self._json_error(400, error.get("code") or "credit_grant_failed", "Credit grant could not be applied")
-            elif self.path == "/admin/subscription/set-plan":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    response = admin_set_plan_response(data, self.headers)
-                    if response.get("ok"):
-                        self._json(response)
-                    else:
-                        error = response.get("error") or {}
-                        self._json_error(400, error.get("code") or "plan_change_failed", "Plan change could not be applied")
-            elif self.path == "/admin/subscription/extend-days":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    response = admin_extend_subscription_response(data, self.headers)
-                    if response.get("ok"):
-                        self._json(response)
-                    else:
-                        error = response.get("error") or {}
-                        self._json_error(400, error.get("code") or "subscription_extension_failed", "Subscription extension could not be applied")
-            elif self.path == "/admin/accounts/set-test-flag":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    response = admin_set_test_account_flag_response(data, self.headers)
-                    if response.get("ok"):
-                        self._json(response)
-                    else:
-                        error = response.get("error") or {}
-                        self._json_error(400, error.get("code") or "test_flag_update_failed", "Test account flag could not be updated")
-            elif self.path == "/admin/accounts/delete":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    response = admin_delete_test_account_response(data, self.headers)
-                    if response.get("ok"):
-                        self._json(response)
-                    else:
-                        error = response.get("error") or {}
-                        status = 403 if error.get("code") == "account_deletion_requires_test_flag" else 400
-                        self._json_error(status, error.get("code") or "account_deletion_failed", "Account could not be deleted")
             elif self.path == "/companion-profile":
                 self._json(companion_profile_response(data))
             elif self.path == "/person-profile":
@@ -12496,6 +12326,10 @@ class H(BaseHTTPRequestHandler):
                 self._json(response)
             elif self.path == "/dev/page-capture":
                 # 本機開發用：把前端傳來的畫面 HTML 原樣存檔（僅綁 127.0.0.1、不對外）
+                # 2026-12-02：雲端環境（有設大門鑰匙）一律當作沒有這個接口，不在主機上寫任何檔。
+                if not dev_page_capture_allowed():
+                    self._json_error(404, "not_found", "Not found")
+                    return
                 name = "".join(ch for ch in str(data.get("name") or "page") if ch.isalnum() or ch in "-_")[:40]
                 cap_dir = os.path.join(os.path.dirname(HERE), ".design-sync", "captures")
                 os.makedirs(cap_dir, exist_ok=True)

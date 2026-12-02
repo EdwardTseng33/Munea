@@ -67,13 +67,23 @@ window.MuneaNotify = (function () {
 
   function brainUrl(path) {
     try {
-      var override = localStorage.getItem('munea.brainUrl');
+      var override = devOverrideAllowed() ? localStorage.getItem('munea.brainUrl') : null;
       if (override) return override.replace(/\/$/, '') + path;
       if (override === '') return path;
       var dev = window.MUNEA_DEV_CONFIG || {};  // 開發包釘測試機（正式包沒這塊設定）
       if (dev.enabled === true && dev.brainUrl) return String(dev.brainUrl).replace(/\/$/, '') + path;
       return isNative() ? BRAIN_URL_DEFAULT + path : path;
     } catch (e) { return path; }
+  }
+
+  // 上架的 App 不認「本機設定改後端位置」這條開發捷徑（資安檢測 F4，2026-12-02；跟 app.js devShortcutsAllowed 同一條規則）
+  function devOverrideAllowed() {
+    try {
+      var dev = window.MUNEA_DEV_CONFIG || {};
+      if (dev.enabled === true) return true;
+      if (window.Capacitor && (window.Capacitor.isNativePlatform ? window.Capacitor.isNativePlatform() : true)) return false;
+      return /^https?:$/.test(location.protocol);
+    } catch (e) { return false; }
   }
 
   async function api(path, body) {

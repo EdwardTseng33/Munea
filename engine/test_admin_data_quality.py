@@ -162,6 +162,8 @@ def test_admin_read_handlers_are_wrapped_by_the_contract():
         assert (
             f'admin_contract_response("{metric_version}"' in source
             or f'admin_cached_read("{metric_version}", data' in source
+            # 2026-12-02 起後台入口登記在 ADMIN_POST_ROUTES，讀取用 _admin_read（內部就是 admin_cached_read）
+            or f'_admin_read("{metric_version}",' in source
         )
 
 

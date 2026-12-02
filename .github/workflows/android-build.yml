@@ -98,7 +98,11 @@ jobs:
             echo "FAIL APK still contains legacy FlashHead real-person assets"
             exit 1
           fi
-          echo "PASS APK excludes web/flashhead/ and flashhead-live-test.html"
+          if grep -E 'assets/public/(admin\.html|org\.html|org-portal\.html|selftest\.html|live-voice-test\.html|demo-face-local\.html|demo-assets/|src/(admin|org)[.-])' <<<"$LISTING"; then
+            echo "FAIL APK contains admin / organisation / test pages that are not part of the App"
+            exit 1
+          fi
+          echo "PASS APK excludes web/flashhead/, test pages, admin and organisation pages"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
