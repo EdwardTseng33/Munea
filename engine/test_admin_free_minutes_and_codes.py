@@ -130,5 +130,35 @@ class RedeemCodeOverviewTests(unittest.TestCase):
         self.assertEqual(out["count"], 3)
 
 
+class PagedSelectTests(unittest.TestCase):
+    """雲端資料庫一次最多回 1000 列；後台大表要一頁一頁撈，不能停在第一頁（12/02 成長頁卡在 7/30 的根因）。"""
+
+    def _adapter(self, total):
+        import supabase_adapter
+        adapter = supabase_adapter.SupabaseAdapter.__new__(supabase_adapter.SupabaseAdapter)
+        calls = []
+
+        def fake_select(table, query):
+            calls.append(dict(query))
+            off, lim = int(query["offset"]), min(int(query["limit"]), 1000)
+            return [{"n": i} for i in range(off, min(total, off + lim))]
+        adapter._select = fake_select
+        return adapter, calls
+
+    def test_reads_past_first_thousand(self):
+        adapter, calls = self._adapter(2500)
+        rows = adapter._select_paged("product_events", {"order": "event_time.asc"}, 20000)
+        self.assertEqual(len(rows), 2500)
+        self.assertEqual([r["n"] for r in rows[998:1002]], [998, 999, 1000, 1001])
+        self.assertEqual([c["offset"] for c in calls], ["0", "1000", "2000"])
+
+    def test_respects_limit_and_stops_on_exact_page(self):
+        adapter, calls = self._adapter(5000)
+        self.assertEqual(len(adapter._select_paged("t", {}, 1500)), 1500)
+        adapter, calls = self._adapter(1000)
+        self.assertEqual(len(adapter._select_paged("t", {}, 20000)), 1000)
+        self.assertEqual(len(calls), 2)
+
+
 if __name__ == "__main__":
     unittest.main()
