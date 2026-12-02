@@ -23,6 +23,7 @@ from service_metadata import build_service_metadata
 from admin_data_quality import admin_contract_response, latest_record_timestamp, record_admin_data_source
 import chat_engine as eng
 import ai_health
+import gemini_models
 import cloud_resync
 import clinic_visits
 import health_followup
@@ -629,7 +630,7 @@ def bind_request_data_identity(auth_gate, allow_missing=False):
     return REQUEST_DATA_IDENTITY.set(identity)
 
 
-SCOPE_EXEMPT_PATHS = PUBLIC_POST_PATHS | ADMIN_POST_PATHS | PRIVILEGED_BILLING_POST_PATHS | {"/family/invitations", "/family-relays"}
+SCOPE_EXEMPT_PATHS = PUBLIC_POST_PATHS | ADMIN_POST_PATHS | PRIVILEGED_BILLING_POST_PATHS | {"/family/invitations", "/family/membership", "/family-relays"}
 ACCOUNT_SCOPE_KEYS = {"accountid"}
 FAMILY_SCOPE_KEYS = {"familygroupid"}
 PERSON_SCOPE_KEYS = {
@@ -1633,6 +1634,69 @@ def _mask_account_tail(value, keep=4):
     if len(value) <= keep:
         return value
     return "*" * (len(value) - keep) + value[-keep:]
+
+
+def family_membership_response(data, actor=None):
+    """退出別人的健康圈／圈主把家人移出去——在伺服器上真的撤銷「看得到」（2026-11-18）。
+
+    以前 App 的「移除」只改自己畫面上的名單，「退出」連請求都沒送；伺服器決定誰看得到誰
+    的是 family_memberships，那張表沒動，被移除或退出的人照樣讀得到全家的健康數字、心情、
+    吃藥，下次同步還會把人加回畫面（補助案 B4 查核，11/18）。誰能做什麼一律在這裡判斷：
+      leave ：只能退出「別人建立的圈」，刪的是自己那一筆；自己建立的圈不能退（請一一移除家人）。
+      remove：只有圈主（建立這個圈的帳號）能把別人移出去；不能移除自己。
+    要動的圈一律用登入身分推出來的「目前所在的圈」，不收 App 送來的圈代號。"""
+    data = data or {}
+    action = str(data.get("action") or "").lower()
+    backend, actor_error = family_actor_backend(actor)
+    if actor_error:
+        return {"ok": False, "error": actor_error}
+    group_id = str(backend.family_group_id or "")
+    if not group_id:
+        return {"ok": False, "error": "family_group_missing"}
+    try:
+        owner_account = backend.family_group_owner_account_unscoped(group_id)
+    except Exception as e:
+        log_fallback_exception("load family group owner", e)
+        return {"ok": False, "error": "family_membership_unavailable"}
+    if not owner_account:
+        return {"ok": False, "error": "family_group_missing"}
+    is_owner = owner_account == backend.account_id
+
+    if action == "leave":
+        if is_owner:
+            return {"ok": False, "error": "owner_cannot_leave"}
+        try:
+            removed = backend.delete_family_membership_unscoped(group_id, backend.person_id)
+            own_group = backend.own_family_group_id_unscoped() if removed else None
+        except Exception as e:
+            log_fallback_exception("leave family group", e)
+            return {"ok": False, "error": "family_membership_unavailable"}
+        if not removed:
+            return {"ok": False, "error": "membership_not_found"}
+        return {"ok": True, "left": group_id, "familyGroupId": own_group or ""}
+
+    if action == "remove":
+        if not is_owner:
+            return {"ok": False, "error": "family_owner_required"}
+        target = str(data.get("targetPersonId") or data.get("target_person_id") or "")
+        try:
+            target_ok = bool(uuid.UUID(target))
+        except (ValueError, TypeError, AttributeError):
+            target_ok = False
+        if not target_ok:
+            return {"ok": False, "error": "target_required"}
+        if target == str(backend.person_id or ""):
+            return {"ok": False, "error": "cannot_remove_self"}
+        try:
+            removed = backend.delete_family_membership_unscoped(group_id, target)
+        except Exception as e:
+            log_fallback_exception("remove family member", e)
+            return {"ok": False, "error": "family_membership_unavailable"}
+        if not removed:
+            return {"ok": False, "error": "membership_not_found"}
+        return {"ok": True, "removed": target}
+
+    return {"ok": False, "error": "unsupported_action"}
 
 
 def family_invitations_response(data, client_ip=None, actor=None):
@@ -3652,7 +3716,7 @@ def _summary_tags_from_context(context, text=""):
 # 下一通就退回只知道「多久前聊過」。AI 失敗也回空字串，不影響收線。
 INTERNAL_AUDIT_SUMMARY_PREFIX = "Post-turn companion review"
 # 11/5 實測：gemini-2.5-flash-lite 對新用戶已下架（404）；3.5-flash-lite 約 1.2 秒、2.5-flash 約 3.8 秒。
-CALL_RECAP_MODELS = ("gemini-3.5-flash-lite", "gemini-2.5-flash")
+CALL_RECAP_MODELS = gemini_models.TEXT_MODELS  # 11/18：2.5-flash 12/1 停用，備援改 3.1-flash-lite
 # 中文 60 字以內；英文同樣意思要 150 字元上下，上限放 200（太長的就不收）。
 CALL_RECAP_MAX_CHARS = 200
 CALL_RECAP_BUDGET_S = float(os.environ.get("MUNEA_CALL_RECAP_BUDGET_S", "4"))
@@ -3714,7 +3778,6 @@ def ai_call_recap_summary(history):
                 model=model,
                 contents=instruction,
                 config=types.GenerateContentConfig(
-                    temperature=0.2,
                     response_mime_type="application/json",
                 ),
             )
@@ -7058,6 +7121,116 @@ def load_admin_growth_subscription_rows(limit=20000):
     return rows
 
 
+def load_admin_free_once_wallet_rows(limit=20000):
+    """後台『新規則漏斗』：每個帳號註冊送的那一次免費分鐘（free-once 錢包）還剩多少。
+    Supabase 全表查；失敗或沒開雲端就退回本機這一戶的帳本（本地 JSON 模式沒有多帳號概念）。"""
+    backend = data_backend()
+    fallback_reason = "primary_disabled" if not backend.enabled() else "primary_unavailable"
+    try:
+        remote_rows = backend.load_admin_free_once_wallets(limit=limit)
+        if remote_rows is not None:
+            record_admin_data_source(
+                "free_once_wallets",
+                "supabase",
+                record_count=len(remote_rows),
+                data_as_of=latest_record_timestamp(remote_rows),
+            )
+            return remote_rows
+    except Exception as e:
+        if backend.enabled() and not is_missing_table_error(e):
+            raise e
+        log_fallback_exception("load admin free-once wallets", e)
+    raw_store = read_json_file(CREDITS_STORE_PATH, {})
+    rows = []
+    if isinstance(raw_store, dict):
+        for wallet in raw_store.get("wallets") or []:
+            if wallet.get("type") == credit_allowance.FREE_WALLET_TYPE and wallet.get("period") == credit_allowance.FREE_ONCE_PERIOD:
+                rows.append({
+                    "accountId": raw_store.get("accountId"),
+                    "balance": wallet.get("balance"),
+                    "grant": (wallet.get("metadata") or {}).get("grant"),
+                    "createdAt": wallet.get("createdAt"),
+                    "updatedAt": wallet.get("updatedAt"),
+                })
+    record_admin_data_source(
+        "free_once_wallets",
+        "json",
+        record_count=len(rows),
+        data_as_of=latest_record_timestamp(rows),
+        authority="fallback",
+        degraded=True,
+        degradation_reason=fallback_reason,
+    )
+    return rows
+
+
+def load_admin_growth_account_ids(limit=20000):
+    """後台『啟用漏斗』的註冊數：帳號表裡有幾個帳號（只取 id）。Supabase 不可用時回 None，
+    呼叫端退回只數註冊事件並老實標註；本機 JSON 模式回本機這一戶。"""
+    backend = data_backend()
+    try:
+        remote_ids = backend.load_admin_account_ids(limit=limit)
+        if remote_ids is not None:
+            record_admin_data_source("accounts", "supabase", record_count=len(remote_ids))
+            return remote_ids
+    except Exception as e:
+        if backend.enabled() and not is_missing_table_error(e):
+            raise e
+        log_fallback_exception("load admin account ids", e)
+    if backend.enabled():
+        return None
+    raw_store = read_json_file(BILLING_STORE_PATH, {})
+    if isinstance(raw_store, dict) and raw_store.get("accountId"):
+        return [raw_store.get("accountId")]
+    return []
+
+
+def free_minutes_funnel(wallet_rows, paid_accounts, excluded_ids=None):
+    """新規則漏斗（2026-11-26 起：註冊送一次 5 分鐘，用完要訂閱或加買）：
+    拿到送的分鐘 → 開始用 → 用完 → 付費。以『拿到送的分鐘』那群帳號為分母一路往下看，
+    每一關的比例都是『相對上一關』。測試帳號排除；11/26 以前的帳號那 5 點放在購買錢包，
+    分不出是送的還是買的，不算進這條線（誠實標在 note）。"""
+    excluded_ids = excluded_ids if excluded_ids is not None else set()
+    default_grant = float(credit_allowance.DEFAULT_FREE_ONCE_MINUTES)
+    received, started, used_up = set(), set(), set()
+    for row in wallet_rows or []:
+        acc = row.get("accountId")
+        if not acc or acc in excluded_ids:
+            continue
+        try:
+            grant = float(row.get("grant")) if row.get("grant") is not None else default_grant
+        except (TypeError, ValueError):
+            grant = default_grant
+        try:
+            balance = float(row.get("balance") or 0)
+        except (TypeError, ValueError):
+            balance = 0.0
+        received.add(acc)
+        if grant > 0 and balance < grant - 1e-9:
+            started.add(acc)
+        if balance <= 1e-9:
+            used_up.add(acc)
+    paid = {acc for acc in received if acc in (paid_accounts or set())}
+    paid_after_used = paid & used_up
+    steps = [
+        ("received", "拿到送的 5 分鐘", len(received)),
+        ("started", "開始用", len(started)),
+        ("usedUp", "5 分鐘用完", len(used_up)),
+        ("paid", "付費", len(paid_after_used)),
+    ]
+    out = []
+    prev = None
+    for step, label, count in steps:
+        out.append({"step": step, "label": label, "count": count,
+                    "rate": round(count / prev, 4) if prev else None})
+        prev = count
+    return {
+        "steps": out,
+        "paidWithoutUsingUp": len(paid - used_up),
+        "note": "從 11/26 新規則上線後註冊的帳號算起；之前的帳號送的 5 點放在購買錢包、分不出來，不算進這條線。",
+    }
+
+
 def admin_growth_metrics(data=None):
     """成長與黏著（PMF 先行指標）：App 還沒上架，營收類必為 0；但留不住人，上架也不會有營收，
     所以先看『有沒有回來』而不是『有沒有付錢』。
@@ -7174,10 +7347,28 @@ def admin_growth_metrics(data=None):
             )
 
     # 啟用漏斗：註冊→撥出第一通→第一次聊上→付費（帳號層級、全部歷史）
+    # 2026-12-02 修：「註冊」原本只數 App 送的 account_bootstrapped 事件（事件常漏送，正式 8 戶只數到 1），
+    # 「付費」讀訂閱帳本卻沒排除測試帳號（數到 2 戶全是測試帳號）→ 出現「註冊 1、付費 2」。
+    # 改成：註冊＝帳號表（加上有註冊事件的帳號）扣掉測試帳號；付費也扣測試帳號，
+    # 帳號表讀得到時只算帳號表裡還在的帳號（刪掉的帳號留下的訂閱紀錄不算）。
+    excluded_ids = analytics_excluded_id_set()
+    try:
+        table_account_ids = load_admin_growth_account_ids()
+    except Exception as e:
+        log_fallback_exception("load admin account ids for growth funnel", e)
+        table_account_ids = None
+    registered_accounts = set(account_first_bootstrap)
+    if table_account_ids is not None:
+        registered_accounts |= set(table_account_ids)
+    else:
+        notes.append("這次讀不到帳號表，『註冊』先只數 App 回傳的註冊紀錄，可能偏少。")
+    registered_accounts -= excluded_ids
     paid_accounts = set()
     for row in sub_rows:
         acc = row.get("accountId")
-        if not acc:
+        if not acc or acc in excluded_ids:
+            continue
+        if table_account_ids is not None and acc not in registered_accounts:
             continue
         status = str(row.get("status") or "").strip().lower()
         plan = str(row.get("activePlan") or "").strip().lower()
@@ -7185,7 +7376,7 @@ def admin_growth_metrics(data=None):
             paid_accounts.add(acc)
 
     funnel_steps = [
-        ("registered", "註冊", len(account_first_bootstrap)),
+        ("registered", "註冊", len(registered_accounts)),
         ("firstCall", "撥出第一通", len(account_first_call)),
         ("firstChat", "第一次真的聊上", len(account_first_meaningful)),
         ("paid", "付費", len(paid_accounts)),
@@ -7202,6 +7393,13 @@ def admin_growth_metrics(data=None):
             "不代表系統壞了——App 還沒上架，這是預期中的狀態。"
         )
 
+    try:
+        free_funnel = free_minutes_funnel(load_admin_free_once_wallet_rows(), paid_accounts, analytics_excluded_id_set())
+    except Exception as e:
+        log_fallback_exception("free minutes funnel", e)
+        free_funnel = None
+        notes.append("新規則漏斗這次讀不到送分鐘的紀錄，先不顯示，不拿 0 充數。")
+
     principle_text = (
         "黏著度＝近 " + str(days) + " 天內，平均每位長輩有幾天發生過『有意義互動』（跟其他頁同一套判準："
         "通話講滿 1 分鐘或說了 3 句以上、完成視訊臉、做到提醒、家人傳話或看家庭看板等任一項）。"
@@ -7217,6 +7415,7 @@ def admin_growth_metrics(data=None):
         "stickiness": stickiness,
         "retention": retention,
         "funnel": funnel,
+        "freeMinutesFunnel": free_funnel,
         "dataRange": {"earliestEventAt": earliest_event_at, "days": data_range_days},
         "notes": notes,
         "principle": principle_text,
@@ -7484,7 +7683,7 @@ ADMIN_READ_CACHE_PATHS = {
     "/admin/accounts", "/admin/north-star", "/admin/usage", "/admin/credits", "/admin/subscription-metrics",
     "/admin/conversation-summaries", "/admin/privacy-requests", "/admin/feedback", "/admin/safety-events",
     "/admin/audit-events", "/admin/medication-adherence", "/admin/family-health", "/admin/mood-trend",
-    "/admin/bond-depth", "/admin/growth-metrics",
+    "/admin/bond-depth", "/admin/growth-metrics", "/admin/voice-diagnostics",
 }
 _ADMIN_READ_CACHE = {}
 _ADMIN_READ_CACHE_LOCK = threading.Lock()
@@ -7871,7 +8070,17 @@ def enterprise_clients_response(data=None):
     """3.6 /admin/enterprise/clients：企業客戶列表。"""
     data = data or {}
     clients = enterprise_seats.clients_overview(query=data.get("query"), status=data.get("status"))
-    return {"ok": True, "clients": clients, "count": len(clients)}
+    totals = {"issued": 0, "redeemed": 0, "unused": 0, "released": 0}
+    for client in clients:
+        for key in totals:
+            totals[key] += int((client.get("codes") or {}).get(key) or 0)
+    try:
+        recent = enterprise_seats.recent_code_redemptions(clients)
+    except Exception as exc:
+        log_fallback_exception("recent enterprise code redemptions", exc)
+        recent = []
+    return {"ok": True, "clients": clients, "count": len(clients),
+            "codesOverview": {"totals": totals, "recentRedemptions": recent}}
 
 
 def enterprise_client_save_response(data=None):
@@ -8380,11 +8589,9 @@ def default_billing_store():
             "familyDashboard": True,
             "routineReminders": True,
             "realtimeAvatar": True,
-            # 2026-11-20：一次性 5 點改成「前 7 天每天 10 分鐘、之後每週 10 分鐘」（credit_allowance.py）。
-            "signupTrialCredits": 0,
-            "freeTrialDays": credit_allowance.DEFAULT_SETTINGS["trialDays"],
-            "freeTrialDailyMinutes": credit_allowance.DEFAULT_SETTINGS["trialDailyMinutes"],
-            "freeWeeklyMinutes": credit_allowance.DEFAULT_SETTINGS["weeklyMinutes"],
+            # 2026-11-26 Edward：沒有天數概念——註冊送一次 5 分鐘，用完就訂閱或加買（credit_allowance.py）。
+            "signupTrialCredits": credit_allowance.DEFAULT_FREE_ONCE_MINUTES,
+            "freeOnceMinutes": credit_allowance.DEFAULT_FREE_ONCE_MINUTES,
             "creditMinutes": 1,
             "premiumAvatarMinutesMonthly": 0,
             # Edward 2026-07-31：免費也給 1 位家人（本人＋1＝2）。原本免費＝只有自己、
@@ -8759,12 +8966,20 @@ def json_other_credit_stores(state, account_id):
     ]
 
 
+# 2026-11-26 Edward：「每個帳號各扣各的分鐘 當然要」——家人圈共用分鐘（034）關掉。
+# 關掉時：通話只扣自己的錢包、/credits/balance 不回 familyShare、成員的 total 不含圈主分鐘、
+# capabilities.familySharedMinutes=false。資料庫那邊由 035 讓 munea_family_share_owner 一律回 null。
+FAMILY_SHARED_MINUTES = False
+
+
 def json_family_share_context(state, *, account_id, person_id=None, paid_plan=None, family_group_id=None):
     """JSON 後備的「誰是圈主」：跟資料庫 munea_family_share_owner 同一套判斷。
 
     圈主＝建圈的帳號（memberships 的 ownerAccountId）；成員＝掛在別人圈裡的帳號。
     自己有付費方案＝圈主角色（不被別人涵蓋）；掛好幾個圈取最新加入的那一個。
     """
+    if not FAMILY_SHARED_MINUTES:
+        return None
     memberships = state.get("memberships") or []
     if paid_plan:
         group = next((m.get("familyGroupId") for m in memberships
@@ -8788,15 +9003,19 @@ def json_family_share_context(state, *, account_id, person_id=None, paid_plan=No
     return None
 
 
-def ensure_free_allowance_in_store(store, *, account_id, created_at, paid_plan=None, now=None, other_stores=()):
-    """補建這個週期的免費錢包（JSON 後備；資料庫那邊是 munea_ensure_free_allowance）。回 (window, 有沒有新建)。"""
-    if paid_plan:
-        return None, False
+def ensure_free_allowance_in_store(store, *, account_id, created_at=None, paid_plan=None, now=None, other_stores=()):
+    """一次性免費 5 分鐘：沒拿過才發一次（JSON 後備；資料庫那邊是 035 的 munea_ensure_free_allowance）。
+
+    2026-11-26 Edward：沒有天數概念，註冊送一次 5 分鐘、用完就訂閱或加買。順手把 11/20 起發的
+    每日／每週錢包收掉。回 (window, 帳本有沒有改)。created_at／other_stores 留著只為了呼叫端不用改。
+    """
     now = now or datetime.now(timezone.utc)
-    used = credit_allowance.free_used_in_month([store, *list(other_stores or [])], now)
-    window = credit_allowance.allowance_window(created_at, now, credit_allowance.settings_from_env(), used)
-    if window["amount"] <= 0 or credit_allowance.find_free_wallet(store, window["period"]):
-        return window, False
+    closed = credit_allowance.close_periodic_free_wallets(store, now)
+    if paid_plan:
+        return None, closed > 0
+    window = credit_allowance.free_once_window()
+    if window["amount"] <= 0 or credit_allowance.free_once_received(store, account_id):
+        return window, closed > 0
     wallet = credit_allowance.free_wallet_for(window)
     store.setdefault("wallets", []).append(wallet)
     append_credit_transaction(
@@ -8805,9 +9024,9 @@ def ensure_free_allowance_in_store(store, *, account_id, created_at, paid_plan=N
         wallet=wallet,
         amount=window["amount"],
         source="promo",
-        reason=f"free_allowance_{window['mode']}",
-        idempotency_key=f"free-allowance:{account_id}:{window['period']}",
-        provider="munea_free_allowance",
+        reason="free_signup_once",
+        idempotency_key=f"{credit_allowance.SIGNUP_KEY_PREFIX}{account_id}",
+        provider="munea_signup",
     )
     return window, True
 
@@ -8923,7 +9142,8 @@ def json_credit_share_status(data=None, now=None):
     own_expires = included_month_info(store, now)["expiresAt"] if paid else None
     return store, {
         "allowance": credit_allowance.allowance_block(
-            window, store, now, paid_plan=paid, plan_resets_at=credit_allowance.iso_z(own_expires) if own_expires else None
+            store, now, paid_plan=paid, plan_resets_at=credit_allowance.iso_z(own_expires) if own_expires else None,
+            account_id=account_id,
         ),
         "familyShare": raw_share,
         "sharedSpendable": shared_spendable,
@@ -8959,6 +9179,9 @@ def supabase_credit_share_status(backend):
         return None
     if not isinstance(status, dict):
         return None
+    if not FAMILY_SHARED_MINUTES:
+        # 035 還沒套用時資料庫仍會回 familyShare；後端先不轉給 App、也不把圈主分鐘算進 total
+        return {**status, "familyShare": None, "sharedSpendable": 0, "names": {}}
     share = status.get("familyShare") if isinstance(status.get("familyShare"), dict) else None
     if share and share.get("role") == "member" and share.get("monthRemaining") is None:
         if ensure_owner_monthly_allowance(share):
@@ -9154,11 +9377,9 @@ def credits_refund_reversal_response(data):
 
 
 def ensure_free_signup_trial(account_id):
-    """開機／註冊時補建這個週期的免費額度（2026-11-20 起取代一次性 5 點）。
+    """開機／註冊時補發一次性免費 5 分鐘（2026-11-26 起；資料庫是 035 的 munea_ensure_free_allowance）。
 
-    前 7 天每天 10 分鐘、之後每週 10 分鐘（credit_allowance.py；資料庫是 034 的
-    munea_ensure_free_allowance）。名字沿用，account-bootstrap 不用改。冪等：一個週期一個錢包。
-    舊的一次性 5 點錢包不動，有餘額照用。
+    沒拿過才發一次，用掉不回補；11/20 以前送過 5 點的帳號算拿過。名字沿用，account-bootstrap 不用改。
     """
     account_id = str(account_id or "").strip()
     if not account_id:
@@ -9174,7 +9395,7 @@ def ensure_free_signup_trial(account_id):
         credits = float(result.get("credits") or 0)
         return {
             "ok": bool(result.get("ok")),
-            "mode": result.get("mode") or "free_signup_trial",
+            "mode": result.get("mode") or "free_once",
             "period": result.get("period"),
             "credits": credit_allowance.as_number(credits),
             "minutesApprox": credit_allowance.as_number(credits),
@@ -9414,8 +9635,8 @@ def entitlements_response(data):
         "billing": store,
         "entitlements": store["entitlements"],
         "subscription": store["subscription"],
-        # 前端靠這個決定能不能寫「爸媽不用另外付費」：後端已支援家人圈共用分鐘（034）。
-        "capabilities": {"familySharedMinutes": True},
+        # 前端靠這個決定能不能寫「爸媽不用另外付費」。2026-11-26 起分鐘各帳號各扣 → False。
+        "capabilities": {"familySharedMinutes": FAMILY_SHARED_MINUTES, "freeOnce": True},
     }
 
 
@@ -10527,11 +10748,11 @@ def reply_conv(history, char=DEFAULT_CHAR, data=None, context=None):
     if not contents:
         return localization.opening_message(context.get("locale"))
     for _ in range(4):
-        for m in ("gemini-2.5-flash", "gemini-flash-latest", "gemini-2.0-flash"):
+        for m in gemini_models.TEXT_MODELS:
             try:
                 r = eng.client.models.generate_content(
                     model=m, contents=contents,
-                    config=types.GenerateContentConfig(system_instruction=base, temperature=0.85))
+                    config=types.GenerateContentConfig(system_instruction=base))
                 # 2026-07-25（卡西法・三修③）：出口前防禦性清洗，剝掉模型偶爾漏出的
                 # <thinking>...</thinking> 內部推理標記（含殘缺情形），不等使用者真的聽到才修。
                 # has_briefing：今天到底有沒有備到天氣。沒有卻講「氣象報告說」＝
@@ -10649,13 +10870,12 @@ def quiz_questions_response(data):
     place = str(data.get("place") or "").strip()[:40]
 
     instruction = quiz_question_instruction(locale, interests, place, count)
-    for model in ("gemini-2.5-flash", "gemini-flash-latest", "gemini-2.0-flash"):
+    for model in gemini_models.TEXT_MODELS:
         try:
             r = eng.client.models.generate_content(
                 model=model,
                 contents=instruction,
                 config=types.GenerateContentConfig(
-                    temperature=0.9,
                     response_mime_type="application/json",
                 ),
             )
@@ -11312,24 +11532,23 @@ def voice_health_context_response(data):
 
 def tts_b64(text, char=DEFAULT_CHAR, locale=None):
     """用該角色的聲音（＋動物的演技開場白）把文字唸成語音，回 base64 wav。"""
+    # 2026-11-18：2.5／3.1 預覽 TTS 12/18 停用，改 3.8。3.8 會把接在句子前面的語氣說明照念
+    # （實測一句 3 秒的話變 25 秒），語氣改放 speech_metadata（見 gemini_models.synthesize_pcm）。
     c = eng.CHARS.get(char, eng.CHARS[DEFAULT_CHAR])
-    content = (c["style"] or "") + localization.speech_text(text, locale)
-    for m in ("gemini-3.1-flash-tts-preview", "gemini-2.5-flash-preview-tts"):
-        try:
-            r = eng.client.models.generate_content(
-                model=m, contents=content,
-                config=types.GenerateContentConfig(
-                    response_modalities=["AUDIO"],
-                    speech_config=types.SpeechConfig(language_code=localization.speech_language_code(locale), voice_config=types.VoiceConfig(
-                        prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=c["voice"])))))
-            pcm = r.candidates[0].content.parts[0].inline_data.data
-            buf = io.BytesIO()
-            with wave.open(buf, "wb") as w:
-                w.setnchannels(1); w.setsampwidth(2); w.setframerate(24000); w.writeframes(pcm)
-            return base64.b64encode(buf.getvalue()).decode()
-        except Exception as e:
-            log_fallback_exception(f"generate TTS audio with {m}", e)
-    return ""
+    pcm = gemini_models.synthesize_pcm(
+        eng.client,
+        localization.speech_text(text, locale),
+        c["voice"],
+        c.get("style") or "",
+        localization.speech_language_code(locale),
+    )
+    if not pcm:
+        log_fallback_exception(f"generate TTS audio with {', '.join(gemini_models.TTS_MODELS)}", RuntimeError("all_tts_models_failed"))
+        return ""
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(24000); w.writeframes(pcm)
+    return base64.b64encode(buf.getvalue()).decode()
 
 
 def decode_voice_note(data):
@@ -11600,8 +11819,10 @@ class H(BaseHTTPRequestHandler):
                 self._json_error(403, "app_key_required", "App key required")
                 return
             data = self._read_json_body()
-            # 後台寫入動作（發點數、改方案、刪帳號、月結…）→ 讀接口的 60 秒快取整個作廢，下一眼一定是新的
-            if request_path.startswith("/admin/") and request_path not in ADMIN_READ_CACHE_PATHS and request_path != "/admin/login":
+            # 後台寫入動作（發分鐘、改方案、刪帳號、月結…）→ 讀接口的 60 秒快取整個作廢，下一眼一定是新的。
+            # 只有帶對管理通行碼才清（2026-12-02）：不然拿得到 App 大門鑰匙的人就能一直清快取、讓後台每次都直打資料庫。
+            if (request_path.startswith("/admin/") and request_path not in ADMIN_READ_CACHE_PATHS
+                    and request_path != "/admin/login" and admin_authorized(self.headers)[0]):
                 admin_read_cache_clear()
             # Voice→Brain 內部通道（通話記憶）：Voice 沒有用戶的登入 token，
             # 改用共用內部密語驗證（同家人傳話簽章密語的做法），身分由 call token
@@ -11629,7 +11850,7 @@ class H(BaseHTTPRequestHandler):
             # A join code is never an authentication credential.
             # 機構端專區 /org/*（2026-10-29）同理：機構人員的身分就是登入證本身（org_staff 對照），
             # 本機／示範模式也不能放行沒登入的人——沒身分＝不知道他是哪家的人。
-            if request_path in ("/family/invitations", "/family-relays", "/push/devices", "/notifications", "/notifications/settings", "/enterprise/redeem-code") or request_path.startswith("/org/"):
+            if request_path in ("/family/invitations", "/family-relays", "/push/devices", "/notifications", "/notifications/settings", "/enterprise/redeem-code", "/family/membership") or request_path.startswith("/org/"):
                 family_auth = verify_auth_context(self.headers)
                 if not family_auth.get("ok"):
                     self._json_error(401, family_auth.get("code") or "auth_required", "Verified account token is required")
@@ -11771,6 +11992,8 @@ class H(BaseHTTPRequestHandler):
                     self._json_scheduler(org_alerts.admin_alerts_refresh_all_response(data))
             elif self.path == "/family/state":
                 self._json(family_state_response(data))
+            elif self.path == "/family/membership":
+                self._json(family_membership_response(data, actor=auth_gate.get("auth")))
             elif self.path == "/family/invitations":
                 _cip = client_ip_from_headers(self.headers, self.client_address[0] if self.client_address else "")
                 self._json(family_invitations_response(data, client_ip=_cip, actor=auth_gate.get("auth")))
@@ -11922,7 +12145,7 @@ class H(BaseHTTPRequestHandler):
                 if not ok:
                     self._json_error(403, code, "Admin token is required")
                 else:
-                    self._json(admin_contract_response("munea.admin.voice-diagnostics.v1", lambda: admin_voice_diagnostics_summary(data)))
+                    self._json(admin_cached_read("munea.admin.voice-diagnostics.v1", data, lambda: admin_voice_diagnostics_summary(data)))
             elif self.path == "/admin/notifications/drain":
                 ok, code = admin_authorized(self.headers)
                 if not ok:
