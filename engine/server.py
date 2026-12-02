@@ -7121,6 +7121,95 @@ def load_admin_growth_subscription_rows(limit=20000):
     return rows
 
 
+def load_admin_free_once_wallet_rows(limit=20000):
+    """後台『新規則漏斗』：每個帳號註冊送的那一次免費分鐘（free-once 錢包）還剩多少。
+    Supabase 全表查；失敗或沒開雲端就退回本機這一戶的帳本（本地 JSON 模式沒有多帳號概念）。"""
+    backend = data_backend()
+    fallback_reason = "primary_disabled" if not backend.enabled() else "primary_unavailable"
+    try:
+        remote_rows = backend.load_admin_free_once_wallets(limit=limit)
+        if remote_rows is not None:
+            record_admin_data_source(
+                "free_once_wallets",
+                "supabase",
+                record_count=len(remote_rows),
+                data_as_of=latest_record_timestamp(remote_rows),
+            )
+            return remote_rows
+    except Exception as e:
+        if backend.enabled() and not is_missing_table_error(e):
+            raise e
+        log_fallback_exception("load admin free-once wallets", e)
+    raw_store = read_json_file(CREDITS_STORE_PATH, {})
+    rows = []
+    if isinstance(raw_store, dict):
+        for wallet in raw_store.get("wallets") or []:
+            if wallet.get("type") == credit_allowance.FREE_WALLET_TYPE and wallet.get("period") == credit_allowance.FREE_ONCE_PERIOD:
+                rows.append({
+                    "accountId": raw_store.get("accountId"),
+                    "balance": wallet.get("balance"),
+                    "grant": (wallet.get("metadata") or {}).get("grant"),
+                    "createdAt": wallet.get("createdAt"),
+                    "updatedAt": wallet.get("updatedAt"),
+                })
+    record_admin_data_source(
+        "free_once_wallets",
+        "json",
+        record_count=len(rows),
+        data_as_of=latest_record_timestamp(rows),
+        authority="fallback",
+        degraded=True,
+        degradation_reason=fallback_reason,
+    )
+    return rows
+
+
+def free_minutes_funnel(wallet_rows, paid_accounts, excluded_ids=None):
+    """新規則漏斗（2026-11-26 起：註冊送一次 5 分鐘，用完要訂閱或加買）：
+    拿到送的分鐘 → 開始用 → 用完 → 付費。以『拿到送的分鐘』那群帳號為分母一路往下看，
+    每一關的比例都是『相對上一關』。測試帳號排除；11/26 以前的帳號那 5 點放在購買錢包，
+    分不出是送的還是買的，不算進這條線（誠實標在 note）。"""
+    excluded_ids = excluded_ids if excluded_ids is not None else set()
+    default_grant = float(credit_allowance.DEFAULT_FREE_ONCE_MINUTES)
+    received, started, used_up = set(), set(), set()
+    for row in wallet_rows or []:
+        acc = row.get("accountId")
+        if not acc or acc in excluded_ids:
+            continue
+        try:
+            grant = float(row.get("grant")) if row.get("grant") is not None else default_grant
+        except (TypeError, ValueError):
+            grant = default_grant
+        try:
+            balance = float(row.get("balance") or 0)
+        except (TypeError, ValueError):
+            balance = 0.0
+        received.add(acc)
+        if grant > 0 and balance < grant - 1e-9:
+            started.add(acc)
+        if balance <= 1e-9:
+            used_up.add(acc)
+    paid = {acc for acc in received if acc in (paid_accounts or set())}
+    paid_after_used = paid & used_up
+    steps = [
+        ("received", "拿到送的 5 分鐘", len(received)),
+        ("started", "開始用", len(started)),
+        ("usedUp", "5 分鐘用完", len(used_up)),
+        ("paid", "付費", len(paid_after_used)),
+    ]
+    out = []
+    prev = None
+    for step, label, count in steps:
+        out.append({"step": step, "label": label, "count": count,
+                    "rate": round(count / prev, 4) if prev else None})
+        prev = count
+    return {
+        "steps": out,
+        "paidWithoutUsingUp": len(paid - used_up),
+        "note": "從 11/26 新規則上線後註冊的帳號算起；之前的帳號送的 5 點放在購買錢包、分不出來，不算進這條線。",
+    }
+
+
 def admin_growth_metrics(data=None):
     """成長與黏著（PMF 先行指標）：App 還沒上架，營收類必為 0；但留不住人，上架也不會有營收，
     所以先看『有沒有回來』而不是『有沒有付錢』。
@@ -7265,6 +7354,13 @@ def admin_growth_metrics(data=None):
             "不代表系統壞了——App 還沒上架，這是預期中的狀態。"
         )
 
+    try:
+        free_funnel = free_minutes_funnel(load_admin_free_once_wallet_rows(), paid_accounts, analytics_excluded_id_set())
+    except Exception as e:
+        log_fallback_exception("free minutes funnel", e)
+        free_funnel = None
+        notes.append("新規則漏斗這次讀不到送分鐘的紀錄，先不顯示，不拿 0 充數。")
+
     principle_text = (
         "黏著度＝近 " + str(days) + " 天內，平均每位長輩有幾天發生過『有意義互動』（跟其他頁同一套判準："
         "通話講滿 1 分鐘或說了 3 句以上、完成視訊臉、做到提醒、家人傳話或看家庭看板等任一項）。"
@@ -7280,6 +7376,7 @@ def admin_growth_metrics(data=None):
         "stickiness": stickiness,
         "retention": retention,
         "funnel": funnel,
+        "freeMinutesFunnel": free_funnel,
         "dataRange": {"earliestEventAt": earliest_event_at, "days": data_range_days},
         "notes": notes,
         "principle": principle_text,
@@ -7934,7 +8031,17 @@ def enterprise_clients_response(data=None):
     """3.6 /admin/enterprise/clients：企業客戶列表。"""
     data = data or {}
     clients = enterprise_seats.clients_overview(query=data.get("query"), status=data.get("status"))
-    return {"ok": True, "clients": clients, "count": len(clients)}
+    totals = {"issued": 0, "redeemed": 0, "unused": 0, "released": 0}
+    for client in clients:
+        for key in totals:
+            totals[key] += int((client.get("codes") or {}).get(key) or 0)
+    try:
+        recent = enterprise_seats.recent_code_redemptions(clients)
+    except Exception as exc:
+        log_fallback_exception("recent enterprise code redemptions", exc)
+        recent = []
+    return {"ok": True, "clients": clients, "count": len(clients),
+            "codesOverview": {"totals": totals, "recentRedemptions": recent}}
 
 
 def enterprise_client_save_response(data=None):

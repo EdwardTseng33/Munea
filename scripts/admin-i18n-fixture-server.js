@@ -227,7 +227,40 @@ const payloads = {
   "/admin/family-health": { ok: true, windowDays: 30, totals: {}, daily: [], households: [] },
   "/admin/mood-trend": { ok: true, windowDays: 30, totals: {}, daily: [], people: [] },
   "/admin/bond-depth": { ok: true, windowDays: 30, stuckDays: 14, totals: {}, stages: {}, people: [] },
-  "/admin/growth-metrics": { ok: true, windowDays: 30, stickiness: {}, retention: [], funnel: [] },
+  "/admin/growth-metrics": {
+    ok: true, windowDays: 30, stickiness: {}, retention: [],
+    funnel: [
+      { step: "registered", label: "註冊", count: 24, rate: null },
+      { step: "firstCall", label: "撥出第一通", count: 15, rate: 0.625 },
+      { step: "firstChat", label: "第一次真的聊上", count: 11, rate: 0.7333 },
+      { step: "paid", label: "付費", count: 2, rate: 0.1818 },
+    ],
+    freeMinutesFunnel: {
+      steps: [
+        { step: "received", label: "拿到送的 5 分鐘", count: 12, rate: null },
+        { step: "started", label: "開始用", count: 8, rate: 0.6667 },
+        { step: "usedUp", label: "5 分鐘用完", count: 3, rate: 0.375 },
+        { step: "paid", label: "付費", count: 1, rate: 0.3333 },
+      ],
+      paidWithoutUsingUp: 1,
+    },
+  },
+  "/admin/enterprise/clients": {
+    ok: true, count: 2,
+    clients: [
+      { id: "c1", name: "示範長照據點 A", contractStart: "2026-11-01", contractEnd: "2027-04-30", seatQuota: 20, activeSeats: 6, statusLight: "ok", estimatedMonthlyTwd: 2994,
+        codes: { issued: 10, redeemed: 6, unused: 4, released: 0, lastRedeemedAt: "2026-12-01T06:20:00Z" } },
+      { id: "c2", name: "示範社區關懷站 B", contractStart: "2026-12-01", contractEnd: "2027-05-31", seatQuota: 10, activeSeats: 0, statusLight: "ok", estimatedMonthlyTwd: 0,
+        codes: { issued: 5, redeemed: 0, unused: 5, released: 0, lastRedeemedAt: null } },
+    ],
+    codesOverview: {
+      totals: { issued: 15, redeemed: 6, unused: 9, released: 0 },
+      recentRedemptions: [
+        { clientId: "c1", clientName: "示範長照據點 A", siteLabel: "二樓日照", redeemedAt: "2026-12-01T06:20:00Z", codeTail: "78", status: "active" },
+        { clientId: "c1", clientName: "示範長照據點 A", siteLabel: "", redeemedAt: "2026-11-28T02:05:00Z", codeTail: "13", status: "active" },
+      ],
+    },
+  },
 };
 
 for (const [endpoint, payload] of Object.entries(payloads)) {

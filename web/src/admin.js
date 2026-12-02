@@ -871,15 +871,26 @@
       pending.push(()=>retentionChart($("gr-retention"), retPts));
     }
 
-    const funnelMax=funnel.length?Math.max(1,...funnel.map((s)=>s.count||0)):1;
-    html+=card("啟用漏斗", "註冊 → 撥出第一通 → 第一次聊上 → 付費 · 看全部歷史，不受上面「近 N 天」限制", funnel.length?`<div class="bars-list">${funnel.map((s)=>{
-      const w=funnelMax?Math.round((s.count||0)/funnelMax*100):0;
+    html+=card("啟用漏斗", "註冊 → 撥出第一通 → 第一次聊上 → 付費 · 看全部歷史，不受上面「近 N 天」限制", funnel.length?funnelBars(funnel):emptyBox("還沒有帳號註冊——開始開放使用後這裡會出現。"));
+    // 新規則漏斗（2026-12-02）：11/26 起註冊只送一次 5 分鐘，用完要訂閱或加買——
+    // 這條線直接回答「送的 5 分鐘有沒有把人帶到付費」。後端讀不到時回 null，不畫假 0。
+    const ff=g.freeMinutesFunnel;
+    if(ff&&Array.isArray(ff.steps)){
+      const got=(ff.steps.find((s)=>s.step==="received")||{}).count||0;
+      const extra=ff.paidWithoutUsingUp?`<p class="card-foot muted small">另有 ${n(ff.paidWithoutUsingUp)} 戶還沒用完送的分鐘就先付費，沒算進最後一關。</p>`:"";
+      html+=card("新規則漏斗", "拿到送的 5 分鐘 → 開始用 → 用完 → 付費 · 只算 11/26 新規則上線後註冊的帳號", got?funnelBars(ff.steps)+extra:emptyBox("新規則上線後還沒有人拿到送的 5 分鐘——有人註冊後這裡就會出現。"));
+    }
+    return html;
+  }
+  // 漏斗長條：0 戶不畫成空灰條（看起來像壞掉），改用虛線軌道＋「尚未開始」講清楚是還沒發生
+  function funnelBars(steps){
+    const max=steps.length?Math.max(1,...steps.map((s)=>s.count||0)):1;
+    return `<div class="bars-list">${steps.map((s)=>{
+      const w=Math.round((s.count||0)/max*100);
       const zero=!(s.count||0);
-      // 0 戶不畫成空灰條（看起來像壞掉），改用虛線軌道＋「尚未開始」講清楚是還沒發生
       const rateTxt=zero?`<span class="bl-sub">尚未開始</span>`:(s.rate==null?"":`<span class="bl-sub">相對上一關 ${pct(s.rate)}</span>`);
       return `<div class="bl"><div class="bl-top"><span class="bl-name">${esc(s.label)}</span><span class="bl-val${zero?" is-zero":""}">${n(s.count)} 戶${rateTxt}</span></div><div class="track${zero?" is-empty":""}">${zero?"":`<div class="fill" style="width:${w}%"></div>`}</div></div>`;
-    }).join("")}</div>`:emptyBox("還沒有帳號註冊——開始開放使用後這裡會出現。"));
-    return html;
+    }).join("")}</div>`;
   }
 
   function renderSubscription(){
@@ -1219,6 +1230,33 @@
       });
       html+=`<div class="card tbl-card"><div class="card-head"><div><h3>企業客戶列表</h3><div class="card-note">共 ${clients.length} 家 · 逾期未付以紅色標示</div></div>${addBtn}</div>${tableHTML(["公司","合約期間","席次(已啟用／上限)","狀態","本月預估","累計欠款",""], rows, rowClasses)}</div>`;
       html+=`<div id="entClientActionNote"></div>`;
+      html+=entCodesOverviewCard(clients, (c.data||{}).codesOverview);
+    }
+    return html;
+  }
+  // 開通碼總覽（2026-12-02）：全平台一眼看出「碼發出去了、有沒有人真的打開」。
+  // 只顯示公司、據點、時間、碼的末兩碼——長輩姓名電話與完整開通碼不上這張卡。
+  function entCodesOverviewCard(clients, ov){
+    const withCodes=clients.filter((x)=>Number((x.codes||{}).issued||0)>0);
+    const t=(ov&&ov.totals)||{issued:0,redeemed:0,unused:0,released:0};
+    if(!withCodes.length) return card("開通碼總覽","每家機構的開通碼發了幾組、幾組有人開通",emptyBox("還沒有發過開通碼——在機構明細頁按「產生開通碼」後，這裡會統計用了幾組。"));
+    const live=Number(t.issued||0)-Number(t.released||0);
+    const rate=live>0?Number(t.redeemed||0)/live:null;
+    let html="";
+    const rows=withCodes.map((x)=>{
+      const k=x.codes||{};
+      return [
+        `<b>${esc(x.name||"–")}</b>`,
+        `<b class="num">${n(k.issued||0)}</b>`,
+        `<b class="num">${n(k.redeemed||0)}</b>`,
+        `<span class="num${Number(k.unused||0)?" warn-text":""}">${n(k.unused||0)}</span>`,
+        k.lastRedeemedAt?`<span class="small">${esc(fmtTime(k.lastRedeemedAt))}</span>`:`<span class="muted small">還沒有人開通</span>`,
+      ];
+    });
+    html+=`<div class="card tbl-card"><div class="card-head"><div><h3>開通碼總覽</h3><div class="card-note">${esc(`已發 ${n(t.issued||0)} 組 · 已開通 ${n(t.redeemed||0)} 組${rate==null?"":`（${pct(rate)}）`} · 還沒人用 ${n(t.unused||0)} 組 · 已收回 ${n(t.released||0)} 組`)}</div><div class="card-note">只算開通碼發的席次，Email 邀請的不算</div></div></div>${tableHTML(["機構","已發","已開通","還沒人用","最近一次開通"], rows)}</div>`;
+    const recent=(ov&&ov.recentRedemptions)||[];
+    if(recent.length){
+      html+=card("最近開通","全平台最近幾次有人輸入開通碼",`<div class="rows">${recent.map((r)=>`<div class="row-item"><div class="ri-body"><div class="ri-title">${esc(r.clientName||"–")}${r.siteLabel?` <span class="muted small">· ${esc(r.siteLabel)}</span>`:""}</div><div class="ri-meta">${esc(fmtTime(r.redeemedAt))}${r.codeTail?` · 碼尾 ${esc(r.codeTail)}`:""}</div></div></div>`).join("")}</div>`);
     }
     return html;
   }

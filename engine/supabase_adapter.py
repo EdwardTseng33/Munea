@@ -1575,6 +1575,27 @@ class SupabaseAdapter:
             "updatedAt": row.get("updated_at"),
         } for row in rows or []]
 
+    def load_admin_free_once_wallets(self, limit=20000):
+        """後台『新規則漏斗』：每個帳號註冊送的那一次 5 分鐘（035 起的 free_allowance／free-once 錢包）
+        現在還剩多少。只取漏斗要的欄位；送多少記在 metadata.grant（沒有就由呼叫端用預設 5 分鐘）。"""
+        if not self.enabled():
+            return None
+        limit = max(1, min(50000, int(limit or 20000)))
+        rows = self._select("credit_wallets", {
+            "select": "account_id,balance,metadata,created_at,updated_at",
+            "wallet_type": "eq.free_allowance",
+            "period": "eq.free-once",
+            "order": "created_at.asc",
+            "limit": str(limit),
+        })
+        return [{
+            "accountId": row.get("account_id"),
+            "balance": row.get("balance"),
+            "grant": (row.get("metadata") or {}).get("grant"),
+            "createdAt": row.get("created_at"),
+            "updatedAt": row.get("updated_at"),
+        } for row in rows or []]
+
     def load_enterprise_invoices(self, client_id=None, limit=200):
         """唯讀：企業請款單清單／單一公司請款單。寫入（產出請款單、標已寄出／已入帳）
         屬 engine/enterprise_billing.py 的責任，這裡只給 enterprise_seats.py 的鐵律 2
