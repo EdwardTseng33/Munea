@@ -20,6 +20,7 @@ I18N_DIR = os.path.join(HERE, "health_i18n")
 DEFAULT_LOCALE = "zh-TW"
 
 _cache = {}
+KNOWN_OVERLAY_LOCALES = ("ja", "en", "es")
 
 
 def normalize(locale):
@@ -27,7 +28,13 @@ def normalize(locale):
     if not raw or raw.lower().startswith("zh"):
         return DEFAULT_LOCALE
     short = raw.split("-")[0].lower()
-    return short if short in ("ja", "en", "es") else raw
+    if short in KNOWN_OVERLAY_LOCALES:
+        return short
+    # 不認得的語系照舊原樣回給呼叫端（它們靠「不是 zh-TW」判斷走疊層），
+    # 但這個值會拿去拼資料夾路徑，所以只准英數字和連字號；其他樣子的一律當成主庫語系。
+    if len(raw) <= 24 and all(ch.isascii() and (ch.isalnum() or ch == "-") for ch in raw):
+        return raw
+    return DEFAULT_LOCALE
 
 
 def overlay(locale):
@@ -35,6 +42,8 @@ def overlay(locale):
     loc = normalize(locale)
     if loc == DEFAULT_LOCALE:
         return None
+    if loc not in KNOWN_OVERLAY_LOCALES:
+        return None                          # 沒有這一國的疊層：不碰檔案、不佔快取（結果同「讀不到」）
     if loc not in _cache:
         try:
             with open(os.path.join(I18N_DIR, loc, "topics.json"), encoding="utf-8") as f:
