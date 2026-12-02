@@ -11934,6 +11934,11 @@ ADMIN_POST_ROUTES = {
 }
 
 
+def dev_page_capture_allowed():
+    """畫面存檔接口只給本機開發用：雲端環境一定有設 MUNEA_APP_KEY，設了就關。"""
+    return not os.environ.get("MUNEA_APP_KEY", "").strip()
+
+
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -12352,6 +12357,10 @@ class H(BaseHTTPRequestHandler):
                 self._json(response)
             elif self.path == "/dev/page-capture":
                 # 本機開發用：把前端傳來的畫面 HTML 原樣存檔（僅綁 127.0.0.1、不對外）
+                # 2026-12-02：雲端環境（有設大門鑰匙）一律當作沒有這個接口，不在主機上寫任何檔。
+                if not dev_page_capture_allowed():
+                    self._json_error(404, "not_found", "Not found")
+                    return
                 name = "".join(ch for ch in str(data.get("name") or "page") if ch.isalnum() or ch in "-_")[:40]
                 cap_dir = os.path.join(os.path.dirname(HERE), ".design-sync", "captures")
                 os.makedirs(cap_dir, exist_ok=True)
