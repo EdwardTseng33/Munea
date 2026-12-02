@@ -7164,6 +7164,27 @@ def load_admin_free_once_wallet_rows(limit=20000):
     return rows
 
 
+def load_admin_growth_account_ids(limit=20000):
+    """後台『啟用漏斗』的註冊數：帳號表裡有幾個帳號（只取 id）。Supabase 不可用時回 None，
+    呼叫端退回只數註冊事件並老實標註；本機 JSON 模式回本機這一戶。"""
+    backend = data_backend()
+    try:
+        remote_ids = backend.load_admin_account_ids(limit=limit)
+        if remote_ids is not None:
+            record_admin_data_source("accounts", "supabase", record_count=len(remote_ids))
+            return remote_ids
+    except Exception as e:
+        if backend.enabled() and not is_missing_table_error(e):
+            raise e
+        log_fallback_exception("load admin account ids", e)
+    if backend.enabled():
+        return None
+    raw_store = read_json_file(BILLING_STORE_PATH, {})
+    if isinstance(raw_store, dict) and raw_store.get("accountId"):
+        return [raw_store.get("accountId")]
+    return []
+
+
 def free_minutes_funnel(wallet_rows, paid_accounts, excluded_ids=None):
     """新規則漏斗（2026-11-26 起：註冊送一次 5 分鐘，用完要訂閱或加買）：
     拿到送的分鐘 → 開始用 → 用完 → 付費。以『拿到送的分鐘』那群帳號為分母一路往下看，
@@ -7326,10 +7347,28 @@ def admin_growth_metrics(data=None):
             )
 
     # 啟用漏斗：註冊→撥出第一通→第一次聊上→付費（帳號層級、全部歷史）
+    # 2026-12-02 修：「註冊」原本只數 App 送的 account_bootstrapped 事件（事件常漏送，正式 8 戶只數到 1），
+    # 「付費」讀訂閱帳本卻沒排除測試帳號（數到 2 戶全是測試帳號）→ 出現「註冊 1、付費 2」。
+    # 改成：註冊＝帳號表（加上有註冊事件的帳號）扣掉測試帳號；付費也扣測試帳號，
+    # 帳號表讀得到時只算帳號表裡還在的帳號（刪掉的帳號留下的訂閱紀錄不算）。
+    excluded_ids = analytics_excluded_id_set()
+    try:
+        table_account_ids = load_admin_growth_account_ids()
+    except Exception as e:
+        log_fallback_exception("load admin account ids for growth funnel", e)
+        table_account_ids = None
+    registered_accounts = set(account_first_bootstrap)
+    if table_account_ids is not None:
+        registered_accounts |= set(table_account_ids)
+    else:
+        notes.append("這次讀不到帳號表，『註冊』先只數 App 回傳的註冊紀錄，可能偏少。")
+    registered_accounts -= excluded_ids
     paid_accounts = set()
     for row in sub_rows:
         acc = row.get("accountId")
-        if not acc:
+        if not acc or acc in excluded_ids:
+            continue
+        if table_account_ids is not None and acc not in registered_accounts:
             continue
         status = str(row.get("status") or "").strip().lower()
         plan = str(row.get("activePlan") or "").strip().lower()
@@ -7337,7 +7376,7 @@ def admin_growth_metrics(data=None):
             paid_accounts.add(acc)
 
     funnel_steps = [
-        ("registered", "註冊", len(account_first_bootstrap)),
+        ("registered", "註冊", len(registered_accounts)),
         ("firstCall", "撥出第一通", len(account_first_call)),
         ("firstChat", "第一次真的聊上", len(account_first_meaningful)),
         ("paid", "付費", len(paid_accounts)),
