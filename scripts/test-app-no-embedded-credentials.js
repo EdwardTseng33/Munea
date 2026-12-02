@@ -25,9 +25,7 @@ for (const file of tracked) {
   let text;
   try { text = read(file); } catch (error) { continue; }
   // 中繼站設定檔的固定帳密寫法（user=名字:密碼）；從變數帶入的 ${…} 不算
-  if (/\.sh$/.test(file)) expect(!/^user=[^$
-:]+:[^$
-]+$/m.test(text), `${file} 把中繼站帳密直接寫在開機腳本裡`);
+  if (/\.sh$/.test(file)) expect(!/^user=[^$\n:]+:[^$\n]+$/m.test(text), `${file} 把中繼站帳密直接寫在開機腳本裡`);
   expect(!INLINE_TURN_CREDENTIAL.test(text), `${file} 把中繼站帳密直接寫在程式裡（要從總機臨時帳密或環境變數拿）`);
 }
 
