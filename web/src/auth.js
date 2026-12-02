@@ -202,7 +202,9 @@
     if (window.supabase && typeof window.supabase.createClient === 'function') {
       return window.supabase.createClient;
     }
-    if (!cfg.sdkUrl) return null;
+    // 2026-12-02：登入套件已跟著 App 打包（index.html 先載入 src/vendor/…，上面那行就拿得到）。
+    // 這裡只留給本機開發用的同站路徑；外部網址一律不載入、不執行。
+    if (!cfg.sdkUrl || /^(https?:)?\/\//i.test(String(cfg.sdkUrl))) return null;
     try {
       const mod = await import(cfg.sdkUrl);
       return mod.createClient || (mod.default && mod.default.createClient) || null;
