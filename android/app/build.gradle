@@ -15,7 +15,8 @@ android {
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
             // 2026-10-30：再剔除舊真人臉素材（web/flashhead/ 約 10MB）與它的測試頁——寧寧已改手機插畫臉，
             // 只有開發用 munea.remoteFace=1 才會接雲端真人臉；跟 scripts/ios-archive.sh 的剔除清單同步。
-            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~:<dir>flashhead:flashhead-live-test.html'
+            // 2026-12-02（資安檢測 F2）：後台頁、機構頁、測試頁與它們的素材也不進安裝包（這裡比對的是檔名，不是路徑）。
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~:<dir>flashhead:flashhead-live-test.html:admin.html:admin.js:admin.css:admin-*:org.html:org.js:org.css:org-portal.html:selftest.html:live-voice-test.html:demo-face-local.html:<dir>demo-assets'
         }
     }
     buildTypes {
