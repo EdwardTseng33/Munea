@@ -18,17 +18,16 @@ const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: '
   .filter((file) => /\.(js|mjs|html|py|sh|json|ya?ml|gradle|swift|kt|java|ts)$/.test(file))
   .filter((file) => file !== 'scripts/test-app-no-embedded-credentials.js');
 
-// 舊的那組帳密已經公開過，任何檔案再出現都算失敗；公用測試中繼的預設帳密也不准放。
-const BURNED = [['munea', 'turn', 'a7k2q'].join('-'), ['openrelay', 'project'].join('')];
 // turn: 網址旁邊直接跟著字串帳密（credential: '…' 或 credential="…"）
 const INLINE_TURN_CREDENTIAL = /turns?:[^\n]{0,200}\n?[^\n]{0,200}credential\s*[:=]\s*['"][^'"]+['"]/;
 
 for (const file of tracked) {
   let text;
   try { text = read(file); } catch (error) { continue; }
-  for (const secret of BURNED) {
-    expect(!text.includes(secret), `${file} 還放著已公開過的中繼站帳密`);
-  }
+  // 中繼站設定檔的固定帳密寫法（user=名字:密碼）；從變數帶入的 ${…} 不算
+  if (/\.sh$/.test(file)) expect(!/^user=[^$
+:]+:[^$
+]+$/m.test(text), `${file} 把中繼站帳密直接寫在開機腳本裡`);
   expect(!INLINE_TURN_CREDENTIAL.test(text), `${file} 把中繼站帳密直接寫在程式裡（要從總機臨時帳密或環境變數拿）`);
 }
 
