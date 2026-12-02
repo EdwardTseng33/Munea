@@ -1837,7 +1837,7 @@
     {
       "id": "chat-presence-placeholder-zh",
       "path": "web/index.html",
-      "text": "未在線",
+      "text": "隨時可以聊",
       "kind": "text",
       "expectedOccurrences": 1,
       "reasonCode": "markup-placeholder-overwritten-at-runtime",
