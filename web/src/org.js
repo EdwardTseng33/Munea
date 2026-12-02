@@ -399,6 +399,7 @@
       if (!this.loaded) {
         await loadScript('src/auth-config.js');
         pinAuthConfig();
+        await loadScript('src/vendor/supabase-js-2.45.4/supabase.js');   // 登入套件放本站，不從外部網站載入（2026-12-02）
         await loadScript('src/auth.js');
         this.loaded = true;
       }

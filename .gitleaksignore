@@ -5,3 +5,8 @@
 # 本來就跟著 App 發到每支手機上，不是後台鑰匙）。下一筆已經拿掉這份、改跟 store.js 借 window.MuneaAppKey；
 # 這把碼寫死在 App 裡本身是資安預檢 D3 的改善項目，另案處理。
 b45a5ded5ef890e7545a6bb6db3fd1a481bab92b:web/src/notify.js:generic-api-key:11
+#
+# 2026-12-02：登入套件 supabase-js 2.45.4 打包進 App（web/src/vendor/）。掃描把壓縮過的程式碼裡
+# 「fetchWithAuth=t.resolveHeadersConstructor…」這個函式名當成鑰匙——是誤判，不是鑰匙。
+# 這個檔的內容由 scripts/test-auth-sdk-vendored.js 用雜湊釘住，被改一個字測試就會紅。
+a693d74d1274333eb2dcb3dec868602f35397b9f:web/src/vendor/supabase-js-2.45.4/supabase.js:generic-api-key:1
