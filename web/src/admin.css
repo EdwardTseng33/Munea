@@ -875,3 +875,7 @@ tr.tr-overdue { background: var(--danger-soft); }
 .vh-fails { display: grid; gap: 6px; }
 .vh-fail { display: flex; justify-content: space-between; gap: 12px; padding: 8px 12px; background: var(--cream); border-radius: var(--radius-sm); }
 .vh-fail code, .ri-title code { font-size: .85rem; color: var(--ink-2); overflow-wrap: anywhere; }
+
+/* 2026-12-02 後台第二輪：新規則漏斗註腳、開通碼還沒人用 */
+.card-foot{margin:12px 0 0;line-height:1.6}
+.warn-text{color:var(--warn-fg);font-weight:700}
