@@ -1230,10 +1230,18 @@ function isPackagedApp() {
     return !/^https?:$/.test(location.protocol);
   } catch (e) { return false; }
 }
+// 開發捷徑（網址參數或本機設定改連線位置）只給開發包與一般瀏覽器用；上架的 App 一律不認
+// （資安檢測 F4，2026-12-02）。開發包＝有 MUNEA_DEV_CONFIG.enabled，正式包沒有這塊設定。
+function devShortcutsAllowed() {
+  try {
+    const dev = window.MUNEA_DEV_CONFIG || {};
+    return dev.enabled === true || !isPackagedApp();
+  } catch (e) { return false; }
+}
 // 引擎住址：①設過 munea.brainUrl 優先 ②真機沒設→走雲端正式 ③一般網頁（本機/區網有引擎同源）→相對路徑照舊
 function brainURL(path) {
   try {
-    const b = localStorage.getItem('munea.brainUrl');
+    const b = devShortcutsAllowed() ? localStorage.getItem('munea.brainUrl') : null;
     if (b) return b.replace(/\/$/, '') + path;
     if (b === '' ) return path;                 // 明確設空字串＝強制走同源（開發用）
     const dev = window.MUNEA_DEV_CONFIG || {};  // 開發包釘測試機（同 voiceUrl 那條線、正式包沒這塊設定）
@@ -3315,7 +3323,7 @@ function getLiveVoiceUrl() {
     const cfg = developerConfig();
     if (isDeveloperBypassAllowed() && cfg.voiceUrl) return String(cfg.voiceUrl);
   } catch (e) {}
-  try { const u = localStorage.getItem('munea.liveVoiceUrl'); if (u !== null) return u; } catch (e) {}
+  try { const u = devShortcutsAllowed() ? localStorage.getItem('munea.liveVoiceUrl') : null; if (u !== null) return u; } catch (e) {}
   return LIVE_VOICE_URL_DEFAULT;
 }
 // ===== 撥號前連線暖身 · 第一階段（2026-07-16 Edward「撥號前暖機 接續推進」）=====
@@ -3382,7 +3390,7 @@ function getAvatarUrl() {
   }
   if (!remoteFaceEnabled()) return '';
   try {
-    const raw = localStorage.getItem('munea.avatarUrl');
+    const raw = devShortcutsAllowed() ? localStorage.getItem('munea.avatarUrl') : null;
     if (raw !== null) {
       const u = raw.replace(/\/$/, '');
       // 舊版曾把臨時 GLOWS 門牌寫進 localStorage；升版後要自動回到新主卡。
@@ -3592,17 +3600,11 @@ const Avatar = {
     try {
       // 連線路線（7/9 手機實測補強）：家用網路直連即可；手機行動網路（5G/4G）常要走「中繼站」轉一手
       // 中繼＝公開測試中繼（正式上線換自家帳號的中繼、一行換）；munea.avatarRelay=1 可強制全走中繼（診斷用）
+      // 2026-12-02（資安檢測 F1）：App 裡不再放任何中繼站帳密。中繼站一律用總機發的臨時帳密
+      // （每通 2 分鐘有效，CallControl.active.ice_servers）；總機沒發就只剩直連。
+      // 擬真臉重啟時的做法寫在 docs/擬真人臉-技術架構保留文件-2026-10-28.md「中繼站」一節。
       const legacyIceServers = [
         { urls: 'stun:stun.l.google.com:19302' },
-        // 自架可靠中繼站（GCP coturn · 34.81.102.52 · 2026-07-10 Edward 選 B、已實測能轉接）——手機行動網路優先走這台、穩
-        { urls: ['turn:34.81.102.52:3478?transport=udp', 'turn:34.81.102.52:3478?transport=tcp'],
-          username: 'muneaturn', credential: 'munea-turn-a7k2q' },
-        // 443 偽裝門（2026-07-11 治「第一通線路 failed」）：走大家都不擋的 443 端口——雲端側開門後生效、開之前這兩條只是白試一下無害
-        { urls: ['turn:34.81.102.52:443?transport=tcp', 'turn:34.81.102.52:443?transport=udp'],
-          username: 'muneaturn', credential: 'munea-turn-a7k2q' },
-        // 免費公用中繼＝備援（自架的萬一掛了還有得用）
-        { urls: ['turn:openrelay.metered.ca:80', 'turn:openrelay.metered.ca:443', 'turn:openrelay.metered.ca:443?transport=tcp'],
-          username: 'openrelayproject', credential: 'openrelayproject' },
       ];
       const leaseIceServers = CallControl.active && CallControl.active.ice_servers;
       const iceServers = Array.isArray(leaseIceServers) && leaseIceServers.length ? leaseIceServers : legacyIceServers;
@@ -9566,9 +9568,10 @@ function setupCriticalConsentControls() {
 document.addEventListener('DOMContentLoaded', setupCriticalConsentControls);
 
 function init() {
-  if (new URLSearchParams(location.search).get('debug')) document.body.classList.add('debug');
   // 體驗捷徑：網址帶 ?voiceUrl= / ?avatarUrl= → 寫進本機設定後生效（一鍵體驗 bat 用）
-  try {
+  // 上架的 App 不認任何網址捷徑（devShortcutsAllowed，資安檢測 F4）
+  if (devShortcutsAllowed()) try {
+    if (new URLSearchParams(location.search).get('debug')) document.body.classList.add('debug');
     const _q = new URLSearchParams(location.search);
     if (_q.get('voiceUrl') !== null) localStorage.setItem('munea.liveVoiceUrl', _q.get('voiceUrl'));
     if (_q.get('avatarUrl') !== null) localStorage.setItem('munea.avatarUrl', _q.get('avatarUrl'));
