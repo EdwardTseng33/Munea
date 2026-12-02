@@ -8,8 +8,10 @@
 // 用法：MODE=new node expr-live-call-video.js <App 網址> <輸出資料夾> <聲音.wav>
 const { spawn, execFileSync } = require('node:child_process');
 const fs = require('node:fs'); const path = require('node:path'); const os = require('node:os');
+const { localPort, localDebuggerUrl, jpegFromBase64, framePath, finiteNumber } = require('./cdp-local.js');
 const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
-const [URL, OUTDIR, WAV, PORT = '9391'] = process.argv.slice(2);
+const [URL, OUTDIR, WAV, PORT_ARG = '9391'] = process.argv.slice(2);
+const PORT = localPort(PORT_ARG);
 // 三輪（秒，原聲時間）＋語音主機規則算出的表情與送出時間（從該輪開頭算）；輪與輪之間留 1.4 秒＝換對方講
 // evt＝engine/face_expression.py 對這句話會送的事件（test 裡驗過同樣的規則）
 const TURNS = [
@@ -38,15 +40,15 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   for (let i = 0; i < 80; i++) { try { const l = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json(); target = l.find(t => t.type === 'page'); if (target) break; } catch (e) {} await sleep(250); }
   if (!target) throw new Error('Chrome never came up');
   console.log('stage chrome up');
-  const ws = new WebSocket(target.webSocketDebuggerUrl); await new Promise(r => ws.addEventListener('open', r));
+  const ws = new WebSocket(localDebuggerUrl(target, PORT)); await new Promise(r => ws.addEventListener('open', r));
   let id = 0; const pending = new Map(); const errors = []; const frames = []; const netFails = [];
   ws.addEventListener('message', ev => { const m = JSON.parse(ev.data);
     if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); }
     if (m.method === 'Runtime.exceptionThrown') errors.push('EXC ' + JSON.stringify(m.params.exceptionDetails.exception && m.params.exceptionDetails.exception.description || m.params.exceptionDetails.text).slice(0, 240));
     if (m.method === 'Network.responseReceived' && m.params.response.status >= 400) netFails.push(m.params.response.status + ' ' + m.params.response.url);
     if (m.method === 'Page.screencastFrame') {
-      const n = frames.length; const f = path.join(OUTDIR, 'frames', String(n).padStart(5, '0') + '.jpg');
-      fs.writeFileSync(f, Buffer.from(m.params.data, 'base64')); frames.push({ f, ts: m.params.metadata.timestamp });
+      const n = frames.length; const f = framePath(path.join(OUTDIR, 'frames'), n);
+      fs.writeFileSync(f, jpegFromBase64(m.params.data)); frames.push({ f, ts: finiteNumber(m.params.metadata.timestamp, 0, 1e12) });
       send('Page.screencastFrameAck', { sessionId: m.params.sessionId }).catch(() => {});
     }
   });
@@ -138,7 +140,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const list = frames.map((fr, i) => `file '${fr.f.replace(/\\/g, '/')}'\nduration ${((i + 1 < frames.length ? frames[i + 1].ts : tEnd) - fr.ts).toFixed(4)}`).join('\n') + `\nfile '${frames[frames.length - 1].f.replace(/\\/g, '/')}'\n`;
   fs.writeFileSync(path.join(OUTDIR, 'frames.txt'), list);
   const totalS = tEnd - t0, outPcm = Buffer.alloc(Math.ceil(totalS * sr) * 2);
-  result.audioStarts.forEach((a, i) => { const seg = Buffer.from(segs[i], 'base64'); const o = Math.max(0, Math.round((a.wall - t0) * sr)) * 2; seg.copy(outPcm, o, 0, Math.min(seg.length, outPcm.length - o)); });
+  result.audioStarts.forEach((a, i) => { const seg = Buffer.from(segs[i], 'base64'); const o = Math.min(outPcm.length, Math.max(0, Math.round((finiteNumber(a.wall, 0, 1e12) - t0) * sr)) * 2); seg.copy(outPcm, o, 0, Math.min(seg.length, outPcm.length - o)); });
   const hdr = Buffer.alloc(44); hdr.write('RIFF', 0); hdr.writeUInt32LE(36 + outPcm.length, 4); hdr.write('WAVEfmt ', 8); hdr.writeUInt32LE(16, 16); hdr.writeUInt16LE(1, 20); hdr.writeUInt16LE(1, 22); hdr.writeUInt32LE(sr, 24); hdr.writeUInt32LE(sr * 2, 28); hdr.writeUInt16LE(2, 32); hdr.writeUInt16LE(16, 34); hdr.write('data', 36); hdr.writeUInt32LE(outPcm.length, 40);
   fs.writeFileSync(path.join(OUTDIR, 'audio.wav'), Buffer.concat([hdr, outPcm]));
   const meta = { frames: frames.length, seconds: +totalS.toFixed(2), captureFps: +(frames.length / totalS).toFixed(1), analyzer: result.stats,

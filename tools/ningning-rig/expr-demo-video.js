@@ -5,10 +5,12 @@
 // 用法：MODE=new node expr-demo-video.js <App 網址> <輸出資料夾> <track.json> [除錯埠]
 const { spawn } = require('node:child_process');
 const fs = require('node:fs'); const path = require('node:path'); const os = require('node:os');
+const { localPort, localDebuggerUrl, jpegFromBase64, framePath, sanitizeTrack } = require('./cdp-local.js');
 const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
-const [URL, OUTDIR, TRACK, PORT = '9381'] = process.argv.slice(2);
+const [URL, OUTDIR, TRACK, PORT_ARG = '9381'] = process.argv.slice(2);
+const PORT = localPort(PORT_ARG);
 const MODE = process.env.MODE || 'new';
-const T = JSON.parse(fs.readFileSync(TRACK, 'utf8'));
+const T = sanitizeTrack(JSON.parse(fs.readFileSync(TRACK, 'utf8')));
 const FPS = T.fps, FRAME_MS = 1000 / FPS;
 // 她這一輪的開始與結束（秒，聲音時間）；中間短停頓仍算她在講
 const TURN = [0.6, 15.45];
@@ -24,7 +26,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   let target = null;
   for (let i = 0; i < 80; i++) { try { const l = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json(); target = l.find(t => t.type === 'page'); if (target) break; } catch (e) {} await sleep(250); }
   if (!target) throw new Error('Chrome never came up');
-  const ws = new WebSocket(target.webSocketDebuggerUrl); await new Promise(r => ws.addEventListener('open', r));
+  const ws = new WebSocket(localDebuggerUrl(target, PORT)); await new Promise(r => ws.addEventListener('open', r));
   let id = 0; const pending = new Map(); const errors = [];
   ws.addEventListener('message', ev => { const m = JSON.parse(ev.data);
     if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); }
@@ -85,7 +87,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     const st = await evalJs(`__demo(${vt}, ${speak}, ${speak ? lvl : 'null'}, ${JSON.stringify(vis)}, ${JSON.stringify(expr)}, ${3 + Math.floor(t)})`);
     counts[st] = (counts[st] || 0) + 1; log.push(st);
     const shot = await send('Page.captureScreenshot', { format: 'jpeg', quality: 92 });
-    fs.writeFileSync(path.join(OUTDIR, String(n++).padStart(5, '0') + '.jpg'), Buffer.from(shot.data, 'base64'));
+    fs.writeFileSync(framePath(OUTDIR, n++), jpegFromBase64(shot.data));
     if (i % 100 === 0) console.log('frame', i, '/', T.frames.length, st);
   }
   fs.writeFileSync(path.join(OUTDIR, '_meta.json'), JSON.stringify({ mode: MODE, frames: n, fps: FPS, counts, errors, log }, null, 1));
