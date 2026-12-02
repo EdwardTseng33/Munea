@@ -2095,14 +2095,45 @@ class SupabaseAdapter:
         payload = self.profile_to_person_row(profile)
         if not payload:
             return self.load_person_profile()
-        rows = self._request(
-            "PATCH",
-            "persons",
-            query={"id": f"eq.{self.person_id}", "select": "*"},
-            payload=payload,
-            prefer="return=representation",
-        )
+        try:
+            rows = self._request(
+                "PATCH",
+                "persons",
+                query={"id": f"eq.{self.person_id}", "select": "*"},
+                payload=payload,
+                prefer="return=representation",
+            )
+        except SupabaseRequestError as exc:
+            # 2026-12-02 正式線查到：028_person_country.sql 沒套到東京，persons 沒有 country 欄，
+            # App 每次存個人資料都帶 country（空字串也算）→ PGRST204 → 500，
+            # 名字／暱稱／生日／所在地從 7/31 起一筆都沒上雲。country 是選填欄：
+            # 資料庫還沒有這欄時，拿掉它再存一次，其他欄照樣存進去；套完 028 後自然不再走這條。
+            if not self._is_missing_optional_person_column(exc, payload):
+                raise
+            payload = {k: v for k, v in payload.items() if k not in self.OPTIONAL_PERSON_COLUMNS}
+            if not payload:
+                return self.load_person_profile()
+            rows = self._request(
+                "PATCH",
+                "persons",
+                query={"id": f"eq.{self.person_id}", "select": "*"},
+                payload=payload,
+                prefer="return=representation",
+            )
         return self.person_row_to_profile(rows[0]) if rows else None
+
+    # 後加、可能還沒套到某個環境的 persons 選填欄（缺欄時存檔先略過，不讓整筆失敗）
+    OPTIONAL_PERSON_COLUMNS = ("country",)
+
+    @classmethod
+    def _is_missing_optional_person_column(cls, exc, payload):
+        message = str(exc)
+        if getattr(exc, "error_code", None) != "PGRST204" and "PGRST204" not in message:
+            return False
+        return any(
+            col in payload and f"'{col}' column" in message
+            for col in cls.OPTIONAL_PERSON_COLUMNS
+        )
 
     def bootstrap_account(self, data=None):
         if not self.enabled():
