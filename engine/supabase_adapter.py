@@ -1575,6 +1575,14 @@ class SupabaseAdapter:
             "updatedAt": row.get("updated_at"),
         } for row in rows or []]
 
+    def load_admin_account_ids(self, limit=20000):
+        """後台『啟用漏斗』註冊數：帳號表全部帳號的 id（不篩、不帶個資欄位）。"""
+        if not self.enabled():
+            return None
+        limit = max(1, min(50000, int(limit or 20000)))
+        rows = self._select("accounts", {"select": "id", "order": "created_at.asc", "limit": str(limit)})
+        return [row.get("id") for row in rows or [] if row.get("id")]
+
     def load_admin_free_once_wallets(self, limit=20000):
         """後台『新規則漏斗』：每個帳號註冊送的那一次 5 分鐘（035 起的 free_allowance／free-once 錢包）
         現在還剩多少。只取漏斗要的欄位；送多少記在 metadata.grant（沒有就由呼叫端用預設 5 分鐘）。"""

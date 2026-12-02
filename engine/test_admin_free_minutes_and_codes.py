@@ -44,6 +44,7 @@ class FreeMinutesFunnelTests(unittest.TestCase):
                  {"accountId": "d", "status": "active", "activePlan": "plus"}]), \
              patch.object(server, "load_admin_free_once_wallet_rows", return_value=[
                  {"accountId": "d", "balance": 0, "grant": 5}]), \
+             patch.object(server, "load_admin_growth_account_ids", return_value=["d"]), \
              patch.object(server, "analytics_excluded_id_set", return_value=set()):
             out = server.admin_growth_metrics({"days": 30})
         steps = {s["step"]: s["count"] for s in out["freeMinutesFunnel"]["steps"]}
@@ -56,6 +57,38 @@ class FreeMinutesFunnelTests(unittest.TestCase):
             out = server.admin_growth_metrics({"days": 30})
         self.assertIsNone(out["freeMinutesFunnel"])
         self.assertTrue(out["ok"])
+
+
+class ActivationFunnelSourceTests(unittest.TestCase):
+    """12/02 修：正式線曾出現「註冊 1、付費 2」——註冊只數事件、付費沒排除測試帳號。"""
+
+    def _run(self, account_ids, ledger, excluded, events=()):
+        with patch.object(server, "load_admin_growth_product_events", return_value=list(events)),              patch.object(server, "load_admin_growth_subscription_rows", return_value=ledger),              patch.object(server, "load_admin_free_once_wallet_rows", return_value=[]),              patch.object(server, "load_admin_growth_account_ids", return_value=account_ids),              patch.object(server, "analytics_excluded_id_set", return_value=set(excluded)):
+            out = server.admin_growth_metrics({"days": 30})
+        return {s["step"]: s["count"] for s in out["funnel"]}, out
+
+    def test_registered_counts_account_table_and_paid_excludes_tests(self):
+        ledger = [
+            {"accountId": "t1", "status": "active", "activePlan": "pro"},
+            {"accountId": "t2", "status": "active", "activePlan": "plus"},
+            {"accountId": "r1", "status": "active", "activePlan": "free"},
+        ]
+        counts, _ = self._run(["r1", "r2", "r3", "t1", "t2"], ledger, excluded={"t1", "t2"})
+        self.assertEqual(counts["registered"], 3)
+        self.assertEqual(counts["paid"], 0)
+
+    def test_deleted_account_ledger_rows_do_not_count_as_paid(self):
+        ledger = [{"accountId": "gone", "status": "active", "activePlan": "plus"},
+                  {"accountId": "r1", "status": "active", "activePlan": "plus"}]
+        counts, _ = self._run(["r1"], ledger, excluded=set())
+        self.assertEqual(counts["paid"], 1)
+
+    def test_account_table_unavailable_falls_back_with_note(self):
+        events = [{"accountId": "r9", "eventName": "account_bootstrapped", "eventTime": "2026-11-30T00:00:00Z"}]
+        with patch.object(server, "is_analytics_excluded_event", return_value=False):
+            counts, out = self._run(None, [], excluded=set(), events=events)
+        self.assertEqual(counts["registered"], 1)
+        self.assertTrue(any("讀不到帳號表" in n for n in out["notes"]))
 
 
 class RedeemCodeOverviewTests(unittest.TestCase):
