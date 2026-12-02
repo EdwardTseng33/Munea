@@ -44,6 +44,7 @@ class FreeMinutesFunnelTests(unittest.TestCase):
                  {"accountId": "d", "status": "active", "activePlan": "plus"}]), \
              patch.object(server, "load_admin_free_once_wallet_rows", return_value=[
                  {"accountId": "d", "balance": 0, "grant": 5}]), \
+             patch.object(server, "load_admin_growth_account_ids", return_value=["d"]), \
              patch.object(server, "analytics_excluded_id_set", return_value=set()):
             out = server.admin_growth_metrics({"days": 30})
         steps = {s["step"]: s["count"] for s in out["freeMinutesFunnel"]["steps"]}
@@ -56,6 +57,38 @@ class FreeMinutesFunnelTests(unittest.TestCase):
             out = server.admin_growth_metrics({"days": 30})
         self.assertIsNone(out["freeMinutesFunnel"])
         self.assertTrue(out["ok"])
+
+
+class ActivationFunnelSourceTests(unittest.TestCase):
+    """12/02 修：正式線曾出現「註冊 1、付費 2」——註冊只數事件、付費沒排除測試帳號。"""
+
+    def _run(self, account_ids, ledger, excluded, events=()):
+        with patch.object(server, "load_admin_growth_product_events", return_value=list(events)),              patch.object(server, "load_admin_growth_subscription_rows", return_value=ledger),              patch.object(server, "load_admin_free_once_wallet_rows", return_value=[]),              patch.object(server, "load_admin_growth_account_ids", return_value=account_ids),              patch.object(server, "analytics_excluded_id_set", return_value=set(excluded)):
+            out = server.admin_growth_metrics({"days": 30})
+        return {s["step"]: s["count"] for s in out["funnel"]}, out
+
+    def test_registered_counts_account_table_and_paid_excludes_tests(self):
+        ledger = [
+            {"accountId": "t1", "status": "active", "activePlan": "pro"},
+            {"accountId": "t2", "status": "active", "activePlan": "plus"},
+            {"accountId": "r1", "status": "active", "activePlan": "free"},
+        ]
+        counts, _ = self._run(["r1", "r2", "r3", "t1", "t2"], ledger, excluded={"t1", "t2"})
+        self.assertEqual(counts["registered"], 3)
+        self.assertEqual(counts["paid"], 0)
+
+    def test_deleted_account_ledger_rows_do_not_count_as_paid(self):
+        ledger = [{"accountId": "gone", "status": "active", "activePlan": "plus"},
+                  {"accountId": "r1", "status": "active", "activePlan": "plus"}]
+        counts, _ = self._run(["r1"], ledger, excluded=set())
+        self.assertEqual(counts["paid"], 1)
+
+    def test_account_table_unavailable_falls_back_with_note(self):
+        events = [{"accountId": "r9", "eventName": "account_bootstrapped", "eventTime": "2026-11-30T00:00:00Z"}]
+        with patch.object(server, "is_analytics_excluded_event", return_value=False):
+            counts, out = self._run(None, [], excluded=set(), events=events)
+        self.assertEqual(counts["registered"], 1)
+        self.assertTrue(any("讀不到帳號表" in n for n in out["notes"]))
 
 
 class RedeemCodeOverviewTests(unittest.TestCase):
@@ -95,6 +128,36 @@ class RedeemCodeOverviewTests(unittest.TestCase):
             out = server.enterprise_clients_response({})
         self.assertEqual(out["codesOverview"]["totals"], {"issued": 4, "redeemed": 2, "unused": 1, "released": 1})
         self.assertEqual(out["count"], 3)
+
+
+class PagedSelectTests(unittest.TestCase):
+    """雲端資料庫一次最多回 1000 列；後台大表要一頁一頁撈，不能停在第一頁（12/02 成長頁卡在 7/30 的根因）。"""
+
+    def _adapter(self, total):
+        import supabase_adapter
+        adapter = supabase_adapter.SupabaseAdapter.__new__(supabase_adapter.SupabaseAdapter)
+        calls = []
+
+        def fake_select(table, query):
+            calls.append(dict(query))
+            off, lim = int(query["offset"]), min(int(query["limit"]), 1000)
+            return [{"n": i} for i in range(off, min(total, off + lim))]
+        adapter._select = fake_select
+        return adapter, calls
+
+    def test_reads_past_first_thousand(self):
+        adapter, calls = self._adapter(2500)
+        rows = adapter._select_paged("product_events", {"order": "event_time.asc"}, 20000)
+        self.assertEqual(len(rows), 2500)
+        self.assertEqual([r["n"] for r in rows[998:1002]], [998, 999, 1000, 1001])
+        self.assertEqual([c["offset"] for c in calls], ["0", "1000", "2000"])
+
+    def test_respects_limit_and_stops_on_exact_page(self):
+        adapter, calls = self._adapter(5000)
+        self.assertEqual(len(adapter._select_paged("t", {}, 1500)), 1500)
+        adapter, calls = self._adapter(1000)
+        self.assertEqual(len(adapter._select_paged("t", {}, 20000)), 1000)
+        self.assertEqual(len(calls), 2)
 
 
 if __name__ == "__main__":
