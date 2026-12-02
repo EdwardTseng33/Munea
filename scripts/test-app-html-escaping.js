@@ -3,10 +3,10 @@
  *
  * 家人暱稱、活動標題與地點、投票選項、獎品名稱、看診標題、AI 逐字稿、後端整理的一句話……
  * 這些字不是我們寫的：有的是別的家人輸入後同步到全家手機，有的是後端或 AI 產生的。
- * 以前有 22 處把它們直接接進 innerHTML（或 HTML 屬性）。這支守門三件事：
+ * 以前有 26 處把它們直接接進 innerHTML（或 HTML 屬性）。這支守門三件事：
  *   1) 跳脫函式本身五個字元都處理
  *   2) 字幕（AI 逐字稿）實際跑一次，標籤不會變成真的元素
- *   3) 那 22 處的「沒跳脫寫法」不准再出現，跳脫後的寫法要在
+ *   3) 那 26 處的「沒跳脫寫法」不准再出現，跳脫後的寫法要在
  * 家人名單三處另有 scripts/test-family-names-escaped.js。
  */
 const assert = require('assert');
@@ -67,6 +67,10 @@ const RAW_FORMS = [
   ["'<span class=\"sp-name\">' + m.name + '</span>'", '緊急聯絡人的名字'],
   ["'\">' + item.opts[k] + '</button>'", '問答選項'],
   ["都答完就看排名', { companion: cname(), names: st.act.names.join(", '問答結束句的名單'],
+  // 2026-12-02 瀏覽器實測（塞帶標籤的假活動逐張打開）又抓到的四處：截止／開獎時間
+  ["{ when: act.dueLabel || drawWhen(act) }", '投票區的截止時間'],
+  ["{ when: drawWhen(act) }) + '</div>'", '抽獎區的開獎／截止時間'],
+  ["{ when: drawWhen(act) }) + '</small>'", '抽獎號碼卡的開獎時間'],
 ];
 const back = RAW_FORMS.filter(([raw]) => app.includes(raw));
 assert.deepStrictEqual(back.map(([, label]) => label), [], '這些地方又把外來文字直接接進畫面了');

@@ -12666,7 +12666,7 @@ function init() {
         (my === o ? '<span class="vo-check">✓</span>' : '') + '</button>';
     }).join('') + '<div class="qc-num">' + (my
       ? (voteOpen
-        ? muneaT('activity.voteChangeNote', '想改隨時再點另一個，{when}截止', { when: act.dueLabel || drawWhen(act) })
+        ? muneaT('activity.voteChangeNote', '想改隨時再點另一個，{when}截止', { when: muneaEscapeHtml(act.dueLabel || drawWhen(act)) })
         : muneaT('activity.voteClosedNote', '投票結束了，這是最後的結果'))
       : (voteOpen
         ? muneaT('activity.votePickNote', '點一個選項投下你的票')
@@ -12864,10 +12864,10 @@ function init() {
       // 換版前就開著的抽獎：那些人已經拿了號碼，維持原本「等發起人開獎」的玩法，
       // 不要讓他們的卡片一夜之間變成另一個遊戲。
       wrap.innerHTML = prizeBoard + (myTicket === undefined
-        ? '<div class="qc-num">' + muneaT('activity.drawLegacyWait', '這場抽獎用的是舊的玩法，{when}由發起的人開獎', { when: drawWhen(act) }) + '</div>'
+        ? '<div class="qc-num">' + muneaT('activity.drawLegacyWait', '這場抽獎用的是舊的玩法，{when}由發起的人開獎', { when: muneaEscapeHtml(drawWhen(act)) }) + '</div>'
         : '<div class="draw-mine"><span class="dm-no">' + pad(myTicket) + '</span><div class="dm-txt"><b>' +
           muneaT('activity.drawMyTicket', '你抽到 {no} 號', { no: pad(myTicket) }) + '</b><small>' +
-          muneaT('activity.drawMyTicketSub', '{when}開獎，中了會告訴你', { when: drawWhen(act) }) + '</small></div></div>') +
+          muneaT('activity.drawMyTicketSub', '{when}開獎，中了會告訴你', { when: muneaEscapeHtml(drawWhen(act)) }) + '</small></div></div>') +
         (actIsMine(act)
           ? '<button type="button" class="draw-now">' + muneaT('activity.drawNowButton', '現在開獎') + '</button>'
           : '<div class="draw-wait">' + (muneaSafeDisplayText(act.owner, '')
@@ -12883,7 +12883,7 @@ function init() {
         drawnLine() + pickListHtml();
     } else if (myPick === undefined) {
       // 還沒抽：這是每個人自己的動作，不分發起人或參加者
-      wrap.innerHTML = prizeBoard + '<div class="qc-num">' + muneaT('activity.drawPickHint2', '點一下就知道自己抽到什麼，{when}截止', { when: drawWhen(act) }) + '</div>' +
+      wrap.innerHTML = prizeBoard + '<div class="qc-num">' + muneaT('activity.drawPickHint2', '點一下就知道自己抽到什麼，{when}截止', { when: muneaEscapeHtml(drawWhen(act)) }) + '</div>' +
         '<button type="button" class="draw-pick"><span class="dp-card">' + TICKET + '</span><span>' + muneaT('activity.drawPickButton', '抽獎') + '</span></button>' +
         (pickedNames.length ? drawnLine() + pickListHtml() : '');
       wrap.querySelector('.draw-pick').addEventListener('click', () => {
