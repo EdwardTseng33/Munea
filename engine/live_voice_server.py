@@ -1800,6 +1800,10 @@ def system_instruction(char="寧寧", name=None, mood=None, topics=None, user=No
             data["userMood"] = mood
         if topics:
             data["interests"] = topics  # 用戶挑的興趣話題（?topics=）→ 開場/接話的方向
+        if native_search_enabled() or live_lookup_enabled():
+            # 2026-12-04：告訴記憶資料那段「這通查得到」——不然它會寫「你沒有今天的新聞可以報」，
+            # 跟查詢段打架（實測她照那句回「這我就不知道了欸」而不去查）。
+            data["canLookup"] = True
         # 他自己的身體狀況：一定要在組說明書「之前」拿到，不然她那段會先印成「你什麼都看不到」。
         # 為什麼向 Brain 要而不自己撈：Voice 這台沒有雲端鑰匙、也認不出來電者是誰
         # （所有來電者會落到同一個預設身分）。健康資料最不能認錯人——把 A 的血壓講給 B 聽，
@@ -2676,7 +2680,7 @@ def _brain_reply_context(memory_scope, char, data):
     if not (brain_url and memory_scope and str(memory_scope).startswith("voice-")):
         return ""
     payload = {"userId": str(memory_scope)[len("voice-"):], "char": char}
-    for k in ("displayName", "location", "userMood", "interests", "locale"):
+    for k in ("displayName", "location", "userMood", "interests", "locale", "canLookup"):
         if (data or {}).get(k):
             payload[k] = data[k]
     try:
