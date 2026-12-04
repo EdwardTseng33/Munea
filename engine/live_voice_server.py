@@ -1769,11 +1769,11 @@ def system_instruction(char="寧寧", name=None, mood=None, topics=None, user=No
     # 說明書用「這通對話實際講哪種語言」（sessionLocale）決定，不是介面語言——
     # 介面英文但講日文的長輩，該拿到的是日文書。
     _core = eng.core_instruction(
-        "online" if (native_search_enabled() and not demo_mode) else "offline",
+        "online" if (search_online_enabled() and not demo_mode) else "offline",
         _book_locale,
     )
     base += _core + c.get("persona", "") + eng.red_lines(_book_locale)
-    if native_search_enabled() and not demo_mode:
+    if search_online_enabled() and not demo_mode:
         # 2026-07-29：這通有內建搜尋（她可以自己查）——但共用說明書寫的是「你不會自己上網查」，
         # 兩邊會打架。這段把規矩講清楚，而且補上最重要的一條：**健康問題不准用搜尋回答**。
         # 為什麼：搜尋結果沒人審過（內容農場跟醫學會指引在她眼裡長一樣），
@@ -1865,6 +1865,8 @@ def system_instruction(char="寧寧", name=None, mood=None, topics=None, user=No
         base += (
             "\n" + _SECTIONS["search-on"]
         )
+    if server_lookup_enabled() and not demo_mode:
+        base += "\n" + _SECTIONS["search-server"]
     if live_lookup_enabled():
         if not demo_mode:
             base += (
@@ -2145,6 +2147,7 @@ _EVENT_TOOLS = types.Tool(function_declarations=[
 SEARCH_MODE_NATIVE = "native"
 SEARCH_MODE_BRIDGE = "bridge"
 SEARCH_MODE_OFF = "off"
+SEARCH_MODE_SERVER = "server"
 
 
 def voice_search_mode():
@@ -2167,13 +2170,28 @@ def voice_search_mode():
     （正式機不必改設定就吃到新路）、其他一律 off。
     """
     raw = os.environ.get("MUNEA_VOICE_SEARCH_MODE", "").strip().lower()
-    if raw in (SEARCH_MODE_NATIVE, SEARCH_MODE_BRIDGE, SEARCH_MODE_OFF):
+    if raw in (SEARCH_MODE_NATIVE, SEARCH_MODE_BRIDGE, SEARCH_MODE_OFF, SEARCH_MODE_SERVER):
         return raw
     return SEARCH_MODE_NATIVE if os.environ.get("MUNEA_VOICE_LIVE_LOOKUP", "0").strip() == "1" else SEARCH_MODE_OFF
 
 
 def native_search_enabled():
     return voice_search_mode() == SEARCH_MODE_NATIVE
+
+
+def server_lookup_enabled():
+    """系統代查（2026-12-04）：通話上不掛任何搜尋，由伺服器聽字幕判斷「他在問會變動的事」，
+    自己查好、把有出處的結果塞回通話給她講。
+
+    為什麼：3.8 掛內建搜尋時常常根本沒查就照印象講（12/4 本機重打：問電影、問新聞都編），
+    掛我們的查詢工具她又常不叫（新聞 0/2）。查詢本身沒問題（6/6 有出處、約 2 秒），
+    壞在「要不要查」交給她決定。改成伺服器決定，她只負責講。"""
+    return voice_search_mode() == SEARCH_MODE_SERVER
+
+
+def search_online_enabled():
+    """這通她「有查詢能力」（內建搜尋或系統代查）——說明書用線上版、帶健康除外條款。"""
+    return voice_search_mode() in (SEARCH_MODE_NATIVE, SEARCH_MODE_SERVER)
 
 
 def live_lookup_enabled():
@@ -2570,7 +2588,25 @@ def live_config(char="寧寧", name=None, mood=None, topics=None, user=None, loc
     )
 
 
-async def search_current_information(search_client, query, location=None, locale="zh-TW"):
+def _server_lookup_models():
+    """系統代查用的模型鏈。12/4 實測查詢模型偶爾（約六次一次）沒真的查就答、被出處檢查擋下，
+    兩顆都隨機失手過；同一顆再試一次就好，所以主力排兩次、最後才換備援。"""
+    raw = os.environ.get(
+        "MUNEA_SERVER_LOOKUP_MODELS",
+        "gemini-3.5-flash-lite,gemini-3.5-flash-lite,gemini-3.1-flash-lite",
+    )
+    return [m.strip() for m in raw.split(",") if m.strip()]
+
+
+def _today_label(locale="zh-TW"):
+    """查詢用的「今天」——不給日期，查詢模型會拿到半年前的新聞（12/4 實測查到六四）。"""
+    now = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=8)))
+    if live_lookup.normalize_locale(locale) == "zh-TW":
+        return f"{now.year}年{now.month}月{now.day}日（週{'一二三四五六日'[now.weekday()]}）"
+    return now.strftime("%Y-%m-%d (%a)")
+
+
+async def search_current_information(search_client, query, location=None, locale="zh-TW", models=None):
     """Run one bounded, grounded lookup outside the Live session.
 
     2026-07-16 事故夜實測：gemini-2.5-flash 晚間尖峰整批回 503（客滿）＝「我幫你查一下」
@@ -2599,7 +2635,7 @@ async def search_current_information(search_client, query, location=None, locale
     clean_query = live_lookup.normalize_query(query)
     if not clean_query:
         raise ValueError("lookup query is empty")
-    models = [m.strip() for m in os.environ.get(
+    models = list(models or []) or [m.strip() for m in os.environ.get(
         "MUNEA_LOOKUP_MODEL", "gemini-3.5-flash-lite,gemini-3.1-flash-lite").split(",") if m.strip()]
     per_model_s = float(os.environ.get("MUNEA_LOOKUP_PER_MODEL_SECONDS", "8"))
     last_exc = None
@@ -3460,6 +3496,155 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
         )
         return bool(pcm)
 
+    def _server_lookup_start(text, category, locale, how):
+        """開一個代查任務；同一輪只開一次。前一個還在查就取消（他已經換問別的了）。"""
+        old = st.get("srv_lookup_task")
+        if old and not old.done():
+            old.cancel()
+        st["srv_lookup_seq"] = st.get("srv_turn_seq")
+        task = asyncio.create_task(_server_lookup_run(text, category, locale, how))
+        st["srv_lookup_task"] = task
+        st["bg_tasks"].append(task)
+
+    async def _server_lookup_check():
+        """這一輪她第一次出聲（聲音或字幕）時判斷一次：他剛剛是不是在問會變動的事。
+
+        是 → ①立刻送一句提示打斷她正要照印象講的那段、改成只說「我查一下」（原本那段的
+        聲音與字幕在 srv_lookup_hold 期間不送 App）②同時開始查 ③查好塞回通話給她講。"""
+        if st.get("srv_turn_checked", True):
+            return
+        if st.get("user_turn_started_at") is None:
+            st["srv_turn_checked"] = True
+            return
+        text = (st.get("locale_user_transcript") or "").strip()
+        if not text and int(st.get("provider_turn_out_bytes") or 0) < 48000:
+            # 他的字幕偶爾比她的第一聲晚到；她講不到一秒前都再看一次。
+            return
+        st["srv_turn_checked"] = True
+        locale = (st.get("voice_locale_profile") or voice_locale_session.current_profile())["responseLocale"]
+        prev = st.get("srv_lookup_prev")
+        recent = bool(prev and time.monotonic() - prev[2] < 180)
+        category = live_lookup.detect_lookup_intent(text, locale, recent_lookup=recent)
+        if not category:
+            return
+        st["srv_lookup_hold"] = True
+        hold_id = int(st.get("srv_lookup_hold_id") or 0) + 1
+        st["srv_lookup_hold_id"] = hold_id
+        _diag(cid, "node.server_lookup_intent", category=category, text_chars=len(text))
+        try:
+            await session.send_client_content(
+                turns=types.Content(role="user", parts=[types.Part(text=live_lookup.hold_cue(locale))]),
+                turn_complete=True,
+            )
+        except Exception as exc:
+            st["srv_lookup_hold"] = False
+            _diag(cid, "node.server_lookup_cue_err", err=f"{type(exc).__name__}:{str(exc)[:60]}")
+
+        async def _release_hold_later():
+            # 保險：正常情況幾十毫秒內就會收到「被打斷」而放行；萬一沒收到，最多擋 2 秒。
+            await asyncio.sleep(2.0)
+            if st.get("srv_lookup_hold") and st.get("srv_lookup_hold_id") == hold_id:
+                st["srv_lookup_hold"] = False
+                _diag(cid, "node.server_lookup_hold_timeout")
+
+        st["bg_tasks"].append(asyncio.create_task(_release_hold_later()))
+        _server_lookup_start(text, category, locale, "intent")
+
+    async def _server_lookup_idle_check(input_seq):
+        """他問完三秒她都沒出聲（對方偶爾整輪沒回應）——要查的問題照樣先接住、開始查。"""
+        await asyncio.sleep(3.0)
+        if (
+            st.get("srv_input_seq") != input_seq
+            or st.get("srv_turn_checked", True)
+            or st.get("provider_turn_active")
+            or int(st.get("provider_turn_out_bytes") or 0) > 0
+        ):
+            return
+        _diag(cid, "node.server_lookup_idle_check")
+        await _server_lookup_check()
+
+    def _server_lookup_announced():
+        """第二道：伺服器沒判到、她自己說了「我查一下」——照樣補查，不讓她承諾完沒下文。"""
+        if (
+            st.get("srv_lookup_hold")
+            or st.get("user_turn_started_at") is None
+            or st.get("srv_lookup_seq") == st.get("srv_turn_seq")
+            or not live_lookup.model_announced_lookup(st.get("turn_ai_text"))
+        ):
+            return
+        text = (st.get("locale_user_transcript") or "").strip()
+        locale = (st.get("voice_locale_profile") or voice_locale_session.current_profile())["responseLocale"]
+        if not text or live_lookup.is_health_question(text, locale):
+            return
+        prev = st.get("srv_lookup_prev")
+        recent = bool(prev and time.monotonic() - prev[2] < 180)
+        category = (
+            live_lookup.detect_lookup_intent(text, locale, recent_lookup=recent)
+            or live_lookup.CUE_CATEGORY_OTHER
+        )
+        _diag(cid, "node.server_lookup_announced", category=category, text_chars=len(text))
+        _server_lookup_start(text, category, locale, "announced")
+
+    async def _server_lookup_run(text, category, locale, how):
+        started = time.monotonic()
+        prev = st.get("srv_lookup_prev")
+        previous = (prev[0], prev[1]) if (prev and category in (
+            live_lookup.CUE_CATEGORY_FOLLOWUP, live_lookup.CUE_CATEGORY_DEEPER,
+        )) else None
+        # 「還有沒有」沿用原本那題當下一次追問的基準；「多講一點」之後的追問就接這一題。
+        question = previous[0] if (previous and category == live_lookup.CUE_CATEGORY_FOLLOWUP) else text
+        query = live_lookup.server_query(text, category, _today_label(locale), previous, locale)
+        st["lookup_count"] += 1
+        sources = 0
+        try:
+            result = await asyncio.wait_for(
+                search_current_information(
+                    cli, query, location, locale=locale, models=_server_lookup_models(),
+                ),
+                timeout=float(os.environ.get("MUNEA_SERVER_LOOKUP_TIMEOUT_SECONDS", "12")),
+            )
+            sources = result["sources"]
+            st["lookup_sources"] += sources
+            st["srv_lookup_prev"] = (question, result["text"], time.monotonic())
+            injection = live_lookup.result_injection(result["text"], locale)
+            outcome = "ok"
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            st["lookup_failures"] += 1
+            injection = live_lookup.failure_injection(locale)
+            outcome = type(exc).__name__
+        lookup_ms = round((time.monotonic() - started) * 1000)
+        # 等她把「我查一下」講完再塞（最多 6 秒）——塞進去會打斷她正在講的話。
+        deadline = time.monotonic() + 6.0
+        while time.monotonic() < deadline:
+            now = time.monotonic()
+            speaking = (
+                st.get("srv_lookup_hold")
+                or st.get("provider_audio_forwarding")
+                or (
+                    st.get("provider_turn_active")
+                    and now - float(st.get("provider_turn_last_audio_at") or 0.0) < 0.7
+                )
+            )
+            if not speaking:
+                break
+            await asyncio.sleep(0.1)
+        try:
+            await session.send_client_content(
+                turns=types.Content(role="user", parts=[types.Part(text=injection)]),
+                turn_complete=True,
+            )
+            st["lookup_result_at"] = time.monotonic()
+        except Exception as exc:
+            _diag(cid, "node.server_lookup_inject_err", err=f"{type(exc).__name__}:{str(exc)[:60]}")
+            return
+        _diag(
+            cid, "node.server_lookup_done", outcome=outcome, how=how, category=category,
+            sources=sources, lookup_ms=lookup_ms,
+            total_ms=round((time.monotonic() - started) * 1000),
+        )
+
     async def _run_live_lookup(fargs, cue_already_spoken=False):
         query = live_lookup.normalize_query((fargs or {}).get("query"))
         lookup_location = str((fargs or {}).get("location") or location or "").strip()[:80]
@@ -4243,6 +4428,13 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                             if st.get("user_turn_started_at") is None:
                                 st["user_turn_started_at"] = time.monotonic()
                                 _guardian_begin_real_user_turn(st)
+                                st["srv_turn_seq"] = int(st.get("srv_turn_seq") or 0) + 1
+                                st["srv_turn_checked"] = False
+                            if st.get("server_lookup_on"):
+                                st["srv_input_seq"] = int(st.get("srv_input_seq") or 0) + 1
+                                st["bg_tasks"].append(asyncio.create_task(
+                                    _server_lookup_idle_check(st["srv_input_seq"])
+                                ))
                             st["voice_turn_vad_pending"] = True
                             current_profile = (
                                 st.get("voice_locale_profile")
@@ -4487,6 +4679,11 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                                 )
                             st["semantic_hold_outcome_recorded"] = True
                             _clear_semantic_hold()
+                    if data and not recovered_tail and st.get("server_lookup_on"):
+                        await _server_lookup_check()
+                    if data and st.get("srv_lookup_hold"):
+                        _diag(cid, "node.audio_suppressed", reason="server_lookup", out_bytes=len(data))
+                        data = None
                     if recovered_tail and data:
                         st["provider_turn_recovered_late_audio_bytes"] = int(
                             st.get("provider_turn_recovered_late_audio_bytes") or 0
@@ -4541,6 +4738,8 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                         _diag(cid, "node.audio_suppressed", reason=reason, out_bytes=len(data))
                     if sc:
                         ot = getattr(sc, "output_transcription", None)
+                        if (not recovered_tail) and ot and getattr(ot, "text", None) and st.get("server_lookup_on"):
+                            await _server_lookup_check()
                         if (not recovered_tail) and ot and getattr(ot, "text", None):
                             # 2026-07-25（卡西法・三修③）：語音線字幕出口也要過同一道防禦性
                             # 清洗，剝掉可能漏出的 <thinking> 內部推理標記，跟文字線同一把關卡。
@@ -4559,10 +4758,16 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                             if _promised and not st.get("pending_promise_cue"):
                                 st["pending_promise_cue"] = impossible_promise_cue(_promised)
                                 _diag(cid, "promise.cue_queued", said=_promised[0][:30])
-                            if not st.get("language_block") and not st.get("client_barge_in"):
+                            if (
+                                not st.get("language_block")
+                                and not st.get("client_barge_in")
+                                and not st.get("srv_lookup_hold")
+                            ):
                                 await ws.send(json.dumps({"type": "caption", "who": "nening", "text": caption_text}))
                                 st["ai_buf"] = (st["ai_buf"] + caption_text)[-200:]
                                 st["turn_ai_text"] = ((st.get("turn_ai_text") or "") + caption_text)[-800:]
+                                if st.get("server_lookup_on"):
+                                    _server_lookup_announced()
                                 _spawn_guardian_watch(st, guardian_watch(
                                     cid, "ai", st["ai_buf"], st, session,
                                     turn_id=st.get("guardian_real_turn_id", 0),
@@ -4583,6 +4788,11 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                                 turn_id=st.get("guardian_real_turn_id", 0), allow_cue=True,
                             ))
                             health_watch_user_text(cid, st)  # B2 衛教：同一份字幕順手比對題庫（同步、零模型呼叫）
+                        if st.get("srv_lookup_hold") and (
+                            getattr(sc, "interrupted", False) or getattr(sc, "turn_complete", False)
+                        ):
+                            st["srv_lookup_hold"] = False
+                            _diag(cid, "node.server_lookup_hold_released")
                         if getattr(sc, "interrupted", False) and not st.get("language_block"):
                             st["playout_head"] = 0.0   # 模型端插話：App 收到 interrupted 也會清播放
                             _diag(cid, "node.interrupted")
@@ -5103,6 +5313,8 @@ async def handle(ws):
     t0 = time.monotonic()
     st = _new_call_state()
     st["voice_locale_profile"] = voice_locale_session.current_profile()
+    # 系統代查：這通要不要由伺服器替她查（訪客體驗不查）。
+    st["server_lookup_on"] = server_lookup_enabled() and not demo_mode
     _diag(
         cid,
         "connected",

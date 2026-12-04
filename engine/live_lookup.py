@@ -392,3 +392,199 @@ def extract_result(response):
     if sources < 1:
         raise ValueError("lookup returned no grounded sources")
     return {"text": text, "sources": sources}
+
+
+# ── 系統代查（2026-12-04）──────────────────────────────────────────────────
+# 「要不要查」改由伺服器聽字幕決定，不再交給語音模型自己判斷（3.8 常常沒查就照印象講）。
+# 判斷寧可保守：誤查的代價是她突然講一段他沒問的東西；漏查還有第二道——她自己說了
+# 「我查一下」，伺服器聽到也會補查（model_announced_lookup）。
+CUE_CATEGORY_FOLLOWUP = "followup"   # 「還有沒有其他的」——要不一樣的
+CUE_CATEGORY_DEEPER = "deeper"       # 「第二則多講一點」——同一件事要更細
+
+# 前面不能接這些字，「檢查一下」「調查」「查房」不是要上網查。
+_ZH_EXPLICIT_RE = re.compile(
+    r"(?<![檢調審巡抽普盤追稽偵勘])(?:幫我查|查一下|查查|查看看|上網查|去查|查到)|搜尋|搜一下|google|估狗",
+    re.IGNORECASE,
+)
+_ZH_TOPIC_RES = (
+    (CUE_CATEGORY_NEWS, re.compile(r"新聞|時事|頭條|發生(?:了)?什麼(?:大)?事|有什麼大事")),
+    (CUE_CATEGORY_WEATHER, re.compile(
+        r"天氣|氣溫|氣象|幾度|會不會下雨|有沒有下雨|下雨嗎|要下雨|颱風|寒流|冷不冷|熱不熱|空氣品質|紫外線")),
+    (CUE_CATEGORY_STORE, re.compile(
+        r"電影|上映|院線|影城|片子|演唱會|展覽|有什麼活動|活動嗎|營業|幾點開|幾點關|有沒有開|還開嗎|開了嗎|門票|票價"
+        r"|股價|股市|匯率|油價|金價|開獎|比分|賽程|比賽結果"
+        r"|(?:附近|哪裡|哪家|推薦|有什麼|有沒有)[^，。？！\s]{0,8}(?:好吃|吃的|餐廳|小吃|美食|咖啡|景點|好玩|玩的)")),
+)
+_ZH_FOLLOWUP_RE = re.compile(r"還有(?:沒有|嗎|呢|別的|其他|哪)|其他的|別的呢|再(?:多)?(?:講|說|查)幾|更多")
+_ZH_DEEPER_RE = re.compile(r"第[一二三四五六1-6][則個件條部家]|詳細|深入|多(?:講|說|聊)一點|講清楚|怎麼回事|為什麼會這樣")
+_ZH_HEALTH_RE = re.compile(r"藥|醫生|醫院|血壓|血糖|症狀|副作用|保健|吃什麼補|病|痛|疼")
+
+_EN_EXPLICIT_RE = re.compile(r"\b(?:look (?:it |that )?up|search|google|check online)\b", re.IGNORECASE)
+_EN_TOPIC_RES = (
+    (CUE_CATEGORY_NEWS, re.compile(r"\bnews\b|\bheadlines?\b|what(?:'s| is) happening", re.IGNORECASE)),
+    (CUE_CATEGORY_WEATHER, re.compile(r"\bweather\b|\bforecast\b|\btemperature\b|going to rain|\btyphoon\b", re.IGNORECASE)),
+    (CUE_CATEGORY_STORE, re.compile(
+        r"\bmovies?\b|\bshowtimes?\b|\bcinema\b|\bconcerts?\b|\bexhibitions?\b|opening hours|\bopen (?:now|today)\b"
+        r"|\brestaurants?\b|\bstock price\b|exchange rate", re.IGNORECASE)),
+)
+_EN_FOLLOWUP_RE = re.compile(r"\bany(?:thing| more| others?)\b|\bwhat else\b|\bmore of them\b", re.IGNORECASE)
+_EN_DEEPER_RE = re.compile(r"\btell me more\b|\bmore about\b|\bthe (?:first|second|third|fourth|fifth|last) one\b|\bin detail\b", re.IGNORECASE)
+_EN_HEALTH_RE = re.compile(r"\bmedicine|\bdrug|\bdoctor|\bsymptom|\bblood pressure|\bpain\b", re.IGNORECASE)
+
+_JA_EXPLICIT_RE = re.compile(r"調べて|調べる|検索|ググ")
+_JA_TOPIC_RES = (
+    (CUE_CATEGORY_NEWS, re.compile(r"ニュース|時事|見出し")),
+    (CUE_CATEGORY_WEATHER, re.compile(r"天気|気温|予報|雨降|台風")),
+    (CUE_CATEGORY_STORE, re.compile(r"映画|上映|コンサート|展覧会|営業時間|開いて|レストラン|株価|為替")),
+)
+_JA_FOLLOWUP_RE = re.compile(r"ほかに|他に|もっと")
+_JA_DEEPER_RE = re.compile(r"詳しく|もっと教えて|[一二三四五1-5]つ目|[一二三四五1-5]番目")
+_JA_HEALTH_RE = re.compile(r"薬|医者|病院|血圧|症状|痛")
+
+_INTENT_RULES = {
+    "zh-TW": (_ZH_EXPLICIT_RE, _ZH_TOPIC_RES, _ZH_FOLLOWUP_RE, _ZH_HEALTH_RE, _ZH_DEEPER_RE),
+    "en": (_EN_EXPLICIT_RE, _EN_TOPIC_RES, _EN_FOLLOWUP_RE, _EN_HEALTH_RE, _EN_DEEPER_RE),
+    "es": (_EN_EXPLICIT_RE, _EN_TOPIC_RES, _EN_FOLLOWUP_RE, _EN_HEALTH_RE, _EN_DEEPER_RE),
+    "ja": (_JA_EXPLICIT_RE, _JA_TOPIC_RES, _JA_FOLLOWUP_RE, _JA_HEALTH_RE, _JA_DEEPER_RE),
+}
+
+
+def detect_lookup_intent(text, locale="zh-TW", recent_lookup=False):
+    """這句話是不是在問「會變動、講錯會誤導人」的事。回傳類別或 None。
+
+    健康問題一律不查（說明書硬規矩：健康不准用網路內容回答）。
+    「還有沒有」這種追問只有在剛查過（recent_lookup）時才算，否則是一般聊天。"""
+    clean = " ".join(str(text or "").split())
+    if not clean:
+        return None
+    explicit_re, topic_res, followup_re, health_re, deeper_re = _INTENT_RULES[normalize_locale(locale)]
+    if health_re.search(clean):
+        return None
+    for category, pattern in topic_res:
+        if pattern.search(clean):
+            return category
+    if explicit_re.search(clean):
+        return CUE_CATEGORY_OTHER
+    if recent_lookup and followup_re.search(clean):
+        return CUE_CATEGORY_FOLLOWUP
+    if recent_lookup and deeper_re.search(clean):
+        return CUE_CATEGORY_DEEPER
+    return None
+
+
+_ANNOUNCE_RE = re.compile(
+    r"(?<![檢調審])查一下|幫你查|我查查|查查看|我找一下|我找找|上網看一下"
+    r"|let me (?:check|look)|i'?ll (?:check|look it up)|調べ(?:て|る)ね|調べてみ",
+    re.IGNORECASE,
+)
+
+
+def model_announced_lookup(text):
+    """她自己說了「我查一下」——伺服器沒判到也要補查，不能讓她承諾完就沒下文。"""
+    return bool(_ANNOUNCE_RE.search(str(text or "")))
+
+
+_FOLLOWUP_HINT = {
+    "zh-TW": "（還有其他的嗎？請找跟這些不一樣的：{said}）",
+    "en": " (Any others? Find ones different from: {said})",
+    "ja": "（ほかには？これとは別のものを：{said}）",
+    "es": " (¿Hay más? Busca otros distintos de: {said})",
+}
+_DEEPER_HINT = {
+    "zh-TW": "（他指的是剛剛講到的這些裡面的其中一件，請查那一件的詳細內容：{said}）",
+    "en": " (They mean one of the items just mentioned; look up the details of that one: {said})",
+    "ja": "（さっき話したこの中の一つのことです。その詳しい内容を調べてください：{said}）",
+    "es": " (Se refiere a uno de estos que se acaban de mencionar; busca los detalles de ese: {said})",
+}
+_DATE_LINE = {
+    "zh-TW": "今天是 {date}。",
+    "en": "Today is {date}. ",
+    "ja": "今日は {date}。",
+    "es": "Hoy es {date}. ",
+}
+
+
+def server_query(text, category, today="", previous=None, locale="zh-TW"):
+    """把他這輪說的話整理成交給查詢模型的問題。previous＝(上次問題, 上次結果) 供追問用。
+
+    只帶「今天日期＋他的原話」：12/4 實測在問題後面加「請整理三到五則」這類指示，
+    查詢模型反而常常不去查、直接用印象答（被出處檢查擋下＝查不到），新聞 0/3；
+    只帶日期＋原話 3/3。怎麼講（幾則、先講幾個）交給塞回通話那段去管。"""
+    loc = normalize_locale(locale)
+    said = " ".join(str(text or "").split())
+    parts = [_DATE_LINE[loc].format(date=today)] if today else []
+    if category == CUE_CATEGORY_FOLLOWUP and previous:
+        prev_q, prev_result = previous
+        parts.append(" ".join(str(prev_q or "").split())[:80])
+        parts.append(_FOLLOWUP_HINT[loc].format(
+            said=" ".join(str(prev_result or "").split())[:120],
+        ))
+    elif category == CUE_CATEGORY_DEEPER and previous:
+        # 「第二則多講一點」：查詢模型要看得到剛剛講了哪幾則，才知道第二則是哪一則。
+        parts.append(said)
+        parts.append(_DEEPER_HINT[loc].format(
+            said=" ".join(str(previous[1] or "").split())[:200],
+        ))
+    else:
+        parts.append(said)
+    return normalize_query("".join(parts))
+
+
+_RESULT_INJECTION = {
+    "zh-TW": (
+        "（查詢結果，這是系統剛替你上網查到的，不要唸出這段說明、不要提到系統或查詢：\n{result}\n"
+        "現在用自然口語把這些告訴他：先講結論；新聞整理三到五則、每則一兩句，再問他想深入哪一則；"
+        "清單類先講五六個再問要不要聽其他的。只講這裡面有的，不要補自己的印象。"
+        "如果你剛剛講的跟這裡不一樣，用一句話自然更正。）"
+    ),
+    "en": (
+        "(Lookup result — the system just looked this up for you. Don't read this note aloud and don't mention the system or a lookup:\n{result}\n"
+        "Now tell them naturally: conclusion first; for news, three to five stories in a sentence or two each, then ask which one to go deeper on; "
+        "for lists, five or six first, then ask if they want the rest. Only say what is here, nothing from memory. "
+        "If what you said a moment ago differs from this, correct it in one natural sentence.)"
+    ),
+    "ja": (
+        "（検索結果。システムが今調べたものです。この説明は読み上げず、システムや検索には触れないでください：\n{result}\n"
+        "自然な話し言葉で伝えてください。結論から話し、ニュースは三〜五件を一、二文ずつ、どれを詳しく聞きたいか尋ねる。"
+        "一覧はまず五、六件話してから残りも聞きたいか尋ねる。ここにあることだけを話し、印象で補わない。"
+        "さっき話した内容と違っていたら、一言で自然に訂正してください。）"
+    ),
+    "es": (
+        "(Resultado de la búsqueda: el sistema acaba de buscarlo. No lea esta nota en voz alta ni mencione el sistema ni la búsqueda:\n{result}\n"
+        "Cuénteselo de forma natural: primero la conclusión; con noticias, de tres a cinco en una o dos frases cada una y pregunte cuál quiere ampliar; "
+        "con listas, cinco o seis primero y pregunte si quiere el resto. Diga solo lo que hay aquí. "
+        "Si lo que dijo hace un momento no coincide, corríjalo en una frase natural.)"
+    ),
+}
+_FAILURE_INJECTION = {
+    "zh-TW": "（系統剛剛替你上網查，但這次沒查到可靠的資料。不要唸出這段、不要提到系統。用一句話老實跟他說這次沒查到，不要用印象補，然後照樣接著聊。）",
+    "en": "(The system tried to look this up but found nothing reliable this time. Don't read this aloud or mention the system. Tell them in one sentence you couldn't find it this time, don't fill in from memory, then carry on.)",
+    "ja": "（システムが調べましたが、今回は確かな情報が見つかりませんでした。これは読み上げず、システムにも触れないでください。今回は見つからなかったと一言正直に伝え、印象で補わずに会話を続けてください。）",
+    "es": "(El sistema intentó buscarlo pero esta vez no encontró nada fiable. No lea esto en voz alta ni mencione el sistema. Dígale en una frase que esta vez no lo encontró, sin rellenar de memoria, y siga la conversación.)",
+}
+
+
+def result_injection(result_text, locale="zh-TW"):
+    return _RESULT_INJECTION[normalize_locale(locale)].format(result=sanitize_result(result_text))
+
+
+def failure_injection(locale="zh-TW"):
+    return _FAILURE_INJECTION[normalize_locale(locale)]
+
+
+_HOLD_CUE = {
+    "zh-TW": "（系統提示，絕對不要唸出來：他問的這件事系統正在替你上網查，幾秒後會把結果給你。現在只用一句很短的話讓他知道你在查（例如「我查一下喔」），說完就停，不要講任何內容、不要猜。）",
+    "en": "(System note, never read aloud: the system is looking this up for you and will hand you the result in a few seconds. Say only one very short line so they know you're checking, such as \"Let me check\", then stop — no content, no guessing.)",
+    "ja": "（システムからの注意、絶対に読み上げないこと：いまシステムが代わりに調べていて、数秒後に結果を渡します。「ちょっと調べるね」のような短い一言だけ伝えて止め、中身や推測は話さないでください。）",
+    "es": "(Nota del sistema, no la lea en voz alta: el sistema lo está buscando y le dará el resultado en unos segundos. Diga solo una frase muy corta para que sepa que lo está mirando, como \"Déjeme mirarlo\", y pare: sin contenido ni suposiciones.)",
+}
+
+
+def hold_cue(locale="zh-TW"):
+    """伺服器判斷要查的那一刻送進通話：打斷她正要照印象講的那段，改成只說一句「我查一下」。
+    12/4 實測：她開口後才送這句，原本那段立刻中斷（interrupted），接著只講「我查一下喔。」3/3。"""
+    return _HOLD_CUE[normalize_locale(locale)]
+
+
+def is_health_question(text, locale="zh-TW"):
+    return bool(_INTENT_RULES[normalize_locale(locale)][3].search(str(text or "")))
