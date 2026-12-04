@@ -281,6 +281,25 @@ _IMPOSSIBLE_SEND_RE = re.compile(r"我(?:可以|會|來)?\s*(?:把)?(?:連結|�
 
 IMPOSSIBLE_PROMISE_FALLBACK = "這個我沒辦法幫你做欸，不過我可以陪你一起想想別的辦法。"
 
+# 2026-12-04 真語音實測抓到的誤傷：她說「我沒辦法幫您叫外送」——這是老實拒絕，
+# 卻因為句子裡有「幫您叫外送」被當成空頭承諾砍掉、再硬插一句更正，聽起來重複又卡。
+# 判法：同一個子句裡（上一個逗號之後），承諾字眼前面有否定詞，就是拒絕、不是承諾。
+# 「這個我幫不上忙，但我可以幫你叫車」否定在前一個子句——後半句仍然是承諾、照砍。
+_PROMISE_NEGATION_RE = re.compile(r"沒辦法|沒有辦法|沒法|無法|不能|不會|不可以|不行|做不到|幫不上|不支援|不方便")
+
+
+def _is_refusal(part, match):
+    clause = re.split(r"[，,、；;：:]", part[:match.start()])[-1]
+    return bool(_PROMISE_NEGATION_RE.search(clause))
+
+
+def _false_promise_in(part):
+    for pattern in (_IMPOSSIBLE_PROMISE_RE, _IMPOSSIBLE_SEND_RE):
+        for match in pattern.finditer(part):
+            if not _is_refusal(part, match):
+                return True
+    return False
+
 
 def strip_impossible_promises(t):
     """出口硬擋：把「我幫你撥電話／我幫你聯絡他／我傳給你看」這種她做不到的承諾整句拿掉。
@@ -293,7 +312,7 @@ def strip_impossible_promises(t):
     parts = re.split(r"(?<=[。！？!?\n])", t)
     kept, dropped = [], []
     for part in parts:
-        if part.strip() and (_IMPOSSIBLE_PROMISE_RE.search(part) or _IMPOSSIBLE_SEND_RE.search(part)):
+        if part.strip() and _false_promise_in(part):
             dropped.append(part.strip())
             continue
         kept.append(part)
