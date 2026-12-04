@@ -1208,6 +1208,19 @@ def _guardian_count_late_unjudged(cid, st, unjudged):
                                        where="guardian:late_words_unjudged")
 
 
+def _call_memory_fail_alert(cid, stage, exc, wait=True, alert_fn=None):
+    """收線代存失敗就往 #沐寧-告警 報（一般級；同一種 10 分鐘只送一次）。
+    12/04：App 掛斷那份代存要拿掉（#796），之後這裡是唯一一條路——失敗只寫一行診斷的話沒人會知道。
+    只帶失敗階段與錯誤種類，不帶來電者、不帶對話、不帶錯誤原文。
+    wait=True：呼叫端已在背景池裡（收線後 CPU 會被節流，另開小執行緒可能送不出去）。"""
+    try:
+        (alert_fn or guardian_notify.alert)(
+            "data", "voice:call_memory_" + stage, "err=%s" % type(exc).__name__,
+            critical=False, wait=wait)
+    except Exception as e:  # noqa: BLE001
+        _diag(cid, "node.call_memory_alert_err", err="%s:%s" % (type(e).__name__, str(e)[:60]))
+
+
 def _guardian_ai_unavailable_alert(cid, st, streak, err, where="guardian:abuse_review_unavailable"):
     """AI 裁判在這台連續 GUARDIAN_AI_FAIL_ALERT_AFTER 次以上沒回：發一則內部告警（一般級；同一種 10 分鐘只送一次）。
     只帶次數與錯誤種類，不帶 ID、不帶原句。在背景池送完，收線前會等它。"""
@@ -5294,6 +5307,7 @@ async def handle(ws):
                         except Exception as exc:
                             _diag(call_id, "node.call_memory_brain_err",
                                   err=f"{type(exc).__name__}:{str(exc)[:60]}")
+                            _call_memory_fail_alert(call_id, "brain_err", exc)
                     try:
                         result = server.persist_voice_call_turns(
                             turns, call_char, f"live-{call_id}", person_id=scope)
@@ -5302,6 +5316,7 @@ async def handle(ws):
                     except Exception as exc:
                         _diag(call_id, "node.call_memory_err",
                               err=f"{type(exc).__name__}:{str(exc)[:60]}")
+                        _call_memory_fail_alert(call_id, "err", exc)
 
                 # run_in_executor 一呼叫就已提交，函式一定會被池跑完
                 # （非 daemon、直譯器關閉前會等）；就算這裡被取消也只是不等結果，
@@ -5310,6 +5325,7 @@ async def handle(ws):
                     _CALL_MEMORY_EXECUTOR, _persist_call_memory)
         except Exception as exc:
             _diag(cid, "node.call_memory_err", err=f"{type(exc).__name__}:{str(exc)[:60]}")
+            _call_memory_fail_alert(cid, "err", exc, wait=False)
         semantic_adaptive = st["semantic_turn_policy"].snapshot()
         _diag(
             cid, "closed", in_bytes=st["in"], out_bytes=st["out"], echo_dropped=st["echo_dropped"],
