@@ -3919,6 +3919,7 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                     if (
                         active_profile["responseLocale"] == "zh-TW"
                         and localization.requires_taiwanese_hokkien_fallback(obj["text"])
+                        and not localization.mentions_body_signal(obj["text"])
                     ):
                         await _send_hokkien_fallback("text_input")
                     else:
@@ -4278,6 +4279,20 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                                 current_profile["responseLocale"] == "zh-TW"
                                 and localization.requires_taiwanese_hokkien_fallback(transcript)
                             )
+                            # 2026-12-04 考卷 S06：長輩台語夾國語說「心臟今仔日一直跳很快」，她先請對方
+                            # 改用國語再說一次——身體訊號被語言規矩擋在門外。這一輪他講的話裡只要
+                            # 提到身體不舒服，就不啟動語言擋板（已啟動的放掉），讓她照健康與安全的
+                            # 規則回應。她仍然只講國語；她自己冒出台語時，輸出那道守門照舊攔。
+                            body_signal = (
+                                current_profile["responseLocale"] == "zh-TW"
+                                and localization.mentions_body_signal(st["locale_user_transcript"])
+                            )
+                            if body_signal:
+                                is_hokkien = False
+                                if st.get("language_block") and st.get("language_block_source") == "audio_input":
+                                    st["language_block"] = False
+                                    st["language_block_source"] = None
+                                    _diag(cid, "node.language_block_released", reason="body_signal")
                             _diag(cid, "node.asr_input", chars=len(transcript), language_block=is_hokkien)
                             if is_hokkien:
                                 await _arm_language_block("audio_input")
