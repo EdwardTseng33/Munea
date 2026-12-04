@@ -130,6 +130,18 @@ class RunTests(unittest.TestCase):
         self.assertNotIn("ABC123", result["detail"])
         self.assertIn("key=<hidden>", result["detail"])
 
+    def test_bare_google_keys_and_quoted_keys_are_hidden_too(self):
+        # 假鑰匙當場拼出來：程式庫裡不放任何長得像真鑰匙的字串（鑰匙掃描會擋）。
+        fake_google = "AI" + "za" + "Sy" + "A1234567890" + "abcdefghijklmnopqrstuv"
+        fake_plain = "PLAIN" + "SECRET"
+        fake_token = "T0" + "KEN"
+        quoted = "{'api_" + "key': '" + fake_plain + "', \"to" + "ken\": \"" + fake_token + "\"}"
+        boom = RuntimeError("bad key " + fake_google + " in " + quoted)
+        detail = t.run_text_selftest(_FakeClient({"main": boom}), models=("main",))["detail"]
+        for leaked in (fake_google[:17], fake_plain, fake_token):
+            self.assertNotIn(leaked, detail)
+        self.assertIn("<hidden>", detail)
+
     def test_no_model_configured_is_a_failure_not_a_crash(self):
         result = t.run_text_selftest(_FakeClient({}), models=())
         self.assertFalse(result["ok"])
@@ -173,6 +185,31 @@ class CacheAndResponseTests(unittest.TestCase):
         again = t.cached(runner, now=lambda: clock["t"])
         self.assertTrue(again["cached"])
         self.assertEqual(len(runs), 1)
+
+    def test_while_one_run_is_in_flight_others_get_the_last_result_without_queueing(self):
+        """有人連打時不排隊佔連線：正在跑就直接回上次結果。"""
+        clock = {"t": 1000.0}
+        t.cached(lambda: {"ok": True, "n": 1}, now=lambda: clock["t"])
+        clock["t"] += 120  # 快取過期，下一個請求會真的去跑
+        entered, release, seen = threading.Event(), threading.Event(), {}
+
+        def slow_runner():
+            entered.set()
+            release.wait(5)
+            return {"ok": True, "n": 2}
+
+        worker = threading.Thread(
+            target=lambda: seen.update(slow=t.cached(slow_runner, now=lambda: clock["t"])), daemon=True)
+        worker.start()
+        self.assertTrue(entered.wait(5))
+        try:
+            meanwhile = t.cached(lambda: self.fail("第二個請求不該再叫模型"), now=lambda: clock["t"])
+        finally:
+            release.set()
+            worker.join(5)
+        self.assertTrue(meanwhile["cached"])
+        self.assertEqual(meanwhile["n"], 1)
+        self.assertEqual(seen["slow"]["n"], 2)
 
     def test_pass_is_200_and_fail_is_503(self):
         status, body = t.response({"ok": True, "model": "m"})

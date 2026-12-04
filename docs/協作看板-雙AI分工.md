@@ -9,8 +9,9 @@
   3. 語音線與文字線的失敗原因只要含 402／prepayment／RESOURCE_EXHAUSTED，Slack 第一句直接寫「Google 模型預付額度用完，要到 AI Studio 帳單頁加值」（後面照樣接影響），並多一欄「怎麼處理」；原始錯誤訊息留在「細節」。其他原因照舊的說法。
 - **開關**：`MUNEA_TEXT_SELFTEST_URL` 沒設＝不巡（跟以前一樣）；設了卻沒有薄門鑰匙＝啟動就報設定錯。部署小工具預設帶正式大腦網址，`-NoTextPatrol` 可關。
 - **花費**：一次十幾個字進、一兩個字出，一個月約 1,440 次，照 `gemini_models.py` 記的單價估每月不到 NT$15（正常約 NT$1–3）；被拒的請求不計費。看門狗與大腦都沒有多開機器。
-- **⚠ 上線順序（部署前在這裡喊一聲）**：**大腦先**（測試機 → 正式 canary → 全量），確認正式大腦有這個門之後**才**重新部署看門狗。順序反了，看門狗會打到 404、連兩次後誤報「大腦叫不動文字模型」。
-- **測試**：新 `engine/test_text_selftest.py` 19 條（已掛進 `npm run test:launch`）；`scripts/test_gateway_monitor.py` 44 → 59 條；故意改壞 22 處全部亮紅燈。都不連網路。
+- **⚠ 上線順序（部署前在這裡喊一聲）**：**大腦先**（測試機 → 正式 canary → 全量），確認正式大腦有這個門之後**才**重新部署看門狗。順序反了，看門狗會打到 404、連兩次後報「進不了大腦的自我檢查門」。
+- **信任關卡（沙利曼）：可以上，沒有一定要改的；三條建議都改了**：① 402 的判斷收嚴（編號或毫秒數裡夾著 402 不算）② 排程每次只等看門狗 60 秒——這一輪前面已經用掉 30 秒以上，文字線就先不打、沿用上次結果，下一輪再打；文字線自己的等待上限 15 秒 ③ 看門狗進不了檢查門（404）時，Slack 照實寫「進不了自我檢查門（這一版還沒有這個門，或鑰匙不對）」，不講成模型壞了。順手：連打時不排隊佔連線（正在跑就回上次結果）；錯誤訊息多遮兩種鑰匙寫法。沒做：逾時後留在背景的那條模型呼叫沒有另外設逾時（60 秒最多多留兩條）。
+- **測試**：新 `engine/test_text_selftest.py` 21 條（已掛進 `npm run test:launch`）；`scripts/test_gateway_monitor.py` 44 → 61 條；故意改壞 29 處全部亮紅燈。都不連網路。⚠ `npm run test:launch` 在主線上本來就停在 `engine/test_location_not_a_topic.py`（2 項，跟這張無關）；這張另外逐支跑完確認沒有新增紅燈。
 - **沒做**：還沒部署（合併後照上面的順序上）；GitHub 那支服務巡邏跑得很稀的問題沒修（另開一張）；上線關卡（canary-verify）沒有加打這個門。
 - **檔**：`engine/text_selftest.py`（新）、`engine/test_text_selftest.py`（新）、`engine/server.py`（匯入＋do_GET 多一段）、`deploy/gateway/monitor.py`、`scripts/test_gateway_monitor.py`、`scripts/cloud-run-deploy-gateway-monitor.ps1`、`package.json`（test:launch 多一支）、本看板。
 

@@ -30,6 +30,9 @@ SELFTEST_PER_MODEL_TIMEOUT_S = 6.0
 SELFTEST_PROMPT = "回一個字：好"
 HEADER = "X-Munea-Selftest-Key"
 _SECRET_RE = re.compile(r"(key|token|secret)=[^&\s\"']+", re.IGNORECASE)
+# 再保險一層：Google 鑰匙本身的樣子、以及 "key": "…" 這種寫法也遮。
+_GOOGLE_KEY_RE = re.compile(r"AIza[0-9A-Za-z_\-]{10,}")
+_QUOTED_SECRET_RE = re.compile(r"""(["'](?:api_?key|key|token|secret)["']\s*:\s*["'])[^"']+""", re.IGNORECASE)
 
 _cache = {"at": 0.0, "result": None}
 _lock = threading.Lock()
@@ -49,7 +52,9 @@ def authorized(headers, environ=None):
 
 
 def safe_detail(exc):
-    return _SECRET_RE.sub(r"\1=<hidden>", str(exc))[:200]
+    text = _SECRET_RE.sub(r"\1=<hidden>", str(exc))
+    text = _QUOTED_SECRET_RE.sub(r"\1<hidden>", text)
+    return _GOOGLE_KEY_RE.sub("<hidden>", text)[:200]
 
 
 def _sdk_version():
@@ -115,13 +120,21 @@ def run_text_selftest(client, models=None, timeout_s=SELFTEST_PER_MODEL_TIMEOUT_
 def cached(runner, now=None):
     """60 秒內只真的跑一次；其餘回上次結果並標 cached。"""
     clock = time.monotonic if now is None else now
-    with _lock:
+    if not _lock.acquire(blocking=False):
+        # 別人正在跑：有上次結果就直接給，不排隊佔著連線（跑一次最久十幾秒）。
+        previous = _cache["result"]
+        if previous is not None:
+            return dict(previous, cached=True)
+        _lock.acquire()
+    try:
         if _cache["result"] is not None and clock() - _cache["at"] < SELFTEST_MIN_GAP_S:
             return dict(_cache["result"], cached=True)
         result = runner()
         _cache["at"] = clock()
         _cache["result"] = result
         return result
+    finally:
+        _lock.release()
 
 
 def reset_for_test():

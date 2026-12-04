@@ -58,14 +58,18 @@ VOICE_SELFTEST_ALERT_AFTER_FAILURES = 2
 # 大腦主機有一個同樣做法的自我檢查門 /selftest/text（一句極短的話、回得出字就算過）。
 # 節奏跟語音線一樣：每 30 分鐘一次；失敗下一輪馬上再打，連兩次都失敗才報。
 DEFAULT_TEXT_SELFTEST_INTERVAL_SECONDS = 1800.0
-# 大腦那邊每顆模型最多等 6 秒、最多兩顆；這裡留一點餘裕。
-DEFAULT_TEXT_SELFTEST_TIMEOUT_SECONDS = 20.0
+# 大腦那邊每顆模型最多等 6 秒、最多兩顆（共 12 秒）；這裡留一點餘裕。
+DEFAULT_TEXT_SELFTEST_TIMEOUT_SECONDS = 15.0
+# 排程每次叫看門狗只等 60 秒。Google 變慢的時候正是最該報的時候——整輪被砍掉就什麼都發不出去。
+# 所以這一輪前面（總機、臉機、語音線）已經用掉這麼久，文字線這一輪就先不打、沿用上次結果，下一輪再打。
+TEXT_SELFTEST_SKIP_AFTER_SECONDS = 30.0
+SELFTEST_DOOR_MISSING = "selftest_door_missing_or_key_rejected"
 TEXT_SELFTEST_ALERT_AFTER_FAILURES = 2
 # 「額度用完」要直接講人話，不要讓人自己從錯誤代碼猜。
 # 預付額度見底時 Google 回 402 與「Your prepayment credits are depleted」；
 # RESOURCE_EXHAUSTED 則是額度或用量上限那一類的統稱。
 _PREPAID_DEPLETED_RE = re.compile(
-    r"prepay|credits?\s+(?:are|is)\s+depleted|(?<![\d.])402(?![\d.])", re.IGNORECASE
+    r"prepay|credits?\s+(?:are|is)\s+depleted|(?<![\w.-])402(?![\w.-])", re.IGNORECASE
 )
 _QUOTA_EXHAUSTED_RE = re.compile(r"RESOURCE_EXHAUSTED", re.IGNORECASE)
 CREDITS_PREPAID = "prepaid"
@@ -413,7 +417,7 @@ class VoiceSelftestProbe:
                         outcome[name] = payload[name]
                 outcome["ok"] = status == 200 and payload.get("ok") is True
             if not outcome["ok"] and "error" not in outcome:
-                outcome["error"] = "selftest_door_missing_or_key_rejected" if status == 404 else f"HTTP {status}"
+                outcome["error"] = SELFTEST_DOOR_MISSING if status == 404 else f"HTTP {status}"
         except Exception as exc:
             outcome["error"] = type(exc).__name__
             outcome["detail"] = str(exc)[:200]
@@ -434,6 +438,10 @@ class VoiceSelftestProbe:
         outcome["checked_at"] = now
         self._last = outcome
         return dict(outcome, fresh=True)
+
+    def last(self) -> dict[str, object] | None:
+        """這一輪不打，只拿上一次的結果（還沒打過就是 None）。"""
+        return None if self._last is None else dict(self._last, fresh=False)
 
 
 class TextSelftestProbe(VoiceSelftestProbe):
@@ -480,6 +488,7 @@ def _selftest_alert(
     *,
     key: str,
     threshold: int,
+    host: str,
     broken: str,
     impact: str,
 ) -> Alert | None:
@@ -491,7 +500,10 @@ def _selftest_alert(
         return None
     fields: dict[str, object] = {"連續失敗次數": int(failures)}
     kind = credits_exhausted_kind(outcome)
-    if kind:
+    if outcome.get("error") == SELFTEST_DOOR_MISSING:
+        # 門進不去不等於模型壞了（例如看門狗比主機早上線）——照實講，不要誤導成模型出事。
+        summary = f"看門狗進不了{host}的自我檢查門（正在服務的版本還沒有這個門，或鑰匙不對）——這條線現在沒人巡"
+    elif kind:
         summary = f"{CREDITS_HEADLINES[kind]}——{impact}"
         fields["怎麼處理"] = CREDITS_NEXT_STEP
     else:
@@ -638,6 +650,7 @@ def evaluate_alerts(
             result.voice_selftest,
             key="voice_live_selftest_failed",
             threshold=VOICE_SELFTEST_ALERT_AFTER_FAILURES,
+            host="語音主機",
             broken="語音線接不上 Google 的即時語音",
             impact="聊聊撥得通，但寧寧不會出聲",
         ),
@@ -645,6 +658,7 @@ def evaluate_alerts(
             result.text_selftest,
             key="brain_text_selftest_failed",
             threshold=TEXT_SELFTEST_ALERT_AFTER_FAILURES,
+            host="大腦",
             broken="大腦叫不動 Google 的文字模型",
             impact="通話後記不住重點、機智問答出不了題",
         ),
@@ -668,11 +682,13 @@ class GatewayMonitor:
         lifecycle_state_path: str | os.PathLike[str] | None = None,
         voice_selftest: "VoiceSelftestProbe | None" = None,
         text_selftest: "TextSelftestProbe | None" = None,
+        stopwatch: Callable[[], float] = time.monotonic,
     ) -> None:
         self.client = client
         self.notifier = notifier
         self.voice_selftest = voice_selftest
         self.text_selftest = text_selftest
+        self.stopwatch = stopwatch
         self.stale_heartbeat_seconds = stale_heartbeat_seconds
         self.clock_skew_threshold_seconds = clock_skew_threshold_seconds
         self.auto_retire_seconds = auto_retire_seconds
@@ -709,6 +725,7 @@ class GatewayMonitor:
         os.replace(temporary, self.lifecycle_state_path)
 
     def run_once(self) -> dict[str, object]:
+        cycle_started = self.stopwatch()
         result = self.client.poll()
         voice_check: dict[str, object] | None = None
         if self.voice_selftest is not None:
@@ -716,7 +733,10 @@ class GatewayMonitor:
             result = replace(result, voice_selftest=voice_check)
         text_check: dict[str, object] | None = None
         if self.text_selftest is not None:
-            text_check = self.text_selftest.check()
+            if self.stopwatch() - cycle_started > TEXT_SELFTEST_SKIP_AFTER_SECONDS:
+                text_check = self.text_selftest.last()  # 這一輪已經太慢：先不打，留時間把警報發出去
+            else:
+                text_check = self.text_selftest.check()
             result = replace(result, text_selftest=text_check)
         alerts = evaluate_alerts(
             result,

@@ -810,7 +810,7 @@ class TextPatrolTests(unittest.TestCase):
         first = probe.check()
         self.assertTrue(first["ok"])
         self.assertEqual(first["model"], "gemini-3.5-flash-lite")
-        self.assertEqual(calls, [("https://brain.test/selftest/text", "thin-door-key", 20.0)])
+        self.assertEqual(calls, [("https://brain.test/selftest/text", "thin-door-key", 15.0)])
 
         now[0] += 120  # 下一輪看門狗（2 分鐘後）不該再叫一次模型
         self.assertFalse(probe.check()["fresh"])
@@ -865,10 +865,47 @@ class TextPatrolTests(unittest.TestCase):
 
     def test_missing_door_or_rejected_key_is_named_plainly(self) -> None:
         now = [1000.0]
-        probe, _calls = self._probe([self._http_error(404, b"404")], now=now)
+        probe, _calls = self._probe([self._http_error(404, b"404"), self._http_error(404, b"404")], now=now)
         outcome = probe.check()
         self.assertFalse(outcome["ok"])
         self.assertEqual(outcome["error"], "selftest_door_missing_or_key_rejected")
+        now[0] += 120
+        alerts = self._alerts(text=probe.check())
+        # 看門狗比大腦早上線時會走到這裡：要講「門進不去」，不可以講成模型壞了或額度用完。
+        self.assertEqual([alert.key for alert in alerts], ["brain_text_selftest_failed"])
+        self.assertTrue(alerts[0].summary.startswith("看門狗進不了大腦的自我檢查門"))
+        self.assertNotIn("叫不動", alerts[0].summary)
+        self.assertNotIn("額度", alerts[0].summary)
+
+    def test_a_slow_cycle_skips_the_text_call_and_keeps_the_last_result(self) -> None:
+        """排程只等 60 秒：前面已經很慢的那一輪不再多打一通，留時間把警報發出去。"""
+        class Client:
+            def poll(self) -> monitor.PollResult:
+                return healthy_result()
+
+            def retire_worker(self, worker_id: str) -> None:
+                raise AssertionError("nothing should be retired")
+
+        now = [1000.0]
+        probe, calls = self._probe([self._http_error(503, _depleted_body()), self._http_error(503, _depleted_body())], now=now)
+        ticks = iter([0.0, 1.0, 100.0, 100.0 + monitor.TEXT_SELFTEST_SKIP_AFTER_SECONDS + 1, 200.0, 201.0])
+        watcher = monitor.GatewayMonitor(
+            Client(), monitor.ObserveOnlyNotifier(), clock=lambda: NOW, text_selftest=probe,
+            stopwatch=lambda: next(ticks),
+        )
+        first = watcher.run_once()  # 正常的一輪：真的打
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(first["text_selftest"]["consecutive_failures"], 1)
+        now[0] += 120
+        slow = watcher.run_once()  # 這一輪前面就用掉 31 秒：不打，沿用上次
+        self.assertEqual(len(calls), 1)
+        self.assertFalse(slow["text_selftest"]["fresh"])
+        self.assertEqual(slow["text_selftest"]["consecutive_failures"], 1)
+        self.assertEqual(slow["alert_keys"], [])
+        now[0] += 120
+        third = watcher.run_once()  # 下一輪恢復正常：補打，連兩次失敗 → 報
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(third["alert_keys"], ["brain_text_selftest_failed"])
 
     def test_network_failure_counts_as_a_failure_not_a_crash(self) -> None:
         now = [1000.0]
@@ -1000,10 +1037,16 @@ class CreditsWordingTests(unittest.TestCase):
             ("ClientError", "quota exhausted"),  # 既有測試用的句子：沒有明確代碼就不亂猜
             ("ClientError", "first audio after 1402 ms"),  # 數字裡剛好有 402 不算
             ("ClientError", "connect to 10.0.0.402.1 failed"),
+            ("ClientError", "Deadline 402ms exceeded"),
+            ("ClientError", "request id a402bc / trace x-402-y"),  # 編號裡夾著 402 也不算
         ):
             alert = self._voice_alert(error, detail)
             self.assertEqual(alert.summary, "語音線接不上 Google 的即時語音——聊聊撥得通，但寧寧不會出聲", detail)
             self.assertNotIn("怎麼處理", alert.fields)
+
+    def test_voice_door_missing_is_not_called_a_model_problem(self) -> None:
+        alert = self._voice_alert(monitor.SELFTEST_DOOR_MISSING, "")
+        self.assertTrue(alert.summary.startswith("看門狗進不了語音主機的自我檢查門"))
 
     def test_kind_helper_reads_both_fields_and_tolerates_junk(self) -> None:
         self.assertEqual(monitor.credits_exhausted_kind({"error": "402", "detail": ""}), monitor.CREDITS_PREPAID)
