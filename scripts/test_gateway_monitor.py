@@ -753,6 +753,326 @@ class VoicePatrolTests(unittest.TestCase):
                 self.assertEqual(watcher.voice_selftest.interval_seconds, 900.0)
 
 
+DEPLETED_DETAIL = (
+    "402 RESOURCE_EXHAUSTED. {'error': {'code': 402, 'message': 'Your prepayment credits are depleted. "
+    "Please go to AI Studio at https://ai.studio/projects to manage your project and billing.'"
+)
+
+
+def _depleted_body(model: str = "gemini-3.5-flash-lite") -> bytes:
+    return json.dumps(
+        {"ok": False, "error": "ClientError", "detail": DEPLETED_DETAIL, "model": model, "sdk": "2.34.0"}
+    ).encode("utf-8")
+
+
+class TextPatrolTests(unittest.TestCase):
+    """2026-12-04：文字線巡邏——定時真的叫一次 Google 文字模型，連兩次叫不動才報。
+
+    當天中午預付額度用完約半小時，文字模型一律被拒，語音線巡邏剛好兩次都過，完全沒有警報。
+    """
+
+    OK_BODY = b'{"ok":true,"model":"gemini-3.5-flash-lite","sdk":"2.34.0","total_ms":812}'
+
+    def _probe(self, responses, *, now, interval=1800.0):
+        calls: list[tuple[str, str, float]] = []
+
+        def opener(request: object, *, timeout: float):
+            calls.append((request.full_url, request.get_header("X-munea-selftest-key"), timeout))
+            item = responses.pop(0)
+            if isinstance(item, Exception):
+                raise item
+            return Response(item)
+
+        probe = monitor.TextSelftestProbe(
+            "https://brain.test/", key="thin-door-key", interval_seconds=interval,
+            opener=opener, clock=lambda: now[0],
+        )
+        return probe, calls
+
+    @staticmethod
+    def _http_error(status: int, body: bytes) -> Exception:
+        import io as _io
+        import urllib.error
+
+        return urllib.error.HTTPError("https://brain.test/selftest/text", status, "x", {}, _io.BytesIO(body))
+
+    @staticmethod
+    def _alerts(*, text=None, voice=None) -> list[monitor.Alert]:
+        base = healthy_result()
+        result = monitor.PollResult(
+            health=base.health, metrics=base.metrics, voice_selftest=voice, text_selftest=text
+        )
+        return monitor.evaluate_alerts(result, now=NOW)
+
+    def test_success_hits_the_brain_door_with_the_thin_key_then_waits_the_interval(self) -> None:
+        now = [1000.0]
+        probe, calls = self._probe([self.OK_BODY, self.OK_BODY], now=now)
+        first = probe.check()
+        self.assertTrue(first["ok"])
+        self.assertEqual(first["model"], "gemini-3.5-flash-lite")
+        self.assertEqual(calls, [("https://brain.test/selftest/text", "thin-door-key", 15.0)])
+
+        now[0] += 120  # 下一輪看門狗（2 分鐘後）不該再叫一次模型
+        self.assertFalse(probe.check()["fresh"])
+        self.assertEqual(len(calls), 1)
+
+        now[0] += 1800
+        self.assertTrue(probe.check()["fresh"])
+        self.assertEqual(len(calls), 2)
+
+    def test_one_failure_is_silent_and_rechecked_on_the_very_next_cycle(self) -> None:
+        now = [1000.0]
+        probe, calls = self._probe([self._http_error(503, _depleted_body()), self.OK_BODY], now=now)
+        first = probe.check()
+        self.assertFalse(first["ok"])
+        self.assertEqual(first["consecutive_failures"], 1)
+        self.assertEqual(self._alerts(text=first), [])  # 單次失敗不吵人，就算看起來像額度用完
+
+        now[0] += 120
+        second = probe.check()
+        self.assertEqual(len(calls), 2)  # 沒等半小時，下一輪就再確認
+        self.assertTrue(second["ok"])
+        self.assertEqual(second["consecutive_failures"], 0)
+        self.assertEqual(self._alerts(text=second), [])
+
+    def test_depleted_credits_twice_in_a_row_say_so_in_plain_words(self) -> None:
+        now = [1000.0]
+        probe, _calls = self._probe(
+            [self._http_error(503, _depleted_body()), self._http_error(503, _depleted_body())], now=now
+        )
+        probe.check()
+        now[0] += 120
+        second = probe.check()
+        alerts = self._alerts(text=second)
+        self.assertEqual([alert.key for alert in alerts], ["brain_text_selftest_failed"])
+        alert = alerts[0]
+        self.assertEqual(alert.severity, "critical")
+        self.assertTrue(alert.summary.startswith("Google 模型預付額度用完，要到 AI Studio 帳單頁加值"))
+        self.assertIn("沐寧看門狗：Google 模型預付額度用完，要到 AI Studio 帳單頁加值", alert.slack_message())
+        self.assertIn("加值", alert.fields["怎麼處理"])
+        self.assertEqual(alert.fields["連續失敗次數"], 2)
+        self.assertEqual(alert.fields["模型"], "gemini-3.5-flash-lite")
+        self.assertIn("prepayment", alert.fields["細節"])
+
+    def test_other_failures_keep_the_generic_wording(self) -> None:
+        outcome = {"ok": False, "consecutive_failures": 2, "error": "ClientError",
+                   "detail": "404 NOT_FOUND. models/gemini-x is not found"}
+        alerts = self._alerts(text=outcome)
+        self.assertEqual([alert.key for alert in alerts], ["brain_text_selftest_failed"])
+        self.assertTrue(alerts[0].summary.startswith("大腦叫不動 Google 的文字模型"))
+        self.assertNotIn("額度", alerts[0].summary)
+        self.assertNotIn("怎麼處理", alerts[0].fields)
+
+    def test_missing_door_or_rejected_key_is_named_plainly(self) -> None:
+        now = [1000.0]
+        probe, _calls = self._probe([self._http_error(404, b"404"), self._http_error(404, b"404")], now=now)
+        outcome = probe.check()
+        self.assertFalse(outcome["ok"])
+        self.assertEqual(outcome["error"], "selftest_door_missing_or_key_rejected")
+        now[0] += 120
+        alerts = self._alerts(text=probe.check())
+        # 看門狗比大腦早上線時會走到這裡：要講「門進不去」，不可以講成模型壞了或額度用完。
+        self.assertEqual([alert.key for alert in alerts], ["brain_text_selftest_failed"])
+        self.assertTrue(alerts[0].summary.startswith("看門狗進不了大腦的自我檢查門"))
+        self.assertNotIn("叫不動", alerts[0].summary)
+        self.assertNotIn("額度", alerts[0].summary)
+
+    def test_a_slow_cycle_skips_the_text_call_and_keeps_the_last_result(self) -> None:
+        """排程只等 60 秒：前面已經很慢的那一輪不再多打一通，留時間把警報發出去。"""
+        class Client:
+            def poll(self) -> monitor.PollResult:
+                return healthy_result()
+
+            def retire_worker(self, worker_id: str) -> None:
+                raise AssertionError("nothing should be retired")
+
+        now = [1000.0]
+        probe, calls = self._probe([self._http_error(503, _depleted_body()), self._http_error(503, _depleted_body())], now=now)
+        ticks = iter([0.0, 1.0, 100.0, 100.0 + monitor.TEXT_SELFTEST_SKIP_AFTER_SECONDS + 1, 200.0, 201.0])
+        watcher = monitor.GatewayMonitor(
+            Client(), monitor.ObserveOnlyNotifier(), clock=lambda: NOW, text_selftest=probe,
+            stopwatch=lambda: next(ticks),
+        )
+        first = watcher.run_once()  # 正常的一輪：真的打
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(first["text_selftest"]["consecutive_failures"], 1)
+        now[0] += 120
+        slow = watcher.run_once()  # 這一輪前面就用掉 31 秒：不打，沿用上次
+        self.assertEqual(len(calls), 1)
+        self.assertFalse(slow["text_selftest"]["fresh"])
+        self.assertEqual(slow["text_selftest"]["consecutive_failures"], 1)
+        self.assertEqual(slow["alert_keys"], [])
+        now[0] += 120
+        third = watcher.run_once()  # 下一輪恢復正常：補打，連兩次失敗 → 報
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(third["alert_keys"], ["brain_text_selftest_failed"])
+
+    def test_network_failure_counts_as_a_failure_not_a_crash(self) -> None:
+        now = [1000.0]
+        probe, _calls = self._probe([TimeoutError("timed out")], now=now)
+        outcome = probe.check()
+        self.assertFalse(outcome["ok"])
+        self.assertEqual(outcome["error"], "TimeoutError")
+        self.assertEqual(outcome["consecutive_failures"], 1)
+
+    def test_not_patrolling_is_never_an_alert(self) -> None:
+        self.assertEqual(self._alerts(), [])
+
+    def test_text_down_while_voice_passes_still_alerts(self) -> None:
+        """12/4 那一種：語音線過、文字線被拒——以前沒人知道，現在要報。"""
+        voice_ok = {"ok": True, "consecutive_failures": 0, "model": "gemini-3.8-live"}
+        text_down = {"ok": False, "consecutive_failures": 2, "error": "ClientError", "detail": DEPLETED_DETAIL}
+        alerts = self._alerts(text=text_down, voice=voice_ok)
+        self.assertEqual([alert.key for alert in alerts], ["brain_text_selftest_failed"])
+
+    def test_monitor_reports_the_patrol_result_and_alerts_through_the_normal_lifecycle(self) -> None:
+        class Client:
+            def poll(self) -> monitor.PollResult:
+                return healthy_result()
+
+            def retire_worker(self, worker_id: str) -> None:
+                raise AssertionError("nothing should be retired")
+
+        class Notifier:
+            def __init__(self) -> None:
+                self.sent: list[tuple[str, str]] = []
+
+            def send(self, key: str, text: str, *, fields=None) -> bool:
+                self.sent.append((key, text))
+                return True
+
+            def clear(self, key: str) -> None:
+                return None
+
+        now = [1000.0]
+        depleted = lambda: self._http_error(503, _depleted_body())  # noqa: E731
+        probe, calls = self._probe([depleted(), depleted(), depleted(), self.OK_BODY], now=now)
+        notifier = Notifier()
+        watcher = monitor.GatewayMonitor(Client(), notifier, clock=lambda: NOW, text_selftest=probe)
+
+        first = watcher.run_once()
+        self.assertEqual(first["alert_keys"], [])
+        self.assertFalse(first["text_selftest"]["ok"])
+        self.assertIsNone(first["voice_selftest"])
+        now[0] += 120
+        second = watcher.run_once()
+        self.assertEqual(second["sent"], ["brain_text_selftest_failed"])
+        now[0] += 120
+        third = watcher.run_once()  # 還在壞：每輪照樣去確認，但講過了就不再吵
+        self.assertEqual(third["sent"], [])
+        self.assertEqual(third["suppressed"], ["brain_text_selftest_failed"])
+        now[0] += 120
+        fourth = watcher.run_once()
+        self.assertEqual(len(calls), 4)
+        self.assertEqual(fourth["alert_keys"], [])
+        self.assertEqual(fourth["recovered"], ["recovered:brain_text_selftest_failed"])
+        self.assertEqual(
+            [key for key, _text in notifier.sent],
+            ["brain_text_selftest_failed", "recovered:brain_text_selftest_failed"],
+        )
+        self.assertIn("預付額度用完", notifier.sent[0][1])
+        self.assertTrue(notifier.sent[1][1].startswith("🟢 沐寧看門狗：已恢復"))
+
+    def test_env_wiring_is_off_by_default_and_strict_when_turned_on(self) -> None:
+        import os
+        from unittest import mock
+
+        base = {"MUNEA_GATEWAY_URL": "https://gateway.test", "MUNEA_GATEWAY_MONITOR_NOTIFY": "0"}
+        with tempfile.TemporaryDirectory() as folder:
+            base["MUNEA_GATEWAY_MONITOR_STATE_FILE"] = str(Path(folder) / "state.json")
+            with mock.patch.dict(os.environ, base, clear=True):
+                watcher, _interval = monitor.build_monitor_from_env()
+                self.assertIsNone(watcher.text_selftest)  # 沒設網址＝跟以前一模一樣
+            with mock.patch.dict(os.environ, {**base, "MUNEA_TEXT_SELFTEST_URL": "https://brain.test"}, clear=True):
+                with self.assertRaises(monitor.MonitorConfigError) as raised:
+                    monitor.build_monitor_from_env()  # 要巡卻沒鑰匙＝設定錯，不能靜靜不巡
+                self.assertIn("text patrol", str(raised.exception))
+            env = {**base, "MUNEA_TEXT_SELFTEST_URL": "https://brain.test", "MUNEA_APP_KEY": "thin-door-key",
+                   "MUNEA_TEXT_SELFTEST_INTERVAL_SECONDS": "900"}
+            with mock.patch.dict(os.environ, env, clear=True):
+                watcher, _interval = monitor.build_monitor_from_env()
+                self.assertEqual(watcher.text_selftest.url, "https://brain.test/selftest/text")
+                self.assertEqual(watcher.text_selftest.interval_seconds, 900.0)
+                self.assertIsNone(watcher.voice_selftest)  # 兩條巡邏各開各的
+
+
+class CreditsWordingTests(unittest.TestCase):
+    """額度用完要直接講人話（第一句就是「額度用完、去哪裡加值」），語音線與文字線都一樣。"""
+
+    @staticmethod
+    def _voice_alert(error: str, detail: str) -> monitor.Alert:
+        base = healthy_result()
+        outcome = {"ok": False, "consecutive_failures": 2, "error": error, "detail": detail,
+                   "model": "gemini-3.8-live"}
+        result = monitor.PollResult(health=base.health, metrics=base.metrics, voice_selftest=outcome)
+        alerts = monitor.evaluate_alerts(result, now=NOW)
+        assert [alert.key for alert in alerts] == ["voice_live_selftest_failed"], alerts
+        return alerts[0]
+
+    def test_voice_failure_with_depleted_prepayment_says_top_up(self) -> None:
+        for error, detail in (
+            ("ClientError", DEPLETED_DETAIL),
+            ("ConnectionClosedError", "received 1011 (internal error) Your prepayment credits are depleted. Please go to AI"),
+            ("APIError", "402 Payment Required"),
+        ):
+            alert = self._voice_alert(error, detail)
+            self.assertTrue(
+                alert.summary.startswith("Google 模型預付額度用完，要到 AI Studio 帳單頁加值"), (detail, alert.summary)
+            )
+            self.assertIn("寧寧不會出聲", alert.summary)  # 影響照樣講
+            self.assertIn("怎麼處理", alert.fields)
+            self.assertEqual(alert.fields["細節"], detail)  # 原始訊息留著給工程查
+
+    def test_resource_exhausted_without_the_prepayment_wording_still_says_out_of_quota(self) -> None:
+        alert = self._voice_alert("ClientError", "429 RESOURCE_EXHAUSTED. Quota exceeded for metric")
+        self.assertTrue(alert.summary.startswith("Google 模型額度用完或用量超過上限"))
+        self.assertIn("AI Studio 帳單頁", alert.summary)
+        self.assertIn("怎麼處理", alert.fields)
+
+    def test_unrelated_failures_are_not_called_a_credit_problem(self) -> None:
+        for error, detail in (
+            ("InvalidStatus", "server rejected WebSocket connection: HTTP 404"),
+            ("timeout", ""),
+            ("no_audio", ""),
+            ("ClientError", "quota exhausted"),  # 既有測試用的句子：沒有明確代碼就不亂猜
+            ("ClientError", "first audio after 1402 ms"),  # 數字裡剛好有 402 不算
+            ("ClientError", "connect to 10.0.0.402.1 failed"),
+            ("ClientError", "Deadline 402ms exceeded"),
+            ("ClientError", "request id a402bc / trace x-402-y"),  # 編號裡夾著 402 也不算
+        ):
+            alert = self._voice_alert(error, detail)
+            self.assertEqual(alert.summary, "語音線接不上 Google 的即時語音——聊聊撥得通，但寧寧不會出聲", detail)
+            self.assertNotIn("怎麼處理", alert.fields)
+
+    def test_voice_door_missing_is_not_called_a_model_problem(self) -> None:
+        alert = self._voice_alert(monitor.SELFTEST_DOOR_MISSING, "")
+        self.assertTrue(alert.summary.startswith("看門狗進不了語音主機的自我檢查門"))
+
+    def test_kind_helper_reads_both_fields_and_tolerates_junk(self) -> None:
+        self.assertEqual(monitor.credits_exhausted_kind({"error": "402", "detail": ""}), monitor.CREDITS_PREPAID)
+        self.assertEqual(
+            monitor.credits_exhausted_kind({"error": "RESOURCE_EXHAUSTED"}), monitor.CREDITS_QUOTA
+        )
+        self.assertEqual(
+            monitor.credits_exhausted_kind({"error": "ClientError", "detail": "RESOURCE_EXHAUSTED prepayment"}),
+            monitor.CREDITS_PREPAID,  # 兩種字眼都有時，講得最明確的那個優先
+        )
+        for junk in (None, {}, {"error": None, "detail": None}, {"detail": 402.5}):
+            self.assertEqual(monitor.credits_exhausted_kind(junk), "")
+
+    def test_both_lines_down_for_credits_give_one_alert_each(self) -> None:
+        base = healthy_result()
+        down = {"ok": False, "consecutive_failures": 3, "error": "ClientError", "detail": DEPLETED_DETAIL}
+        result = monitor.PollResult(
+            health=base.health, metrics=base.metrics, voice_selftest=down, text_selftest=down
+        )
+        alerts = monitor.evaluate_alerts(result, now=NOW)
+        self.assertEqual(
+            [alert.key for alert in alerts], ["voice_live_selftest_failed", "brain_text_selftest_failed"]
+        )
+        self.assertTrue(all("預付額度用完" in alert.summary for alert in alerts))
+
+
 class ScheduledServiceTests(unittest.TestCase):
     """2026-11-17：監看服務改成「定時叫一次、查一次」，不再靠常駐迴圈。"""
 
