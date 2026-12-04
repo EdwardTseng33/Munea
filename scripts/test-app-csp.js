@@ -56,7 +56,9 @@ if (policy) {
 }
 
 // 5) 頁面不准用規則擋掉的寫法（寫了也不會動，只會變成壞掉的按鈕）
-check(!/<[a-z][^>]*\son[a-z]+\s*=\s*["']/i.test(html.replace(/<script[\s\S]*?<\/script>/g, '')),
+// 只看標籤本身（<… on…="…">），不看 <script> 裡面的程式文字：把頁面照 script 區塊切開，逐段檢查。
+const outsideScripts = html.split(/<script\b[^>]*>[\s\S]*?<\/script[^>]*>/gi);
+check(!outsideScripts.some((part) => /<[a-z][^>]*\son[a-z]+\s*=\s*["']/i.test(part)),
   'index.html 不准用 onclick="…" 這類行內事件，請改 addEventListener');
 check(!/(href|src)\s*=\s*["']\s*javascript:/i.test(html), 'index.html 不准用 javascript: 連結');
 
