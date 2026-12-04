@@ -11,6 +11,7 @@ const {
   parsePort,
   stripExternalResources,
 } = require('./app-i18n-fixture-server.js');
+const appCsp = require('./app-csp.js');
 
 function request(port, pathname, method = 'GET') {
   return new Promise((resolve, reject) => {
@@ -79,11 +80,20 @@ async function main() {
     assert.equal(index.statusCode, 200);
     assert.equal(index.headers['x-munea-fixture'], 'app-i18n-local-only');
     assert.equal(index.headers['content-security-policy'], LOCAL_ONLY_CSP);
-    assert.ok(!index.body.includes('https://fonts.googleapis.com'));
+    // 外部字型的 <link> 要被拿掉（頁面最前面的內容安全規則裡還會列到這個網址，那是白名單不是載入）
+    assert.ok(!/<link\b[^>]*fonts\.(?:googleapis|gstatic)\.com/i.test(index.body));
+    // App 首頁的內容安全規則還在，而且跟實際送出去的頁面對得上
+    assert.equal(appCsp.currentPolicy(index.body), appCsp.buildPolicy(index.body));
     assert.ok(index.body.includes('id="home"'));
 
     const localizedIndex = await request(port, '/?lang=es');
     assert.ok(localizedIndex.body.includes("i18nPreviewLocale: 'es'"));
+    // 多塞的那段預覽設定是行內程式：規則要照改過的頁面重算，它才跑得起來
+    assert.equal(appCsp.currentPolicy(localizedIndex.body), appCsp.buildPolicy(localizedIndex.body));
+    assert.equal(
+      appCsp.inlineScripts(localizedIndex.body).length,
+      appCsp.inlineScripts(index.body).length + 1,
+    );
     assert.ok(
       localizedIndex.body.indexOf('i18nPreviewLocale')
         < localizedIndex.body.indexOf('src="src/i18n.js'),

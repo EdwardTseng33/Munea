@@ -543,6 +543,7 @@
   "settings.nextGrant": "{minutes} more on {date}",
   "settings.trialTitle": "Free plan",
   "settings.monthLeft": "{minutes} minutes left this month",
+  "settings.boughtLeft": "Plus {minutes} extra minutes you bought",
   "settings.freeLeft": "{minutes} minutes left",
   "settings.renewsOn": "Renews {date}",
   "settings.me": "Me",

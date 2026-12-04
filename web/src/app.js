@@ -13,7 +13,7 @@ const muneaT = (key, fallback, values = null) => (
   window.MuneaI18n ? window.MuneaI18n.t(key, values, fallback) : fallback
 );
 // 分鐘資訊（後端給的 allowance／familyShare／capabilities）：放在檔頭，任何畫面函式都讀得到。說明見 resetCreditMeta 上方。
-const CREDIT_META = { allowance: null, familyShare: null, includedMonthly: null, subscription: null };
+const CREDIT_META = { allowance: null, familyShare: null, includedMonthly: null, purchased: null, subscription: null };
 const legacyStaticTextSources = new WeakMap();
 const legacyStaticAttributeSources = new WeakMap();
 function localizeLegacyStaticCopy() {
@@ -1277,20 +1277,71 @@ async function brainPost(url, body) {
   finally { clearTimeout(to); }
 }
 
-async function refreshServerPlanEntitlement() {
-  // The server is authoritative: this also reflects an expiry detected while
-  // the app was closed, rather than preserving a stale local paid-plan badge.
+// ── 方案身分：向伺服器問「這個人現在是什麼方案」（伺服器說了算，App 關著時到期也靠這裡收回）──
+// 2026-12-04 正式線：後台把帳號改成 Pro，iPhone 完全重開 App 仍顯示免費（分鐘數有更新）。本機重現出兩個洞：
+//  ① 開 App 那一次常趕在登入狀態讀出來之前，被下面的 isLoggedIn() 跳過，之後沒人補問
+//     （登入好了只補問分鐘數）→ init() 裡 munea:auth-state「登入好了」那一段現在會再問一次。
+//  ② 問到了也沒重畫：renderPlanState 在 init() 裡面，這裡叫不到、錯誤被吞掉，手機記的值改了、
+//     畫面還是舊的 → 改叫掛在 window 上的那兩支。
+// 「問到」只認伺服器真的回了方案。被跳過、被擋、逾時、主機出錯都算沒問到：畫面與手機上記的值
+// 都不動，稍後自己再問（最多兩次）；回到前景時也不受「30 秒內問過就省略」限制。
+const PLAN_RETRY_DELAYS_MS = [4000, 20000];
+const PLAN_ASK = { okAt: 0, okFor: '', inFlight: null, inFlightFor: '', retries: 0, timer: null };
+function planAskUserId() {
+  try { const st = authState(); return String((st && (st.authUserId || st.userId)) || ''); } catch (e) { return ''; }
+}
+function planConfirmedRecently(windowMs) {
+  return PLAN_ASK.okAt > 0 && PLAN_ASK.okFor === planAskUserId() && Date.now() - PLAN_ASK.okAt < windowMs;
+}
+function schedulePlanRetry() {
+  if (PLAN_ASK.timer || PLAN_ASK.retries >= PLAN_RETRY_DELAYS_MS.length) return;
+  const delay = PLAN_RETRY_DELAYS_MS[PLAN_ASK.retries];
+  PLAN_ASK.retries += 1;
+  PLAN_ASK.timer = setTimeout(() => { PLAN_ASK.timer = null; void refreshServerPlanEntitlement(); }, delay);
+}
+async function refreshServerPlanEntitlement(opts) {
+  // 還沒登入（或登入狀態還沒讀出來）：不問。登入好了 munea:auth-state 會再叫一次。
   if (!isLoggedIn()) return null;
-  const result = await brainPost('/entitlements', { action: 'load' });
-  if (result && typeof result === 'object') {
-    CREDIT_META.subscription = (result.billing && result.billing.subscription) || null;
+  const uid = planAskUserId();
+  if (PLAN_ASK.inFlight && PLAN_ASK.inFlightFor === uid) {
+    if (!(opts && opts.fresh)) return PLAN_ASK.inFlight;   // 同一個人正在問：不重複送
+    // 剛買完、剛輸入開通碼：路上那一次可能是「變更之前」送出去的，等它回來後一定要再問一次新的
+    try { await PLAN_ASK.inFlight; } catch (e) {}
+    if (!isLoggedIn() || planAskUserId() !== uid) return null;
   }
-  renderSubscriptionEndDate(result && result.billing && result.billing.subscription);
-  const plan = result && result.billing && result.billing.activePlan;
-  if (!['free', 'plus', 'pro'].includes(plan)) return result;
-  try { localStorage.setItem('munea.plan', plan); } catch (e) {}
-  try { renderPlanState(); renderFcRoster(); } catch (e) {}
-  return result;
+  const ask = (async () => {
+    const result = await brainPost('/entitlements', { action: 'load' });
+    const plan = result && result.billing && result.billing.activePlan;
+    if (!['free', 'plus', 'pro'].includes(plan)) {
+      if (isLoggedIn()) schedulePlanRetry();
+      return null;
+    }
+    if (planAskUserId() !== uid) return null;   // 等回覆的時候換人了：不拿上一個人的方案蓋過去
+    PLAN_ASK.okAt = Date.now();
+    PLAN_ASK.okFor = uid;
+    PLAN_ASK.retries = 0;
+    if (PLAN_ASK.timer) { clearTimeout(PLAN_ASK.timer); PLAN_ASK.timer = null; }
+    CREDIT_META.subscription = result.billing.subscription || null;
+    renderSubscriptionEndDate(result.billing.subscription);
+    let before = '';
+    try { before = localStorage.getItem('munea.plan') || 'free'; localStorage.setItem('munea.plan', plan); } catch (e) {}
+    // 方案變了，分鐘一定也跟著變（月額發下來了，或到期收回了）。手上那個月額數字是舊方案的：
+    // 先收起來（方案卡那行先空著），並馬上再問一次分鐘——不然會出現「已經是 Pro、這個月還剩 0 分鐘」。
+    if (plan !== before) {
+      CREDIT_META.includedMonthly = null;
+      try { saveCreditSnap(); } catch (e) {}
+      try { void refreshServerCredits(); } catch (e) {}
+    }
+    try { if (window.__muneaRenderPlanState) window.__muneaRenderPlanState(); } catch (e) {}
+    try { renderFreeMemberBadge(); } catch (e) {}   // 首頁右上角的「免費」標籤也照新方案收起來或露出來
+    // 家人名單（人數上限跟著方案）只在方案真的變了才重畫：這支每次回到前景都會跑，不去動正在看的名單
+    if (plan !== before) { try { if (window.__muneaAfterCircleSync) window.__muneaAfterCircleSync(); } catch (e) {} }
+    return result;
+  })();
+  PLAN_ASK.inFlight = ask;
+  PLAN_ASK.inFlightFor = uid;
+  try { return await ask; }
+  finally { if (PLAN_ASK.inFlight === ask) { PLAN_ASK.inFlight = null; PLAN_ASK.inFlightFor = ''; } }
 }
 
 // 機構開通碼視窗（web/src/seat-code.js，一般程式、看不到這個模組裡的東西）要用的工具借給它：
@@ -1301,7 +1352,7 @@ window.__muneaSeatCodeBridge = {
   isLoggedIn,
   requireLogin,
   track: trackProductEvent,
-  refreshPlan: refreshServerPlanEntitlement,
+  refreshPlan: () => refreshMembershipFromServer(),   // 開通後方案與分鐘一起重讀
 };
 
 function renderSubscriptionEndDate(subscription) {
@@ -7716,6 +7767,7 @@ function resetCreditMeta() {
   CREDIT_META.allowance = null;
   CREDIT_META.familyShare = null;
   CREDIT_META.includedMonthly = null;
+  CREDIT_META.purchased = null;
   CREDIT_META.subscription = null;
   _creditFromSnap = false;
 }
@@ -7731,7 +7783,14 @@ function saveCreditSnap() {
     const uid = authState().userId;
     if (!uid) return;
     localStorage.setItem(CREDIT_SNAP_KEY, JSON.stringify({
-      uid, allowance: CREDIT_META.allowance, includedMonthly: CREDIT_META.includedMonthly, subscription: CREDIT_META.subscription,
+      uid, allowance: CREDIT_META.allowance, includedMonthly: CREDIT_META.includedMonthly, purchased: CREDIT_META.purchased,
+      // 訂閱只留畫面用得到的兩格（狀態、到期日）；產品編號、蘋果交易編號不放在手機的快照裡
+      subscription: CREDIT_META.subscription && typeof CREDIT_META.subscription === 'object'
+        ? { status: CREDIT_META.subscription.status || null, expiresAt: CREDIT_META.subscription.expiresAt || null }
+        : null,
+      // 主機上次說的合計分鐘。開 App 主機還沒回之前先用它，不用手機自己加減出來的數字
+      //（那個算法是「方案月額－本機記的已用＋本機累計買過」，後台發的、別台手機用掉的都不知道）。
+      total: Number.isFinite(POINTS.serverRemaining) ? POINTS.serverRemaining : null,
     }));
   } catch (e) {}
 }
@@ -7748,8 +7807,13 @@ function restoreCreditSnap() {
     if (!snap || typeof snap !== 'object') return false;
     if (known && snap.uid !== st.userId) { clearCreditSnap(); resetCreditMeta(); return false; }
     if (CREDIT_META.allowance === null && snap.allowance && typeof snap.allowance === 'object') CREDIT_META.allowance = snap.allowance;
-    if (CREDIT_META.includedMonthly === null && snap.includedMonthly !== undefined) CREDIT_META.includedMonthly = muneaNonNegInt(snap.includedMonthly);
+    // 快照裡是 null＝當時就不知道月額剩多少；不能還原成 0（Number(null) 是 0，畫面會寫「這個月還剩 0 分鐘」）
+    if (CREDIT_META.includedMonthly === null && snap.includedMonthly !== undefined && snap.includedMonthly !== null) CREDIT_META.includedMonthly = muneaNonNegInt(snap.includedMonthly);
+    if (CREDIT_META.purchased === null && typeof snap.purchased === 'number') CREDIT_META.purchased = muneaNonNegInt(snap.purchased);
     if (CREDIT_META.subscription === null && snap.subscription && typeof snap.subscription === 'object') CREDIT_META.subscription = snap.subscription;
+    if (!Number.isFinite(POINTS.serverRemaining) && typeof snap.total === 'number' && Number.isFinite(snap.total)) {
+      POINTS.serverRemaining = Math.max(0, snap.total);
+    }
     _creditFromSnap = true;
     return true;
   } catch (e) { return false; }
@@ -7931,29 +7995,63 @@ function renderPoints() {
   refreshLowState();
 }
 
-async function refreshServerCredits() {
-  if (!isLoggedIn()) return null;
-  const result = await brainPost('/credits/balance', {});
-  if (result && typeof result === 'object') {
-    CREDIT_META.allowance = result.allowance && typeof result.allowance === 'object' ? result.allowance : null;
-    CREDIT_META.familyShare = result.familyShare && typeof result.familyShare === 'object' ? result.familyShare : null;
-    const included = result.walletSummary && result.walletSummary.includedMonthly;
-    CREDIT_META.includedMonthly = included === null || included === undefined || included === ''
-      ? null
-      : muneaNonNegInt(included);
-    _creditFromSnap = false;
-    saveCreditSnap();
-  }
-  const rawTotal = result && result.walletSummary && result.walletSummary.total;
+// 主機給的錢包摘要（月額剩多少、加買剩多少、合計）→ 寫進畫面用的那幾個數字。
+// 兩個來源走同一支：/credits/balance 的回答，以及買完當下主機驗證通過時順手帶回來的那份
+// （2026-12-04：以前買完只改手機上的累計數、不看主機帶回來的，畫面上的分鐘要等下次回到前景才變）。
+// 回傳 true＝有拿到合計並且套上了。
+function applyServerWalletSummary(summary) {
+  if (!summary || typeof summary !== 'object') return false;
+  const included = summary.includedMonthly;
+  CREDIT_META.includedMonthly = included === null || included === undefined || included === ''
+    ? null
+    : muneaNonNegInt(included);
+  // 加買的分鐘（不會過期、月額用完才扣）：方案卡要另外寫一行，不然買了在設定頁看不到
+  const bought = summary.purchased;
+  CREDIT_META.purchased = bought === null || bought === undefined || bought === '' ? null : muneaNonNegInt(bought);
+  const rawTotal = summary.total;
   const total = Number(rawTotal);
-  if (rawTotal !== null && rawTotal !== undefined && rawTotal !== '' && Number.isFinite(total)) {
-    POINTS.serverRemaining = Math.max(0, total);
-    renderPoints();
-  }
+  const hasTotal = rawTotal !== null && rawTotal !== undefined && rawTotal !== '' && Number.isFinite(total);
+  if (hasTotal) POINTS.serverRemaining = Math.max(0, total);
+  _creditFromSnap = false;
+  saveCreditSnap();
+  return hasTotal;
+}
+function renderAfterCreditChange() {
+  try { renderPoints(); } catch (e) {}
   try { if (window.__muneaRenderPlanCard) window.__muneaRenderPlanCard(); } catch (e) {}
   try { if (window.__muneaRenderTopUpLeft) window.__muneaRenderTopUpLeft(); } catch (e) {}
   try { if (window.__muneaRenderCallEndCard) window.__muneaRenderCallEndCard({ fresh: true }); } catch (e) {}
+}
+// 同時送出好幾次時只認「最後送出的那一次」：先送的回得慢，不能拿舊答案蓋掉新答案
+// （例：開 App 問了一次還沒回，使用者買了分鐘又問一次——慢回來的那個是買之前的數字）。
+let _creditAskSeq = 0;
+async function refreshServerCredits() {
+  if (!isLoggedIn()) return null;
+  const seq = ++_creditAskSeq;
+  const uid = planAskUserId();
+  const result = await brainPost('/credits/balance', {});
+  if (seq !== _creditAskSeq || planAskUserId() !== uid) return result;   // 有更新的一次在路上，或等回覆時換人了
+  if (result && typeof result === 'object') {
+    CREDIT_META.allowance = result.allowance && typeof result.allowance === 'object' ? result.allowance : null;
+    CREDIT_META.familyShare = result.familyShare && typeof result.familyShare === 'object' ? result.familyShare : null;
+    if (!applyServerWalletSummary(result.walletSummary)) {
+      // 主機沒帶錢包摘要：月額那格照舊當作「不知道」，其餘（免費額度等）仍要記下來
+      if (!result.walletSummary) CREDIT_META.includedMonthly = null;
+      _creditFromSnap = false;
+      saveCreditSnap();
+    }
+  }
+  renderAfterCreditChange();
   return result;
+}
+// 會員身分或分鐘剛變（買了、恢復了、輸入開通碼了）：方案與分鐘「一起」向主機問回來。
+// 以前各問各的——買完只問方案、開通碼只問方案——畫面會出現「已經是 Pro、這個月還剩 0 分鐘」。
+function refreshMembershipFromServer() {
+  let plan = null;
+  let credits = null;
+  try { plan = refreshServerPlanEntitlement({ fresh: true }); } catch (e) {}
+  try { credits = refreshServerCredits(); } catch (e) {}
+  return Promise.all([Promise.resolve(plan).catch(() => null), Promise.resolve(credits).catch(() => null)]);
 }
 
 let _callTimerInt = null, _callSec = 0;
@@ -9638,10 +9736,13 @@ function init() {
       // 原本只有「完全關掉 App 再開」「換帳號」「點進管理方案」這三種時機才問伺服器，
       // 所以後台改了方案、手機切回來卻還是舊身分——顯示的是本機記著的值，它根本沒問過。
       // 30 秒節流，避免切來切去一直打。
+      // 方案那一題的 30 秒只算「真的問到」的那一次（2026-12-04）：上一次被跳過或沒問到，回來就再問。
+      if (!planConfirmedRecently(30000)) {
+        try { void refreshServerPlanEntitlement(); } catch (e) {}
+      }
       const now = Date.now();
       if (now - _lastPlanRecheckAt >= 30000) {
         _lastPlanRecheckAt = now;
-        try { void refreshServerPlanEntitlement(); } catch (e) {}
         try { void refreshServerCredits(); } catch (e) {}
       }
     });
@@ -9775,6 +9876,10 @@ function init() {
       restoreCreditSnap();
       try { if (window.__muneaRenderPlanCard) window.__muneaRenderPlanCard(); } catch (err) {}
       closeAuthSheet();
+      // 登入狀態讀出來了 → 補問一次方案（2026-12-04）。開 App 那一次通常比登入狀態早，被跳過了；
+      // 以前這裡只補問分鐘數，所以後台改了方案、完全重開 App 還是舊的。
+      // 開 App 時這個事件常連來兩次（讀出登入狀態、驗完登入證各一次）：30 秒內同一個人已經問到就不重問。
+      if (!planConfirmedRecently(30000)) void refreshServerPlanEntitlement();
       syncAccountBootstrap('create', { reason: 'auth_signed_in', force: true })
         .then(result => { if (result && result.ok) refreshServerCredits(); return syncPersonProfileCloud(); })
         .then(() => { maybeShowFirstRunProfilePrompt(); renderFreeMemberBadge(); })
@@ -11235,11 +11340,26 @@ function init() {
     const headMeta = $('#pcHeadMeta');
     const big = $('#pcBig');
     const pending = () => { if (big) { big.replaceChildren(); big.classList.remove('is-note'); delete big.dataset.shown; } };
+    // 付費會員手上另外加買的分鐘：大數字講的是「方案這個月還剩多少」，加買的寫在量條下面一行；沒有就不出現
+    const extra = $('#pcExtra');
+    const boughtLeft = mode === 'plan' && facts ? muneaNonNegInt(CREDIT_META.purchased) : null;
+    if (extra) {
+      if (boughtLeft) {
+        extra.textContent = muneaT('settings.boughtLeft', 'Plus {minutes} extra minutes you bought', {
+          minutes: new Intl.NumberFormat(muneaLocale()).format(boughtLeft),
+        });
+        extra.hidden = false;
+      } else { extra.hidden = true; extra.textContent = ''; }
+    }
     if (mode === 'free') {
       if (headTitle) headTitle.textContent = muneaT('settings.trialTitle', 'Free plan');
       if (headMeta) headMeta.textContent = '';
       const st = authState();
-      const freeLeft = a && a.mode === 'free_once' ? muneaNonNegInt(a.remaining) : null;
+      // 免費會員能聊多久＝主機說的合計（登入送的＋手上還留著的加買分鐘）。以前只看登入送的那份，
+      // 訂閱到期降回免費、手上還有加買分鐘的人會看到「還能聊 0 分鐘」，但其實撥得出去（聊聊畫面也寫還有幾分鐘）。
+      const onceLeft = a && a.mode === 'free_once' ? muneaNonNegInt(a.remaining) : null;
+      const totalLeft = st.status === 'signed-in' && Number.isFinite(POINTS.serverRemaining) ? Math.round(POINTS.serverRemaining) : null;
+      const freeLeft = onceLeft === null ? null : Math.max(onceLeft, totalLeft === null ? 0 : totalLeft);
       if (freeLeft !== null) {
         if (big) big.classList.remove('is-note');
         setBigMinutes(big, 'settings.freeLeft', '{minutes} free minutes left', freeLeft);
@@ -11359,6 +11479,8 @@ function init() {
       : muneaT('settings.planName', '{plan} plan', { plan: label });
     // 帳號卡右上角唯一的身份標籤（開發測試帳號會蓋成 TEST）
     renderMemBadge(plan);
+    // 首頁頭像旁的「免費」標籤也看方案：以前只在登入狀態變動時重畫，方案變了它不動
+    try { renderFreeMemberBadge(); } catch (e) {}
     const sg = $('#setPlanGrant'); if (sg) sg.textContent = pts;
     // 換方案後本機記著的「已用」可能比新方案的月額度還大 → 夾到額度上限。
     // 舊寫法在這裡填 Math.round(pts * 0.3)，那是憑空生出來的假數字（畫面會寫「每月送 100 · 已用 30」，
@@ -11538,6 +11660,7 @@ function init() {
     $('#planModal').classList.add('show');
     void refreshLocalizedStoreProducts();
     void refreshServerPlanEntitlement();
+    void refreshServerCredits();   // 方案頁上也有分鐘數；只問方案的話，後台剛開通的人會看到舊分鐘
   });
   if ($('#planChangeBtn')) $('#planChangeBtn').addEventListener('click', () => {
     const open = $('#managePlanBtn'); if (open) open.click();
@@ -11617,20 +11740,35 @@ function init() {
       'net.munea.app.pro.monthly': 'pro', 'net.munea.app.pro.yearly': 'pro'
     };
     const PT_PID = { 'net.munea.app.points.200': 100, 'net.munea.app.points.500': 300, 'net.munea.app.points.1000': 600, 'net.munea.app.points.1800': 1000 };
+    // 主機驗證通過時順手帶回來的訂閱與錢包（store.js 放在 purchase 上）：買完當下就用它畫，
+    // 不等下一次問主機——付完錢畫面還是舊分鐘，是最容易讓人以為「錢付了東西沒到」的時刻。
+    const paidSubscription = purchase && purchase.billing && purchase.billing.subscription;
+    const paidWallet = purchase && purchase.walletSummary;
+    // 開發包的本機模擬購買（TEST 身分）主機上沒有這筆，不回頭問主機，免得模擬的結果馬上被蓋回去
+    const simulated = !!(purchase && purchase.developmentSimulation);
     if (SUB_PID[pid]) {
       try { localStorage.setItem('munea.plan', SUB_PID[pid]); localStorage.removeItem('munea.planNext'); } catch (e) {}
       trackProductEvent('subscription_purchased', { productId: pid, plan: SUB_PID[pid] });
-      renderSubscriptionEndDate(purchase && purchase.billing && purchase.billing.subscription);
+      if (paidSubscription && typeof paidSubscription === 'object') CREDIT_META.subscription = paidSubscription;
+      // 月額：主機有帶就用主機的；沒帶就先當「不知道」（方案卡那行空著），不沿用免費時期的 0
+      if (!applyServerWalletSummary(paidWallet)) { CREDIT_META.includedMonthly = null; try { saveCreditSnap(); } catch (e0) {} }
+      renderSubscriptionEndDate(paidSubscription);
       renderPlanState();
       if (typeof renderFcRoster === 'function') { try { renderFcRoster(); } catch (e2) {} }
-      void refreshServerPlanEntitlement();
+      if (!simulated) void refreshMembershipFromServer();
       toast(subscriptionSuccessMessage(SUB_PID[pid], purchase && purchase.billing && purchase.billing.subscription), 4200);
       return true;
     }
     if (PT_PID[pid]) {
       try { localStorage.setItem('munea.ptsBought', String((POINTS.bought || 0) + PT_PID[pid])); } catch (e3) {}
       trackProductEvent('points_purchased', { productId: pid, points: PT_PID[pid] });
-      pushWallet(); renderPoints();
+      // 畫面上的分鐘讀的是主機的合計；只改手機上的累計數它不會動。主機有帶新合計就當場套上，
+      // 沒帶（或是開發包的本機模擬）就把手上的合計先加上這次買的，接著向主機問一次真的。
+      if (!applyServerWalletSummary(paidWallet) && Number.isFinite(POINTS.serverRemaining)) {
+        POINTS.serverRemaining += PT_PID[pid];
+      }
+      pushWallet(); renderAfterCreditChange();
+      if (!simulated) void refreshServerCredits();
       toast(muneaT('purchase.success', '{credits} credits were added to your account.', {
         credits: new Intl.NumberFormat(muneaLocale()).format(PT_PID[pid]),
       }));
