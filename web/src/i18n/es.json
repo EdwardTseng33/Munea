@@ -543,6 +543,7 @@
   "settings.nextGrant": "{minutes} más el {date}",
   "settings.trialTitle": "Prueba gratis",
   "settings.monthLeft": "Este mes quedan {minutes} minutos",
+  "settings.boughtLeft": "Además, {minutes} minutos comprados",
   "settings.freeLeft": "Te quedan {minutes} minutos",
   "settings.renewsOn": "Se renueva el {date}",
   "settings.me": "Yo",
