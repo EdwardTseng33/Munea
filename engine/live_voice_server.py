@@ -1744,6 +1744,70 @@ def _priority_contract(locale):
     return _PRIORITY_CONTRACT.get(locale) or _PRIORITY_CONTRACT["zh-TW"]
 
 
+PROMPT_STYLE_AGENT = "agent"
+
+
+def agent_prompt_enabled():
+    """說明書用哪一套（2026-12-04，預設＝原本那套）。
+
+    MUNEA_VOICE_PROMPT_STYLE=agent → 改用 agent 版：她是誰（開放）＋處境與能力（事實）＋底線（少而硬）。
+    為什麼：12/4 實測同一顆模型，原本那本一萬四千字讓她故事只講三句、問新聞說不清楚；
+    換成短的開放版就講得完整、會去查。規則互相打架時她選擇少講。
+    安全界線、健康資料、工具說明、當地安全指引不受這個開關影響，兩套都原樣接上。
+    架構正本：docs/research/聊聊agent-架構總規劃-2026-12-04.md
+    """
+    return os.environ.get("MUNEA_VOICE_PROMPT_STYLE", "").strip().lower() == PROMPT_STYLE_AGENT
+
+
+def _agent_time_line(now=None):
+    """現在時間（含時段）。開放版實測下午說早安——她得被告知現在是一天的什麼時候。"""
+    tw = now or (datetime.datetime.utcnow() + datetime.timedelta(hours=8))
+    wd = "一二三四五六日"[tw.weekday()]
+    hour = tw.hour
+    period = ("凌晨" if hour < 5 else "早上" if hour < 11 else "中午" if hour < 13
+              else "下午" if hour < 18 else "晚上")
+    return (
+        f"現在是台灣時間 {tw.year}年{tw.month}月{tw.day}日（星期{wd}）{period} {tw.hour:02d}:{tw.minute:02d}。"
+        "打招呼、算「明天／今晚／下週三」都以這個時間為準。"
+    )
+
+
+def _agent_opening(sections, character, char, name, fam, allow_reminders, allow_events,
+                   allow_care_questions, now=None):
+    """agent 版說明書的開頭：她是誰＋聲音＋處境＋做得到與做不到＋底線。"""
+    display = (name or "").strip() or char
+    out = sections["identity"].replace("&&NAME&&", display)
+    voice = sections.get(f"voice-{char}")
+    # 還沒寫 agent 版聲音描述的角色，沿用原本的角色性格（不開天窗）。
+    out += "\n" + (voice if voice else character.get("persona", ""))
+    familiarity = sections["familiarity-new" if fam < 1 else "familiarity-mid" if fam < 3 else "familiarity-close"]
+    out += "\n" + (
+        sections["situation"]
+        .replace("&&TIME&&", _agent_time_line(now))
+        .replace("&&FAMILIARITY&&", familiarity)
+    )
+    able, unable = [], []
+    if search_online_enabled() or live_lookup_enabled():
+        able.append("上網查天氣、新聞、電影、店家、活動這類會變動的事")
+    else:
+        unable.append("上網查東西")
+    if allow_reminders:
+        able.append("幫他設回診提醒和吃藥提醒、把他要跟家人說的話帶給家人")
+    else:
+        unable.append("設提醒、替他聯絡家人或帶話")
+    if allow_events:
+        able.append("把約會、聚餐、出遊、家人來訪記進家庭活動")
+    if allow_care_questions:
+        able.append("把他想問醫生的事記進「要問醫生」清單")
+    out += "\n" + (
+        sections["abilities"]
+        .replace("&&ABLE&&", "".join("；" + item for item in able))
+        .replace("&&UNABLE&&", "".join(item + "、" for item in unable))
+    )
+    out += "\n" + sections["limits"] + "\n"
+    return out
+
+
 def system_instruction(char="寧寧", name=None, mood=None, topics=None, user=None, location=None, allow_reminders=False, fam=0, memory_scope=None, allow_events=False, demo_mode=False, allow_care_questions=False, locale_profile=None):
     """跟 /chat 同一套腦：角色人格 + 非醫療界線 + 記憶層 + 感知層 + 守護腦。"""
     # 2026-07-31：說明書與角色性格都照這通電話的語系拿。
@@ -1759,7 +1823,10 @@ def system_instruction(char="寧寧", name=None, mood=None, topics=None, user=No
     c = _chars.get(char) or _chars["寧寧"]
     # 優先權契約放在整份說明書最前面：規則衝突不再靠「排在前面還後面」決定，
     # 一律照層級數字比大小（7/15 Edward 拍板說明書分層）。
-    base = (
+    # agent 版（預設關）：這個語系有寫才用；試用訪客（demo）沒有記憶與工具，照舊用原本那套。
+    _AGENT = eng.agent_sections(_book_locale) if (agent_prompt_enabled() and not demo_mode) else {}
+    agent = bool(_AGENT)
+    base = "" if agent else (
         _priority_contract(_book_locale)
     )
     # 共同底盤（管家身分＋專業邊界＋告警/情緒/調解能力）在最前面，角色性格疊在上面
@@ -1772,7 +1839,12 @@ def system_instruction(char="寧寧", name=None, mood=None, topics=None, user=No
         "online" if (search_online_enabled() and not demo_mode) else "offline",
         _book_locale,
     )
-    base += _core + c.get("persona", "") + eng.red_lines(_book_locale)
+    if agent:
+        base += _agent_opening(
+            _AGENT, c, char, name, fam, allow_reminders, allow_events, allow_care_questions,
+        ) + eng.red_lines(_book_locale)
+    else:
+        base += _core + c.get("persona", "") + eng.red_lines(_book_locale)
     if search_online_enabled() and not demo_mode:
         # 2026-07-29：這通有內建搜尋（她可以自己查）——但共用說明書寫的是「你不會自己上網查」，
         # 兩邊會打架。這段把規矩講清楚，而且補上最重要的一條：**健康問題不准用搜尋回答**。
@@ -1800,6 +1872,10 @@ def system_instruction(char="寧寧", name=None, mood=None, topics=None, user=No
             data["userMood"] = mood
         if topics:
             data["interests"] = topics  # 用戶挑的興趣話題（?topics=）→ 開場/接話的方向
+        if search_online_enabled() or live_lookup_enabled():
+            # 2026-12-04：告訴記憶資料那段「這通查得到」——不然它會寫「你沒有今天的新聞可以報」，
+            # 跟查詢段打架（實測她照那句回「這我就不知道了欸」而不去查）。
+            data["canLookup"] = True
         # 他自己的身體狀況：一定要在組說明書「之前」拿到，不然她那段會先印成「你什麼都看不到」。
         # 為什麼向 Brain 要而不自己撈：Voice 這台沒有雲端鑰匙、也認不出來電者是誰
         # （所有來電者會落到同一個預設身分）。健康資料最不能認錯人——把 A 的血壓講給 B 聽，
@@ -1846,11 +1922,15 @@ def system_instruction(char="寧寧", name=None, mood=None, topics=None, user=No
         base += f"（你講話的聲音演技：{c['style']}）"
     # 2026-08-06 GPT Live 對齊：即時互動只留一份短、分段、可執行的契約。
     # 醫療、安全、權限與來源紅線仍在共用人設書；這裡不再用多組例句重複同一規則。
-    base += (
-        "\n" + _SECTIONS["call-contract"]
-    )
+    if not agent:
+        base += (
+            "\n" + _SECTIONS["call-contract"]
+        )
     # 熟識度分寸貫穿整段對話（不只開場）：越不熟越收斂、越熟越自在（Edward 2026-07-12）
-    if fam < 1:
+    # agent 版把熟識度寫成一句事實、放在「處境」裡，這裡不再貼。
+    if agent:
+        pass
+    elif fam < 1:
         base += _SECTIONS["familiarity-new"]
     elif fam < 3:
         base += (
@@ -1908,12 +1988,14 @@ def system_instruction(char="寧寧", name=None, mood=None, topics=None, user=No
             _SECTIONS["name-unknown"]
         )
     # 今天日期時間（台灣時間）——所有版本都給，讓「明天／今晚」算得準（2026-07-09 Edward）
+    # agent 版的時間（含早上／下午這類時段）已經放在最前面的「處境」，不重貼。
     tw = datetime.datetime.utcnow() + datetime.timedelta(hours=8)
     wd = "一二三四五六日"[tw.weekday()]
-    base += (
-        f"（現在是台灣時間 {tw.year}-{tw.month:02d}-{tw.day:02d}（星期{wd}）{tw.hour:02d}:{tw.minute:02d}。"
-        "算「明天／後天／今晚／下週三」這類日期時間時，一律以這個現在時間為準換算。）"
-    )
+    if not agent:
+        base += (
+            f"（現在是台灣時間 {tw.year}-{tw.month:02d}-{tw.day:02d}（星期{wd}）{tw.hour:02d}:{tw.minute:02d}。"
+            "算「明天／後天／今晚／下週三」這類日期時間時，一律以這個現在時間為準換算。）"
+        )
     # 「幫你設提醒」工具說明——只給接得住的新版 App（能力握手 ?cap_rem=1），舊版不講、免得它亂試假成功
     if allow_reminders:
         base += (
@@ -1939,7 +2021,8 @@ def system_instruction(char="寧寧", name=None, mood=None, topics=None, user=No
     # 2026-07-31 Edward 拍板「口語風格也要跟著國家調」後搬成檔案：
     # 日文要敬語距離與相づち、中文要台灣國語的自然口吻——同一份稿子翻譯過去會走味。
     # 沒授書的語系自動退回中文版（不開天窗）；正本在 engine/persona/voice-style.<語系>.txt。
-    base += eng._persona_text("voice-style", _book_locale)
+    if not agent:
+        base += eng._persona_text("voice-style", _book_locale)
     # Keep verified language and region policy absolutely last. The long-lived
     # Taiwan persona prompt above remains useful for the current launch, but it
     # must not override a signed non-Taiwan call context.
@@ -2712,7 +2795,7 @@ def _brain_reply_context(memory_scope, char, data):
     if not (brain_url and memory_scope and str(memory_scope).startswith("voice-")):
         return ""
     payload = {"userId": str(memory_scope)[len("voice-"):], "char": char}
-    for k in ("displayName", "location", "userMood", "interests", "locale"):
+    for k in ("displayName", "location", "userMood", "interests", "locale", "canLookup"):
         if (data or {}).get(k):
             payload[k] = data[k]
     try:
