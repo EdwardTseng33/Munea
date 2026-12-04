@@ -9775,6 +9775,10 @@ function init() {
       restoreCreditSnap();
       try { if (window.__muneaRenderPlanCard) window.__muneaRenderPlanCard(); } catch (err) {}
       closeAuthSheet();
+      // 2026-12-04：開 App 時那一次問方案（refreshServerPlanEntitlement）常常趕在登入狀態讀出來之前，
+      // 被 isLoggedIn() 靜靜跳過、之後就沒人再問——後台改成 Pro，完全重開 App 照樣顯示免費。
+      // 登入一確認就補問一次（點數早就這樣做，方案漏了）。
+      void refreshServerPlanEntitlement();
       syncAccountBootstrap('create', { reason: 'auth_signed_in', force: true })
         .then(result => { if (result && result.ok) refreshServerCredits(); return syncPersonProfileCloud(); })
         .then(() => { maybeShowFirstRunProfilePrompt(); renderFreeMemberBadge(); })
