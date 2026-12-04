@@ -3338,6 +3338,9 @@ html:lang(ja) {
 #planCard .pc-bar { height: 8px; border-radius: 999px; background: var(--mint-2); overflow: hidden; }
 #planCard .pc-bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--btn-green), var(--teal)); transition: width .6s cubic-bezier(.22,.8,.3,1); }
 @media (prefers-reduced-motion: reduce) { #planCard .pc-bar i { transition: none; } }
+/* 加買的分鐘：量條下面一行小字，沒有加買就不出現（2026-12-04） */
+#planCard .pc-extra { margin-top: 8px; font-size: 15px; font-weight: 600; color: var(--ink-2); line-height: 1.4; }
+#planCard .pc-extra[hidden] { display: none; }
 #planCard:not([data-mode="legacy"]) .plan-actions { margin: 2px 0 0; }
 #planCard[data-mode="free"] #managePlanBtn, #planCard[data-mode="plan"] #topUpBtn {
   flex: 1 1 auto; width: 100%; min-height: 56px; border: none; border-radius: 16px; background: var(--btn-green); color: #fff;

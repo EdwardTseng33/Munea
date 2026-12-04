@@ -543,6 +543,7 @@
   "settings.nextGrant": "{date} 再給 {minutes} 分鐘",
   "settings.trialTitle": "免費方案",
   "settings.monthLeft": "這個月還剩 {minutes} 分鐘",
+  "settings.boughtLeft": "加買的還有 {minutes} 分鐘",
   "settings.freeLeft": "還能聊 {minutes} 分鐘",
   "settings.renewsOn": "{date} 續訂",
   "settings.me": "我",
