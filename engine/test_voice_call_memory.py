@@ -541,6 +541,33 @@ class DuplicateCallSaveTest(unittest.TestCase):
         self.assertLess(elapsed, 1.5)
         self.assertEqual(out, [])   # 都沒趕上就這次不比對，不卡住
 
+    def test_call_memory_failure_alerts_without_content(self):
+        sent = []
+        live_voice_server._call_memory_fail_alert(
+            "c1", "brain_err", TimeoutError("user 王小明 said 膝蓋痛"),
+            alert_fn=lambda *a, **k: sent.append((a, k)))
+        self.assertEqual(len(sent), 1)
+        (kind, where, detail), kw = sent[0]
+        self.assertEqual(kind, "data")
+        self.assertEqual(where, "voice:call_memory_brain_err")
+        self.assertEqual(detail, "err=TimeoutError")   # 不帶錯誤原文（可能夾著人名或對話）
+        self.assertFalse(kw.get("critical"))
+
+    def test_every_call_memory_failure_path_raises_alert(self):
+        # 12/04：App 那份代存拿掉後（#796）這裡是唯一一條路——每個失敗分支都要報，不能只寫診斷。
+        src = open(live_voice_server.__file__, encoding="utf-8").read()
+        for marker in ('"node.call_memory_brain_err"', '"node.call_memory_err"'):
+            start = 0
+            hits = 0
+            while True:
+                i = src.find(marker, start)
+                if i < 0:
+                    break
+                hits += 1
+                self.assertIn("_call_memory_fail_alert(", src[i:i + 250], marker)
+                start = i + 1
+            self.assertGreaterEqual(hits, 1, marker)
+
     def test_slow_post_turn_logs_stage_seconds_only(self):
         t0 = 100.0
         stages = {"start": t0, "context": t0 + 25, "summary": t0 + 26, "extract": t0 + 30,
