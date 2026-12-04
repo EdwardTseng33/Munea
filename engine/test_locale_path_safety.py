@@ -96,14 +96,27 @@ require("the spy actually saw file access", len(opened) > 10)
 import server  # noqa: E402
 
 saved = os.environ.pop("MUNEA_APP_KEY", None)
+saved_switch = os.environ.pop("MUNEA_ENABLE_DEV_PAGE_CAPTURE", None)
 try:
-    require("page capture stays available on a local machine (no app key set)", server.dev_page_capture_allowed() is True)
+    require("page capture is closed by default, even on a local machine", server.dev_page_capture_allowed() is False)
+    os.environ["MUNEA_ENABLE_DEV_PAGE_CAPTURE"] = "1"
+    require("page capture opens only when switched on explicitly", server.dev_page_capture_allowed() is True)
     os.environ["MUNEA_APP_KEY"] = "any-non-empty-value"
-    require("page capture is closed wherever the app key door is set (cloud)", server.dev_page_capture_allowed() is False)
+    require("page capture is closed wherever the app key door is set (cloud), switch or not", server.dev_page_capture_allowed() is False)
 finally:
     os.environ.pop("MUNEA_APP_KEY", None)
+    os.environ.pop("MUNEA_ENABLE_DEV_PAGE_CAPTURE", None)
     if saved is not None:
         os.environ["MUNEA_APP_KEY"] = saved
+    if saved_switch is not None:
+        os.environ["MUNEA_ENABLE_DEV_PAGE_CAPTURE"] = saved_switch
+
+# ---- 4) 帳號編號格式：整串比對 ----
+import supabase_adapter  # noqa: E402
+
+_good_id = "123e4567-e89b-42d3-a456-426614174000"
+require("a well-formed account id is accepted", supabase_adapter.SupabaseAdapter._is_uuid(_good_id) is True)
+require("an account id with a trailing newline is rejected", supabase_adapter.SupabaseAdapter._is_uuid(_good_id + chr(10)) is False)
 
 source = open(os.path.join(HERE, "server.py"), encoding="utf-8").read()
 route_at = source.index('elif self.path == "/dev/page-capture":')
