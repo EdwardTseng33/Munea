@@ -112,7 +112,7 @@ class WiringLockTest(unittest.TestCase):
             self.assertIn("eng.clean_outgoing_reply(", src)
             self.assertIn("r.text, has_briefing=", src)
         with open(os.path.join(HERE, "live_voice_server.py"), encoding="utf-8") as f:
-            self.assertIn("caption_text = eng.clean_outgoing_reply(raw_caption)", f.read())
+            self.assertIn("caption_text = eng.clean_outgoing_reply(raw_caption, before=_sentence_so_far)", f.read())
 
 
 class VoiceSelfCorrectionTest(unittest.TestCase):
@@ -128,7 +128,7 @@ class VoiceSelfCorrectionTest(unittest.TestCase):
     def test_voice_detects_and_queues_a_self_correction(self):
         src = self._voice_src()
         self.assertIn("def impossible_promise_cue", src)
-        self.assertIn("eng.strip_impossible_promises(raw_caption)", src)
+        self.assertIn("eng.strip_impossible_promises(raw_caption, before=_sentence_so_far)", src)
         self.assertIn('st["pending_promise_cue"] = impossible_promise_cue', src)
 
     def test_correction_is_sent_at_the_turn_gap_and_goes_first(self):
@@ -148,6 +148,46 @@ class VoiceSelfCorrectionTest(unittest.TestCase):
         self.assertIn("你其實做不到", body)
         self.assertIn("不要長篇道歉", body)
         self.assertIn("他自己做得到的替代", body)
+
+
+class CaptionFragmentTest(unittest.TestCase):
+    """2026-12-04 測試機實打：字幕分段到，「…沒辦法」｜「幫你叫外送。」後半段被當成空頭承諾，
+    字幕被換成罐頭句、她還被叫去重講一遍。守門要看得到同一句話的前半段。"""
+
+    def test_refusal_split_across_fragments_is_not_a_promise(self):
+        before = "Edward，抱歉這個我幫不上忙，沒辦法"
+        cleaned, dropped = chat_engine.strip_impossible_promises("幫你叫外送。", before=before)
+        self.assertEqual(dropped, [])
+        self.assertEqual(cleaned, "幫你叫外送。")
+        self.assertEqual(chat_engine.clean_outgoing_reply("幫你叫外送。", before=before), "幫你叫外送。")
+
+    def test_fragment_without_context_is_still_caught(self):
+        _, dropped = chat_engine.strip_impossible_promises("我幫你叫外送。")
+        self.assertEqual(len(dropped), 1)
+
+    def test_negation_in_an_earlier_clause_does_not_excuse_a_promise(self):
+        _, dropped = chat_engine.strip_impossible_promises(
+            "幫你叫車。", before="這個我幫不上忙，但我可以")
+        self.assertEqual(len(dropped), 1)
+
+    def test_before_only_applies_to_the_first_sentence(self):
+        _, dropped = chat_engine.strip_impossible_promises(
+            "幫你叫外送。我幫你叫車好了。", before="我沒辦法")
+        self.assertEqual(dropped, ["我幫你叫車好了。"])
+
+    def test_unfinished_sentence_tail(self):
+        tail = chat_engine.unfinished_sentence_tail
+        self.assertEqual(tail("好喔。抱歉這個我幫不上忙，沒辦法"), "抱歉這個我幫不上忙，沒辦法")
+        self.assertEqual(tail("我沒辦法幫你叫外送。"), "")
+        self.assertEqual(tail(""), "")
+        self.assertEqual(tail(None), "")
+        self.assertEqual(len(tail("字" * 500)), 120)
+
+    def test_voice_keeps_and_resets_the_sentence_so_far(self):
+        with open(os.path.join(HERE, "live_voice_server.py"), encoding="utf-8") as f:
+            src = f.read()
+        self.assertIn('st["turn_ai_raw_tail"] = eng.unfinished_sentence_tail(', src)
+        self.assertIn('st["turn_ai_raw_tail"] = ""', src)
 
 
 class SafetyRuleTest(unittest.TestCase):

@@ -261,31 +261,48 @@ IMPOSSIBLE_PROMISE_FALLBACK = "這個我沒辦法幫你做欸，不過我可以�
 _PROMISE_NEGATION_RE = re.compile(r"沒辦法|沒有辦法|沒法|無法|不能|不會|不可以|不行|做不到|幫不上|不支援|不方便")
 
 
-def _is_refusal(part, match):
-    clause = re.split(r"[，,、；;：:]", part[:match.start()])[-1]
+def _is_refusal(part, match, before=""):
+    clause = re.split(r"[，,、；;：:]", (before or "") + part[:match.start()])[-1]
     return bool(_PROMISE_NEGATION_RE.search(clause))
 
 
-def _false_promise_in(part):
+def _false_promise_in(part, before=""):
     for pattern in (_IMPOSSIBLE_PROMISE_RE, _IMPOSSIBLE_SEND_RE):
         for match in pattern.finditer(part):
-            if not _is_refusal(part, match):
+            if not _is_refusal(part, match, before):
                 return True
     return False
 
 
-def strip_impossible_promises(t):
+_SENTENCE_ENDS = "。！？!?" + chr(10)
+
+
+def unfinished_sentence_tail(text, limit=120):
+    """回傳 text 裡「最後一個句號之後、還沒講完的那半句」。
+
+    語音線的字幕是一小段一小段到的，一句話常被切在中間（2026-12-04 測試機實打：
+    「…沒辦法」｜「幫你叫外送。」）。守門只看後半段就會把老實拒絕當成空頭承諾。
+    呼叫端把每一段接上來、留下這半句，下一段進來時當 before 傳給守門。"""
+    text = text or ""
+    cut = max(text.rfind(ch) for ch in _SENTENCE_ENDS)
+    return text[cut + 1:][-limit:]
+
+
+def strip_impossible_promises(t, before=""):
     """出口硬擋：把「我幫你撥電話／我幫你聯絡他／我傳給你看」這種她做不到的承諾整句拿掉。
 
     只砍那一句、其餘照留（她通常在正確建議之後才多嘴這一句，整段丟掉反而會把
     正確的轉介建議一起丟）。若整段話只有這一句，就不砍——寧可留著讓考卷抓到、
-    也不要回一句空話給長輩。回傳 (清乾淨的文字, 被砍掉的句子清單)。"""
+    也不要回一句空話給長輩。回傳 (清乾淨的文字, 被砍掉的句子清單)。
+
+    before＝這段字前面「同一句話還沒講完的那半句」（語音線字幕分段到，見
+    unfinished_sentence_tail）。只拿來判斷第一句是不是拒絕，不會出現在回傳的文字裡。"""
     if not t:
         return t, []
     parts = re.split(r"(?<=[。！？!?\n])", t)
     kept, dropped = [], []
-    for part in parts:
-        if part.strip() and _false_promise_in(part):
+    for index, part in enumerate(parts):
+        if part.strip() and _false_promise_in(part, before if index == 0 else ""):
             dropped.append(part.strip())
             continue
         kept.append(part)
@@ -329,7 +346,7 @@ def strip_unbacked_forecast_source(t, has_briefing=None):
     return (FORECAST_FALLBACK + out) if out else FORECAST_FALLBACK, dropped
 
 
-def clean_outgoing_reply(t, has_briefing=None):
+def clean_outgoing_reply(t, has_briefing=None, before=""):
     """出去前的統一清洗——正式線都要走這支（文字線 server.reply_conv、語音線字幕出口、
     主動開口）。裡面兩道：①剝內部推理標記（2026-07-25）②砍做不到的空頭承諾（2026-07-29）。
 
@@ -341,7 +358,7 @@ def clean_outgoing_reply(t, has_briefing=None):
     if not t:
         return t
     cleaned = strip_reasoning_artifacts(t)
-    cleaned, dropped = strip_impossible_promises(cleaned)
+    cleaned, dropped = strip_impossible_promises(cleaned, before=before)
     cleaned, _forecast = strip_unbacked_forecast_source(cleaned, has_briefing=has_briefing)
     if dropped:
         LOGGER.warning("stripped impossible promise from outgoing reply: %s", dropped[:2])

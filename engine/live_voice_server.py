@@ -716,6 +716,7 @@ def queue_unfulfilled_claim_cue(cid, st, now=None):
     written_any = bool(st.get("turn_any_write_ok")) or bool(st.get("turn_reminder_written"))
     failed = st.get("turn_write_failed") or ""
     st["turn_ai_text"] = ""
+    st["turn_ai_raw_tail"] = ""
     st["turn_any_write_ok"] = False
     st["turn_reminder_written"] = False
     st["turn_write_failed"] = ""
@@ -4556,10 +4557,16 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                                 ot.text,
                                 current_profile["responseLocale"],
                             )
-                            caption_text = eng.clean_outgoing_reply(raw_caption)
+                            # 2026-12-04：字幕是分段到的，一句話常被切在中間。把「這一句前面
+                            # 已經講的半句」一起交給守門，「沒辦法」｜「幫你叫外送。」才不會
+                            # 被當成空頭承諾、害她重講一遍。
+                            _sentence_so_far = st.get("turn_ai_raw_tail") or ""
+                            st["turn_ai_raw_tail"] = eng.unfinished_sentence_tail(
+                                _sentence_so_far + raw_caption)
+                            caption_text = eng.clean_outgoing_reply(raw_caption, before=_sentence_so_far)
                             # 語音線：字幕能清、聲音已經放出去了——排一句自我更正，
                             # 讓她在下一個輪替空檔（幾秒內）自然收回，趕在長輩真的坐著等之前。
-                            _, _promised = eng.strip_impossible_promises(raw_caption)
+                            _, _promised = eng.strip_impossible_promises(raw_caption, before=_sentence_so_far)
                             if _promised and not st.get("pending_promise_cue"):
                                 st["pending_promise_cue"] = impossible_promise_cue(_promised)
                                 _diag(cid, "promise.cue_queued", said=_promised[0][:30])
