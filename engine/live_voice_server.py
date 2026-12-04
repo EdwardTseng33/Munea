@@ -1748,7 +1748,16 @@ def _priority_contract(locale):
 PROMPT_STYLE_AGENT = "agent"
 
 
-def agent_prompt_enabled():
+PROMPT_TRIAL_USERS_ENV = "MUNEA_VOICE_PROMPT_TRIAL_USERS"
+
+
+def _prompt_trial_users():
+    """指定帳號試聽名單：逗號分隔的 user_id（大腦發通話憑證時驗出的那個）。預設空。"""
+    raw = os.environ.get(PROMPT_TRIAL_USERS_ENV, "")
+    return {part.strip().lower() for part in raw.split(",") if part.strip()}
+
+
+def agent_prompt_enabled(memory_scope=None):
     """說明書用哪一套（2026-12-04，預設＝原本那套）。
 
     MUNEA_VOICE_PROMPT_STYLE=agent → 改用 agent 版：她是誰（開放）＋處境與能力（事實）＋底線（少而硬）。
@@ -1756,8 +1765,18 @@ def agent_prompt_enabled():
     換成短的開放版就講得完整、會去查。規則互相打架時她選擇少講。
     安全界線、健康資料、工具說明、當地安全指引不受這個開關影響，兩套都原樣接上。
     架構正本：docs/research/聊聊agent-架構總規劃-2026-12-04.md
+
+    另一條路——指定帳號試聽（MUNEA_VOICE_PROMPT_TRIAL_USERS）：手機上的 App 只連正式機、連不到測試機，
+    所以「先給老闆聽、其他人不變」只能在正式機按帳號開。只認通話憑證驗出的 user_id
+    （memory_scope="voice-<user_id>"）；沒登入、沒憑證的通話永遠不會中。名單空＝對所有人不變。
     """
-    return os.environ.get("MUNEA_VOICE_PROMPT_STYLE", "").strip().lower() == PROMPT_STYLE_AGENT
+    if os.environ.get("MUNEA_VOICE_PROMPT_STYLE", "").strip().lower() == PROMPT_STYLE_AGENT:
+        return True
+    scope = str(memory_scope or "")
+    if not scope.startswith("voice-"):
+        return False
+    user_id = scope[len("voice-"):].strip().lower()
+    return bool(user_id) and user_id in _prompt_trial_users()
 
 
 def _agent_time_line(now=None):
@@ -1825,7 +1844,7 @@ def system_instruction(char="寧寧", name=None, mood=None, topics=None, user=No
     # 優先權契約放在整份說明書最前面：規則衝突不再靠「排在前面還後面」決定，
     # 一律照層級數字比大小（7/15 Edward 拍板說明書分層）。
     # agent 版（預設關）：這個語系有寫才用；試用訪客（demo）沒有記憶與工具，照舊用原本那套。
-    _AGENT = eng.agent_sections(_book_locale) if (agent_prompt_enabled() and not demo_mode) else {}
+    _AGENT = eng.agent_sections(_book_locale) if (agent_prompt_enabled(memory_scope) and not demo_mode) else {}
     agent = bool(_AGENT)
     base = "" if agent else (
         _priority_contract(_book_locale)
@@ -5453,6 +5472,10 @@ async def handle(ws):
     # 衛教方案要因人挑（齡層／他上次說哪個沒效），這些只有 Brain 知道。
     # 接通時要一次、存進這通的狀態；認不出人就是空的，挑選層退回通用方案。
     st["memory_scope"] = memory_scope
+    # 這通用的是新版說明書就留一行（不含是誰）：事後才查得到「他聽到的是哪一版」。
+    if not demo_mode and agent_prompt_enabled(memory_scope):
+        _diag(cid, "node.prompt_style", style=PROMPT_STYLE_AGENT,
+              via=("all" if agent_prompt_enabled() else "trial"))
     st["health_profile"] = {}
     _start_health_profile_fetch(st, memory_scope)
     try:

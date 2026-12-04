@@ -26,7 +26,8 @@ import localization
 
 KW = dict(char="寧寧", name="寧寧", user="阿明", fam=3,
           allow_reminders=True, allow_events=True, allow_care_questions=True)
-ENV_KEYS = ("MUNEA_VOICE_PROMPT_STYLE", "MUNEA_VOICE_SEARCH_MODE", "MUNEA_VOICE_LIVE_LOOKUP")
+ENV_KEYS = ("MUNEA_VOICE_PROMPT_STYLE", "MUNEA_VOICE_SEARCH_MODE", "MUNEA_VOICE_LIVE_LOOKUP",
+            "MUNEA_VOICE_PROMPT_TRIAL_USERS")
 
 
 class AgentPromptTest(unittest.TestCase):
@@ -122,6 +123,63 @@ class AgentPromptTest(unittest.TestCase):
         classic = voice.system_instruction(**KW)
         agent = self._agent()
         self.assertLess(len(agent), len(classic) * 0.6, (len(agent), len(classic)))
+
+class TrialUsersTest(unittest.TestCase):
+    """指定帳號試聽：手機上的 App 只連正式機，所以「先給老闆聽、其他人不變」只能在正式機按帳號開。"""
+
+    BOSS = "0f3a9c1e-1111-4222-8333-444455556666"
+    OTHER = "9b8c7d6e-aaaa-4bbb-8ccc-ddddeeeeffff"
+
+    def setUp(self):
+        self._saved = {k: os.environ.get(k) for k in ENV_KEYS}
+        for key in ENV_KEYS:
+            os.environ.pop(key, None)
+        os.environ["MUNEA_VOICE_SEARCH_MODE"] = "native"
+
+    def tearDown(self):
+        for key, value in self._saved.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+
+    def _book(self, scope, **overrides):
+        return voice.system_instruction(**{**KW, "memory_scope": scope, **overrides})
+
+    def test_empty_list_changes_nobody(self):
+        self.assertFalse(voice.agent_prompt_enabled("voice-" + self.BOSS))
+        self.assertNotIn("[不能破的底線]", self._book("voice-" + self.BOSS))
+
+    def test_only_the_listed_account_gets_the_new_book(self):
+        os.environ["MUNEA_VOICE_PROMPT_TRIAL_USERS"] = " " + self.BOSS.upper() + " , "
+        self.assertTrue(voice.agent_prompt_enabled("voice-" + self.BOSS))
+        self.assertIn("[不能破的底線]", self._book("voice-" + self.BOSS))
+        # 其他人、沒登入的人：一個字都不變
+        self.assertFalse(voice.agent_prompt_enabled("voice-" + self.OTHER))
+        self.assertFalse(voice.agent_prompt_enabled(None))
+        self.assertFalse(voice.agent_prompt_enabled(""))
+        self.assertFalse(voice.agent_prompt_enabled())
+        self.assertNotIn("[不能破的底線]", self._book("voice-" + self.OTHER))
+        self.assertNotIn("[不能破的底線]", self._book(None))
+
+    def test_scope_must_come_from_a_verified_call(self):
+        # 只認 "voice-<user_id>"（通話憑證驗出來的）；光有 id、或別種前綴都不算。
+        os.environ["MUNEA_VOICE_PROMPT_TRIAL_USERS"] = self.BOSS
+        self.assertFalse(voice.agent_prompt_enabled(self.BOSS))
+        self.assertFalse(voice.agent_prompt_enabled("demo-" + self.BOSS))
+        self.assertFalse(voice.agent_prompt_enabled("voice-"))
+
+    def test_demo_visitor_never_gets_it(self):
+        os.environ["MUNEA_VOICE_PROMPT_TRIAL_USERS"] = self.BOSS
+        self.assertNotIn("[不能破的底線]", self._book("voice-" + self.BOSS, demo_mode=True))
+
+    def test_other_people_get_exactly_the_same_book_as_before(self):
+        before = self._book("voice-" + self.OTHER)
+        os.environ["MUNEA_VOICE_PROMPT_TRIAL_USERS"] = self.BOSS
+        after = self._book("voice-" + self.OTHER)
+        # 說明書含「現在幾點」，跨分鐘會差一個數字——只比結構標記與長度。
+        self.assertEqual(len(before), len(after))
+        self.assertIn("本說明書優先權契約", after)
 
 
 if __name__ == "__main__":
