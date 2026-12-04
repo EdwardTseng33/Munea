@@ -11935,8 +11935,14 @@ ADMIN_POST_ROUTES = {
 
 
 def dev_page_capture_allowed():
-    """畫面存檔接口只給本機開發用：雲端環境一定有設 MUNEA_APP_KEY，設了就關。"""
-    return not os.environ.get("MUNEA_APP_KEY", "").strip()
+    """畫面存檔接口只給本機開發用，而且要主動開才開。
+
+    兩個條件都要成立：明確設了 MUNEA_ENABLE_DEV_PAGE_CAPTURE=1，而且沒有設大門鑰匙
+    MUNEA_APP_KEY（雲端環境一定有設）。2026-12-04 前只看第二個條件，等於「忘了設就開著」。
+    """
+    if os.environ.get("MUNEA_APP_KEY", "").strip():
+        return False
+    return os.environ.get("MUNEA_ENABLE_DEV_PAGE_CAPTURE", "").strip() == "1"
 
 
 class H(BaseHTTPRequestHandler):
@@ -12356,15 +12362,19 @@ class H(BaseHTTPRequestHandler):
                     })
                 self._json(response)
             elif self.path == "/dev/page-capture":
-                # 本機開發用：把前端傳來的畫面 HTML 原樣存檔（僅綁 127.0.0.1、不對外）
-                # 2026-12-02：雲端環境（有設大門鑰匙）一律當作沒有這個接口，不在主機上寫任何檔。
+                # 本機開發用：把前端傳來的畫面 HTML 原樣存檔。
+                # 要明確設 MUNEA_ENABLE_DEV_PAGE_CAPTURE=1 才開；雲端環境（有設大門鑰匙）一律當作沒有這個接口。
                 if not dev_page_capture_allowed():
                     self._json_error(404, "not_found", "Not found")
                     return
                 name = "".join(ch for ch in str(data.get("name") or "page") if ch.isalnum() or ch in "-_")[:40]
                 cap_dir = os.path.join(os.path.dirname(HERE), ".design-sync", "captures")
                 os.makedirs(cap_dir, exist_ok=True)
-                with open(os.path.join(cap_dir, name + ".html"), "w", encoding="utf-8") as f:
+                cap_path = os.path.realpath(os.path.join(cap_dir, name + ".html"))
+                if not cap_path.startswith(os.path.realpath(cap_dir) + os.sep):
+                    self._json_error(404, "not_found", "Not found")
+                    return
+                with open(cap_path, "w", encoding="utf-8") as f:
                     f.write(str(data.get("html") or ""))
                 self._json({"ok": True, "name": name})
             elif self.path == "/privacy-export":

@@ -75,7 +75,10 @@ def _persona_text(kind, locale=DEFAULT_PERSONA_LOCALE):
         key = (kind, candidate)
         if key in _PERSONA_CACHE:
             return _PERSONA_CACHE[key]
-        path = os.path.join(PERSONA_DIR, f"{kind}.{candidate}.txt")
+        # 最後一道：算出真正的路徑，還在說明書資料夾底下才碰（上面已經濾過字元，這是第二層）。
+        path = os.path.realpath(os.path.join(PERSONA_DIR, f"{kind}.{candidate}.txt"))
+        if not path.startswith(os.path.realpath(PERSONA_DIR) + os.sep):
+            continue
         if os.path.exists(path):
             with open(path, encoding="utf-8", newline="") as handle:
                 text = handle.read()
@@ -98,7 +101,9 @@ def characters_for(locale=DEFAULT_PERSONA_LOCALE):
     locale = _safe_book_token(locale, DEFAULT_PERSONA_LOCALE)
     if locale == DEFAULT_PERSONA_LOCALE:
         return CHARS
-    path = os.path.join(PERSONA_DIR, f"characters.{locale}.json")
+    path = os.path.realpath(os.path.join(PERSONA_DIR, f"characters.{locale}.json"))
+    if not path.startswith(os.path.realpath(PERSONA_DIR) + os.sep):
+        return CHARS
     if not os.path.exists(path):
         return CHARS
     key = ("characters", locale)
