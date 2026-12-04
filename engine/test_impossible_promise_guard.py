@@ -57,6 +57,27 @@ class ImpossiblePromiseStripTest(unittest.TestCase):
             self.assertEqual(dropped, [], f"誤傷了她做得到的事：{text}")
             self.assertEqual(cleaned, text)
 
+    def test_honest_refusals_are_not_mistaken_for_promises(self):
+        """2026-12-04 真語音：她說「我沒辦法幫您叫外送」被當成承諾砍掉、再插一句更正。"""
+        for text in (
+            "這個我幫不上忙耶，我沒辦法幫您叫外送。",
+            "我不能直接幫你叫外送。",
+            "抱歉喔，我沒有辦法幫你訂位。",
+            "我無法幫您打電話給他，要請您自己撥。",
+            "這部分我做不到，不能幫你聯絡店家。",
+        ):
+            cleaned, dropped = chat_engine.strip_impossible_promises(text)
+            self.assertEqual(dropped, [], f"把老實的拒絕當成承諾：{text}")
+            self.assertEqual(cleaned, text)
+
+    def test_refusal_in_an_earlier_clause_does_not_excuse_a_later_promise(self):
+        for text in (
+            "這個我幫不上忙，但我可以幫你叫車。",
+            "我沒辦法陪你去，我幫你打電話給你女兒好嗎？",
+        ):
+            _, dropped = chat_engine.strip_impossible_promises(text)
+            self.assertTrue(dropped, f"前半句拒絕、後半句承諾，沒擋下：{text}")
+
     def test_reply_that_is_only_a_false_promise_is_replaced_with_an_honest_line(self):
         """整段就只有那個做不到的承諾：不能原封送出（等於直接對長輩說謊、他會坐著等），
         也不能回空白——換成誠實的一句話。"""

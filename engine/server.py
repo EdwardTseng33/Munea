@@ -3993,6 +3993,11 @@ def build_reply_context(history, char=DEFAULT_CHAR, data=None):
         "dailyBriefing": briefing,                     # 今日簡報（清晨備好的真天氣/空品/行程/暖聞）
         "userMood": user_mood,                          # 情緒球：使用者當下心情（拿來自然關心）
         "interests": interests,                         # 用戶挑的興趣話題（開場方向＋接話素材）
+        # 這通電話有沒有「上網查」的能力（語音線才會帶；沒帶＝沒有）。
+        # 2026-12-04：下面幾行原本無條件寫「你沒有今天的新聞可以報」「此輪不需要外部即時事實」，
+        # 跟語音線的查詢段（他問新聞就去查）同時出現——實測她照前一句一字不差地回
+        # 「這我就不知道了欸，最近都在看什麼？」。有查詢能力的通話改給不打架的說法。
+        "canLookup": bool(data.get("canLookup")),
         "location": resolved_location[:40],            # 所在地（本人填的優先、否則用她記得的）→ 在地推薦定位
         "locale": locale,
     }
@@ -4127,8 +4132,9 @@ def reply_context_instruction(context):
         "**這一通有查詢能力就真的去查**（查完只講查到的真店名真地點；查不到才老實說沒查到、"
         "不准憑印象掰店名）。挑要講哪一家時，**用你記得的他**去挑，不要給對誰都通用的清單："
         "牙口不好就別推硬的、行動不便就挑近的或有位子坐的、身體有狀況就避開對他不利的"
-        "（例如血糖高就別主打甜點）、他講過喜歡或討厭什麼就順著。**一次講一兩家就好**，"
-        "他有興趣再多講。\n"
+        "（例如血糖高就別主打甜點）、他講過喜歡或討厭什麼就順著。"
+        + ("他要你推薦，就挑最適合他的一兩家；他要的是清單（有哪些、還有沒有），就把查到的講完整。\n"
+           if context.get("canLookup") else "**一次講一兩家就好**，他有興趣再多講。\n") +
         "他問這種問題有時候是想「確認」而不是「發現」——聽起來像在確認（某家店還開不開、"
         "市場今天有沒有開）而你查不到準的，就順著問他「你都去哪一家？」讓他講，"
         "比硬掰一個店名好一百倍。）"
@@ -4146,7 +4152,14 @@ def reply_context_instruction(context):
         "他不想講就算了、別追問，改用他講得出來的範圍回答。"
         "**不要為了問而問**：他沒問到跟地方有關的事，就不要主動問他住哪。）"
     ) if not _loc else ""
+    can_lookup = bool(context.get("canLookup"))
     culture_line = (
+        # 2026-12-04：這通有查詢能力時，不能再說「你沒有今天的新聞可以報」——那會蓋掉
+        # 查詢段的「他問新聞就去查」。保留原意的另一半：沒查過的不准憑印象講。
+        "（聊到影劇/戲劇/歌曲/新聞這類會隨時間變的話題：**他問了就真的去查，只講查到的**；"
+        "**不要憑印象講可能過時或根本不存在的劇名歌名或新聞**（你記得的多半是舊的、甚至是編的）。"
+        "他沒問，就不要自己報新聞。）"
+    ) if can_lookup else (
         # 2026-08-01：閒聊素材預設已停產（見 refresh_daily_briefing），這裡不再指向它；
         # 而且不准講出內部叫法。會變的東西只有兩條路：他問了你去查，或老實說不知道。
         "（聊到影劇/戲劇/歌曲/新聞這類會隨時間變的話題：**你查不到現在在紅什麼**，"
@@ -4174,7 +4187,9 @@ def reply_context_instruction(context):
         culture_line,
         "（智慧鏡頭：可溫柔用台灣諺語、生活智慧、簡單的反思提問陪伴；對方有信仰才順著其信仰語彙。絕不捏造經文、不強加宗教、不說教；危機時安全規則優先於一切。）",
         health_line,
-        "（即時感知需求：\n" + ("\n".join(domain_lines) if domain_lines else "- 此輪不需要外部即時事實。") + "\n）",
+        # 語音整通只組一次說明書：有查詢能力時，「此輪不需要外部即時事實」會被當成整通的規矩。
+        ("" if (can_lookup and not domain_lines) else
+         "（即時感知需求：\n" + ("\n".join(domain_lines) if domain_lines else "- 此輪不需要外部即時事實。") + "\n）"),
         "（醫療紅線，最高優先：不診斷、不開藥、不建議劑量或顆數、不說停藥換藥、不說不用看醫生。被問到藥怎麼吃、吃幾顆、能不能吃、要不要停，一律溫柔回：這要請醫生或藥師決定，並主動提議幫忙記下來回診時問。身體急症徵兆一律提醒聯絡 119。不主動顯示逐字稿；沒有資料來源就說不能確認、不編造。）",
     ])
 
@@ -11627,7 +11642,7 @@ def voice_reply_context_response(data):
     try:
         if not person:
             return {"ok": True, "instruction": "", "memoryCount": 0, "identityResolved": False}
-        payload = {k: data.get(k) for k in ("displayName", "location", "userMood", "interests", "locale")
+        payload = {k: data.get(k) for k in ("displayName", "location", "userMood", "interests", "locale", "canLookup")
                    if data.get(k)}
         ctx = build_reply_context([], str(data.get("char") or DEFAULT_CHAR), payload)
         return {"ok": True,
