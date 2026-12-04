@@ -4595,20 +4595,8 @@ const LiveVoice = {
     return ok;
   },
   nudge(level) { try { if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify({ type: 'nudge', level: level || 1 })); } catch (e) {} },   // 使用者一直沒講話 → 請 AI 溫柔提醒（省點 · Edward 2026-07-10）
-  // 掛斷時把整通對話送去萃取長期記憶（讓「聊聊」講的也記得住 · Edward 2026-07-10）——跟文字聊天同一條記憶入口
-  saveMemory() {
-    try {
-      const t = (this._transcript || []).filter(x => x && (x.text || '').trim());
-      if (t.length < 2) return;   // 至少一來一往才值得記
-      brainPost('/butler/post-turn', {
-        history: t.slice(-24),
-        char: currentChar,
-        companionProfile: savedCompanionProfile,
-        sessionId: activeChatSessionId,
-        ...authAnalyticsContext(),
-      });
-    } catch (e) {}
-  },
+  // 通話記憶由語音機收線時代存（#788 起等到存完）。App 掛斷不再自己送一份——同一通存兩次，
+  // 而且 App 這份只有內部一行摘要。舊版 App 仍會送 /butler/post-turn，後端照收、照對帳。
   _f2i(f) { const b = new Int16Array(f.length); for (let i = 0; i < f.length; i++) { let s = Math.max(-1, Math.min(1, f[i])); b[i] = s < 0 ? s * 0x8000 : s * 0x7fff; } return b; },
   _down(buf, inR, outR) { if (outR >= inR) return buf; const r = inR / outR, len = Math.round(buf.length / r), o = new Float32Array(len); let i = 0, j = 0; while (j < len) { const n = Math.round((j + 1) * r); let s = 0, c = 0; for (; i < n && i < buf.length; i++) { s += buf[i]; c++; } o[j++] = c ? s / c : 0; } return o; },
   _toSpeaking() { if (this.speaking) return; this.speaking = true; if (this.onSpeak) this.onSpeak(); },
@@ -5179,7 +5167,6 @@ const LiveVoice = {
     // 真正接通（markConnected）之後會立刻開麥，不再等她把招呼講完（2026-08-08）。
     this.micOpen = false; this._openMicAfterGreet = false;
     this._topicSaved = false; this._userBuf = '';   // 每通電話重新抓「你聊了什麼」
-    this._transcript = []; this._userTurn = '';   // 每通電話重新累積聊天記錄（掛斷送去萃取長期記憶）
     this._playoutUntil = 0; this._newAvatarTurn = true; this._micPackets = 0; this._micRebuilds = 0; this._silentKeepaliveAt = 0;
     this._playbackTurn = 0; this._playbackUnderruns = 0; this._turnHasScheduledAudio = false;
     this._voiceTurnId = 0; this._localVoiceTurnId = 0; this._lastHumanVoiceAt = 0;
@@ -5384,7 +5371,6 @@ const LiveVoice = {
             if (o.type === 'caption' && o.who === 'user' && o.text) {
               this._ackUserSpeech();
               if (!this._firstUserCaptionRecorded) { this._firstUserCaptionRecorded = true; voiceCallMark('asr_first_caption', 'pass'); }
-              this._userTurn = (this._userTurn || '') + o.text;   // 累積「這輪你說的話」→ 掛斷時送去萃取長期記憶（讓聊聊講的也記得住 · Edward 2026-07-10）
               if (!this._topicSaved) {
                 // 首頁「記得你說…」的在地記憶：抓這通電話你說的第一句話
                 this._userBuf = (this._userBuf || '') + o.text;
@@ -5400,14 +5386,6 @@ const LiveVoice = {
               const interruptedTurn = !!this._dropAssistantAudio;
               this._dropAssistantAudio = false;
               this._resetBargeInDetector();
-              // 把這一輪（你說的＋她回的）存進聊天記錄 → 掛斷時送去萃取長期記憶
-              try { if (!interruptedTurn) {
-                if (!this._transcript) this._transcript = [];
-                const ut = (this._userTurn || '').trim(), nt = (this._capBuf || '').trim();
-                if (ut) this._transcript.push({ role: 'user', text: ut });
-                if (nt) this._transcript.push({ role: 'assistant', text: nt });
-                this._userTurn = '';
-              } } catch (eT) {}
               if (interruptedTurn) Avatar.reset();
               else if (!this._faceDirect) Avatar.finish(); // direct route 由 Voice 在最後 PCM 後送 finish，避免跨 WS 亂序
               if (!interruptedTurn && this._slFallbackAfterTurn) this._scheduleSameLineBoundaryFallback();
@@ -6190,8 +6168,6 @@ function completeChatSession(reason = 'ended') {
     turnCount: activeChatTurnCount,
     meaningful: durationMs >= 60000 || activeChatTurnCount >= 3,
   });
-  // 掛斷 → 把這通聊聊的對話送去萃取長期記憶（讓聊聊講的也記得住 · Edward 2026-07-10）
-  try { if (typeof LiveVoice !== 'undefined' && LiveVoice.saveMemory) LiveVoice.saveMemory(); } catch (e) {}
   activeChatSessionId = null;
   activeChatStartedAt = 0;
   activeChatTurnCount = 0;
