@@ -155,6 +155,14 @@ class ServerModeWiringTest(unittest.TestCase):
         self.assertEqual(models[0], models[1])
         self.assertGreaterEqual(len(set(models)), 2)
 
+    def test_result_waits_until_the_app_finished_playing_the_filler(self):
+        # 3.8 送聲音比播放快；只等「送完」就塞結果，App 會把沒播完的「我查一下」清掉。
+        import inspect
+        src = inspect.getsource(voice)
+        start = src.index("async def _server_lookup_run")
+        body = src[start:start + 3600]
+        self.assertIn('now < float(st.get("playout_head") or 0.0)', body)
+
     def test_today_label_has_a_date(self):
         self.assertRegex(voice._today_label("zh-TW"), r"^\d{4}年\d{1,2}月\d{1,2}日（週.）$")
         self.assertRegex(voice._today_label("en"), r"^\d{4}-\d{2}-\d{2} \(\w{3}\)$")

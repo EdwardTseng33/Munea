@@ -3699,12 +3699,16 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
             outcome = type(exc).__name__
         lookup_ms = round((time.monotonic() - started) * 1000)
         # 等她把「我查一下」講完再塞（最多 6 秒）——塞進去會打斷她正在講的話。
+        # 2026-12-04 錄音實測：3.8 送聲音比實際播放快，「送完了」不等於「App 播完了」；
+        # 只看送完就塞，App 收到打斷訊號會把還沒播完的「我查一下」清掉（聽起來被切半句）。
+        # 所以也要等 App 那頭估計播完（playout_head）。
         deadline = time.monotonic() + 6.0
         while time.monotonic() < deadline:
             now = time.monotonic()
             speaking = (
                 st.get("srv_lookup_hold")
                 or st.get("provider_audio_forwarding")
+                or now < float(st.get("playout_head") or 0.0)
                 or (
                     st.get("provider_turn_active")
                     and now - float(st.get("provider_turn_last_audio_at") or 0.0) < 0.7
