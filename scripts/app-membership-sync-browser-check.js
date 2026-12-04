@@ -77,7 +77,12 @@ function staticServer() {
     let rel = decodeURIComponent(url.pathname);
     if (rel === '/') rel = '/index.html';
     const target = path.normalize(path.join(WEB, rel));
-    if (!target.startsWith(WEB + path.sep) || !fs.existsSync(target) || !fs.statSync(target).isFile()) {
+    // 直接讀、讀不到就 404（不先問「在不在」再讀，兩步之間檔案可能被換掉）。
+    let body = null;
+    if (target.startsWith(WEB + path.sep)) {
+      try { body = fs.readFileSync(target); } catch (e) { body = null; }
+    }
+    if (body === null) {
       res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
       res.end('{"ok":false,"error":"not_found"}');
       return;
@@ -86,7 +91,7 @@ function staticServer() {
       'Content-Type': CONTENT_TYPES[path.extname(target).toLowerCase()] || 'application/octet-stream',
       'Cache-Control': 'no-store',
     });
-    res.end(fs.readFileSync(target));
+    res.end(body);
   });
 }
 
