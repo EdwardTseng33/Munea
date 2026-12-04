@@ -156,7 +156,13 @@ def voice_sections(locale=DEFAULT_PERSONA_LOCALE):
     """
     if locale in _VOICE_SECTION_CACHE:
         return _VOICE_SECTION_CACHE[locale]
-    text = _persona_text("voice-sections", locale)
+    out = _parse_sections(_persona_text("voice-sections", locale))
+    _VOICE_SECTION_CACHE[locale] = out
+    return out
+
+
+def _parse_sections(text):
+    """把 [[段名]] 分段的說明書檔拆成 {段名: 內容}。"""
     out, key, buf = {}, None, []
     for line in text.splitlines():
         stripped = line.strip()
@@ -169,7 +175,28 @@ def voice_sections(locale=DEFAULT_PERSONA_LOCALE):
         # 檔案開頭的註解行（# 開頭、還沒進任何段落）直接略過
     if key:
         out[key] = "\n".join(buf).strip()
-    _VOICE_SECTION_CACHE[locale] = out
+    return out
+
+
+_AGENT_SECTION_CACHE = {}
+
+
+def agent_sections(locale=DEFAULT_PERSONA_LOCALE):
+    """agent 版說明書（2026-12-04）：她是誰／處境與能力／底線，回傳 {段名: 內容}。
+
+    跟其他說明書零件不同：**這個語系還沒寫就回空的、不退回中文版**。
+    agent 版每種語言要各寫一本（客套話、禮貌距離、聲音描述都不一樣），
+    沒寫的語系由呼叫端照舊用原本那套說明書，不拿中文版頂。
+    """
+    locale = _safe_book_token(locale, DEFAULT_PERSONA_LOCALE)
+    if locale in _AGENT_SECTION_CACHE:
+        return _AGENT_SECTION_CACHE[locale]
+    out = {}
+    path = os.path.realpath(os.path.join(PERSONA_DIR, f"agent.{locale}.txt"))
+    if path.startswith(os.path.realpath(PERSONA_DIR) + os.sep) and os.path.exists(path):
+        with open(path, encoding="utf-8", newline="") as handle:
+            out = _parse_sections(handle.read())
+    _AGENT_SECTION_CACHE[locale] = out
     return out
 
 
