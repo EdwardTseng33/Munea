@@ -487,6 +487,87 @@ class DuplicateCallSaveTest(unittest.TestCase):
         call = call[:call.index("_diag(call_id")]
         self.assertIn("timeout=CALL_MEMORY_BRAIN_TIMEOUT_S", call)
 
+    def test_post_turn_does_not_recall_memories(self):
+        # 12/4 正式：聊後 context 段 29 秒＝拿整通對話去比對最多 200 條記憶；聊後根本用不到召回結果。
+        with patch.object(server, "memory_retrieve_response",
+                          side_effect=AssertionError("post-turn should not recall memories")) as recall:
+            out = server.butler_post_turn_response({
+                "history": [{"role": "user", "text": "今天膝蓋比較不痠了"}],
+                "storeSummary": False, "storeMemory": False, "analyzeMood": False,
+            })
+        recall.assert_not_called()
+        self.assertTrue(out.get("ok", True))
+
+    def _fake_embed(self, delay):
+        import memory_engine
+
+        def fake(text, task_type="RETRIEVAL_DOCUMENT"):
+            text = (text or "").strip()
+            if task_type == "RETRIEVAL_DOCUMENT":
+                time.sleep(delay)
+            vec = [1.0, float(len(text) % 7) + 0.1]
+            memory_engine._embed_cache[(task_type, text)] = vec
+            return vec
+        return fake
+
+    def test_retrieve_embeds_cold_items_in_parallel(self):
+        import memory_engine
+        items = [{"content": f"記憶第{i}條", "importance": 0.5} for i in range(40)]
+        memory_engine._embed_cache.clear()
+        try:
+            with patch.object(memory_engine, "_client", object()), \
+                    patch.object(memory_engine, "_embed", side_effect=self._fake_embed(0.2)):
+                t0 = time.monotonic()
+                out = memory_engine.retrieve("膝蓋", items, limit=5)
+                elapsed = time.monotonic() - t0
+        finally:
+            memory_engine._embed_cache.clear()
+        self.assertEqual(len(out), 5)
+        self.assertLess(elapsed, 3.0)   # 一條條排隊要 8 秒
+
+    def test_retrieve_never_waits_past_budget(self):
+        import memory_engine
+        items = [{"content": f"慢的記憶{i}", "importance": 0.5} for i in range(20)]
+        memory_engine._embed_cache.clear()
+        try:
+            with patch.object(memory_engine, "_client", object()), \
+                    patch.object(memory_engine, "RETRIEVE_EMBED_BUDGET_S", 0.3), \
+                    patch.object(memory_engine, "_embed", side_effect=self._fake_embed(2.0)):
+                t0 = time.monotonic()
+                out = memory_engine.retrieve("膝蓋", items, limit=5)
+                elapsed = time.monotonic() - t0
+        finally:
+            memory_engine._embed_cache.clear()
+        self.assertLess(elapsed, 1.5)
+        self.assertEqual(out, [])   # 都沒趕上就這次不比對，不卡住
+
+    def test_call_memory_failure_alerts_without_content(self):
+        sent = []
+        live_voice_server._call_memory_fail_alert(
+            "c1", "brain_err", TimeoutError("user 王小明 said 膝蓋痛"),
+            alert_fn=lambda *a, **k: sent.append((a, k)))
+        self.assertEqual(len(sent), 1)
+        (kind, where, detail), kw = sent[0]
+        self.assertEqual(kind, "data")
+        self.assertEqual(where, "voice:call_memory_brain_err")
+        self.assertEqual(detail, "err=TimeoutError")   # 不帶錯誤原文（可能夾著人名或對話）
+        self.assertFalse(kw.get("critical"))
+
+    def test_every_call_memory_failure_path_raises_alert(self):
+        # 12/04：App 那份代存拿掉後（#796）這裡是唯一一條路——每個失敗分支都要報，不能只寫診斷。
+        src = open(live_voice_server.__file__, encoding="utf-8").read()
+        for marker in ('"node.call_memory_brain_err"', '"node.call_memory_err"'):
+            start = 0
+            hits = 0
+            while True:
+                i = src.find(marker, start)
+                if i < 0:
+                    break
+                hits += 1
+                self.assertIn("_call_memory_fail_alert(", src[i:i + 250], marker)
+                start = i + 1
+            self.assertGreaterEqual(hits, 1, marker)
+
     def test_slow_post_turn_logs_stage_seconds_only(self):
         t0 = 100.0
         stages = {"start": t0, "context": t0 + 25, "summary": t0 + 26, "extract": t0 + 30,

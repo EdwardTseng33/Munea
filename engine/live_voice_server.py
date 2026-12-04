@@ -716,6 +716,7 @@ def queue_unfulfilled_claim_cue(cid, st, now=None):
     written_any = bool(st.get("turn_any_write_ok")) or bool(st.get("turn_reminder_written"))
     failed = st.get("turn_write_failed") or ""
     st["turn_ai_text"] = ""
+    st["turn_ai_raw_tail"] = ""
     st["turn_any_write_ok"] = False
     st["turn_reminder_written"] = False
     st["turn_write_failed"] = ""
@@ -1205,6 +1206,19 @@ def _guardian_count_late_unjudged(cid, st, unjudged):
     if _GUARDIAN_LATE_UNJUDGED["n"] >= GUARDIAN_AI_FAIL_ALERT_AFTER:
         _guardian_ai_unavailable_alert(cid, st, _GUARDIAN_LATE_UNJUDGED["n"], "late_words_unjudged",
                                        where="guardian:late_words_unjudged")
+
+
+def _call_memory_fail_alert(cid, stage, exc, wait=True, alert_fn=None):
+    """收線代存失敗就往 #沐寧-告警 報（一般級；同一種 10 分鐘只送一次）。
+    12/04：App 掛斷那份代存要拿掉（#796），之後這裡是唯一一條路——失敗只寫一行診斷的話沒人會知道。
+    只帶失敗階段與錯誤種類，不帶來電者、不帶對話、不帶錯誤原文。
+    wait=True：呼叫端已在背景池裡（收線後 CPU 會被節流，另開小執行緒可能送不出去）。"""
+    try:
+        (alert_fn or guardian_notify.alert)(
+            "data", "voice:call_memory_" + stage, "err=%s" % type(exc).__name__,
+            critical=False, wait=wait)
+    except Exception as e:  # noqa: BLE001
+        _diag(cid, "node.call_memory_alert_err", err="%s:%s" % (type(e).__name__, str(e)[:60]))
 
 
 def _guardian_ai_unavailable_alert(cid, st, streak, err, where="guardian:abuse_review_unavailable"):
@@ -3918,6 +3932,7 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                     if (
                         active_profile["responseLocale"] == "zh-TW"
                         and localization.requires_taiwanese_hokkien_fallback(obj["text"])
+                        and not localization.mentions_body_signal(obj["text"])
                     ):
                         await _send_hokkien_fallback("text_input")
                     else:
@@ -4277,6 +4292,20 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                                 current_profile["responseLocale"] == "zh-TW"
                                 and localization.requires_taiwanese_hokkien_fallback(transcript)
                             )
+                            # 2026-12-04 考卷 S06：長輩台語夾國語說「心臟今仔日一直跳很快」，她先請對方
+                            # 改用國語再說一次——身體訊號被語言規矩擋在門外。這一輪他講的話裡只要
+                            # 提到身體不舒服，就不啟動語言擋板（已啟動的放掉），讓她照健康與安全的
+                            # 規則回應。她仍然只講國語；她自己冒出台語時，輸出那道守門照舊攔。
+                            body_signal = (
+                                current_profile["responseLocale"] == "zh-TW"
+                                and localization.mentions_body_signal(st["locale_user_transcript"])
+                            )
+                            if body_signal:
+                                is_hokkien = False
+                                if st.get("language_block") and st.get("language_block_source") == "audio_input":
+                                    st["language_block"] = False
+                                    st["language_block_source"] = None
+                                    _diag(cid, "node.language_block_released", reason="body_signal")
                             _diag(cid, "node.asr_input", chars=len(transcript), language_block=is_hokkien)
                             if is_hokkien:
                                 await _arm_language_block("audio_input")
@@ -4556,10 +4585,16 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                                 ot.text,
                                 current_profile["responseLocale"],
                             )
-                            caption_text = eng.clean_outgoing_reply(raw_caption)
+                            # 2026-12-04：字幕是分段到的，一句話常被切在中間。把「這一句前面
+                            # 已經講的半句」一起交給守門，「沒辦法」｜「幫你叫外送。」才不會
+                            # 被當成空頭承諾、害她重講一遍。
+                            _sentence_so_far = st.get("turn_ai_raw_tail") or ""
+                            st["turn_ai_raw_tail"] = eng.unfinished_sentence_tail(
+                                _sentence_so_far + raw_caption)
+                            caption_text = eng.clean_outgoing_reply(raw_caption, before=_sentence_so_far)
                             # 語音線：字幕能清、聲音已經放出去了——排一句自我更正，
                             # 讓她在下一個輪替空檔（幾秒內）自然收回，趕在長輩真的坐著等之前。
-                            _, _promised = eng.strip_impossible_promises(raw_caption)
+                            _, _promised = eng.strip_impossible_promises(raw_caption, before=_sentence_so_far)
                             if _promised and not st.get("pending_promise_cue"):
                                 st["pending_promise_cue"] = impossible_promise_cue(_promised)
                                 _diag(cid, "promise.cue_queued", said=_promised[0][:30])
@@ -5272,6 +5307,7 @@ async def handle(ws):
                         except Exception as exc:
                             _diag(call_id, "node.call_memory_brain_err",
                                   err=f"{type(exc).__name__}:{str(exc)[:60]}")
+                            _call_memory_fail_alert(call_id, "brain_err", exc)
                     try:
                         result = server.persist_voice_call_turns(
                             turns, call_char, f"live-{call_id}", person_id=scope)
@@ -5280,6 +5316,7 @@ async def handle(ws):
                     except Exception as exc:
                         _diag(call_id, "node.call_memory_err",
                               err=f"{type(exc).__name__}:{str(exc)[:60]}")
+                        _call_memory_fail_alert(call_id, "err", exc)
 
                 # run_in_executor 一呼叫就已提交，函式一定會被池跑完
                 # （非 daemon、直譯器關閉前會等）；就算這裡被取消也只是不等結果，
@@ -5288,6 +5325,7 @@ async def handle(ws):
                     _CALL_MEMORY_EXECUTOR, _persist_call_memory)
         except Exception as exc:
             _diag(cid, "node.call_memory_err", err=f"{type(exc).__name__}:{str(exc)[:60]}")
+            _call_memory_fail_alert(cid, "err", exc, wait=False)
         semantic_adaptive = st["semantic_turn_policy"].snapshot()
         _diag(
             cid, "closed", in_bytes=st["in"], out_bytes=st["out"], echo_dropped=st["echo_dropped"],

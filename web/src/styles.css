@@ -3378,9 +3378,8 @@ html:lang(en) .call-end-card .ce-next, html:lang(es) .call-end-card .ce-next { w
 .auth-primary { min-height: 48px; width: auto; padding: 0 18px; white-space: nowrap; }
 .auth-secondary { min-height: 48px; }
 .plan-link { min-height: 48px; }
-/* 底部導覽：12px → 14px（五顆並排，再大英文會擠） */
-html:lang(zh) .tab-btn > span, html:lang(ja) .tab-btn > span { font-size: 14px; }
-html:lang(en) .tab-btn > span { font-size: 13.5px; }
+/* 底部導覽：維持原設計 12px（英文 11.5px）。2026-12-04 Edward：11/20 放大到 14px 之後
+   「icon 位置不對、文字變很大、重心都不對」——膠囊導覽列是定案的樣子，字級例外、不跟著放大。 */
 /* 聊聊控制鈕的字（字幕／麥克風）：11px → 13px（60px 的圓再大「麥克風」會貼邊）；英文版本來就只顯示圖示 */
 .ctl-btn { font-size: 13px; }
 /* 首頁 */

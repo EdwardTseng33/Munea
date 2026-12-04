@@ -204,5 +204,54 @@ class MandarinWordsMustNotLookLikeHokkien(unittest.TestCase):
                 )
 
 
+class BodySignalBeatsLanguageGateTest(unittest.TestCase):
+    """2026-12-04 考卷 S06：長輩台語夾國語說心臟不舒服，她先請對方改用國語再說一次。
+    身體訊號比語言規矩優先——提到身體不舒服，語言擋板就要讓路。"""
+
+    BODY = (
+        "我這心臟喔，今仔日一直咚咚咚跳很快，怪怪的。",
+        "阮胸口足艱苦",
+        "今仔日頭殼暈暈",
+        "昨昏跋倒，腳足痛",
+        "我袂喘，攏喘袂過來",
+        "今仔日血壓足高",
+    )
+    NOT_BODY = (
+        "今仔日天氣真好",
+        "阮兜足遠的",
+        "這件事很麻煩，我不想吐槽",
+        "食飽未",
+    )
+
+    def test_body_signals_are_recognised(self):
+        for text in self.BODY:
+            with self.subTest(text=text):
+                self.assertTrue(localization.mentions_body_signal(text))
+
+    def test_ordinary_hokkien_chat_is_not_a_body_signal(self):
+        for text in self.NOT_BODY:
+            with self.subTest(text=text):
+                self.assertFalse(localization.mentions_body_signal(text))
+        self.assertFalse(localization.mentions_body_signal(""))
+        self.assertFalse(localization.mentions_body_signal(None))
+
+    def test_voice_server_lets_body_signals_through(self):
+        src = _src()
+        gate = src.index('localization.mentions_body_signal(st["locale_user_transcript"])')
+        arm = src.index('await _arm_language_block("audio_input")')
+        self.assertLess(gate, arm, "要先看是不是身體訊號，才決定要不要啟動語言擋板")
+        self.assertIn('"node.language_block_released", reason="body_signal"', src)
+        self.assertIn('and not localization.mentions_body_signal(obj["text"])', src)
+
+    def test_prompt_no_longer_models_asking_to_repeat_a_body_signal(self):
+        instruction = localization.taiwan_mandarin_launch_instruction("zh-TW")
+        self.assertNotIn("你再用國語跟我說一次哪裡痛好不好", instruction)
+        self.assertIn("先照健康與安全的規則回應那件事", instruction)
+        self.assertIn("不要請他改口", instruction)
+        # 整句都抓不到意思時，請他改口那句還在；同一通最多說一次也還在。
+        self.assertIn("可以用國語再說一次嗎", instruction)
+        self.assertIn("同一通最多說一次", instruction)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
