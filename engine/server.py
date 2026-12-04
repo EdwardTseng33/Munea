@@ -3932,7 +3932,7 @@ def _maybe_refresh_briefing_bg():
     threading.Thread(target=_run, daemon=True).start()
 
 
-def build_reply_context(history, char=DEFAULT_CHAR, data=None):
+def build_reply_context(history, char=DEFAULT_CHAR, data=None, recall_memories=True):
     data = data or {}
     locale = localization.normalize_locale(data.get("locale"))
     text = conversation_text(history)
@@ -3957,7 +3957,12 @@ def build_reply_context(history, char=DEFAULT_CHAR, data=None):
     # 語意召回派不上用場、走關鍵字排序——這時撈 5 條太少（考卷七輪貼身度墊底、評審
     # 理由每次都是「沒有連結使用者的背景資訊」）。開場改撈 10 條給她當聊天素材；
     # 對話中（text 非空）維持語意召回 5 條、不動原本的相關性行為。
-    memories = memory_retrieve_response({"query": text, "limit": (5 if text.strip() else 10)}).get("memories", [])
+    # recall_memories=False：聊後管線（收線代存）用不到召回的記憶，卻要拿整通對話去比對最多 200 條，
+    # 主機剛換版、比對結果還沒暖時一條條排隊要 29 秒（12/04 正式 14:59 那通 context=28.9s）。
+    memories = (
+        memory_retrieve_response({"query": text, "limit": (5 if text.strip() else 10)}).get("memories", [])
+        if recall_memories else []
+    )
     perception = topic_perception_plan_response({"query": text})
     try:
         import perception_engine
@@ -11156,7 +11161,8 @@ def butler_post_turn_response(data):
     # 各段花多久：12/3、12/4 收線代存兩次都卡 31～32 秒、紀錄裡卻一個字都沒有，
     # 查不出慢在哪。超過 POST_TURN_SLOW_LOG_S 秒才記一行（只有秒數、不含對話內容）。
     stage_t = {"start": time.monotonic()}
-    context = build_reply_context(history, char, data)
+    # 聊後只用得到守護腦、話題、人設這幾項；召回記憶只有回話時才用得到（見 build_reply_context 註解）。
+    context = build_reply_context(history, char, data, recall_memories=False)
     stage_t["context"] = time.monotonic()
     person_id = data.get("personId") or data.get("person_id") or PRIMARY_CARE_RECIPIENT_ID
     conversation_summary = None
