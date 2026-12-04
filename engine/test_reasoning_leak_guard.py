@@ -124,7 +124,7 @@ class ProductionCallSitesWireTheGuardTests(unittest.TestCase):
         with open(src_path, encoding="utf-8") as f:
             src = f.read()
         self.assertIn(
-            "caption_text = eng.clean_outgoing_reply(raw_caption)",
+            "caption_text = eng.clean_outgoing_reply(raw_caption, before=_sentence_so_far)",
             src,
         )
 
