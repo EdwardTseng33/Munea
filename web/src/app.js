@@ -1277,20 +1277,59 @@ async function brainPost(url, body) {
   finally { clearTimeout(to); }
 }
 
+// ── 方案身分：向伺服器問「這個人現在是什麼方案」（伺服器說了算，App 關著時到期也靠這裡收回）──
+// 2026-12-04 正式線：後台把帳號改成 Pro，iPhone 完全重開 App 仍顯示免費（分鐘數有更新）。本機重現出兩個洞：
+//  ① 開 App 那一次常趕在登入狀態讀出來之前，被下面的 isLoggedIn() 跳過，之後沒人補問
+//     （登入好了只補問分鐘數）→ init() 裡 munea:auth-state「登入好了」那一段現在會再問一次。
+//  ② 問到了也沒重畫：renderPlanState 在 init() 裡面，這裡叫不到、錯誤被吞掉，手機記的值改了、
+//     畫面還是舊的 → 改叫掛在 window 上的那兩支。
+// 「問到」只認伺服器真的回了方案。被跳過、被擋、逾時、主機出錯都算沒問到：畫面與手機上記的值
+// 都不動，稍後自己再問（最多兩次）；回到前景時也不受「30 秒內問過就省略」限制。
+const PLAN_RETRY_DELAYS_MS = [4000, 20000];
+const PLAN_ASK = { okAt: 0, okFor: '', inFlight: null, inFlightFor: '', retries: 0, timer: null };
+function planAskUserId() {
+  try { const st = authState(); return String((st && (st.authUserId || st.userId)) || ''); } catch (e) { return ''; }
+}
+function planConfirmedRecently(windowMs) {
+  return PLAN_ASK.okAt > 0 && PLAN_ASK.okFor === planAskUserId() && Date.now() - PLAN_ASK.okAt < windowMs;
+}
+function schedulePlanRetry() {
+  if (PLAN_ASK.timer || PLAN_ASK.retries >= PLAN_RETRY_DELAYS_MS.length) return;
+  const delay = PLAN_RETRY_DELAYS_MS[PLAN_ASK.retries];
+  PLAN_ASK.retries += 1;
+  PLAN_ASK.timer = setTimeout(() => { PLAN_ASK.timer = null; void refreshServerPlanEntitlement(); }, delay);
+}
 async function refreshServerPlanEntitlement() {
-  // The server is authoritative: this also reflects an expiry detected while
-  // the app was closed, rather than preserving a stale local paid-plan badge.
+  // 還沒登入（或登入狀態還沒讀出來）：不問。登入好了 munea:auth-state 會再叫一次。
   if (!isLoggedIn()) return null;
-  const result = await brainPost('/entitlements', { action: 'load' });
-  if (result && typeof result === 'object') {
-    CREDIT_META.subscription = (result.billing && result.billing.subscription) || null;
-  }
-  renderSubscriptionEndDate(result && result.billing && result.billing.subscription);
-  const plan = result && result.billing && result.billing.activePlan;
-  if (!['free', 'plus', 'pro'].includes(plan)) return result;
-  try { localStorage.setItem('munea.plan', plan); } catch (e) {}
-  try { renderPlanState(); renderFcRoster(); } catch (e) {}
-  return result;
+  const uid = planAskUserId();
+  if (PLAN_ASK.inFlight && PLAN_ASK.inFlightFor === uid) return PLAN_ASK.inFlight;   // 同一個人正在問：不重複送
+  const ask = (async () => {
+    const result = await brainPost('/entitlements', { action: 'load' });
+    const plan = result && result.billing && result.billing.activePlan;
+    if (!['free', 'plus', 'pro'].includes(plan)) {
+      if (isLoggedIn()) schedulePlanRetry();
+      return null;
+    }
+    if (planAskUserId() !== uid) return null;   // 等回覆的時候換人了：不拿上一個人的方案蓋過去
+    PLAN_ASK.okAt = Date.now();
+    PLAN_ASK.okFor = uid;
+    PLAN_ASK.retries = 0;
+    if (PLAN_ASK.timer) { clearTimeout(PLAN_ASK.timer); PLAN_ASK.timer = null; }
+    CREDIT_META.subscription = result.billing.subscription || null;
+    renderSubscriptionEndDate(result.billing.subscription);
+    let before = '';
+    try { before = localStorage.getItem('munea.plan') || 'free'; localStorage.setItem('munea.plan', plan); } catch (e) {}
+    try { if (window.__muneaRenderPlanState) window.__muneaRenderPlanState(); } catch (e) {}
+    try { renderFreeMemberBadge(); } catch (e) {}   // 首頁右上角的「免費」標籤也照新方案收起來或露出來
+    // 家人名單（人數上限跟著方案）只在方案真的變了才重畫：這支每次回到前景都會跑，不去動正在看的名單
+    if (plan !== before) { try { if (window.__muneaAfterCircleSync) window.__muneaAfterCircleSync(); } catch (e) {} }
+    return result;
+  })();
+  PLAN_ASK.inFlight = ask;
+  PLAN_ASK.inFlightFor = uid;
+  try { return await ask; }
+  finally { if (PLAN_ASK.inFlight === ask) { PLAN_ASK.inFlight = null; PLAN_ASK.inFlightFor = ''; } }
 }
 
 // 機構開通碼視窗（web/src/seat-code.js，一般程式、看不到這個模組裡的東西）要用的工具借給它：
@@ -9638,10 +9677,13 @@ function init() {
       // 原本只有「完全關掉 App 再開」「換帳號」「點進管理方案」這三種時機才問伺服器，
       // 所以後台改了方案、手機切回來卻還是舊身分——顯示的是本機記著的值，它根本沒問過。
       // 30 秒節流，避免切來切去一直打。
+      // 方案那一題的 30 秒只算「真的問到」的那一次（2026-12-04）：上一次被跳過或沒問到，回來就再問。
+      if (!planConfirmedRecently(30000)) {
+        try { void refreshServerPlanEntitlement(); } catch (e) {}
+      }
       const now = Date.now();
       if (now - _lastPlanRecheckAt >= 30000) {
         _lastPlanRecheckAt = now;
-        try { void refreshServerPlanEntitlement(); } catch (e) {}
         try { void refreshServerCredits(); } catch (e) {}
       }
     });
@@ -9775,6 +9817,10 @@ function init() {
       restoreCreditSnap();
       try { if (window.__muneaRenderPlanCard) window.__muneaRenderPlanCard(); } catch (err) {}
       closeAuthSheet();
+      // 登入狀態讀出來了 → 補問一次方案（2026-12-04）。開 App 那一次通常比登入狀態早，被跳過了；
+      // 以前這裡只補問分鐘數，所以後台改了方案、完全重開 App 還是舊的。
+      // 開 App 時這個事件常連來兩次（讀出登入狀態、驗完登入證各一次）：30 秒內同一個人已經問到就不重問。
+      if (!planConfirmedRecently(30000)) void refreshServerPlanEntitlement();
       syncAccountBootstrap('create', { reason: 'auth_signed_in', force: true })
         .then(result => { if (result && result.ok) refreshServerCredits(); return syncPersonProfileCloud(); })
         .then(() => { maybeShowFirstRunProfilePrompt(); renderFreeMemberBadge(); })
