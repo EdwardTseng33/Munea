@@ -11127,9 +11127,11 @@ def _log_slow_post_turn(stage_t, source, turns):
         order = ["start", "context", "summary", "extract", "mood", "state"]
         parts = " ".join(f"{name}={stage_t[name] - stage_t[prev]:.1f}s"
                          for prev, name in zip(order, order[1:]))
-        LOGGER.warning("post-turn slow total=%.1fs source=%s turns=%d %s", total, source, turns, parts)
-    except Exception:
-        pass
+        # source 從請求來，不原樣寫進紀錄（防偽造紀錄行）：只認得的兩種，其他一律記 other
+        label = source if source in ("live_voice", "app") else "other"
+        LOGGER.warning("post-turn slow total=%.1fs source=%s turns=%d %s", total, label, int(turns), parts)
+    except Exception as exc:
+        LOGGER.debug("post-turn slow log skipped: %s", type(exc).__name__)
 
 
 def butler_post_turn_response(data):
