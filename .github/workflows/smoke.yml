@@ -96,6 +96,7 @@ jobs:
           node scripts/test-auth-sdk-vendored.js
           node scripts/test-family-names-escaped.js
           node scripts/test-app-html-escaping.js
+          node scripts/test-app-csp.js
           node scripts/test-launch-covers-ui-contracts.js
           python engine/test_admin_security_headers.py
           python engine/test_locale_path_safety.py
