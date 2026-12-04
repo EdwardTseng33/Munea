@@ -186,7 +186,7 @@ async function main() {
     assert.strictEqual(w.planAsks()[0].headers.Authorization, `Bearer ${TOKEN}`, 'A：要帶著登入證問');
     assert.strictEqual(w.store.get('munea.plan'), 'pro', 'A：手機記的方案要換成伺服器說的');
     assert(w.calls.renderPlanState >= 1, 'A：問到之後畫面要重畫（window.__muneaRenderPlanState）');
-    assert(w.calls.afterCircleSync >= 1, 'A：家人名單也要跟著方案重畫');
+    assert.strictEqual(w.calls.afterCircleSync, 1, 'A：方案變了，家人名單也要跟著重畫');
     assert.deepStrictEqual(w.calls.renderEndDate, [PRO.billing.subscription], 'A：到期日照伺服器回的畫');
     assert(w.calls.credits >= 1, 'A：分鐘數照舊會補問');
     assert.strictEqual(w.out.confirmed(30000), true);
@@ -256,6 +256,8 @@ async function main() {
     w.clock.t += 21000;
     await w.foreground();
     assert.strictEqual(w.planAsks().length, 6, 'E：過了 30 秒回到前景要再問一次');
+    assert(w.calls.renderPlanState >= 2, 'E：每次問到都照伺服器回的重畫方案卡');
+    assert.strictEqual(w.calls.afterCircleSync, 1, 'E：方案沒變就不重畫家人名單');
   }
 
   console.log('PASS 開機時登入還沒好 → 登入好了一定問一次方案；沒問到不算數（5 種情況）');

@@ -1318,9 +1318,11 @@ async function refreshServerPlanEntitlement() {
     if (PLAN_ASK.timer) { clearTimeout(PLAN_ASK.timer); PLAN_ASK.timer = null; }
     CREDIT_META.subscription = result.billing.subscription || null;
     renderSubscriptionEndDate(result.billing.subscription);
-    try { localStorage.setItem('munea.plan', plan); } catch (e) {}
+    let before = '';
+    try { before = localStorage.getItem('munea.plan') || 'free'; localStorage.setItem('munea.plan', plan); } catch (e) {}
     try { if (window.__muneaRenderPlanState) window.__muneaRenderPlanState(); } catch (e) {}
-    try { if (window.__muneaAfterCircleSync) window.__muneaAfterCircleSync(); } catch (e) {}
+    // 家人名單（人數上限跟著方案）只在方案真的變了才重畫：這支每次回到前景都會跑，不去動正在看的名單
+    if (plan !== before) { try { if (window.__muneaAfterCircleSync) window.__muneaAfterCircleSync(); } catch (e) {} }
     return result;
   })();
   PLAN_ASK.inFlight = ask;
