@@ -2639,6 +2639,11 @@ _LOOKUP_CUE_PCM = {}
 # 通話記憶回寫專用池：跟 to_thread 的共用池分開，收線的多秒萃取不排擠 session 建立。
 _CALL_MEMORY_EXECUTOR = concurrent.futures.ThreadPoolExecutor(
     max_workers=4, thread_name_prefix="call-memory")
+# 收線交給 Brain 代存要等多久。原本吃 post_internal 預設 8 秒——但 Brain 那頭要做摘要＋
+# 記憶萃取＋對帳＋心情（三、四次模型呼叫），正常 3～9 秒、慢的時候 30 幾秒。
+# 12/4 實際：Brain 32 秒後存好了，這邊 8 秒就放棄、記成失敗，再退回本機存一份空的。
+# 通話已經結束、跑在專用池裡，多等不會卡到下一通。
+CALL_MEMORY_BRAIN_TIMEOUT_S = int(os.environ.get("MUNEA_CALL_MEMORY_BRAIN_TIMEOUT_S", "60"))
 _VOICE_CUE_EXECUTOR = concurrent.futures.ThreadPoolExecutor(
     max_workers=2, thread_name_prefix="voice-cue")
 # 守護腦亮燈送 Brain（記錄＋通知緊急聯絡人）專用池：不佔接通／換線的共用池，也不讓安全導引等 Brain 回應。
@@ -5254,6 +5259,7 @@ async def handle(ws):
                                 brain_url, brain_secret, "/voice/call-memory",
                                 {"userId": scope[len("voice-"):], "turns": turns,
                                  "char": call_char, "voiceSessionId": f"live-{call_id}"},
+                                timeout=CALL_MEMORY_BRAIN_TIMEOUT_S,
                                 app_key=os.environ.get("MUNEA_APP_KEY", "").strip())
                             _diag(call_id, "node.call_memory_saved", via="brain",
                                   turns=len(turns), stored=bool((resp or {}).get("stored")),

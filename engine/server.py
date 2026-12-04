@@ -11002,34 +11002,14 @@ def _post_turn_extract(history, person_id, store=True, source_summary_id=None):
     stored_items = []
     superseded = 0
     if store and candidates:
-        # 寫入即對帳：新事實跟既有記憶比對 → 新增 / 已知不動 / 取代過時的（不再無腦堆）
-        existing = load_memory_items(limit=1000)
+        # 用「這個請求實際認到的人」排隊：App 那條不一定帶 personId（會落回預設值），
+        # 拿傳進來的 person_id 當鑰匙，兩條就會各排各的、擋不住。
         try:
-            plan = memory_engine.reconcile(candidates, existing)
+            lock_key = _current_person_id() or person_id
         except Exception:
-            plan = {"add": list(candidates), "supersede": [], "noop": []}
-
-        def _norm(cand):
-            item = model_router.normalize_memory_item(cand, person_id)
-            if cand.get("tier"):
-                item["tier"] = cand["tier"]
-            if source_summary_id:
-                item["sourceConversationSummaryId"] = source_summary_id
-            return item
-
-        to_store, superseded_ids = [], []
-        for cand in plan.get("add", []):
-            to_store.append(_norm(cand))
-        for pair in plan.get("supersede", []):
-            item = _norm(pair["new"])
-            item["supersedesMemoryId"] = pair["oldId"]  # 新的指向它取代的舊記憶
-            to_store.append(item)
-            superseded_ids.append(pair["oldId"])
-        if to_store:
-            stored_items = append_memory_items(to_store)
-        if superseded_ids:
-            _invalidate_memory_items(superseded_ids)  # 舊的下架、不再被召回（保住『不抱過時的你』）
-            superseded = len(superseded_ids)
+            lock_key = person_id
+        with _memory_write_lock(lock_key):
+            stored_items, superseded = _reconcile_and_store(candidates, person_id, source_summary_id)
     return {
         "candidates": candidates,
         "memoryItems": stored_items,
@@ -11042,6 +11022,63 @@ def _post_turn_extract(history, person_id, store=True, source_summary_id=None):
             "supportsUpdateAndSupersede": True,
         },
     }
+
+
+_MEMORY_WRITE_LOCKS = {}
+_MEMORY_WRITE_LOCKS_GUARD = threading.Lock()
+
+
+def _memory_write_lock(person_id):
+    """同一個人的「讀既有記憶→對帳→寫入」一次只跑一條。
+    為什麼：一通電話掛斷時，Voice 收線代存（/voice/call-memory）跟 App 掛斷自己送的
+    /butler/post-turn 幾乎同時到——兩條都先讀「還沒有這些事」再各寫一份，同一件事就存兩條。
+    排隊之後，後到的那條對帳時看得到前一條剛寫的，會判成「已知不動」。
+    萃取（模型呼叫）不在鎖裡，兩條仍可並行；只有最後讀寫那一小段排隊。
+    （多台機器各自一把鎖，擋不住跨機器；同一通的兩個請求通常落在同一台。）"""
+    key = str(person_id or "")
+    with _MEMORY_WRITE_LOCKS_GUARD:
+        lock = _MEMORY_WRITE_LOCKS.get(key)
+        if lock is None:
+            lock = _MEMORY_WRITE_LOCKS[key] = threading.Lock()
+        return lock
+
+
+def _reconcile_and_store(candidates, person_id, source_summary_id=None):
+    stored_items = []
+    superseded = 0
+    try:
+        import memory_engine
+    except Exception:
+        memory_engine = None
+    # 寫入即對帳：新事實跟既有記憶比對 → 新增 / 已知不動 / 取代過時的（不再無腦堆）
+    existing = load_memory_items(limit=1000)
+    try:
+        plan = memory_engine.reconcile(candidates, existing)
+    except Exception:
+        plan = {"add": list(candidates), "supersede": [], "noop": []}
+
+    def _norm(cand):
+        item = model_router.normalize_memory_item(cand, person_id)
+        if cand.get("tier"):
+            item["tier"] = cand["tier"]
+        if source_summary_id:
+            item["sourceConversationSummaryId"] = source_summary_id
+        return item
+
+    to_store, superseded_ids = [], []
+    for cand in plan.get("add", []):
+        to_store.append(_norm(cand))
+    for pair in plan.get("supersede", []):
+        item = _norm(pair["new"])
+        item["supersedesMemoryId"] = pair["oldId"]  # 新的指向它取代的舊記憶
+        to_store.append(item)
+        superseded_ids.append(pair["oldId"])
+    if to_store:
+        stored_items = append_memory_items(to_store)
+    if superseded_ids:
+        _invalidate_memory_items(superseded_ids)  # 舊的下架、不再被召回（保住『不抱過時的你』）
+        superseded = len(superseded_ids)
+    return stored_items, superseded
 
 
 def consolidate_memory(person_id=None):
@@ -11077,11 +11114,35 @@ def consolidate_memory(person_id=None):
             "report": report, "removed": len(removed_ids), "persisted": persisted}
 
 
+POST_TURN_SLOW_LOG_S = float(os.environ.get("MUNEA_POST_TURN_SLOW_LOG_S", "8"))
+
+
+def _log_slow_post_turn(stage_t, source, turns):
+    """聊後管線太慢時記一行各段秒數：context＝撈背景、summary＝摘要、extract＝記憶萃取＋對帳寫入、
+    mood＝心情、state＝關係狀態。只記秒數與來源，不記對話。"""
+    try:
+        total = stage_t["state"] - stage_t["start"]
+        if total < POST_TURN_SLOW_LOG_S:
+            return
+        order = ["start", "context", "summary", "extract", "mood", "state"]
+        parts = " ".join(f"{name}={stage_t[name] - stage_t[prev]:.1f}s"
+                         for prev, name in zip(order, order[1:]))
+        # source 從請求來，不原樣寫進紀錄（防偽造紀錄行）：只認得的兩種，其他一律記 other
+        label = source if source in ("live_voice", "app") else "other"
+        LOGGER.warning("post-turn slow total=%.1fs source=%s turns=%d %s", total, label, int(turns), parts)
+    except Exception as exc:
+        LOGGER.debug("post-turn slow log skipped: %s", type(exc).__name__)
+
+
 def butler_post_turn_response(data):
     data = data or {}
     history = data.get("history") or []
     char = data.get("char") or DEFAULT_CHAR
+    # 各段花多久：12/3、12/4 收線代存兩次都卡 31～32 秒、紀錄裡卻一個字都沒有，
+    # 查不出慢在哪。超過 POST_TURN_SLOW_LOG_S 秒才記一行（只有秒數、不含對話內容）。
+    stage_t = {"start": time.monotonic()}
     context = build_reply_context(history, char, data)
+    stage_t["context"] = time.monotonic()
     person_id = data.get("personId") or data.get("person_id") or PRIMARY_CARE_RECIPIENT_ID
     conversation_summary = None
     if data.get("storeSummary") is not False:
@@ -11100,6 +11161,7 @@ def butler_post_turn_response(data):
                         "analyticsExcluded": bool(data.get("analyticsExcluded")),
                     },
                 })
+    stage_t["summary"] = time.monotonic()
     extract = _post_turn_extract(
         history,
         person_id,
@@ -11107,6 +11169,7 @@ def butler_post_turn_response(data):
         source_summary_id=(conversation_summary or {}).get("id"),
     )
     stored_memories = extract.get("memoryItems") or []
+    stage_t["extract"] = time.monotonic()
     mood = None
     if data.get("analyzeMood") is not False:
         try:
@@ -11125,8 +11188,11 @@ def butler_post_turn_response(data):
                 "isMedicalInference": False,   # 硬閘：觀察、絕非診斷
                 "createdAt": utc_now(),
             })
+    stage_t["mood"] = time.monotonic()
     relationship_state = relationship_state_from_turn(data, context, stored_memories)
     saved_state = upsert_relationship_state(relationship_state)
+    stage_t["state"] = time.monotonic()
+    _log_slow_post_turn(stage_t, data.get("source") or "app", len(history))
     append_product_event({
         "eventName": "butler_post_turn_completed",
         "properties": {
@@ -11245,6 +11311,12 @@ def _recent_call_recap_line_core(now=None, person_id=None):
         return ""
     latest = None
     latest_ts = None
+    # 同一通電話常有兩筆摘要：Voice 收線交給 Brain 的那筆（有真重點），
+    # 加上 App 掛斷時自己送 /butler/post-turn 的那筆（只有內部英文一行）。兩筆幾乎同時寫，
+    # 誰晚幾百毫秒誰就變「最新」——英文那筆一贏，真重點就被蓋掉、她只知道多久前聊過。
+    # 所以有真重點的優先；整個視窗裡都只有內部那行時，才拿它來算「多久前聊過」。
+    real = None
+    real_ts = None
     for item in items or []:
         if not item.get("summary") or item.get("deletedAt"):
             continue
@@ -11255,8 +11327,15 @@ def _recent_call_recap_line_core(now=None, person_id=None):
             continue
         if latest_ts is None or ts > latest_ts:
             latest, latest_ts = item, ts
+        if (not str(item.get("summary") or "").startswith(INTERNAL_AUDIT_SUMMARY_PREFIX)
+                and (real_ts is None or ts > real_ts)):
+            real, real_ts = item, ts
     if latest is None:
         return ""
+    now_ts_pick = now if now is not None else time.time()
+    if (real is not None and real is not latest and not latest.get("safetyRelevant")
+            and now_ts_pick - real_ts <= VOICE_CALL_RECAP_WINDOW_HOURS * 3600):
+        latest, latest_ts = real, real_ts
     now_ts = now if now is not None else time.time()
     minutes = max(0, int((now_ts - latest_ts) // 60))
     if minutes > VOICE_CALL_RECAP_WINDOW_HOURS * 60:
