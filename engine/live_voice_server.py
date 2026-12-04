@@ -3634,6 +3634,12 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
         st["bg_tasks"].append(asyncio.create_task(_release_hold_later()))
         _server_lookup_start(text, category, locale, "intent")
 
+    def _forget_bg_task(task):
+        try:
+            st["bg_tasks"].remove(task)
+        except ValueError:
+            pass
+
     async def _server_lookup_idle_check(input_seq):
         """他問完三秒她都沒出聲（對方偶爾整輪沒回應）——要查的問題照樣先接住、開始查。"""
         await asyncio.sleep(3.0)
@@ -4521,9 +4527,13 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                                 st["srv_turn_checked"] = False
                             if st.get("server_lookup_on"):
                                 st["srv_input_seq"] = int(st.get("srv_input_seq") or 0) + 1
-                                st["bg_tasks"].append(asyncio.create_task(
+                                # 一句話會收到幾十段字幕、每段開一個三秒的小任務：跑完就從清單拿掉，
+                                # 不然整通電話的清單只增不減。
+                                _idle_task = asyncio.create_task(
                                     _server_lookup_idle_check(st["srv_input_seq"])
-                                ))
+                                )
+                                st["bg_tasks"].append(_idle_task)
+                                _idle_task.add_done_callback(_forget_bg_task)
                             st["voice_turn_vad_pending"] = True
                             current_profile = (
                                 st.get("voice_locale_profile")
