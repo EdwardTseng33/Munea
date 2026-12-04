@@ -1321,6 +1321,7 @@ async function refreshServerPlanEntitlement() {
     let before = '';
     try { before = localStorage.getItem('munea.plan') || 'free'; localStorage.setItem('munea.plan', plan); } catch (e) {}
     try { if (window.__muneaRenderPlanState) window.__muneaRenderPlanState(); } catch (e) {}
+    try { renderFreeMemberBadge(); } catch (e) {}   // 首頁右上角的「免費」標籤也照新方案收起來或露出來
     // 家人名單（人數上限跟著方案）只在方案真的變了才重畫：這支每次回到前景都會跑，不去動正在看的名單
     if (plan !== before) { try { if (window.__muneaAfterCircleSync) window.__muneaAfterCircleSync(); } catch (e) {} }
     return result;
@@ -9818,7 +9819,8 @@ function init() {
       closeAuthSheet();
       // 登入狀態讀出來了 → 補問一次方案（2026-12-04）。開 App 那一次通常比登入狀態早，被跳過了；
       // 以前這裡只補問分鐘數，所以後台改了方案、完全重開 App 還是舊的。
-      void refreshServerPlanEntitlement();
+      // 開 App 時這個事件常連來兩次（讀出登入狀態、驗完登入證各一次）：30 秒內同一個人已經問到就不重問。
+      if (!planConfirmedRecently(30000)) void refreshServerPlanEntitlement();
       syncAccountBootstrap('create', { reason: 'auth_signed_in', force: true })
         .then(result => { if (result && result.ok) refreshServerCredits(); return syncPersonProfileCloud(); })
         .then(() => { maybeShowFirstRunProfilePrompt(); renderFreeMemberBadge(); })

@@ -79,7 +79,7 @@ function makeWorld({ signedIn = true, answers = [] } = {}) {
   };
   const listeners = {};
   const requests = [];
-  const calls = { renderPlanState: 0, afterCircleSync: 0, renderEndDate: [], credits: 0 };
+  const calls = { renderPlanState: 0, afterCircleSync: 0, homeBadge: 0, renderEndDate: [], credits: 0 };
   const queue = answers.slice();
 
   let openGate;
@@ -129,6 +129,8 @@ function makeWorld({ signedIn = true, answers = [] } = {}) {
     CREDIT_META: {}, POINTS: {}, CREDIT_SNAP_DROP_EVENTS: [],
     _familyVisibilityBound: false, _lastPlanRecheckAt: 0,
     renderSubscriptionEndDate: sub => { calls.renderEndDate.push(sub); },
+    // 首頁「免費」標籤：別的時機（登入事件）也會重畫，這裡只記「當下手機記的方案」看最後一次畫的是不是新方案
+    renderFreeMemberBadge: () => { calls.homeBadge += 1; calls.homeBadgePlan = store.get('munea.plan'); },
     refreshServerCredits: () => { calls.credits += 1; return Promise.resolve(null); },
     syncAccountBootstrap: () => Promise.resolve({ ok: true }),
     __out: {},
@@ -158,6 +160,10 @@ function makeWorld({ signedIn = true, answers = [] } = {}) {
     auth: window.MuneaAuth,
     loginRestored: async () => { openGate(); await settle(); },
     boot: async () => { known.__out.boot(); await settle(); },
+    loginEventAgain: async () => {
+      window.dispatchEvent(new CustomEvent('munea:auth-state', { detail: window.MuneaAuth.state() }));
+      await settle();
+    },
     foregroundNow: () => { (listeners['doc:visibilitychange'] || []).forEach(fn => fn()); },
     foreground: async () => { (listeners['doc:visibilitychange'] || []).forEach(fn => fn()); await settle(); },
     pendingRetries: () => timers.filter(t => !t.done && known.__out.retryDelays.includes(t.ms)),
@@ -187,10 +193,16 @@ async function main() {
     assert.strictEqual(w.store.get('munea.plan'), 'pro', 'A：手機記的方案要換成伺服器說的');
     assert(w.calls.renderPlanState >= 1, 'A：問到之後畫面要重畫（window.__muneaRenderPlanState）');
     assert.strictEqual(w.calls.afterCircleSync, 1, 'A：方案變了，家人名單也要跟著重畫');
+    assert.strictEqual(w.calls.homeBadgePlan, 'pro', 'A：首頁的「免費」標籤要在問到新方案之後重畫');
     assert.deepStrictEqual(w.calls.renderEndDate, [PRO.billing.subscription], 'A：到期日照伺服器回的畫');
     assert(w.calls.credits >= 1, 'A：分鐘數照舊會補問');
     assert.strictEqual(w.out.confirmed(30000), true);
     assert.strictEqual(w.pendingRetries().length, 0, 'A：問到了就不用排「稍後再問」');
+    await w.loginEventAgain();
+    assert.strictEqual(w.planAsks().length, 1, 'A：剛問到，登入事件緊接著再來一次不重問');
+    w.clock.t += 31000;
+    await w.loginEventAgain();
+    assert.strictEqual(w.planAsks().length, 2, 'A：隔了 30 秒以上的登入事件要再問');
   }
 
   // B. 登入比開機早好
@@ -225,6 +237,7 @@ async function main() {
     const untouched = step => {
       assert.strictEqual(w.store.get('munea.plan'), 'free', `D：${step}——手機記的方案不該動`);
       assert.strictEqual(w.calls.renderPlanState, 0, `D：${step}——畫面不該重畫`);
+      assert.notStrictEqual(w.calls.homeBadgePlan, 'pro', `D：${step}——首頁標籤不該照沒問到的結果畫`);
       assert.deepStrictEqual(w.calls.renderEndDate, [], `D：${step}——到期日不該被收掉`);
       assert.strictEqual(w.out.confirmed(30000), false, `D：${step}——不能當成問到了`);
     };
@@ -247,6 +260,7 @@ async function main() {
     assert.strictEqual(w.planAsks().length, 5, 'D：上一次沒問到，回到前景要馬上再問，不受 30 秒限制');
     assert.strictEqual(w.store.get('munea.plan'), 'pro');
     assert(w.calls.renderPlanState >= 1);
+    assert.strictEqual(w.calls.homeBadgePlan, 'pro', 'D：問到之後首頁標籤要重畫');
     assert.strictEqual(w.out.confirmed(30000), true);
 
     // E. 真的問到之後
