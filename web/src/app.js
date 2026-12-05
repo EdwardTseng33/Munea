@@ -14639,6 +14639,10 @@ function refreshLocalizedDynamicUi() {
   try { localizeCanonicalLegacyPanels(); } catch (e) {}
 }
 window.addEventListener('munea:locale-ready', refreshLocalizedDynamicUi);
+// 翻譯檔可能比 app.js 先載好：那時 locale-ready 已經發過，上面那行聽不到，
+// 首頁「出門走走／今天走 500 步／隨時」這類寫死在頁面裡的中文就不會換成英日西語（2026-12-05 截圖抓到）。
+// 已經好了就自己補跑一次。
+if (window.MuneaI18n && window.MuneaI18n.initialized) refreshLocalizedDynamicUi();
 window.addEventListener('munea:locale-change', () => {
   refreshLocalizedDynamicUi();
   voiceProvider.close();
