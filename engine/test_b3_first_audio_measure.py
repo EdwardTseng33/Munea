@@ -1,0 +1,83 @@
+"""B3 驗收量測守門（2026-12-05）：一句話只量一次「講完 → 她第一聲」。
+
+背景：11/17 真機量測 17 輪、P95 11.3 秒。查程式發現 await_first 在每次 turn_complete
+都會重新舉手，但 last_voice_at 還停在他上一句——所以同一句話後面的第二段聲音
+（查資料查好的答案、守護的隱藏追問、她主動的關心、打字輸入的回覆）都被當成新的一輪，
+從他上一句講完起算，量出 5～15 秒，而且同一句話被算兩次。
+
+這支釘住：
+  ① 他新講一句 → 算一輪
+  ② 同一句話後面第二段聲音 → 不算進 first_audio，改記 node.followup_audio
+  ③ 她主動開口／打字輸入之後的第一聲 → 同上
+  ④ 正式程式真的有用這個判斷，而且 followup 不送 App 的逐輪碼錶
+"""
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+os.environ.setdefault("GEMINI_API_KEY", "test-key")
+
+from live_voice_server import first_audio_followup_reason  # noqa: E402
+
+SERVER_PY = os.path.join(os.path.dirname(os.path.abspath(__file__)), "live_voice_server.py")
+
+
+def test_new_user_utterance_counts_as_a_turn():
+    assert first_audio_followup_reason(105.0, measured_voice_at=100.0) is None
+
+
+def test_first_turn_of_call_counts():
+    assert first_audio_followup_reason(105.0) is None
+
+
+def test_second_audio_for_same_utterance_is_followup():
+    # 例：查資料——先「我查一下」（量過了），8 秒後答案才來。
+    assert first_audio_followup_reason(105.0, measured_voice_at=105.0) == "same_user_turn"
+
+
+def test_proactive_cue_after_user_voice_is_not_a_reply():
+    assert first_audio_followup_reason(
+        105.0, measured_voice_at=0.0, non_voice_cue_at=130.0, non_voice_cue_reason="idle_nudge",
+    ) == "idle_nudge"
+
+
+def test_user_speaking_after_a_nudge_counts_again():
+    assert first_audio_followup_reason(
+        140.0, measured_voice_at=105.0, non_voice_cue_at=130.0, non_voice_cue_reason="idle_nudge",
+    ) is None
+
+
+def test_no_voice_yet_keeps_old_behaviour():
+    # 開場招呼：沒聽過人聲，照舊由 reply_latency_ms 標 basis=last_packet，報表本來就排除。
+    assert first_audio_followup_reason(0.0, non_voice_cue_at=5.0, non_voice_cue_reason="greet") is None
+
+
+def _mark_first_audio_src():
+    with open(SERVER_PY, encoding="utf-8") as fh:
+        src = fh.read()
+    start = src.index("    async def _mark_first_audio(source):")
+    end = src.index("\n    async def ", start + 10)
+    return src, src[start:end]
+
+
+def test_mark_first_audio_uses_the_followup_check_before_reporting():
+    _, body = _mark_first_audio_src()
+    check = body.index("first_audio_followup_reason(")
+    followup_log = body.index('"node.followup_audio"')
+    first_log = body.index('"node.first_audio"')
+    app_timing = body.index('"voice_first_pcm"')
+    assert check < followup_log < first_log < app_timing
+    between = body[followup_log:first_log]
+    assert "return" in between, "followup 要在記 first_audio、送 App 碼錶之前就返回"
+    assert 'st["first_audio_voice_at"] = voice_at' in body
+
+
+def test_non_voice_cues_are_tagged():
+    src, _ = _mark_first_audio_src()
+    for reason in ("idle_nudge", "greet", "text_input"):
+        assert f'st["non_voice_cue_reason"] = "{reason}"' in src, f"{reason} 沒標成非人聲觸發"
+
+
+if __name__ == "__main__":
+    import pytest
+    raise SystemExit(pytest.main([__file__, "-q"]))
