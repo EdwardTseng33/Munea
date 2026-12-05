@@ -143,6 +143,25 @@ def reply_latency_ms(now, last_voice_at=0.0, last_packet_at=None):
     return round((now - last_packet_at) * 1000), "last_packet"
 
 
+def first_audio_followup_reason(last_voice_at, measured_voice_at=0.0,
+                                non_voice_cue_at=0.0, non_voice_cue_reason=None):
+    """這包「這一輪第一聲」是不是在回他剛講的那句話。是 → 回 None；不是 → 回原因。
+
+    2026-12-05（B3 驗收量測）：await_first 在每次 turn_complete 都會重新舉手，但
+    last_voice_at 還停在他上一句。於是同一句話之後的第二段聲音——查資料查好的答案、
+    守護的隱藏追問、她自己主動的關心——都被當成「新的一輪」，從他上一句講完起算，
+    量出 5～15 秒；同一句話還被算兩次。驗收的定義是「他講完一句 → 她第一聲」，
+    一句話只算一次；其他那些照樣記下來（node.followup_audio），不丟掉、只是分開算。
+    """
+    if not last_voice_at:
+        return None
+    if non_voice_cue_at and non_voice_cue_at > last_voice_at:
+        return non_voice_cue_reason or "proactive"
+    if measured_voice_at and last_voice_at == measured_voice_at:
+        return "same_user_turn"
+    return None
+
+
 def note_turn_gap(now, turn_last_out, current_max_ms=0.0):
     """這一輪送聲音，相鄰兩塊之間最久的空檔（毫秒）。回 (新的最大值, 這一塊的空檔)。
 
@@ -2986,6 +3005,8 @@ def _new_call_state():
           # 包含全靜音）起算，量到的永遠是 7-38 毫秒＝等於沒在量。反應快慢要從
           # 「他講完」到「她出聲」，所以改用這個。
           "last_voice_at": 0.0,
+          # B3 量測：哪一句已經量過第一聲、最後一次不是他開口觸發的提示（見 first_audio_followup_reason）
+          "first_audio_voice_at": 0.0, "non_voice_cue_at": 0.0, "non_voice_cue_reason": None,
           "provider_silence_ms": voice_turn_semantics.FAST_TURN_MS,
           "voice_turn_seq": 0, "voice_turn_id": 0,
           "voice_turn_vad_pending": False, "voice_turn_vad_stop_at": 0.0,
@@ -3316,6 +3337,8 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
             )
             st["await_first"] = True
             st["last_in"] = time.monotonic()
+            st["non_voice_cue_at"] = st["last_in"]
+            st["non_voice_cue_reason"] = "greet"
             _diag(cid, "node.proactive_greet")
         except Exception:
             pass
@@ -3355,6 +3378,8 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
             )
             st["await_first"] = True
             st["last_in"] = time.monotonic()
+            st["non_voice_cue_at"] = st["last_in"]
+            st["non_voice_cue_reason"] = "idle_nudge"
             _diag(cid, "node.idle_nudge", level=level)
         except Exception:
             pass
@@ -3546,11 +3571,28 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
         if not st.get("await_first") or st.get("last_in") is None:
             return
         # 2026-08-01 量測修正：起點改成「最後一次真的聽到人聲」（算法與理由見 reply_latency_ms）。
+        voice_at = float(st.get("last_voice_at") or 0.0)
         latency_ms, basis = reply_latency_ms(
-            time.monotonic(), st.get("last_voice_at") or 0.0, st["last_in"])
+            time.monotonic(), voice_at, st["last_in"])
         st["await_first"] = False
         now = time.monotonic()
         turn_id = int(st.get("voice_turn_id") or 0)
+        followup = first_audio_followup_reason(
+            voice_at,
+            float(st.get("first_audio_voice_at") or 0.0),
+            float(st.get("non_voice_cue_at") or 0.0),
+            st.get("non_voice_cue_reason"),
+        )
+        if followup:
+            # 不是在回他剛講的那句（見 first_audio_followup_reason）。照樣留紀錄，
+            # 但不算進「講完到出聲」，也不送 App 的逐輪碼錶（會蓋掉這輪真正的第一聲）。
+            _diag(
+                cid, "node.followup_audio", wait_ms=latency_ms, source=source,
+                reason=followup, turn=turn_id,
+            )
+            return
+        if voice_at:
+            st["first_audio_voice_at"] = voice_at
         vad_stop_at = float(st.get("voice_turn_vad_stop_at") or 0.0)
         after_vad_ms = round(max(0.0, now - vad_stop_at) * 1000) if vad_stop_at else None
         _diag(
@@ -4217,6 +4259,8 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                 elif t == "text" and obj.get("text"):
                     st["last_in"] = time.monotonic()
                     st["await_first"] = True
+                    st["non_voice_cue_at"] = st["last_in"]
+                    st["non_voice_cue_reason"] = "text_input"
                     locale_turn = _resolve_locale_turn(obj["text"])
                     active_profile = (
                         locale_turn["profile"] if locale_turn
