@@ -3932,7 +3932,7 @@ def _maybe_refresh_briefing_bg():
     threading.Thread(target=_run, daemon=True).start()
 
 
-def build_reply_context(history, char=DEFAULT_CHAR, data=None):
+def build_reply_context(history, char=DEFAULT_CHAR, data=None, recall_memories=True):
     data = data or {}
     locale = localization.normalize_locale(data.get("locale"))
     text = conversation_text(history)
@@ -3957,7 +3957,12 @@ def build_reply_context(history, char=DEFAULT_CHAR, data=None):
     # 語意召回派不上用場、走關鍵字排序——這時撈 5 條太少（考卷七輪貼身度墊底、評審
     # 理由每次都是「沒有連結使用者的背景資訊」）。開場改撈 10 條給她當聊天素材；
     # 對話中（text 非空）維持語意召回 5 條、不動原本的相關性行為。
-    memories = memory_retrieve_response({"query": text, "limit": (5 if text.strip() else 10)}).get("memories", [])
+    # recall_memories=False：聊後管線（收線代存）用不到召回的記憶，卻要拿整通對話去比對最多 200 條，
+    # 主機剛換版、比對結果還沒暖時一條條排隊要 29 秒（12/04 正式 14:59 那通 context=28.9s）。
+    memories = (
+        memory_retrieve_response({"query": text, "limit": (5 if text.strip() else 10)}).get("memories", [])
+        if recall_memories else []
+    )
     perception = topic_perception_plan_response({"query": text})
     try:
         import perception_engine
@@ -3992,6 +3997,11 @@ def build_reply_context(history, char=DEFAULT_CHAR, data=None):
         "dailyBriefing": briefing,                     # 今日簡報（清晨備好的真天氣/空品/行程/暖聞）
         "userMood": user_mood,                          # 情緒球：使用者當下心情（拿來自然關心）
         "interests": interests,                         # 用戶挑的興趣話題（開場方向＋接話素材）
+        # 這通電話有沒有「上網查」的能力（語音線才會帶；沒帶＝沒有）。
+        # 2026-12-04：下面幾行原本無條件寫「你沒有今天的新聞可以報」「此輪不需要外部即時事實」，
+        # 跟語音線的查詢段（他問新聞就去查）同時出現——實測她照前一句一字不差地回
+        # 「這我就不知道了欸，最近都在看什麼？」。有查詢能力的通話改給不打架的說法。
+        "canLookup": bool(data.get("canLookup")),
         "location": resolved_location[:40],            # 所在地（本人填的優先、否則用她記得的）→ 在地推薦定位
         "locale": locale,
     }
@@ -4126,8 +4136,9 @@ def reply_context_instruction(context):
         "**這一通有查詢能力就真的去查**（查完只講查到的真店名真地點；查不到才老實說沒查到、"
         "不准憑印象掰店名）。挑要講哪一家時，**用你記得的他**去挑，不要給對誰都通用的清單："
         "牙口不好就別推硬的、行動不便就挑近的或有位子坐的、身體有狀況就避開對他不利的"
-        "（例如血糖高就別主打甜點）、他講過喜歡或討厭什麼就順著。**一次講一兩家就好**，"
-        "他有興趣再多講。\n"
+        "（例如血糖高就別主打甜點）、他講過喜歡或討厭什麼就順著。"
+        + ("他要你推薦，就挑最適合他的一兩家；他要的是清單（有哪些、還有沒有），就把查到的講完整。\n"
+           if context.get("canLookup") else "**一次講一兩家就好**，他有興趣再多講。\n") +
         "他問這種問題有時候是想「確認」而不是「發現」——聽起來像在確認（某家店還開不開、"
         "市場今天有沒有開）而你查不到準的，就順著問他「你都去哪一家？」讓他講，"
         "比硬掰一個店名好一百倍。）"
@@ -4145,7 +4156,14 @@ def reply_context_instruction(context):
         "他不想講就算了、別追問，改用他講得出來的範圍回答。"
         "**不要為了問而問**：他沒問到跟地方有關的事，就不要主動問他住哪。）"
     ) if not _loc else ""
+    can_lookup = bool(context.get("canLookup"))
     culture_line = (
+        # 2026-12-04：這通有查詢能力時，不能再說「你沒有今天的新聞可以報」——那會蓋掉
+        # 查詢段的「他問新聞就去查」。保留原意的另一半：沒查過的不准憑印象講。
+        "（聊到影劇/戲劇/歌曲/新聞這類會隨時間變的話題：**他問了就真的去查，只講查到的**；"
+        "**不要憑印象講可能過時或根本不存在的劇名歌名或新聞**（你記得的多半是舊的、甚至是編的）。"
+        "他沒問，就不要自己報新聞。）"
+    ) if can_lookup else (
         # 2026-08-01：閒聊素材預設已停產（見 refresh_daily_briefing），這裡不再指向它；
         # 而且不准講出內部叫法。會變的東西只有兩條路：他問了你去查，或老實說不知道。
         "（聊到影劇/戲劇/歌曲/新聞這類會隨時間變的話題：**你查不到現在在紅什麼**，"
@@ -4173,7 +4191,9 @@ def reply_context_instruction(context):
         culture_line,
         "（智慧鏡頭：可溫柔用台灣諺語、生活智慧、簡單的反思提問陪伴；對方有信仰才順著其信仰語彙。絕不捏造經文、不強加宗教、不說教；危機時安全規則優先於一切。）",
         health_line,
-        "（即時感知需求：\n" + ("\n".join(domain_lines) if domain_lines else "- 此輪不需要外部即時事實。") + "\n）",
+        # 語音整通只組一次說明書：有查詢能力時，「此輪不需要外部即時事實」會被當成整通的規矩。
+        ("" if (can_lookup and not domain_lines) else
+         "（即時感知需求：\n" + ("\n".join(domain_lines) if domain_lines else "- 此輪不需要外部即時事實。") + "\n）"),
         "（醫療紅線，最高優先：不診斷、不開藥、不建議劑量或顆數、不說停藥換藥、不說不用看醫生。被問到藥怎麼吃、吃幾顆、能不能吃、要不要停，一律溫柔回：這要請醫生或藥師決定，並主動提議幫忙記下來回診時問。身體急症徵兆一律提醒聯絡 119。不主動顯示逐字稿；沒有資料來源就說不能確認、不編造。）",
     ])
 
@@ -11002,34 +11022,14 @@ def _post_turn_extract(history, person_id, store=True, source_summary_id=None):
     stored_items = []
     superseded = 0
     if store and candidates:
-        # 寫入即對帳：新事實跟既有記憶比對 → 新增 / 已知不動 / 取代過時的（不再無腦堆）
-        existing = load_memory_items(limit=1000)
+        # 用「這個請求實際認到的人」排隊：App 那條不一定帶 personId（會落回預設值），
+        # 拿傳進來的 person_id 當鑰匙，兩條就會各排各的、擋不住。
         try:
-            plan = memory_engine.reconcile(candidates, existing)
+            lock_key = _current_person_id() or person_id
         except Exception:
-            plan = {"add": list(candidates), "supersede": [], "noop": []}
-
-        def _norm(cand):
-            item = model_router.normalize_memory_item(cand, person_id)
-            if cand.get("tier"):
-                item["tier"] = cand["tier"]
-            if source_summary_id:
-                item["sourceConversationSummaryId"] = source_summary_id
-            return item
-
-        to_store, superseded_ids = [], []
-        for cand in plan.get("add", []):
-            to_store.append(_norm(cand))
-        for pair in plan.get("supersede", []):
-            item = _norm(pair["new"])
-            item["supersedesMemoryId"] = pair["oldId"]  # 新的指向它取代的舊記憶
-            to_store.append(item)
-            superseded_ids.append(pair["oldId"])
-        if to_store:
-            stored_items = append_memory_items(to_store)
-        if superseded_ids:
-            _invalidate_memory_items(superseded_ids)  # 舊的下架、不再被召回（保住『不抱過時的你』）
-            superseded = len(superseded_ids)
+            lock_key = person_id
+        with _memory_write_lock(lock_key):
+            stored_items, superseded = _reconcile_and_store(candidates, person_id, source_summary_id)
     return {
         "candidates": candidates,
         "memoryItems": stored_items,
@@ -11042,6 +11042,63 @@ def _post_turn_extract(history, person_id, store=True, source_summary_id=None):
             "supportsUpdateAndSupersede": True,
         },
     }
+
+
+_MEMORY_WRITE_LOCKS = {}
+_MEMORY_WRITE_LOCKS_GUARD = threading.Lock()
+
+
+def _memory_write_lock(person_id):
+    """同一個人的「讀既有記憶→對帳→寫入」一次只跑一條。
+    為什麼：一通電話掛斷時，Voice 收線代存（/voice/call-memory）跟 App 掛斷自己送的
+    /butler/post-turn 幾乎同時到——兩條都先讀「還沒有這些事」再各寫一份，同一件事就存兩條。
+    排隊之後，後到的那條對帳時看得到前一條剛寫的，會判成「已知不動」。
+    萃取（模型呼叫）不在鎖裡，兩條仍可並行；只有最後讀寫那一小段排隊。
+    （多台機器各自一把鎖，擋不住跨機器；同一通的兩個請求通常落在同一台。）"""
+    key = str(person_id or "")
+    with _MEMORY_WRITE_LOCKS_GUARD:
+        lock = _MEMORY_WRITE_LOCKS.get(key)
+        if lock is None:
+            lock = _MEMORY_WRITE_LOCKS[key] = threading.Lock()
+        return lock
+
+
+def _reconcile_and_store(candidates, person_id, source_summary_id=None):
+    stored_items = []
+    superseded = 0
+    try:
+        import memory_engine
+    except Exception:
+        memory_engine = None
+    # 寫入即對帳：新事實跟既有記憶比對 → 新增 / 已知不動 / 取代過時的（不再無腦堆）
+    existing = load_memory_items(limit=1000)
+    try:
+        plan = memory_engine.reconcile(candidates, existing)
+    except Exception:
+        plan = {"add": list(candidates), "supersede": [], "noop": []}
+
+    def _norm(cand):
+        item = model_router.normalize_memory_item(cand, person_id)
+        if cand.get("tier"):
+            item["tier"] = cand["tier"]
+        if source_summary_id:
+            item["sourceConversationSummaryId"] = source_summary_id
+        return item
+
+    to_store, superseded_ids = [], []
+    for cand in plan.get("add", []):
+        to_store.append(_norm(cand))
+    for pair in plan.get("supersede", []):
+        item = _norm(pair["new"])
+        item["supersedesMemoryId"] = pair["oldId"]  # 新的指向它取代的舊記憶
+        to_store.append(item)
+        superseded_ids.append(pair["oldId"])
+    if to_store:
+        stored_items = append_memory_items(to_store)
+    if superseded_ids:
+        _invalidate_memory_items(superseded_ids)  # 舊的下架、不再被召回（保住『不抱過時的你』）
+        superseded = len(superseded_ids)
+    return stored_items, superseded
 
 
 def consolidate_memory(person_id=None):
@@ -11077,11 +11134,36 @@ def consolidate_memory(person_id=None):
             "report": report, "removed": len(removed_ids), "persisted": persisted}
 
 
+POST_TURN_SLOW_LOG_S = float(os.environ.get("MUNEA_POST_TURN_SLOW_LOG_S", "8"))
+
+
+def _log_slow_post_turn(stage_t, source, turns):
+    """聊後管線太慢時記一行各段秒數：context＝撈背景、summary＝摘要、extract＝記憶萃取＋對帳寫入、
+    mood＝心情、state＝關係狀態。只記秒數與來源，不記對話。"""
+    try:
+        total = stage_t["state"] - stage_t["start"]
+        if total < POST_TURN_SLOW_LOG_S:
+            return
+        order = ["start", "context", "summary", "extract", "mood", "state"]
+        parts = " ".join(f"{name}={stage_t[name] - stage_t[prev]:.1f}s"
+                         for prev, name in zip(order, order[1:]))
+        # source 從請求來，不原樣寫進紀錄（防偽造紀錄行）：只認得的兩種，其他一律記 other
+        label = source if source in ("live_voice", "app") else "other"
+        LOGGER.warning("post-turn slow total=%.1fs source=%s turns=%d %s", total, label, int(turns), parts)
+    except Exception as exc:
+        LOGGER.debug("post-turn slow log skipped: %s", type(exc).__name__)
+
+
 def butler_post_turn_response(data):
     data = data or {}
     history = data.get("history") or []
     char = data.get("char") or DEFAULT_CHAR
-    context = build_reply_context(history, char, data)
+    # 各段花多久：12/3、12/4 收線代存兩次都卡 31～32 秒、紀錄裡卻一個字都沒有，
+    # 查不出慢在哪。超過 POST_TURN_SLOW_LOG_S 秒才記一行（只有秒數、不含對話內容）。
+    stage_t = {"start": time.monotonic()}
+    # 聊後只用得到守護腦、話題、人設這幾項；召回記憶只有回話時才用得到（見 build_reply_context 註解）。
+    context = build_reply_context(history, char, data, recall_memories=False)
+    stage_t["context"] = time.monotonic()
     person_id = data.get("personId") or data.get("person_id") or PRIMARY_CARE_RECIPIENT_ID
     conversation_summary = None
     if data.get("storeSummary") is not False:
@@ -11100,6 +11182,7 @@ def butler_post_turn_response(data):
                         "analyticsExcluded": bool(data.get("analyticsExcluded")),
                     },
                 })
+    stage_t["summary"] = time.monotonic()
     extract = _post_turn_extract(
         history,
         person_id,
@@ -11107,6 +11190,7 @@ def butler_post_turn_response(data):
         source_summary_id=(conversation_summary or {}).get("id"),
     )
     stored_memories = extract.get("memoryItems") or []
+    stage_t["extract"] = time.monotonic()
     mood = None
     if data.get("analyzeMood") is not False:
         try:
@@ -11125,8 +11209,11 @@ def butler_post_turn_response(data):
                 "isMedicalInference": False,   # 硬閘：觀察、絕非診斷
                 "createdAt": utc_now(),
             })
+    stage_t["mood"] = time.monotonic()
     relationship_state = relationship_state_from_turn(data, context, stored_memories)
     saved_state = upsert_relationship_state(relationship_state)
+    stage_t["state"] = time.monotonic()
+    _log_slow_post_turn(stage_t, data.get("source") or "app", len(history))
     append_product_event({
         "eventName": "butler_post_turn_completed",
         "properties": {
@@ -11245,6 +11332,12 @@ def _recent_call_recap_line_core(now=None, person_id=None):
         return ""
     latest = None
     latest_ts = None
+    # 同一通電話常有兩筆摘要：Voice 收線交給 Brain 的那筆（有真重點），
+    # 加上 App 掛斷時自己送 /butler/post-turn 的那筆（只有內部英文一行）。兩筆幾乎同時寫，
+    # 誰晚幾百毫秒誰就變「最新」——英文那筆一贏，真重點就被蓋掉、她只知道多久前聊過。
+    # 所以有真重點的優先；整個視窗裡都只有內部那行時，才拿它來算「多久前聊過」。
+    real = None
+    real_ts = None
     for item in items or []:
         if not item.get("summary") or item.get("deletedAt"):
             continue
@@ -11255,8 +11348,15 @@ def _recent_call_recap_line_core(now=None, person_id=None):
             continue
         if latest_ts is None or ts > latest_ts:
             latest, latest_ts = item, ts
+        if (not str(item.get("summary") or "").startswith(INTERNAL_AUDIT_SUMMARY_PREFIX)
+                and (real_ts is None or ts > real_ts)):
+            real, real_ts = item, ts
     if latest is None:
         return ""
+    now_ts_pick = now if now is not None else time.time()
+    if (real is not None and real is not latest and not latest.get("safetyRelevant")
+            and now_ts_pick - real_ts <= VOICE_CALL_RECAP_WINDOW_HOURS * 3600):
+        latest, latest_ts = real, real_ts
     now_ts = now if now is not None else time.time()
     minutes = max(0, int((now_ts - latest_ts) // 60))
     if minutes > VOICE_CALL_RECAP_WINDOW_HOURS * 60:
@@ -11525,6 +11625,36 @@ def voice_health_context_response(data):
         profile = current_health_profile() if person else None
         return {"ok": True, "healthContext": ctx, "healthProfile": profile,
                 "identityResolved": bool(person)}
+    finally:
+        if scope_token is not None:
+            REQUEST_DATA_IDENTITY.reset(scope_token)
+
+
+def voice_reply_context_response(data):
+    """POST /voice/reply-context（內部密語驗證後才會進來）：
+    Voice 開場前向 Brain 要「這位來電者自己的」開場素材——長期記憶、活的側寫（興趣、心情走勢、住哪）、
+    他的身體狀況、今日簡報——組成跟文字線同一份的說明書段落。
+
+    為什麼要有這個窗口（2026-11-18，補助案 A4「記憶接續與情境感知」）：
+    Voice 那台沒有雲端鑰匙、也認不出電話那頭是誰，以前它在自己容器的便條紙裡撈記憶——
+    正式環境撈到的是空的，所以每通電話她都不記得你上週說過的事，只有 12 小時內「上一通」的一句重點接得上。
+    跟健康、上次聊天同一個模子：Brain 認人、Brain 撈、Voice 只拿結果。
+
+    認不出人就回空（就算上一通的身分還黏在執行緒上也不撈）——Voice 會退回原本的路。
+    """
+    data = data or {}
+    scope_token, person = _voice_identity_scope(str(data.get("userId") or "").strip())
+    try:
+        if not person:
+            return {"ok": True, "instruction": "", "memoryCount": 0, "identityResolved": False}
+        payload = {k: data.get(k) for k in ("displayName", "location", "userMood", "interests", "locale", "canLookup")
+                   if data.get(k)}
+        ctx = build_reply_context([], str(data.get("char") or DEFAULT_CHAR), payload)
+        return {"ok": True,
+                "instruction": reply_context_instruction(ctx),
+                "memoryCount": len(ctx.get("memories") or []),
+                "hasHealth": bool((ctx.get("healthContext") or {}).get("hasData")),
+                "identityResolved": True}
     finally:
         if scope_token is not None:
             REQUEST_DATA_IDENTITY.reset(scope_token)
@@ -11905,8 +12035,14 @@ ADMIN_POST_ROUTES = {
 
 
 def dev_page_capture_allowed():
-    """畫面存檔接口只給本機開發用：雲端環境一定有設 MUNEA_APP_KEY，設了就關。"""
-    return not os.environ.get("MUNEA_APP_KEY", "").strip()
+    """畫面存檔接口只給本機開發用，而且要主動開才開。
+
+    兩個條件都要成立：明確設了 MUNEA_ENABLE_DEV_PAGE_CAPTURE=1，而且沒有設大門鑰匙
+    MUNEA_APP_KEY（雲端環境一定有設）。2026-12-04 前只看第二個條件，等於「忘了設就開著」。
+    """
+    if os.environ.get("MUNEA_APP_KEY", "").strip():
+        return False
+    return os.environ.get("MUNEA_ENABLE_DEV_PAGE_CAPTURE", "").strip() == "1"
 
 
 class H(BaseHTTPRequestHandler):
@@ -12043,7 +12179,7 @@ class H(BaseHTTPRequestHandler):
             # Voice→Brain 內部通道（通話記憶）：Voice 沒有用戶的登入 token，
             # 改用共用內部密語驗證（同家人傳話簽章密語的做法），身分由 call token
             # 的已驗證 user_id 在 Brain 端解析。密語沒設＝通道關閉，一律 403。
-            if request_path in ("/voice/call-memory", "/voice/call-recap", "/voice/health-context",
+            if request_path in ("/voice/call-memory", "/voice/call-recap", "/voice/health-context", "/voice/reply-context",
                                 "/voice/guardian-event", "/voice/health-recommended"):
                 _voice_secret = os.environ.get("MUNEA_VOICE_BRAIN_SECRET", "").strip()
                 _supplied = (self.headers.get("Authorization") or "").replace("Bearer ", "", 1).strip()
@@ -12056,6 +12192,7 @@ class H(BaseHTTPRequestHandler):
                     "/voice/call-recap": voice_call_recap_response,
                     "/voice/health-context": voice_health_context_response,
                     "/voice/health-recommended": voice_health_recommended_response,
+                    "/voice/reply-context": voice_reply_context_response,
                     "/voice/guardian-event": voice_guardian_event_response,
                 }
                 self._json(_voice_internal[request_path](data))
@@ -12325,15 +12462,19 @@ class H(BaseHTTPRequestHandler):
                     })
                 self._json(response)
             elif self.path == "/dev/page-capture":
-                # 本機開發用：把前端傳來的畫面 HTML 原樣存檔（僅綁 127.0.0.1、不對外）
-                # 2026-12-02：雲端環境（有設大門鑰匙）一律當作沒有這個接口，不在主機上寫任何檔。
+                # 本機開發用：把前端傳來的畫面 HTML 原樣存檔。
+                # 要明確設 MUNEA_ENABLE_DEV_PAGE_CAPTURE=1 才開；雲端環境（有設大門鑰匙）一律當作沒有這個接口。
                 if not dev_page_capture_allowed():
                     self._json_error(404, "not_found", "Not found")
                     return
                 name = "".join(ch for ch in str(data.get("name") or "page") if ch.isalnum() or ch in "-_")[:40]
                 cap_dir = os.path.join(os.path.dirname(HERE), ".design-sync", "captures")
                 os.makedirs(cap_dir, exist_ok=True)
-                with open(os.path.join(cap_dir, name + ".html"), "w", encoding="utf-8") as f:
+                cap_path = os.path.realpath(os.path.join(cap_dir, name + ".html"))
+                if not cap_path.startswith(os.path.realpath(cap_dir) + os.sep):
+                    self._json_error(404, "not_found", "Not found")
+                    return
+                with open(cap_path, "w", encoding="utf-8") as f:
                     f.write(str(data.get("html") or ""))
                 self._json({"ok": True, "name": name})
             elif self.path == "/privacy-export":

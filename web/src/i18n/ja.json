@@ -543,6 +543,7 @@
   "settings.nextGrant": "{date}に{minutes}分追加",
   "settings.trialTitle": "無料プラン",
   "settings.monthLeft": "今月はあと{minutes}分",
+  "settings.boughtLeft": "追加で購入した分はあと{minutes}分",
   "settings.freeLeft": "あと{minutes}分",
   "settings.renewsOn": "{date}に更新",
   "settings.me": "自分",

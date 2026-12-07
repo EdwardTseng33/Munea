@@ -46,7 +46,10 @@ def overlay(locale):
         return None                          # 沒有這一國的疊層：不碰檔案、不佔快取（結果同「讀不到」）
     if loc not in _cache:
         try:
-            with open(os.path.join(I18N_DIR, loc, "topics.json"), encoding="utf-8") as f:
+            path = os.path.realpath(os.path.join(I18N_DIR, loc, "topics.json"))
+            if not path.startswith(os.path.realpath(I18N_DIR) + os.sep):
+                raise ValueError("overlay path outside the i18n folder")
+            with open(path, encoding="utf-8") as f:
                 _cache[loc] = json.load(f)
         except Exception:
             _cache[loc] = {}
@@ -57,7 +60,10 @@ def overlay(locale):
 def resources(locale):
     loc = normalize(locale)
     try:
-        with open(os.path.join(I18N_DIR, loc, "resources.json"), encoding="utf-8") as f:
+        path = os.path.realpath(os.path.join(I18N_DIR, loc, "resources.json"))
+        if not path.startswith(os.path.realpath(I18N_DIR) + os.sep):
+            raise ValueError("resources path outside the i18n folder")
+        with open(path, encoding="utf-8") as f:
             return json.load(f)
     except Exception:
         return {}

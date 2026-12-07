@@ -208,6 +208,8 @@ window.MuneaStore = (function () {
       if (txid && seen.indexOf(txid) >= 0) { await finish(data); return { ok: true, duplicate: true, verified: true }; }
       if (typeof window.__muneaApplyPurchase !== 'function') return { ok: false };
       if (verified.payload && verified.payload.billing) data.billing = verified.payload.billing;
+      // 主機驗證完順手回的錢包摘要（合計、月額）也帶過去：畫面當場用它更新分鐘
+      if (verified.payload && verified.payload.walletSummary) data.walletSummary = verified.payload.walletSummary;
       var ok = !!window.__muneaApplyPurchase(pid, data);
       if (!ok) return { ok: false };
       var wallet = verified.payload && verified.payload.walletSummary;

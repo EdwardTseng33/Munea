@@ -2900,7 +2900,7 @@ class SupabaseAdapter:
 
     @staticmethod
     def _cohort_in_filter(account_ids):
-        ids = sorted({str(a) for a in (account_ids or []) if a and UUID_RE.match(str(a))})
+        ids = sorted({str(a) for a in (account_ids or []) if a and UUID_RE.fullmatch(str(a))})
         return f"in.({','.join(ids)})" if ids else None
 
     def load_org_cohort_product_events(self, account_ids, since_iso=None, limit=20000):
@@ -5491,7 +5491,7 @@ class SupabaseAdapter:
     @staticmethod
     def _is_uuid(value):
         # 非字串（數字、dict）直接不是 uuid，別讓 re.match 丟 TypeError
-        return bool(isinstance(value, str) and value and UUID_RE.match(value))
+        return bool(isinstance(value, str) and value and UUID_RE.fullmatch(value))
 
 
 def make_adapter(env=None, identity=None):
