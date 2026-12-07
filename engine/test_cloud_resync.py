@@ -155,6 +155,31 @@ class WiringContractTest(unittest.TestCase):
         self.assertNotIn('if data_backend().enabled() and not is_missing_table_error(e):\n            raise e\n        log_cloud_write_fallback("append memory items', src)
         self.assertIn("cloud_resync.start_worker()", src)
 
+    def test_unreachable_writes_are_queued_not_skipped(self):
+        # 12/7：原本用 is_missing_table_error 判斷「別進佇列」，它連「連不上」也算進去——
+        # 斷線那筆反而不進佇列、只留在會被收掉的主機上。三個寫入口改用只認缺表的判斷。
+        with open(os.path.join(HERE, "server.py"), encoding="utf-8") as f:
+            src = f.read()
+        self.assertNotIn("not is_missing_table_error(e):\n            cloud_resync.record_pending", src)
+        self.assertEqual(src.count("not is_table_missing_error(e):\n            cloud_resync.record_pending"), 3)
+        import ast
+        tree = ast.parse(src)
+        fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "is_table_missing_error")
+        ns = {}
+        exec(compile(ast.Module(body=[fn], type_ignores=[]), "server.py", "exec"), ns)
+        check = ns["is_table_missing_error"]
+        self.assertTrue(check(Exception("404 PGRST205 Could not find the table")))
+        self.assertFalse(check(supabase_adapter.SupabaseRequestError("Supabase POST memory_items unreachable: TimeoutError", error_kind="unreachable")))
+        self.assertFalse(check(Exception("Supabase circuit open: recent connection failure")))
+
+
+class PendingFileNotShippedTest(unittest.TestCase):
+    def test_pending_queue_file_is_gitignored(self):
+        # 12/7：測試殘留的兩筆假資料被提交進版控 → 跟著映像上正式機 → 每台新主機兩小時後假告警一次
+        with open(os.path.join(HERE, "..", ".gitignore"), encoding="utf-8") as f:
+            ignored = f.read().splitlines()
+        self.assertIn("engine/cloud_pending_writes.json", ignored)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

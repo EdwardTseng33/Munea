@@ -718,7 +718,7 @@ def append_memory_items(items):
         # 90分#2（2026-07-24）：雲端斷線不再往上丟 500——退本機備份＋告警＋進待補佇列、
         # 背景工人趁雲端恢復自動補回（缺表＝要跑遷移、補也沒用、只留本機）。
         log_cloud_write_fallback("append memory items to Supabase", e)
-        if data_backend().configured() and not is_missing_table_error(e):
+        if data_backend().configured() and not is_table_missing_error(e):
             cloud_resync.record_pending_many("memory_items", items, identity=REQUEST_DATA_IDENTITY.get())
     existing = load_memory_items(limit=1000)
     save_memory_items(existing + items)
@@ -812,7 +812,7 @@ def append_conversation_summary(item):
     except Exception as e:
         # 90分#2：同 append_memory_items——退本機＋告警＋待補佇列、不往上丟 500
         log_cloud_write_fallback("append conversation summary to Supabase", e)
-        if data_backend().configured() and not is_missing_table_error(e):
+        if data_backend().configured() and not is_table_missing_error(e):
             cloud_resync.record_pending("conversation_summaries", item, identity=REQUEST_DATA_IDENTITY.get())
     existing = load_conversation_summaries(limit=1000, include_deleted=True)
     existing = [row for row in existing if row.get("id") != item["id"]]
@@ -994,7 +994,7 @@ def append_wellbeing_signal(signal):
     except Exception as e:
         # 90分#2：同 append_memory_items——退本機＋告警＋待補佇列、不往上丟 500
         log_cloud_write_fallback("append wellbeing signal to Supabase", e)
-        if data_backend().configured() and not is_missing_table_error(e):
+        if data_backend().configured() and not is_table_missing_error(e):
             cloud_resync.record_pending("wellbeing_signals", signal, identity=REQUEST_DATA_IDENTITY.get())
     signals = read_json_file(WELLBEING_PATH, [])
     if not isinstance(signals, list):
@@ -3495,6 +3495,13 @@ def is_missing_table_error(e):
         or "circuit open" in msg
         or "unreachable" in msg
     )
+
+
+def is_table_missing_error(e):
+    """只認「缺表」（要跑遷移、補也沒用）。跟 is_missing_table_error 不同：不含連線層失敗——
+    雲端斷線正是回補佇列要接住的情況（12/7 修：原本斷線那筆不進佇列、只留在會被收掉的主機上）。"""
+    msg = str(e)
+    return "PGRST205" in msg or "Could not find the table" in msg
 
 
 def load_relationship_states(query=None, limit=100):
