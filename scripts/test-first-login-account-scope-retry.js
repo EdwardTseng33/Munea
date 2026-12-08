@@ -29,6 +29,10 @@ function makeWorld() {
     accountBootstrapPromise: null,
     bootstrapCalls: 0,
     scopeReady: false,
+    knownUser: false,
+    ACCOUNT_BOOTSTRAP_KEY: 'k', ACCOUNT_BOOTSTRAP_USER_KEY: 'u',
+    currentAuthUserId: () => 'user-1',
+    storageGet: key => (world.knownUser ? (key === 'k' ? 'true' : 'user-1') : null),
     calls,
     isStaticPreview: () => false,
     brainURL: p => 'https://brain.example' + p,
@@ -89,6 +93,26 @@ function makeWorld() {
   assert.strictEqual(await w.brainPost('/family-relays', {}), null);
   assert.strictEqual(w.calls.filter(p => p === '/account-bootstrap').length, 1, 'failed bootstrap must not be retried for every request');
   assert.strictEqual(w.calls.filter(p => p === '/family-relays').length, 2, 'a blocked request must not loop');
+
+  // ⑦ 老用戶（這支手機建過帳號）：開 App 時帳號確認還在路上，其他請求不等它、直接送
+  w = makeWorld();
+  w.knownUser = true; w.scopeReady = true;
+  let bootDone = false;
+  const oldBoot = w.syncAccountBootstrap('create', { force: true }).then(r => { bootDone = true; return r; });
+  await new Promise(r => setTimeout(r, 0));
+  const quick = await w.brainPost('/credits', {});
+  assert(quick && quick.ok, 'returning user request must succeed');
+  assert.strictEqual(bootDone, false, 'returning users must not wait for the account re-check');
+  await oldBoot;
+
+  // ⑧ 帳號重建成功、主機卻還是說沒建好：同一批請求只重建一次，不是每筆都建
+  w = makeWorld();
+  const okFetch = w.fetch;
+  w.fetch = async (url, options) => { const r = await okFetch(url, options); w.scopeReady = false; return r; };
+  assert.strictEqual(await w.brainPost('/family-relays', {}), null);
+  assert.strictEqual(await w.brainPost('/medication-doses', {}), null);
+  assert.strictEqual(w.calls.filter(p => p === '/account-bootstrap').length, 1, 'a successful bootstrap must not be repeated for every blocked request');
+  assert.strictEqual(w.calls.filter(p => p === '/medication-doses').length, 2, 'the second blocked request still gets exactly one resend');
 
   // ④ 建帳號那一支不等自己（不然會卡死）
   assert(/accountWait: !guestPath/.test(postBlock), 'account bootstrap request must skip the wait');

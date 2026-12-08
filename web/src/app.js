@@ -934,14 +934,29 @@ function isStaticPreview() {
 // 兩道：① 送出前，建帳號還在路上就先等它（這裡）② 還是被擋，brainPost 等建好再送一次。
 // 建帳號那一支自己要帶 { accountWait: false }，不然會等自己。
 let accountScopeRetryFailedAt = 0;
+let accountScopeRetryOkAt = 0;
+// 這支手機上、這個人以前已經建好帳號範圍了嗎？建好的老用戶送出前不用等——
+// 每次開 App 的登入事件都會再確認一次帳號（約 2.7 秒），讓老用戶的首頁資料全部跟著晚出來不值得。
+function accountScopeAlreadyKnown() {
+  try {
+    const authUserId = currentAuthUserId();
+    return Boolean(authUserId
+      && storageGet(ACCOUNT_BOOTSTRAP_KEY) === 'true'
+      && storageGet(ACCOUNT_BOOTSTRAP_USER_KEY) === authUserId);
+  } catch (e) { return false; }
+}
 async function waitForAccountBootstrap(forceIfIdle) {
   try {
+    if (!forceIfIdle && accountScopeAlreadyKnown()) return true;
     const pending = accountBootstrapPromise;
     if (pending) { const result = await pending; return !!(result && result.ok); }
     if (!forceIfIdle) return true;
     if (Date.now() - accountScopeRetryFailedAt < 10000) return false;
+    // 剛重建成功過就不再重建：同一批被擋的請求各自重送一次就好，不用每一筆都再建一次帳號。
+    if (Date.now() - accountScopeRetryOkAt < 5000) return true;
     const result = await syncAccountBootstrap('create', { reason: 'scope_missing_retry', force: true });
-    if (!(result && result.ok)) accountScopeRetryFailedAt = Date.now();
+    if (result && result.ok) accountScopeRetryOkAt = Date.now();
+    else accountScopeRetryFailedAt = Date.now();
     return !!(result && result.ok);
   } catch (e) { return false; }
 }
