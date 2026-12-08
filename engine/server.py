@@ -24,6 +24,7 @@ from admin_data_quality import admin_contract_response, latest_record_timestamp,
 import chat_engine as eng
 import ai_health
 import gemini_models
+import text_selftest
 import cloud_resync
 import clinic_visits
 import health_followup
@@ -12141,6 +12142,16 @@ class H(BaseHTTPRequestHandler):
                 # 巡邏燈卻全綠——因為誰都沒在問這一句。
                 "ai": ai_health.status(),
             })
+            return
+        if path in ("/selftest/text", "/selftest/text/"):
+            # 自我檢查（2026-12-04）：真的叫一次文字模型，看門狗定時來打。
+            # 沒帶對薄門鑰匙一律 404、不叫模型；60 秒內只真的叫一次。細節見 text_selftest.py。
+            if not text_selftest.authorized(self.headers):
+                self._send(404, "text/plain; charset=utf-8", b"404")
+                return
+            status, body = text_selftest.response(
+                text_selftest.cached(lambda: text_selftest.run_text_selftest(eng.client)))
+            self._send(status, "application/json; charset=utf-8", body, extra_headers={"X-Robots-Tag": "noindex"})
             return
         if path == "/enterprise/portal/report":
             # 機構窗口下載月報：不吃管理鑰匙、不吃會員登入證，吃的是網址裡那張簽章憑證。
