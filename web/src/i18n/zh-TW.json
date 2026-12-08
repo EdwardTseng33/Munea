@@ -1344,6 +1344,7 @@
   "notification.denied": "iPhone 已關閉通知權限，請前往系統設定開啟。",
   "notification.permissionPrompt": "開啟時會詢問 iPhone 通知權限",
   "notification.inboxSubtitle": "推播沒有送達時，重要事件仍會保留在這裡。",
+  "notification.inboxEntry": "收到的通知",
   "notification.noItems": "目前沒有通知",
   "notification.health": "健康通知",
   "notification.care": "照護通知",

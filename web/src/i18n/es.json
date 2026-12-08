@@ -1344,6 +1344,7 @@
   "notification.denied": "Las notificaciones están desactivadas en los ajustes del iPhone. Abre Ajustes para activarlas.",
   "notification.permissionPrompt": "El iPhone solicitará permiso para enviar notificaciones al activar esta opción",
   "notification.inboxSubtitle": "Si una notificación no llega, lo importante queda guardado aquí.",
+  "notification.inboxEntry": "Notificaciones recibidas",
   "notification.noItems": "No hay notificaciones",
   "notification.health": "Aviso de salud",
   "notification.care": "Aviso de cuidados",

@@ -2093,7 +2093,7 @@ function renderVisitSummary(summary) {
       + '<i class="vs-dot"></i>' + rptEsc(muneaT('visit.timelineLoading', '聊天中提到的還在讀…')) + '</div>');
   } else if (summary.timelineFailed) {
     parts.push('<div class="vs-pend" style="border-top:0;margin-top:0;padding-top:0">'
-      + '⌛ ' + rptEsc(muneaT('visit.timelineOffline', '這次沒連上，聊天中提到的沒有列進來')) + '</div>');
+      + '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 2l20 20"/><path d="M5.8 5.8A7 7 0 0 0 7 19h11.5c.5 0 1-.1 1.4-.2"/><path d="M21.5 16.4A4.5 4.5 0 0 0 17.5 10h-1.8A7 7 0 0 0 9.2 5.4"/></svg>' + rptEsc(muneaT('visit.timelineOffline', '這次沒連上，聊天中提到的沒有列進來')) + '</div>');
   } else {
     parts.push('<p class="vs-empty" style="padding:0">'
       + rptEsc(muneaT('visit.timelineEmpty', '這段期間沒有記錄到特別的變化。')) + '</p>');
@@ -6271,7 +6271,7 @@ function showView(id) {
     if (strip) strip.style.display = localStorage.getItem('munea.devicesOn') ? 'none' : '';
     // 底部「接上 Apple 健康」卡：還沒接才顯示；接上了就收起來（Edward 7/9）
     const cc = $('#stConnectCard');
-    if (cc) cc.style.display = localStorage.getItem('munea.devicesOn') ? 'none' : '';
+    if (cc) cc.style.display = localStorage.getItem('munea.devicesOn') ? 'none' : 'flex';   // 不能設成空字串：這張卡的橫排是寫在行內樣式上的，清掉就變成圖示掉到文字上面（12/9）
     const segBtns = document.querySelectorAll('#statusSeg .seg-btn');
     if (segBtns.length) {
       segBtns.forEach(x => x.classList.toggle('on', x.dataset.v === 'today'));
@@ -10812,7 +10812,7 @@ function init() {
         : muneaT('family.status.waiting', '等他加入連上，就看得到狀態');
       return '<div class="health-row" data-person="' + muneaEscapeHtml(m.name) + '" data-rel="家人" data-init="' + muneaEscapeHtml(famInit(m)) + '" data-tint="' + muneaSafeTint(m.tint, m.name) + '">' +
         '<span class="hr-av"><span class="init-ava ' + muneaSafeTint(m.tint, m.name) + '">' + muneaEscapeHtml(famInit(m)) + '</span></span>' +
-        '<div class="hr-info"><div class="hr-name">' + muneaEscapeHtml(m.name) + '</div><div class="hr-state">' + pill + txt + '</div></div>' +
+        '<div class="hr-info"><div class="hr-name">' + muneaEscapeHtml(m.name) + '</div><div class="hr-state">' + pill + '<span class="hr-when">' + txt + '</span></div></div>' +
         '<div class="hr-status ' + st.cls + '"><span class="hr-dot"></span><span class="hr-slabel">' + st.label + '</span></div></div>';
     }).join('') : '<div class="fam-empty">' + muneaT('familyCircle.emptyRosterTitle', '圈裡還沒有家人') + '<br>' + muneaT('familyCircle.emptyRosterBody', '點上面「邀請」把家人拉進來，就看得到大家的狀態') + '</div>';
     // 空的時候讓掉白卡外觀，改用跟上面「還沒有進行中的活動」同一套虛線框（Edward 2026-07-29）
@@ -13560,8 +13560,8 @@ function init() {
   refreshRoutineRemindersFromBackend();
   const FONT_STEPS = [
     ['std', () => muneaT('font.standard', '標準'), ''],
-    ['lg', () => muneaT('font.large', '大'), '1.07'],
-    ['xl', () => muneaT('font.extraLarge', '特大'), '1.14'],
+    ['lg', () => muneaT('font.large', '大'), '1.15'],
+    ['xl', () => muneaT('font.extraLarge', '特大'), '1.3'],
   ];
   function applyFontScale() {
     const cur = localStorage.getItem('munea.fontScale') || 'std';
@@ -13571,6 +13571,9 @@ function init() {
     // 放大的一頁（長輩在診間拿著唸給醫生聽）。順帶把通知中心、條款那幾個子頁
     // 一起納入，它們本來也一直沒被縮放到。
     document.querySelectorAll('.screen .pad, .modal, .reader-page').forEach(el => { el.style.zoom = step[2]; });
+    // 聊聊畫面與底部導覽不在上面那組容器裡（整頁放大會把人物畫面與導覽列撐壞），
+    // 改成把選到的級距掛在最外層，樣式檔只放大它們的字（2026-12-09：選了「特大」這兩處原本完全沒變）。
+    try { if (cur === 'std') delete document.documentElement.dataset.fontScale; else document.documentElement.dataset.fontScale = cur; } catch (e) {}
     const row = $('#fontNow');
     if (row) row.textContent = step[1]() + ' ›';
   }
