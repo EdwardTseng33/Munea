@@ -773,7 +773,7 @@ window.MuneaNotify = (function () {
     mask.id = 'notificationInboxModal';
     mask.setAttribute('aria-hidden', 'true');
     mask.innerHTML = '<div class="modal" role="dialog" aria-modal="true" aria-labelledby="notificationInboxTitle"><div class="modal-grab"></div><div class="auth-modal-head"><div><h2 id="notificationInboxTitle">'
-      + escapeHtml(t('notification.centerTitle', '通知中心'))
+      + escapeHtml(t('notification.inboxEntry', '收到的通知'))
       + '</h2><p class="modal-sub">' + escapeHtml(t('notification.inboxSubtitle', '推播沒有送達時，重要事件仍會保留在這裡。'))
       + '</p></div><button class="auth-close" id="notificationInboxClose" type="button" aria-label="'
       + escapeHtml(t('notification.close', '關閉通知中心'))
