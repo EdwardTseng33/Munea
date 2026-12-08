@@ -235,7 +235,11 @@ jobs:
         run: npm ci
 
       - name: Install Python dependencies
-        run: python -m pip install -r engine/requirements.txt
+        shell: bash
+        run: |
+          python -m pip install -r engine/requirements.txt
+          python -m pip install -r deploy/gateway/requirements.txt
+          python -m pip install numpy aiohttp pglast httpx
 
       - name: Run launch test suite
         shell: bash
