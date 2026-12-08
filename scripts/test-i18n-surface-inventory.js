@@ -245,8 +245,9 @@ const notifications = appWebView.files.find(
   (file) => file.path === 'web/src/notify.js',
 );
 // 2026-11-09：64 → 72＋場景化通知邀請（askInContext）八句新文案，全部走 t('key', '...') 直接綁鍵。
-// 2026-12-09：72 → 74＋通知中心裡「收到的通知」那一列（標題＋副標，兩句都綁鍵）。
-assert.equal(notifications.boundHanCandidates, 74);
+// 2026-11-20：72 → 76＋Android 版「通知被關掉」的四句（手機設定、不是 iPhone 設定），同樣直接綁鍵。
+// 2026-12-09：76 → 78＋通知中心裡「收到的通知」那一列（標題＋副標，兩句都綁鍵）。
+assert.equal(notifications.boundHanCandidates, 78);
 assert.equal(notifications.reviewedNonUserFacingHanCandidates, 9);
 assert.equal(notifications.unboundHanCandidates, 0);
 assert.deepEqual(notifications.reviewFailures, []);
