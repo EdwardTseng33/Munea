@@ -2,12 +2,14 @@
 """語音說明書風格規則契約（Edward 2026-07-15 · 1.0.11 實測）：
 ①句尾不要一直反問 ②故事要有寓意、有收尾 ③內容預設台灣在地。
 規則若被改掉或誤刪，這裡會亮紅燈。"""
+import datetime
 import os
 import importlib
 import re
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 SRC = os.path.join(os.path.dirname(__file__), "live_voice_server.py")
 PERSONA_DIR = os.path.join(os.path.dirname(__file__), "persona")
@@ -381,6 +383,9 @@ class VoicePromptBudgetTest(unittest.TestCase):
 
     # 2026-11-13：三個上限各放寬 60 字（16900→16960、18700→18760、17200→17260）。
     # 原因①：改之前今天就已經超 1～4 字（提示詞裡的日期字串長度會隨日子變），這個測試本來就在邊緣；
+    #        ↑ 括號裡那句已被推翻（2026-12-04 實測）：日期的月、日、時、分都補零，星期固定一個字，
+    #          幾號都一樣長。當時在變的是時段問候行（早上／深夜差 6 字），11/17 已換成固定句。
+    #          現在由這個類別最後一支 test_prompt_length_does_not_move_with_date_or_time_of_day 鎖住。
     # 原因②：加了一句「請他改口的話同一通最多說一次」（考卷 S33，3.8 連說三次同一句），
     #        同段順手收短後淨增 43 字。之後要再加規則，請先在同一段刪字，不要再動上限。
     # 2026-12-04：共用說明書瘦身（core.zh-TW 9,088→6,243 字，安全條文與釘住的原句全留），
@@ -417,6 +422,77 @@ class VoicePromptBudgetTest(unittest.TestCase):
         self.assertEqual(1, prompt.count("[即時資訊｜無搜尋]"))
         self.assertNotIn("[即時資訊｜內建搜尋]", prompt)
         self.assertIn("你沒有辦法上網查東西", prompt)
+
+    def test_prompt_length_does_not_move_with_date_or_time_of_day(self):
+        """字數不能跟著「今天幾號、現在幾點」變。
+
+        2026-12-04：無搜尋那條只剩 3 個字的空間，擔心 12/10 日期變兩位數會多 1～2 字、
+        把所有 PR 的上線前測試擋紅。把時鐘撥到 38 個時刻（全天 24 個鐘頭、12/4～12/13、
+        跨年）實量，三種情境的字數一個字都沒動——日期補零是固定寬度，時段問候行已換成固定句。
+        這支把那個結論釘住：以後誰把日期改成不補零、或加了一句會隨日子變長變短的話
+        （節日、節氣、農曆…），這裡會直接講原因，不會變成「某天早上上限莫名其妙紅了」。
+        真的需要那種句子時，照時段問候行的做法，在 _render 裡量之前先換成固定句。
+        """
+        real_datetime = datetime.datetime
+        taiwan = datetime.timezone(datetime.timedelta(hours=8))
+
+        def clock_at(year, month, day, hour, minute):
+            moment = real_datetime(year, month, day, hour, minute, tzinfo=taiwan)
+
+            class _Frozen(real_datetime):
+                @classmethod
+                def _wrap(cls, value):
+                    return cls(value.year, value.month, value.day,
+                               value.hour, value.minute, tzinfo=value.tzinfo)
+
+                @classmethod
+                def now(cls, tz=None):
+                    if tz is None:
+                        return cls._wrap(moment.replace(tzinfo=None))
+                    return cls._wrap(moment.astimezone(tz))
+
+                @classmethod
+                def utcnow(cls):
+                    return cls._wrap(
+                        moment.astimezone(datetime.timezone.utc).replace(tzinfo=None))
+
+            return mock.patch.object(datetime, "datetime", _Frozen)
+
+        def restore_real_clock():
+            # server.py 是 `from datetime import datetime`，重載時會把假時鐘抓進去；
+            # 量完重載一次，別讓同一個程序裡後面的測試拿到假時間。
+            for name in ("server", "live_voice_server"):
+                if name in sys.modules:
+                    importlib.reload(sys.modules[name])
+
+        self.addCleanup(restore_real_clock)
+        shapes = (
+            ("有搜尋", True, {}),
+            ("功能全開", True, dict(allow_reminders=True, allow_events=True,
+                                allow_care_questions=True, user="阿明", name="寧寧")),
+            ("無搜尋", False, {}),
+        )
+        moments = (
+            (2026, 12, 4, 17, 57),   # 個位數日、傍晚
+            (2026, 12, 10, 23, 30),  # 兩位數日、深夜（時段問候最長的時段）
+            (2026, 6, 3, 12, 10),    # 月日都個位數、中午（時段問候最短的時段）
+            (2027, 10, 10, 5, 5),    # 月日都兩位數、清晨、換了一年
+        )
+        for label, search_enabled, kwargs in shapes:
+            lengths = {}
+            for moment in moments:
+                with clock_at(*moment):
+                    prompt = self._render(search_enabled, **kwargs)
+                stamp = "%04d-%02d-%02d %02d:%02d" % moment
+                # 先確認說明書真的拿到這個假時間（補不補零都認，補零與否交給下面的字數比對去抓）。
+                self.assertTrue(
+                    re.search(r"%d-0?%d-0?%d(?!\d)" % moment[:3], prompt),
+                    f"{label}：假時鐘沒有生效（說明書裡找不到 {stamp[:10]}），這支等於沒在量")
+                lengths[stamp] = self._content_len(prompt)
+            self.assertEqual(
+                1, len(set(lengths.values())),
+                f"{label}：說明書字數會跟著日期或時段變 {lengths}——"
+                "有一句話的長度隨時鐘變了，量之前要先在 _render 換成固定句")
 
 
 if __name__ == "__main__":
