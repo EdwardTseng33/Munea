@@ -248,9 +248,136 @@
     };
   }
 
+  // ── 待送清單（2026-12-09）──
+  // 以前存雲端那一下失敗（主機出錯、逾時、沒網路）就靜靜丟掉：手機上記了「吃了」，雲端沒收到，家人那邊看不到。
+  // 現在失敗的那筆收進待送清單（照登入的人分開存、訪客不存），在這些時機補送：
+  // 回到前景、網路恢復、下一次 configure()、下一次有任何一筆存成功之後。
+  // 主機端是覆寫式——同一個人同一筆 doseKey 只有一列（engine/supabase_adapter.py save_medication_dose 的
+  // on_conflict=account_id,person_id,dose_key），所以重送不會多一筆；但主機不比新舊、後到的就蓋掉先到的，
+  // 所以這裡同一筆只留最新狀態，雲端已經有更新的狀態時（mergeRemote）也把清單裡那筆舊的拿掉。
+  // 上限 200 筆（超過丟最舊的）；放超過 7 天不再送。
+  // 登出／換帳號時 app.js 的帳號清理（munea. 開頭全清）會連這份一起清掉。
+  const OUTBOX_PREFIX = 'munea.medicationOutbox.v1.';
+  const OUTBOX_MAX = 200;
+  const OUTBOX_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+  const OUTBOX_AUTO_QUIET_MS = 30 * 1000;
+  let outboxFailedAt = 0;
+  let outboxFlush = null;
+
+  function outboxKey(owner) { return OUTBOX_PREFIX + safeScope(owner); }
+
+  function saveOutbox(owner, box) {
+    if (!owner || owner === 'guest') return;
+    try {
+      const keys = Object.keys(box || {});
+      if (!keys.length) { localStorage.removeItem(outboxKey(owner)); return; }
+      if (keys.length > OUTBOX_MAX) {
+        keys.sort((a, b) => (Number(box[a].queuedAt) || 0) - (Number(box[b].queuedAt) || 0));
+        keys.slice(0, keys.length - OUTBOX_MAX).forEach(key => { delete box[key]; });
+      }
+      localStorage.setItem(outboxKey(owner), JSON.stringify(box));
+    } catch (e) {}
+  }
+
+  function loadOutbox(owner) {
+    if (!owner || owner === 'guest') return {};
+    let raw = null;
+    try { raw = JSON.parse(localStorage.getItem(outboxKey(owner)) || '{}'); } catch (e) { raw = null; }
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+    const now = Date.now();
+    const box = {};
+    let dropped = false;
+    Object.keys(raw).forEach(key => {
+      const entry = raw[key];
+      const usable = entry && entry.dose && entry.dose.doseKey === key
+        && now - (Number(entry.queuedAt) || 0) <= OUTBOX_TTL_MS;
+      if (usable) box[key] = entry;
+      else dropped = true;
+    });
+    if (dropped) saveOutbox(owner, box);
+    return box;
+  }
+
+  function queueOutbox(owner, event) {
+    if (!owner || owner === 'guest' || owner !== scope || !event || !event.doseKey) return;
+    // 純排程的空白紀錄（還沒有人按過）不排隊：它不帶任何動作，下次 configure() 本來就會把今天的重送一次；
+    // 排了反而可能晚點把另一支手機按的「吃了」蓋回「還沒吃」。
+    if (event.status === 'scheduled' && event.source === 'schedule') return;
+    const box = loadOutbox(owner);
+    const current = box[event.doseKey];
+    if (current && String(current.dose.updatedAt || '') > String(event.updatedAt || '')) return;
+    box[event.doseKey] = { dose: event, queuedAt: Date.now(), triedAt: 0 };
+    saveOutbox(owner, box);
+  }
+
+  // 這筆（或同一筆更新的狀態）已經有結果了 → 清單裡同一筆、不比它新的那筆不用再送。
+  function settleOutbox(owner, event) {
+    if (!owner || owner === 'guest' || !event || !event.doseKey) return;
+    const box = loadOutbox(owner);
+    const current = box[event.doseKey];
+    if (!current || String(current.dose.updatedAt || '') > String(event.updatedAt || '')) return;
+    delete box[event.doseKey];
+    saveOutbox(owner, box);
+  }
+
+  function outboxSize() { return Object.keys(loadOutbox(scope)).length; }
+
+  // 一筆一筆補送：沒試過的先、試過的排後面（一筆送不出去的不會永遠擋住後面的）。
+  // 有一筆沒送到就先停——多半是還沒網路，剩下的等下一次時機。
+  async function drainOutbox(owner) {
+    let delivered = 0;
+    const tried = {};
+    for (;;) {
+      if (!post || owner === 'guest' || owner !== scope) break;
+      const box = loadOutbox(owner);
+      const key = Object.keys(box).filter(k => !tried[k]).sort((a, b) => (
+        ((Number(box[a].triedAt) || 0) - (Number(box[b].triedAt) || 0))
+        || ((Number(box[a].queuedAt) || 0) - (Number(box[b].queuedAt) || 0))
+      ))[0];
+      if (!key) break;
+      tried[key] = true;
+      const dose = box[key].dose;
+      let result = null;
+      try { result = await post({ action: 'save', dose }); } catch (e) { result = null; }
+      if (owner !== scope) break;
+      if (!result) {
+        const latest = loadOutbox(owner);
+        if (latest[key]) { latest[key].triedAt = Date.now(); saveOutbox(owner, latest); }
+        outboxFailedAt = Date.now();
+        break;
+      }
+      // 主機明確回「不收」（ok:false）也拿掉：再送幾次都一樣。
+      settleOutbox(owner, dose);
+      if (result.ok !== false) delivered += 1;
+    }
+    return delivered;
+  }
+
+  // auto＝「剛有一筆存成功」順便補送：30 秒內才失敗過就不跟著每一筆重試。
+  function flushOutbox(auto) {
+    if (!post || scope === 'guest') return Promise.resolve(0);
+    if (outboxFlush) return outboxFlush;
+    if (auto === true && Date.now() - outboxFailedAt < OUTBOX_AUTO_QUIET_MS) return Promise.resolve(0);
+    const owner = scope;
+    if (!Object.keys(loadOutbox(owner)).length) return Promise.resolve(0);
+    // 接在同一條佇列後面：補送和新的存檔不會交錯，後按的一定後到。
+    const run = syncPromise.then(() => drainOutbox(owner)).catch(() => 0);
+    const done = () => { if (outboxFlush === run) outboxFlush = null; };
+    outboxFlush = run;
+    syncPromise = run;
+    run.then(done, done);
+    return run;
+  }
+
   function send(event) {
     if (!post || !event || scope === 'guest') return Promise.resolve(null);
-    syncPromise = syncPromise.then(() => post({ action: 'save', dose: event })).catch(() => null);
+    const owner = scope;
+    syncPromise = syncPromise.then(() => post({ action: 'save', dose: event })).then(result => {
+      if (!result) { queueOutbox(owner, event); return null; }
+      settleOutbox(owner, event);
+      if (result.ok !== false && owner === scope) flushOutbox(true);
+      return result;
+    }, () => { queueOutbox(owner, event); return null; }).catch(() => null);
     return syncPromise;
   }
 
@@ -316,16 +443,24 @@
   function mergeRemote(events) {
     if (!Array.isArray(events) || !events.length) return;
     const store = loadStore();
+    const box = loadOutbox(scope);
+    let boxChanged = false;
     events.forEach(raw => {
       const event = normalizeEvent(raw);
       if (!event.doseKey) return;
       const local = store[event.doseKey];
+      const queued = box[event.doseKey];
+      // 手機上這筆還有動作沒送到雲端時，雲端那筆純排程的空白紀錄（還沒人按過）不能把它蓋掉。
+      if (queued && local && event.status === 'scheduled' && event.source === 'schedule') return;
       if (!local || local.source === 'schedule' || String(event.updatedAt || '') >= String(local.updatedAt || '')) {
         store[event.doseKey] = event;
         updateLegacy(event);
+        // 雲端已經有比手機新的狀態（另一支手機改過、或那筆其實送到了）→ 清單裡舊的那筆不再送，免得蓋回去。
+        if (queued) { delete box[event.doseKey]; boxChanged = true; }
       }
     });
     saveStore(store);
+    if (boxChanged) saveOutbox(scope, box);
     emit({ source: 'cloud-refresh' });
   }
 
@@ -398,9 +533,22 @@
       reconcileMissed();
       replayPendingWrites();
       const today = ensureDay(medsProvider(), dateKey());
-      return Promise.all(today.map(send)).then(() => dayEvents(medsProvider(), dateKey()));
+      return Promise.all(today.map(send)).then(() => {
+        // 之前沒送到雲端的補送一次；不等它送完，畫面先拿到今天的紀錄。
+        flushOutbox();
+        return dayEvents(medsProvider(), dateKey());
+      });
     });
   }
+
+  // 回到前景、網路恢復時，把還沒送到雲端的補送出去。
+  try {
+    const doc = global.document;
+    if (doc && typeof doc.addEventListener === 'function') {
+      doc.addEventListener('visibilitychange', () => { if (doc.visibilityState === 'visible') flushOutbox(); });
+    }
+    if (typeof global.addEventListener === 'function') global.addEventListener('online', () => { flushOutbox(); });
+  } catch (e) {}
 
   global.MuneaMedication = {
     configure,
@@ -419,5 +567,7 @@
     configured: () => configured,
     scope: () => scope,
     pendingWrites: () => pendingWrites.length,
+    flushOutbox: () => flushOutbox(),
+    outboxSize,
   };
 })(window);
