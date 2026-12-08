@@ -5,7 +5,7 @@
  *   A. 畫面：設定頁「家人與陪伴」那組有一列入口（11/25 設定頁改版後這組改名，緊接在「全家健康圈」下面），預設收著（沒有名額的人看不到）；
  *      視窗有標題、整列式開關（預設關）、結果訊息區、「隨時可以關」那句、兩張清單、完成鍵；
  *      開通碼成功畫面多一顆次要按鈕（預設收著）。
- *   B. 行為（真的把 web/src/org-consent.js 跑起來）：有照護機構名額才顯示入口、企業福利不顯示；
+ *   B. 行為（真的把 web/src/seat-consent.js 跑起來）：有照護機構名額才顯示入口、企業福利不顯示；
  *      開與關各打 /org-consent/set、帶登入證、參數只有 { seatId, granted }；處理中不能連點；
  *      成功才動開關，失敗留在原位並講原因（含後端「同意留不下來就不算數」「企業名額不收同意」兩種）；
  *      絕不自動幫人打開；產品事件不帶機構名稱與名額代號。
@@ -41,14 +41,14 @@ const ROOT = path.resolve(__dirname, '..');
 const read = (relativePath) => fs.readFileSync(path.join(ROOT, relativePath), 'utf8');
 const html = read('web/index.html');
 const app = read('web/src/app.js');
-const source = read('web/src/org-consent.js');
+const source = read('web/src/seat-consent.js');
 const seatCodeSource = read('web/src/seat-code.js');
 const backend = read('engine/org_api.py');
 const LOCALES = ['zh-TW', 'en', 'ja', 'es'];
 const catalogs = Object.fromEntries(
   LOCALES.map((locale) => [locale, JSON.parse(read(`web/src/i18n/${locale}.json`))]),
 );
-const OrgConsent = require(path.join(ROOT, 'web', 'src', 'org-consent.js'));
+const OrgConsent = require(path.join(ROOT, 'web', 'src', 'seat-consent.js'));
 const SeatCode = require(path.join(ROOT, 'web', 'src', 'seat-code.js'));
 
 function tagWithId(id) {
@@ -126,16 +126,16 @@ assert.ok(/\bclass="[^"]*\bquiet\b/.test(offerTag), '那顆是次要按鈕（.qu
 assert.ok(!/\bdata-i18n=/.test(offerTag), '次要按鈕的字帶機構名稱，不可以掛 data-i18n');
 assert.ok(seatModal.indexOf('id="seatCodeBtn"') < seatModal.indexOf('id="seatCodeConsentBtn"'), '次要按鈕排在主按鈕下面');
 
-assert.ok(/<script src="src\/org-consent\.js\?v=[^"]+"><\/script>/.test(html),
-  'index.html 要用一般（非模組）方式載入 src/org-consent.js，並帶快取版號');
+assert.ok(/<script src="src\/seat-consent\.js\?v=[^"]+"><\/script>/.test(html),
+  'index.html 要用一般（非模組）方式載入 src/seat-consent.js，並帶快取版號');
 const bridgeMatch = app.match(/window\.__muneaOrgConsentBridge = \{([^}]*)\};/);
-assert.ok(bridgeMatch, 'app.js 要把登入證等工具借給 org-consent.js（window.__muneaOrgConsentBridge）');
+assert.ok(bridgeMatch, 'app.js 要把登入證等工具借給 seat-consent.js（window.__muneaOrgConsentBridge）');
 for (const tool of ['brainURL', 'authHeaders: muneaAuthHeaders', 'isLoggedIn', 'track: trackProductEvent']) {
-  assert.ok(bridgeMatch[1].includes(tool), `借給 org-consent.js 的工具少了 ${tool}`);
+  assert.ok(bridgeMatch[1].includes(tool), `借給 seat-consent.js 的工具少了 ${tool}`);
 }
-assert.ok(!/\bMUNEA_APP_KEY\b/.test(source), 'org-consent.js 不可以自己去拿 MUNEA_APP_KEY（拿不到，通行碼會整個沒帶）');
+assert.ok(!/\bMUNEA_APP_KEY\b/.test(source), 'seat-consent.js 不可以自己去拿 MUNEA_APP_KEY（拿不到，通行碼會整個沒帶）');
 // 後端回的 whatOrgSees／whatOrgNeverSees 是寫死的中文，App 要用自己的四語文案，不可以直接拿來顯示。
-assert.ok(!/\.whatOrg(Sees|NeverSees)\b|\[['"]whatOrg/.test(source), 'org-consent.js 不可以讀後端的 whatOrgSees／whatOrgNeverSees 來顯示');
+assert.ok(!/\.whatOrg(Sees|NeverSees)\b|\[['"]whatOrg/.test(source), 'seat-consent.js 不可以讀後端的 whatOrgSees／whatOrgNeverSees 來顯示');
 
 // ---------- D. 文案跟後端對得上 ----------
 // 這裡釘住後端「機構端實際拿到什麼」的幾行。任何一行變了，回來對 orgConsent.sees*／never* 四語文案。
@@ -275,7 +275,7 @@ for (const [name, render] of Object.entries(OrgConsent.MESSAGES)) {
 }
 for (const message of ['title', 'switchLabel', 'orgFallback', 'stateOn', 'stateOff', 'rowOn', 'rowOff', 'saving',
   'savedOn', 'savedOff', 'fromSeatCode', ...new Set(Object.values(EXPECTED_ERRORS)), 'errorNetwork']) {
-  assert.ok(messageKeys[message], `org-consent.js 的 MESSAGES 少了 ${message}`);
+  assert.ok(messageKeys[message], `seat-consent.js 的 MESSAGES 少了 ${message}`);
 }
 const requiredKeys = [
   ...STATIC_KEYS.map((name) => `orgConsent.${name}`),
@@ -311,7 +311,7 @@ for (const locale of LOCALES) {
   }
 }
 for (const [name, { key, fallback }] of Object.entries(messageKeys)) {
-  assert.equal(fallback, catalogs['zh-TW'][key], `org-consent.js 裡 ${name} 的中文後備跟語系檔不一致`);
+  assert.equal(fallback, catalogs['zh-TW'][key], `seat-consent.js 裡 ${name} 的中文後備跟語系檔不一致`);
 }
 for (const key of STATIC_KEYS) {
   const inHtml = modal.match(new RegExp(`data-i18n="orgConsent\\.${key}">([^<]*)<`));
@@ -839,7 +839,7 @@ async function behaviour() {
     await pending;
     assert.equal(notified, expected, `開通碼結果 ${JSON.stringify(body.result || body.error)}：通知同意開關的次數不對`);
   }
-  assert.ok(/next\.ok && win\.MuneaOrgConsent/.test(seatCodeSource), 'seat-code.js 只在成功時通知 org-consent.js');
+  assert.ok(/next\.ok && win\.MuneaOrgConsent/.test(seatCodeSource), 'seat-code.js 只在成功時通知 seat-consent.js');
 }
 
 // 等不到回應的 await 會讓 Node 靜靜結束、看起來像通過。沒走到最後一行就算失敗。

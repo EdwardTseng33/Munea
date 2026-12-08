@@ -28,7 +28,7 @@
         "web/src/medication.js",
         "web/src/companion-profile.js",
         "web/src/seat-code.js",
-        "web/src/org-consent.js"
+        "web/src/seat-consent.js"
       ],
       "requiredStates": [
         "signed-out",

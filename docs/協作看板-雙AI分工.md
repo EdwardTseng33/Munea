@@ -140,6 +140,7 @@
 - **上線順序**：含這張的 App 版本上架前，後端要先帶上 #711（不然機構端還是舊行為，App 上寫的「只有次數」就不是事實）。
 - **跟開著的 PR 重疊的檔**：`web/index.html`、`web/src/app.js`、四語 json（#694／#696／#706）——都是各加各的、位置錯開；日文 `seatCode.*` 那七行是唯一改到既有行的地方。這個分支有全畫面證據，跟上 main 用 merge。
 - **檔**：`web/src/org-consent.js`（新）、`scripts/test-org-consent-ui.js`（新）、`web/index.html`、`web/src/app.js`、`web/src/seat-code.js`、`web/src/styles.css`、`web/src/i18n/{zh-TW,en,ja,es}.json`、`web/src/i18n/app-surface-manifest.json`、`web/src/i18n/app-surface-copy-manifest.json`、`scripts/app-full-surface-i18n-browser-precheck.js`、`scripts/test-app-surface-manifest.js`、`scripts/test-i18n-visual-qa-worklist.js`、`scripts/test-i18n-visual-qa-evidence.js`、`docs/I18N-SURFACE-INVENTORY.json`、`docs/qa/i18n/local-browser-precheck/full-surface-all-profiles-2026-07-29/`（492 張＋報告）、本看板。
+- **12/9 改檔名**：`web/src/org-consent.js` → `web/src/seat-consent.js`。主線的規矩是 `web/src/` 底下 `org-`／`admin-` 開頭的檔＝機構／後台網頁、不准包進 App（Android 打包檢查、`test-app-csp.js`），這支是 App 自己的畫面卻撞名，Android 打包那一關因此紅燈。只改檔名與提到它的地方；視窗代號、文案鍵、後端路徑 `/org-consent` 都沒動。本則其他地方寫的舊檔名指的就是這支。
 
 ### 2026-11-17 蘇菲｜🚪「想聊的話題」那一頁會把人卡住打不出去——「先跳過」從沒顯示過、按叉叉關掉後下次又跳（PR · 動 App 撥號前的詢問頁，不動通話本身）
 
