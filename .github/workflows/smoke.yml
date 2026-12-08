@@ -216,6 +216,10 @@ jobs:
     timeout-minutes: 30
 
     steps:
+      # Windows 雲端機器預設會把換行換成 CRLF，幾支比對原始碼字串的測試就對不上（本機都是 LF）。
+      - name: Keep LF line endings
+        run: git config --global core.autocrlf false
+
       - name: Checkout
         uses: actions/checkout@v5
         with:
