@@ -2,6 +2,8 @@
 
 Updated: 2026-06-29
 
+> **Authority review 2026-12-02.** The layering, server-owned entitlement rule and data boundaries below remain current. These parts are superseded: the six-character roster (only Ningning is offered since 2026-09-30); the server GPU Avatar path and Avatar-minute allowance (the call face is drawn on the phone since App 1.0.70, and one point is one call minute); and the endpoint list, which is now owned by `API-CONTRACT-INVENTORY.json`. Billing rules: `BILLING-CREDITS-ENTITLEMENT-v1.md`. Cloud Run services: `deploy/cloudrun/SERVICE-TOPOLOGY.md`.
+
 Purpose: define the first production backend architecture for Munea before App Store/TestFlight, subscriptions, family care loops, real-time voice, Avatar usage, and admin operations become hard to change.
 
 ## Executive Decision
