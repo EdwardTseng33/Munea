@@ -74,7 +74,8 @@ const brainFetches = [...app.matchAll(/fetch\(brainURL\(/g)];
 assert(brainFetches.length >= 6, `app.js 的 fetch(brainURL( 只找到 ${brainFetches.length} 處，抽取規則可能壞了`);
 const bare = [];
 for (const match of brainFetches) {
-  const windowText = app.slice(Math.max(0, match.index - 160), match.index + 320);
+  // 2026-12-02：憑證先拿到變數、再過「沒登入就不送」那關才 fetch，所以往前多看一點。
+  const windowText = app.slice(Math.max(0, match.index - 400), match.index + 320);
   if (!windowText.includes('muneaAuthHeaders(')) {
     bare.push(app.slice(0, match.index).split('\n').length);
   }
@@ -102,7 +103,9 @@ async function runMoodTrend() {
   vm.createContext(sandbox);
   vm.runInContext([
     appKeyMatch[0],
-    extract(app, 'async function muneaAuthHeaders(', '\nasync function companionProfileApi(', 'muneaAuthHeaders'),
+    // 2026-12-08：muneaAuthHeaders 送出前會先等「建帳號」做完（新帳號首登搶跑），所以連同那段一起抽。
+    'let accountBootstrapPromise = null; async function syncAccountBootstrap() { return { ok: true }; }',
+    extract(app, 'let accountScopeRetryFailedAt = 0;', '\nasync function companionProfileApi(', 'muneaAuthHeaders'),
     extract(app, 'const MOOD_ZH2KEY = {', '\nasync function loadMoodWeekReal(', 'MOOD_ZH2KEY'),
     extract(app, 'async function loadMoodWeekReal(', '\n// 7/16 心情真串接', 'loadMoodWeekReal'),
     'this.__run = loadMoodWeekReal;',

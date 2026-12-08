@@ -692,7 +692,7 @@ pre { max-height: 320px; overflow: auto; margin: 12px 0 0; border-radius: var(--
 .u-fam{ font-weight:600; color:var(--ink-2); white-space:normal; overflow-wrap:anywhere; }
 /* 方案下面那行「企業席次 · 公司名」。跟表格其他次要文字同一個層級，
    不給 min-width（欄寬交給表格分配，2026-07-29 疊字事故的規則）。 */
-.plan-src{ margin-top:3px; font-size:11.5px; line-height:1.3; color:var(--muted);
+.plan-src{ margin-top:3px; font-size:12px; line-height:1.3; color:var(--muted);
   white-space:normal; overflow-wrap:anywhere; min-width:0; }
 .plan-src.is-ending{ color:var(--coral-text); font-weight:600; }
 .family-cell{ display:inline-flex; align-items:baseline; flex-wrap:wrap; column-gap:4px; white-space:normal; }
@@ -818,3 +818,73 @@ tr.tr-overdue { background: var(--danger-soft); }
 .ent-code{font-variant-numeric:tabular-nums;letter-spacing:.06em;font-weight:600}
 .ent-code-gen>summary{cursor:pointer}
 .ent-code-gen textarea{width:100%;font:inherit;padding:8px 10px;border:1px solid var(--line,#d9e2df);border-radius:8px}
+
+/* ══ 2026-12-02 後台整理（女巫盤點的前五條）══
+   放檔尾＝蓋過上面同名規則。品牌色不動、不加新素材。 */
+
+/* ① 手機名冊爆版：.tbl-card 那條 940px 的權重比 880 斷點的「表格變卡片」高，手機卡片被撐到近 1000px 寬 */
+@media (max-width: 880px) {
+  .tbl-card { overflow: hidden; }
+  .tbl-card .table-wrap table { min-width: 0; }
+  /* 名冊卡片：除了「用戶」和「查看」，其餘兩兩並排，一戶不再佔一整屏 */
+  .roster-card .table-wrap tbody tr { display: grid; grid-template-columns: 1fr 1fr; column-gap: 14px; }
+  .roster-card .table-wrap td:first-child,
+  .roster-card .table-wrap td:last-child { grid-column: 1 / -1; }
+  .roster-card .u-meta { flex: 1 1 auto; }
+  .roster-card .table-wrap table td { min-width: 0; width: auto; }
+}
+
+/* ② 第一眼的主角：每頁第一張重點卡數字放大；總覽下方三張小卡降一級，不跟主角搶 */
+.kpi-accent .kpi-value, .kpi-accent-alert .kpi-value { font-size: 2.75rem; }
+.stat-tiles .kpi-value { font-size: 1.6rem; }
+
+/* ③ 手機數字卡維持兩欄（一欄要捲很久才看得到圖表），字縮一級 */
+@media (max-width: 560px) {
+  .kpi-row { grid-template-columns: repeat(2,1fr); gap: 10px; }
+  .kpi { padding: 14px 14px; }
+  .kpi-value { font-size: 1.7rem; }
+  .kpi-accent .kpi-value, .kpi-accent-alert .kpi-value { font-size: 2rem; }
+  .kpi-sub { font-size: .8rem; }
+}
+
+/* ④ 名冊欄位：方案欄別擠成三行、剩餘分鐘靠右好比大小、「查看」降成文字連結（每列都一顆描邊鈕太吵） */
+@media (min-width: 881px) {
+  .roster-card td:nth-child(3) { min-width: 150px; }
+  .roster-card td:nth-child(4) { text-align: right; }
+  .roster-card td:nth-child(3) .muted, .roster-card td:nth-child(3) small { white-space: nowrap; }
+}
+.row-act { border-color: transparent; background: transparent; padding: 0 8px; }
+.row-act:hover { border-color: transparent; background: var(--mint); }
+
+/* ⑤ 守護警示：等級圓點改品牌語意色（原本是表情符號的紅綠）、高風險左側實心邊＋粗標題 */
+.risk-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; background: var(--teal); }
+.risk-dot.bad { background: var(--danger-fg); }
+.risk-dot.warn { background: var(--coral-d); }
+.row-item.tint-bad { border-left: 4px solid var(--danger-fg); }
+.row-item.tint-bad .ri-title { font-weight: 800; }
+
+/* 通話健康卡（總覽） */
+.vh-stats { display: flex; gap: 28px; flex-wrap: wrap; }
+.vh-ok { color: var(--ok-fg); }
+.vh-warn { color: var(--warn-fg); }
+.vh-bad { color: var(--danger-fg); }
+.vh-wrap { display: grid; grid-template-columns: auto 1fr; gap: 32px; align-items: start; }
+.vh-h { margin: 0 0 8px; font-weight: 700; color: var(--ink-2); }
+.vh-last { margin-top: 8px; }
+@media (max-width: 880px) { .vh-wrap { grid-template-columns: 1fr; gap: 16px; } }
+.vh-fails { display: grid; gap: 6px; }
+.vh-fail { display: flex; justify-content: space-between; gap: 12px; padding: 8px 12px; background: var(--cream); border-radius: var(--radius-sm); }
+.vh-fail code, .ri-title code { font-size: .85rem; color: var(--ink-2); overflow-wrap: anywhere; }
+
+/* 2026-12-02 後台第二輪：新規則漏斗註腳、開通碼還沒人用 */
+.card-foot{margin:12px 0 0;line-height:1.6}
+.warn-text{color:var(--warn-fg);font-weight:700}
+
+/* 2026-12-02 後台第四輪：手機上手指按得到。小按鈕原本 30px 高、勾選框 18px、密碼「顯示」28px，
+   在 390 寬實測都小於好按的大小；桌機維持原樣不動。 */
+@media (max-width: 880px) {
+  .btn-sm { min-height: 40px; }
+  .eye-btn { min-height: 36px; }
+  .test-toggle { min-height: 40px; }
+  .test-toggle input[type="checkbox"] { width: 20px; height: 20px; }
+}

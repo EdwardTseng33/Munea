@@ -79,6 +79,28 @@ jobs:
             "[error] Guardian crisis safety gate failed and blocks this run." >> $env:GITHUB_STEP_SUMMARY
           }
 
+      # 2026-12-02：送測前加固的守門（帳密不進程式、登入套件內容沒被動、外來文字先跳脫、
+      # 語系值不碰資料夾外的檔、回應都帶安全標頭、介面檢查都有掛進上線前測試）。
+      # 這幾支原本只在本機的上線前測試才跑；放進每張合併單的自動檢查，改壞當下就擋。
+      - name: Run hardening guards
+        id: hardening-guards
+        shell: bash
+        env:
+          GEMINI_API_KEY: smoke-test-key
+          MUNEA_SKIP_ENV_LOCAL: "1"
+          PYTHONIOENCODING: "utf-8"
+          PYTHONUTF8: "1"
+        run: |
+          set -euo pipefail
+          node scripts/test-app-no-embedded-credentials.js
+          node scripts/test-auth-sdk-vendored.js
+          node scripts/test-family-names-escaped.js
+          node scripts/test-app-html-escaping.js
+          node scripts/test-app-csp.js
+          node scripts/test-launch-covers-ui-contracts.js
+          python engine/test_admin_security_headers.py
+          python engine/test_locale_path_safety.py
+
       - name: Run static smoke
         id: static-smoke
         env:

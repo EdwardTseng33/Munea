@@ -401,6 +401,22 @@ async function testGatewayAccountBootstrapRecovery() {
   expect(lastProfileUpdate && lastProfileUpdate.data.full_name === 'Munea Tester', 'first Apple profile name was not saved');
   expect(windowObject.MuneaAuth.state().provider === 'apple', 'Apple session was not published');
 
+  // Android：沒有原生 Apple 登入外掛 → 要老實回報「這台不能用」，畫面才會把那顆鍵收起來。
+  expect(windowObject.MuneaAuth.appleSignInAvailable() === true, 'Apple sign in should be available when the native plugin exists');
+  const nativeAppleSignIn = windowObject.Capacitor.Plugins.AppleSignIn;
+  delete windowObject.Capacitor.Plugins.AppleSignIn;
+  expect(windowObject.MuneaAuth.appleSignInAvailable() === false, 'Apple sign in must report unavailable without the native plugin (Android)');
+  windowObject.Capacitor.Plugins.AppleSignIn = nativeAppleSignIn;
+  const isNativePlatform = windowObject.Capacitor.isNativePlatform;
+  windowObject.Capacitor.isNativePlatform = () => false;
+  delete windowObject.Capacitor.Plugins.AppleSignIn;
+  expect(windowObject.MuneaAuth.appleSignInAvailable() === true, 'browser behaviour must stay unchanged');
+  windowObject.Capacitor.Plugins.AppleSignIn = nativeAppleSignIn;
+  windowObject.Capacitor.isNativePlatform = isNativePlatform;
+  const appSource = fs.readFileSync('web/src/app.js', 'utf8');
+  expect(/appleBtn\.hidden = !available;/.test(appSource) && /syncAuthProviderButtons\(\);/.test(appSource),
+    'login sheet must hide the Apple button when Apple sign in is unavailable');
+
   const signedOut = await windowObject.MuneaAuth.signOut();
   expect(signedOut.ok, 'local sign out did not complete');
   expect(signOutRequest && signOutRequest.scope === 'local', 'sign out would revoke sessions on other devices');

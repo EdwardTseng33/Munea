@@ -71,6 +71,15 @@
     return capacitor && capacitor.Plugins ? capacitor.Plugins[name] || null : null;
   }
 
+  // Android 包沒有原生 Apple 登入外掛，網頁版 Apple 登入也還沒設定好（Apple 端回 Invalid client id）。
+  // 所以在原生 App 裡找不到外掛＝這台按了一定失敗；畫面拿這個判斷要不要給 Apple 那顆鍵。
+  // 瀏覽器照舊回 true（不改既有行為）。
+  function appleSignInAvailable() {
+    if (!isNativeApp()) return true;
+    const apple = nativePlugin('AppleSignIn');
+    return !!(apple && typeof apple.signIn === 'function');
+  }
+
   function isNativeApp() {
     const capacitor = window.Capacitor;
     if (!capacitor) return false;
@@ -202,7 +211,9 @@
     if (window.supabase && typeof window.supabase.createClient === 'function') {
       return window.supabase.createClient;
     }
-    if (!cfg.sdkUrl) return null;
+    // 2026-12-02：登入套件已跟著 App 打包（index.html 先載入 src/vendor/…，上面那行就拿得到）。
+    // 這裡只留給本機開發用的同站路徑；外部網址一律不載入、不執行。
+    if (!cfg.sdkUrl || /^(https?:)?\/\//i.test(String(cfg.sdkUrl))) return null;
     try {
       const mod = await import(cfg.sdkUrl);
       return mod.createClient || (mod.default && mod.default.createClient) || null;
@@ -625,6 +636,7 @@
     signInWithProvider,
     signInWithApple: () => signInWithProvider('apple'),
     signInWithGoogle: () => signInWithProvider('google'),
+    appleSignInAvailable,
     signInAsDeveloper,
     signInWithTestAccount,
     signOut,

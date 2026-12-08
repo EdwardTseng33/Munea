@@ -395,3 +395,188 @@ class AiCallRecapTest(unittest.TestCase):
                 patch.object(server.eng, "client") as client:
             client.models.generate_content.return_value = fake
             self.assertEqual(server.ai_call_recap_summary([{"role": "user", "text": "I saw my doctor"}]), "")
+
+
+class DuplicateCallSaveTest(unittest.TestCase):
+    """12/4：同一通電話收線時，Voice 代存與 App 掛斷各送一次——
+    ①App 那筆（只有內部英文一行）晚幾百毫秒寫進去，不能把真重點蓋掉；
+    ②兩條同時對帳寫入時，同一件事不能存兩條；
+    ③Voice 等 Brain 代存不能再是 8 秒就放棄。"""
+
+    def test_audit_line_written_later_does_not_hide_real_recap(self):
+        _reset_summaries()
+        now = time.time()
+        server.append_conversation_summary({
+            "summary": "他說膝蓋還有點痠，週末女兒要回來吃飯",
+            "createdAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now - 61)),
+        })
+        server.append_conversation_summary({
+            "summary": server.INTERNAL_AUDIT_SUMMARY_PREFIX + " covered general companionship; user turns: 6; Guardian risk: none.",
+            "createdAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now - 60)),
+        })
+        line = server._recent_call_recap_line_core(now=now)
+        self.assertIn("膝蓋", line)
+        self.assertNotIn(server.INTERNAL_AUDIT_SUMMARY_PREFIX, line)
+
+    def test_only_audit_lines_still_gives_time_only(self):
+        _reset_summaries()
+        server.append_conversation_summary({
+            "summary": server.INTERNAL_AUDIT_SUMMARY_PREFIX + " covered general companionship; user turns: 2; Guardian risk: none.",
+        })
+        line = server._recent_call_recap_line_core()
+        self.assertIn("不知道", line)
+        self.assertNotIn(server.INTERNAL_AUDIT_SUMMARY_PREFIX, line)
+
+    def test_latest_safety_call_is_not_replaced_by_older_recap(self):
+        _reset_summaries()
+        now = time.time()
+        server.append_conversation_summary({
+            "summary": "他說今天去公園散步",
+            "createdAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now - 3600)),
+        })
+        server.append_conversation_summary({
+            "summary": server.INTERNAL_AUDIT_SUMMARY_PREFIX + " covered mood; Safety-relevant content was detected.",
+            "safetyRelevant": True,
+            "createdAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now - 60)),
+        })
+        line = server._recent_call_recap_line_core(now=now)
+        self.assertNotIn("公園", line)
+        self.assertIn("不知道", line)
+
+    def test_concurrent_saves_of_same_facts_store_once(self):
+        import threading as _threading
+        import memory_engine
+        facts = [{"type": "relationship", "tier": "long", "content": "女兒週末要回來吃飯",
+                  "importance": 0.7, "confidence": 0.9}]
+
+        def fake_reconcile(candidates, existing):
+            known = {str(it.get("content")) for it in existing or []}
+            add = [c for c in candidates if c["content"] not in known]
+            time.sleep(0.2)   # 拉長「讀完還沒寫」的空檔，沒排隊的話兩條都會判成新的
+            return {"add": add, "supersede": [], "noop": [c for c in candidates if c not in add]}
+
+        # 用記憶體裡的一本帳代替雲端：本機 JSON 是「讀整份→寫整份」，兩條同時寫會互蓋、
+        # 反而看不出重複；雲端是逐筆新增，兩條都會留下來。
+        store = []
+        store_guard = _threading.Lock()
+
+        def fake_append(items):
+            with store_guard:
+                store.extend(items)
+            return items
+
+        history = [{"role": "user", "text": "女兒週末要回來吃飯"}]
+        with patch.object(memory_engine, "extract", return_value=list(facts)), \
+                patch.object(memory_engine, "reconcile", side_effect=fake_reconcile), \
+                patch.object(server, "load_memory_items", side_effect=lambda limit=1000: list(store)), \
+                patch.object(server, "append_memory_items", side_effect=fake_append):
+            threads = [_threading.Thread(target=server._post_turn_extract,
+                                         args=(history, server.PRIMARY_CARE_RECIPIENT_ID))
+                       for _ in range(2)]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join()
+        same = [it for it in store if it.get("content") == "女兒週末要回來吃飯"]
+        self.assertEqual(len(same), 1)
+
+    def test_voice_waits_long_enough_for_brain_save(self):
+        self.assertGreaterEqual(live_voice_server.CALL_MEMORY_BRAIN_TIMEOUT_S, 45)
+        src = open(live_voice_server.__file__, encoding="utf-8").read()
+        call = src[src.index('"/voice/call-memory",'):]
+        call = call[:call.index("_diag(call_id")]
+        self.assertIn("timeout=CALL_MEMORY_BRAIN_TIMEOUT_S", call)
+
+    def test_post_turn_does_not_recall_memories(self):
+        # 12/4 正式：聊後 context 段 29 秒＝拿整通對話去比對最多 200 條記憶；聊後根本用不到召回結果。
+        with patch.object(server, "memory_retrieve_response",
+                          side_effect=AssertionError("post-turn should not recall memories")) as recall:
+            out = server.butler_post_turn_response({
+                "history": [{"role": "user", "text": "今天膝蓋比較不痠了"}],
+                "storeSummary": False, "storeMemory": False, "analyzeMood": False,
+            })
+        recall.assert_not_called()
+        self.assertTrue(out.get("ok", True))
+
+    def _fake_embed(self, delay):
+        import memory_engine
+
+        def fake(text, task_type="RETRIEVAL_DOCUMENT"):
+            text = (text or "").strip()
+            if task_type == "RETRIEVAL_DOCUMENT":
+                time.sleep(delay)
+            vec = [1.0, float(len(text) % 7) + 0.1]
+            memory_engine._embed_cache[(task_type, text)] = vec
+            return vec
+        return fake
+
+    def test_retrieve_embeds_cold_items_in_parallel(self):
+        import memory_engine
+        items = [{"content": f"記憶第{i}條", "importance": 0.5} for i in range(40)]
+        memory_engine._embed_cache.clear()
+        try:
+            with patch.object(memory_engine, "_client", object()), \
+                    patch.object(memory_engine, "_embed", side_effect=self._fake_embed(0.2)):
+                t0 = time.monotonic()
+                out = memory_engine.retrieve("膝蓋", items, limit=5)
+                elapsed = time.monotonic() - t0
+        finally:
+            memory_engine._embed_cache.clear()
+        self.assertEqual(len(out), 5)
+        self.assertLess(elapsed, 3.0)   # 一條條排隊要 8 秒
+
+    def test_retrieve_never_waits_past_budget(self):
+        import memory_engine
+        items = [{"content": f"慢的記憶{i}", "importance": 0.5} for i in range(20)]
+        memory_engine._embed_cache.clear()
+        try:
+            with patch.object(memory_engine, "_client", object()), \
+                    patch.object(memory_engine, "RETRIEVE_EMBED_BUDGET_S", 0.3), \
+                    patch.object(memory_engine, "_embed", side_effect=self._fake_embed(2.0)):
+                t0 = time.monotonic()
+                out = memory_engine.retrieve("膝蓋", items, limit=5)
+                elapsed = time.monotonic() - t0
+        finally:
+            memory_engine._embed_cache.clear()
+        self.assertLess(elapsed, 1.5)
+        self.assertEqual(out, [])   # 都沒趕上就這次不比對，不卡住
+
+    def test_call_memory_failure_alerts_without_content(self):
+        sent = []
+        live_voice_server._call_memory_fail_alert(
+            "c1", "brain_err", TimeoutError("user 王小明 said 膝蓋痛"),
+            alert_fn=lambda *a, **k: sent.append((a, k)))
+        self.assertEqual(len(sent), 1)
+        (kind, where, detail), kw = sent[0]
+        self.assertEqual(kind, "data")
+        self.assertEqual(where, "voice:call_memory_brain_err")
+        self.assertEqual(detail, "err=TimeoutError")   # 不帶錯誤原文（可能夾著人名或對話）
+        self.assertFalse(kw.get("critical"))
+
+    def test_every_call_memory_failure_path_raises_alert(self):
+        # 12/04：App 那份代存拿掉後（#796）這裡是唯一一條路——每個失敗分支都要報，不能只寫診斷。
+        src = open(live_voice_server.__file__, encoding="utf-8").read()
+        for marker in ('"node.call_memory_brain_err"', '"node.call_memory_err"'):
+            start = 0
+            hits = 0
+            while True:
+                i = src.find(marker, start)
+                if i < 0:
+                    break
+                hits += 1
+                self.assertIn("_call_memory_fail_alert(", src[i:i + 250], marker)
+                start = i + 1
+            self.assertGreaterEqual(hits, 1, marker)
+
+    def test_slow_post_turn_logs_stage_seconds_only(self):
+        t0 = 100.0
+        stages = {"start": t0, "context": t0 + 25, "summary": t0 + 26, "extract": t0 + 30,
+                  "mood": t0 + 31, "state": t0 + 31.5}
+        with self.assertLogs("munea.server", level="WARNING") as logs:
+            server._log_slow_post_turn(stages, "live_voice", 12)
+        self.assertIn("context=25.0s", logs.output[0])
+        self.assertIn("total=31.5s", logs.output[0])
+        fast = {k: t0 for k in stages}
+        with patch.object(server.LOGGER, "warning") as warn:
+            server._log_slow_post_turn(fast, "app", 2)
+        warn.assert_not_called()

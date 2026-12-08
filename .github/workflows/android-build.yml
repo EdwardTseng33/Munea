@@ -82,7 +82,23 @@ jobs:
 
       - name: Build debug APK
         working-directory: android
-        run: ./gradlew assembleDebug --no-daemon
+        run: ./gradlew assembleDebug --no-daemon -PmuneaVersionCode=${{ github.run_number }}
+
+      # 2026-12-08：安裝檔的版號要跟 package.json 同一個數字、流水號要是這次流程的編號——
+      # 以前寫死 1.0／1，裝到手機上分不出哪一版，也送不了商店（流水號不能重複）。
+      - name: Check APK version matches package.json
+        run: |
+          node -e '
+            const meta = require("./android/app/build/outputs/apk/debug/output-metadata.json");
+            const want = require("./package.json").version;
+            const el = meta.elements[0];
+            const code = String(process.env.RUN_NUMBER);
+            if (el.versionName !== want) { console.error("FAIL versionName", el.versionName, "!=", want); process.exit(1); }
+            if (String(el.versionCode) !== code) { console.error("FAIL versionCode", el.versionCode, "!=", code); process.exit(1); }
+            console.log("PASS APK version", el.versionName, "(" + el.versionCode + ")");
+          '
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
 
       # 2026-10-30：舊真人臉素材（web/flashhead/ 約 10MB）由 android/app/build.gradle 的
       # ignoreAssetsPattern 剔除；這裡直接打開 APK 看清單，確認真的沒裝進去、且網頁殼本體還在。
@@ -98,7 +114,11 @@ jobs:
             echo "FAIL APK still contains legacy FlashHead real-person assets"
             exit 1
           fi
-          echo "PASS APK excludes web/flashhead/ and flashhead-live-test.html"
+          if grep -E 'assets/public/(admin\.html|org\.html|org-portal\.html|selftest\.html|live-voice-test\.html|demo-face-local\.html|demo-assets/|src/(admin|org)[.-])' <<<"$LISTING"; then
+            echo "FAIL APK contains admin / organisation / test pages that are not part of the App"
+            exit 1
+          fi
+          echo "PASS APK excludes web/flashhead/, test pages, admin and organisation pages"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
@@ -222,7 +242,7 @@ jobs:
 
       - name: Build dev-profile debug APK
         working-directory: android
-        run: ./gradlew assembleDebug --no-daemon
+        run: ./gradlew assembleDebug --no-daemon -PmuneaVersionCode=${{ github.run_number }}
 
       # 2026-10-28：把這顆「自動登入、指向測試機」的測試包也留成檔案——真機實驗室
       # （Firebase Test Lab）要拿它在真的安卓手機上走聊聊／通話流程；上面 build job

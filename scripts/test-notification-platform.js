@@ -22,7 +22,11 @@ assert(entitlements.includes('aps-environment'), 'Push entitlement is required')
 assert(project.includes('com.apple.Push'), 'Xcode target must enable Push Notifications capability');
 assert(project.includes('APS_ENVIRONMENT = development') && project.includes('APS_ENVIRONMENT = production'), 'Debug and release APNs environments must be explicit');
 assert(web.includes("api('/push/devices'"), 'Web bridge must register device tokens with the backend');
-assert(html.includes('src/notify.js?v=20261126-android1-v1073'), 'Notification UI changes must invalidate the stale WebView script cache');
+// 2026-12-02：不再寫死某一版的快取號（1.0.73 換號後這行就一直紅）——改成通知腳本要跟主程式用同一個快取號，
+// 每次發版一起換，舊的 WebView 快取就不會留著舊版通知畫面。
+const appTag = (html.match(/src\/app\.js\?v=([0-9A-Za-z-]+)/) || [])[1];
+const notifyTag = (html.match(/src\/notify\.js\?v=([0-9A-Za-z-]+)/) || [])[1];
+assert(appTag && notifyTag && notifyTag === appTag, 'Notification UI changes must invalidate the stale WebView script cache');
 assert(web.includes("api('/notifications'"), 'Web bridge must mark opened notifications in the durable inbox');
 assert(web.includes('notificationInboxModal') && web.includes('openNotificationInbox'), 'App must expose a durable notification inbox');
 assert(web.includes("api('/notifications/settings'") && web.includes("action: 'set'"), 'Notification switches must persist through the backend settings API');

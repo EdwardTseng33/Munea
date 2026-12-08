@@ -78,7 +78,9 @@ assert.ok(/<script src="src\/seat-code\.js\?v=[^"]+"><\/script>/.test(html),
 const bridgeMatch = app.match(/window\.__muneaSeatCodeBridge = \{([^}]*)\};/);
 assert.ok(bridgeMatch, 'app.js 要把登入證等工具借給 seat-code.js（window.__muneaSeatCodeBridge）');
 for (const tool of ['brainURL', 'authHeaders: muneaAuthHeaders', 'isLoggedIn', 'requireLogin',
-  'track: trackProductEvent', 'refreshPlan: refreshServerPlanEntitlement']) {
+  'track: trackProductEvent',
+  // 2026-12-04：開通後方案與分鐘一起重讀（只讀方案的話，畫面會是「已經是 Plus、分鐘還是舊的」）
+  'refreshPlan: () => refreshMembershipFromServer()']) {
   assert.ok(bridgeMatch[1].includes(tool), `借給 seat-code.js 的工具少了 ${tool}`);
 }
 // app.js 是模組，一般程式看不到它最上層的常數；通行碼只能走借來的 authHeaders。

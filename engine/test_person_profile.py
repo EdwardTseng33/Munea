@@ -199,6 +199,53 @@ class SupabaseAdapterPersonProfileMappingTests(unittest.TestCase):
             prefer="return=representation",
         )
 
+    def _supabase_backend(self):
+        return SupabaseAdapter(
+            env={
+                "MUNEA_DATABASE_PROVIDER": "supabase",
+                "SUPABASE_URL": "https://example.supabase.co",
+                "SUPABASE_SERVICE_ROLE_KEY": "service-role-test-key",
+            },
+            identity={"accountId": FAMILY_A, "personId": PERSON_A, "familyGroupId": FAMILY_A},
+        )
+
+    def test_save_retries_without_country_when_column_missing(self):
+        # 2026-12-02 正式線：028 沒套、persons 沒 country 欄 → 每次存檔 500。缺欄要略過 country、其他照存。
+        from supabase_adapter import SupabaseRequestError
+        backend = self._supabase_backend()
+        missing = SupabaseRequestError(
+            "Supabase PATCH persons failed: 400 {\"code\":\"PGRST204\",\"message\":\"Could not find the 'country' column of 'persons' in the schema cache\"}",
+            status_code=400,
+            error_code="PGRST204",
+        )
+        saved_row = {"id": PERSON_A, "nickname": "阿嫉", "county": "台南市", "updated_at": "2026-12-02T00:00:00Z"}
+        with patch.object(backend, "_request", side_effect=[missing, [saved_row]]) as mock_request:
+            result = backend.save_person_profile({"nick": "阿嫉", "county": "台南市", "country": ""})
+        self.assertEqual(result["nick"], "阿嫉")
+        self.assertEqual(mock_request.call_count, 2)
+        self.assertIn("country", mock_request.call_args_list[0].kwargs["payload"])
+        self.assertEqual(mock_request.call_args_list[1].kwargs["payload"], {"nickname": "阿嫉", "county": "台南市"})
+
+    def test_save_does_not_swallow_other_missing_columns(self):
+        from supabase_adapter import SupabaseRequestError
+        backend = self._supabase_backend()
+        other = SupabaseRequestError(
+            "Supabase PATCH persons failed: 400 {\"code\":\"PGRST204\",\"message\":\"Could not find the 'nickname' column of 'persons' in the schema cache\"}",
+            status_code=400,
+            error_code="PGRST204",
+        )
+        with patch.object(backend, "_request", side_effect=other) as mock_request:
+            with self.assertRaises(SupabaseRequestError):
+                backend.save_person_profile({"nick": "阿嫉", "country": "TW"})
+        self.assertEqual(mock_request.call_count, 1)
+
+    def test_save_with_country_column_present_sends_country_once(self):
+        backend = self._supabase_backend()
+        with patch.object(backend, "_request", return_value=[{"id": PERSON_A, "country": "JP"}]) as mock_request:
+            backend.save_person_profile({"country": "jp"})
+        mock_request.assert_called_once()
+        self.assertEqual(mock_request.call_args.kwargs["payload"], {"country": "JP"})
+
     def test_save_person_profile_with_no_fields_reads_current_row_instead_of_patching(self):
         backend = SupabaseAdapter(
             env={
