@@ -103,7 +103,9 @@ async function runMoodTrend() {
   vm.createContext(sandbox);
   vm.runInContext([
     appKeyMatch[0],
-    extract(app, 'async function muneaAuthHeaders(', '\nasync function companionProfileApi(', 'muneaAuthHeaders'),
+    // 2026-12-08：muneaAuthHeaders 送出前會先等「建帳號」做完（新帳號首登搶跑），所以連同那段一起抽。
+    'let accountBootstrapPromise = null; async function syncAccountBootstrap() { return { ok: true }; }',
+    extract(app, 'let accountScopeRetryFailedAt = 0;', '\nasync function companionProfileApi(', 'muneaAuthHeaders'),
     extract(app, 'const MOOD_ZH2KEY = {', '\nasync function loadMoodWeekReal(', 'MOOD_ZH2KEY'),
     extract(app, 'async function loadMoodWeekReal(', '\n// 7/16 心情真串接', 'loadMoodWeekReal'),
     'this.__run = loadMoodWeekReal;',
