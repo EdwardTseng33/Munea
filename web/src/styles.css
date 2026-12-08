@@ -3636,3 +3636,5 @@ html[data-font-scale="xl"] #planModal .ppk .ppk-price, html[data-font-scale="xl"
 html[data-font-scale="xl"] #planModal .ppk .ppk-price small { font-size: 13px; }
 /* 兩行的短說明排勻，最後一行不只掛一個字。 */
 .vs-pend, .quest-card .qc-num { text-wrap: balance; }
+/* 家人狀態那行：心情標籤後面的那句話整句一起換行，不從中間拆開（大字時會拆成「數／據更新於 今天」）。 */
+.health-row .hr-state .hr-when { display: inline-block; }
