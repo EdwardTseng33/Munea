@@ -69,11 +69,27 @@ window.MuneaNotify = (function () {
     } catch (e) { return false; }
   }
 
-  async function api(path, body) {
+  // 新帳號第一次登入：建帳號還沒寫完就送，主機會回 403 account_scope_missing（2026-12-05 正式機實際發生）。
+  // 跟 app.js 同一套：送出前等建帳號、還是被擋就等建好再送一次。app.js 還沒載好時這個掛勾不存在＝照舊直接送。
+  async function waitForAccount(forceIfIdle) {
+    try {
+      var wait = window.__muneaWaitForAccount;
+      return typeof wait === 'function' ? await wait(forceIfIdle) : !forceIfIdle;
+    } catch (e) { return false; }
+  }
+  async function scopeMissing(response) {
+    try {
+      var data = await response.clone().json();
+      return !!(data && data.error && data.error.code === 'account_scope_missing');
+    } catch (e) { return false; }
+  }
+
+  async function api(path, body, retried) {
     var auth = window.MuneaAuth;
     if (!auth || typeof auth.getAccessToken !== 'function') return null;
     var token = await auth.getAccessToken();
     if (!token) return null;
+    await waitForAccount(false);
     var headers = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token, 'X-Munea-Key': appKey() };
     var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
     var timeout = controller ? setTimeout(function () { controller.abort(); }, 5000) : null;
@@ -81,7 +97,11 @@ window.MuneaNotify = (function () {
       var options = { method: 'POST', headers: headers, body: JSON.stringify(body || {}) };
       if (controller) options.signal = controller.signal;
       var response = await fetch(brainUrl(path), options);
-      return response.ok ? await response.json() : null;
+      if (response.ok) return await response.json();
+      if (response.status === 403 && !retried && await scopeMissing(response) && await waitForAccount(true)) {
+        return api(path, body, true);
+      }
+      return null;
     } catch (e) { return null; }
     finally { if (timeout) clearTimeout(timeout); }
   }
