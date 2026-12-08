@@ -6271,7 +6271,7 @@ function showView(id) {
     if (strip) strip.style.display = localStorage.getItem('munea.devicesOn') ? 'none' : '';
     // 底部「接上 Apple 健康」卡：還沒接才顯示；接上了就收起來（Edward 7/9）
     const cc = $('#stConnectCard');
-    if (cc) cc.style.display = localStorage.getItem('munea.devicesOn') ? 'none' : '';
+    if (cc) cc.style.display = localStorage.getItem('munea.devicesOn') ? 'none' : 'flex';   // 不能設成空字串：這張卡的橫排是寫在行內樣式上的，清掉就變成圖示掉到文字上面（12/9）
     const segBtns = document.querySelectorAll('#statusSeg .seg-btn');
     if (segBtns.length) {
       segBtns.forEach(x => x.classList.toggle('on', x.dataset.v === 'today'));
