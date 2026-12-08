@@ -207,6 +207,45 @@ jobs:
             "[error] Auth gate smoke failed and blocks this run." >> $env:GITHUB_STEP_SUMMARY
           }
 
+  # 2026-12-08：「上線前整套測試」（npm run test:launch，約 150 條）以前只在本機、有人記得才跑，
+  # 沒有任何自動流程在跑——測試全綠不代表合併單沒改壞。這裡接進每張合併單。
+  # 單獨一個工作：跑得久（本機約 6 分鐘），不拖慢上面兩個；跟本機同樣用 Windows。
+  launch-tests:
+    name: Windows launch test suite
+    runs-on: windows-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Install Python dependencies
+        run: python -m pip install -r engine/requirements.txt
+
+      - name: Run launch test suite
+        shell: bash
+        env:
+          GEMINI_API_KEY: smoke-test-key
+          MUNEA_SKIP_ENV_LOCAL: "1"
+          PYTHONIOENCODING: "utf-8"
+          PYTHONUTF8: "1"
+        run: npm run test:launch
+
   notify-main-failure:
     name: Notify Slack when main checks need attention
     needs:
