@@ -1,18 +1,14 @@
 # 沐寧 Munea · 雙 AI 協作看板
 
-### 2026-11-17 蘇菲｜🔘 機構照護模式：App 端同意開關（Draft PR #708 · 設計書 PR-b · call-path risk 無／低 · App E2E pending · 文案待老闆看過才合併）
+### 2026-11-20 蘇菲｜🔔 Android 提醒：App 關著也會響、點開到對應畫面、重開機後還在（補助案 B2 · Draft PR #735 · call-path risk 低：不碰聊聊／語音，動 App 共用的 notify.js 與 Android 打包設定 · 真機待驗）
 
-- **為什麼**：一月要在照護據點試辦，照護人員要看得到「本人同意的那幾位」的每週關懷摘要。後端（#640 的 `/org-consent`、`/org-consent/set`）與正式資料庫（#701）都上線了，App 一直沒有畫面——沒有這個開關，機構端一個人都看不到。
-- **做了**：設定頁「帳號與家庭」那組多一列「{機構} 看得到什麼」，副標寫現在開或關；**有照護機構名額的人才看得到**，沒有名額的人設定頁不多東西。新視窗 `#orgConsentModal`：整列式開關（預設關）→ 結果訊息 →「隨時可以關」→「打開後看得到」五項 →「永遠看不到」四項 → 完成。按下去先「處理中…」不能連點，伺服器說好了開關才動；失敗（斷線、沒登入、後端錯、後端說這次不算數）開關留在原位並講原因。開通碼成功畫面多一顆次要按鈕帶去這個視窗（不會自動幫他打開）。產品事件 `org_consent_set` 只帶 `{ result }` 或 `{ error }`，不帶機構名稱與名額代號。
-- **企業類型（esg）不顯示**：設計書 2.2「企業 HR 窗口永遠沒有 L1／L2」、第 5 節「企業 HR 永遠停在 L0」；後端 `engine/org_api.py` 的 `_consented_seats` 對 esg 直接回空名單——開關對企業沒有任何作用，給了是騙人。App 用白名單（只認 `care`），不認得的類型也先不顯示。
-- **文案對照後端（已跟上 #711）**：第一版對照時發現機構端實際拿到的是掛心事短語、比後端自述的「症狀類別」寬；這個落差已由下面那一則（#711）在後端修掉——現在只給四類的次數（身體不舒服／睡不好／吃不下／心情或生活上的掛心事）。本張已併入主線，第 4 項文案改成「身體不舒服、睡不好、吃不下、其他掛心事，各提到幾次（只有次數，沒有內容）」；其餘八項對照新後端逐條核過、不用改。#711 新增的兩個失敗代碼也接上了：`consent_not_recorded` →「這次沒有開成功，開關還是關的。請稍後再試一次。」、`consent_not_applicable` →「這個機構用不到這項設定，沒有改到。」（後者與 `not_found` 會順手重讀名額，把入口收掉）。
-- **怎麼放**：行為全在新檔 `web/src/org-consent.js`；`web/src/app.js` 只加一個掛勾（`window.__muneaOrgConsentBridge`）、`web/src/seat-code.js` 多五行（綁好後通知重讀一次）。**沒碰撥號／語音任何一行**。四語文案 28 鍵（`orgConsent.*`）；日文 `seatCode.*` 七處「団体」統一成「施設」（官網 `site-src` 與 B2B 網站 `b2b-src` 的日文對照護機構都用「施設」）。
-- **call-path risk（無／低）**：動到 App／WebView 程式，但只加設定頁一列與獨立視窗。**App E2E pending**——要新版 App 裝到真 iPhone 才驗得到（登入 → 輸入照護機構的開通碼 → 設定頁出現那一列 → 打開／關掉 → 機構專區名單跟著出現／消失，另外照例撥一通）；目前只有本機瀏覽器預檢，不算已驗證。
-- **測試**：`node scripts/test-org-consent-ui.js`（入口顯示條件、預設關、開與關各打 `/org-consent/set` 且參數只有 `{ seatId, granted }`、八種失敗都留在原位、不自動打開、事件不帶機構與名額、四語 28 鍵、文案對照後端 14 行＋週摘要區塊清單＋掛心事類別清單；**64 種突變都會紅**）。`npm run test:ui-contracts`、`node scripts/test-seat-code-ui.js`、`npm run test:launch`（112 步）全過。畫面數 40→41、全畫面證據 492 張（PASS、0 失敗、0 外連請求；併入 #711 後整套重拍過一次）。手機尺寸 390×844 四語各狀態都截圖看過（另看了 375×667 與特大字級）。
-- **未做**：新測試還沒掛進 `npm run test:launch`（#694／#696 正在改 `package.json` 同一行，等它們合併後跟 `test-seat-code-ui.js` 一起補）。`web/index.html` 的快取版號沒升（改版號時一起）。真機沒驗。英日西沒有母語者看過。「已登記、機構還沒開通」的名額後端 `/org-consent` 不會列出來，所以那種情況成功畫面沒有次要按鈕，要等名額生效後從設定頁進。Q5（家人看得到「機構的誰看過」）是第 3 段。
-- **上線順序**：含這張的 App 版本上架前，後端要先帶上 #711（不然機構端還是舊行為，App 上寫的「只有次數」就不是事實）。
-- **跟開著的 PR 重疊的檔**：`web/index.html`、`web/src/app.js`、四語 json（#694／#696／#706）——都是各加各的、位置錯開；日文 `seatCode.*` 那七行是唯一改到既有行的地方。這個分支有全畫面證據，跟上 main 用 merge。
-- **檔**：`web/src/org-consent.js`（新）、`scripts/test-org-consent-ui.js`（新）、`web/index.html`、`web/src/app.js`、`web/src/seat-code.js`、`web/src/styles.css`、`web/src/i18n/{zh-TW,en,ja,es}.json`、`web/src/i18n/app-surface-manifest.json`、`web/src/i18n/app-surface-copy-manifest.json`、`scripts/app-full-surface-i18n-browser-precheck.js`、`scripts/test-app-surface-manifest.js`、`scripts/test-i18n-visual-qa-worklist.js`、`scripts/test-i18n-visual-qa-evidence.js`、`docs/I18N-SURFACE-INVENTORY.json`、`docs/qa/i18n/local-browser-precheck/full-surface-all-profiles-2026-07-29/`（492 張＋報告）、本看板。
+- **為什麼**：Android 以前沒有系統通知（原生只有 KeepAwake、manifest 沒通知權限、notify.js 在 Android 上 plugin() 永遠是 null），App 關著吃藥／看診提醒不會響，B2「提醒」流程過不了。
+- **改法**：官方 `@capacitor/local-notifications` 8.3.1（對上 Capacitor 8）由新檔 `web/src/notify-android.js` 包成跟 iOS Notify 一樣的介面，notify.js 在 Android 上直接用它（排什麼、分類開關、鎖定畫面不顯示藥名都沿用）。每天固定的提醒展開成 14 天單次提醒（外掛的「每天重複」第二次起用不叫醒手機的鬧鐘）；過去時間不排；只取消自己排的；最多 120 則。權限只在「開通知」時問（說明卡或通知中心總開關）；被拒時講「手機設定」（四語），按了直接跳沐寧的通知設定頁（新 `NotificationSettingsPlugin.java`）。**不用精準鬧鐘**：manifest 移除 `SCHEDULE_EXACT_ALARM`、每則 `isExactNotification:false`——可能晚幾分鐘，但不會把長輩帶去「鬧鐘與提醒」設定頁、也不碰 Play 精準鬧鐘政策。iOS 用 `ios.includePlugins` 白名單不裝這個外掛（Package.swift 不變），`ios-capacitor-parts-check.sh` 同步改、漏列新外掛會紅。
+- **證據**：新 `scripts/test-android-local-notifications.js`（掛在 test-notification-platform.js）：假外掛跑轉接層＋notify.js 在 Android／iPhone 各真跑一遍（iPhone 送出的項目不變、絕不走新外掛）；突變 7 種全紅；`npm run test:launch` 全過。**雲端模擬器實跑（Android Build #178，run 44739202438）全綠**：App 說明卡→系統視窗點「允許」→ 排 2 分鐘後的藥（14 則）→ 回桌面、App 行程結束（pidof 查不到）→ 通知跳出（晚 85 秒）→ 點通知打開到用藥頁 → 再排一個、重開機不開 App → 照樣跳出（晚 159 秒）。截圖與紀錄存在補助案資料夾 `驗收證據/3-116年3月/B2/提醒流程-模擬器-20261120/`（不入庫）。第一輪紅燈是測試本身：新裝 App 的開場三頁蓋住說明卡、點字工具把「Yes, turn on」照逗號拆開點錯，權限從沒被問到；已修測試，功能沒改。
+- **沒做／待驗**：Android 實機（三星、小米等會殺背景的廠牌要特別看）＋ iPhone 通知回歸；遠端推播（Firebase）不在這張。
+- **會撞**：#696／#703 也改 `notify.js?v=` 那一行與 `test-notification-platform.js` 版本那一行，合併時留任一新字串。
+- **檔**：`web/src/notify-android.js`（新）、`web/src/notify.js`、`web/index.html`、`web/src/i18n/{zh-TW,en,ja,es}.json`、`android/app/src/main/AndroidManifest.xml`、`android/app/src/main/java/net/munea/app/{MainActivity,NotificationSettingsPlugin}.java`、`android/app/src/main/res/drawable/ic_stat_munea_reminder.xml`（新）、`android/capacitor.settings.gradle`、`android/app/capacitor.build.gradle`、`capacitor.config.json`、`package.json`、`package-lock.json`、`scripts/ios-capacitor-parts-check.sh`、`scripts/test-android-local-notifications.js`（新）、`scripts/test-notification-platform.js`、`scripts/test-i18n-surface-inventory.js`、`docs/I18N-SURFACE-INVENTORY.json`、`scripts/android-reminder-smoke.sh`（新）、`scripts/android-webview-eval.mjs`（新）、`.github/workflows/android-build.yml`、本看板。
+
 ### 2026-11-18 蘇菲｜🛡️ #728 複審：AI 讀完後長輩又說的話等到第二層的上限、沒判完計次告警、受暴類摘要也套受暴步驟（Draft PR #729 · call-path risk 中：只動亮燈後的背景決定與後台畫面）
 
 - **為什麼**：#728 已合併（6e394f7e）。沙利曼複審留下：🟡「AI 讀完之後長輩又說的話」只等 4 秒就放棄，第二層判讀本身最多要 12 秒；🟡 等不到而擋下只留一行診斷；🟢 後台從對話摘要來的列，標籤有受暴類時步驟還是「聯繫家庭圈指定的人」。
@@ -130,6 +126,20 @@
 - **C4 演練預檢**（新工具 `engine/eval/run_c4_drill.py`，劇本放私有驗收資料夾、用 `--scenarios` 指定；離線、不碰資料庫）：40 筆跑跟正式機同一份程式——只跑規則層 38／40、加第二層 AI（正式線真路徑）**39／40** 跟劇本一致；唯一不同 **M08**（1 號、5 號、9 號三次低落，1 號在「這一週」之外 → 系統沒發，劇本原本預期會發）。報告在 `補助案-驗收管理/驗收證據/3-116年3月/C4/演練預檢-20261118/`（本機）。
 - **還沒做**：① 照護人員網頁（登入、名單、週摘要、提醒匣＋判定按鈕、紀錄頁）——下一張 ② Email／推播（現在是「機構專區提醒匣」這一個通道；要寄信得先選寄信服務，是新的帳號與費用，等 Edward）③ 情境演練灌資料的小工具 ④ 規則行為：「連續 3 天」是連續 3 個有紀錄的日子（C4 演練 M08 會測），沒改。
 - **檔**：`engine/org_alerts.py`（新）、`engine/test_org_alerts.py`（新）、`engine/server.py`（路由＋讀紀錄函式＋一個 import）、`engine/supabase_adapter.py`（`load_org_audit_events`）、`docs/API-CONTRACT-INVENTORY.json`、`scripts/api_contract_inventory.py`、`scripts/test_api_contract_inventory.py`、本看板。
+
+### 2026-11-17 蘇菲｜🔘 機構照護模式：App 端同意開關（Draft PR #708 · 設計書 PR-b · call-path risk 無／低 · App E2E pending · 文案待老闆看過才合併）
+
+- **為什麼**：一月要在照護據點試辦，照護人員要看得到「本人同意的那幾位」的每週關懷摘要。後端（#640 的 `/org-consent`、`/org-consent/set`）與正式資料庫（#701）都上線了，App 一直沒有畫面——沒有這個開關，機構端一個人都看不到。
+- **做了**：設定頁「帳號與家庭」那組多一列「{機構} 看得到什麼」，副標寫現在開或關；**有照護機構名額的人才看得到**，沒有名額的人設定頁不多東西。新視窗 `#orgConsentModal`：整列式開關（預設關）→ 結果訊息 →「隨時可以關」→「打開後看得到」五項 →「永遠看不到」四項 → 完成。按下去先「處理中…」不能連點，伺服器說好了開關才動；失敗（斷線、沒登入、後端錯、後端說這次不算數）開關留在原位並講原因。開通碼成功畫面多一顆次要按鈕帶去這個視窗（不會自動幫他打開）。產品事件 `org_consent_set` 只帶 `{ result }` 或 `{ error }`，不帶機構名稱與名額代號。
+- **企業類型（esg）不顯示**：設計書 2.2「企業 HR 窗口永遠沒有 L1／L2」、第 5 節「企業 HR 永遠停在 L0」；後端 `engine/org_api.py` 的 `_consented_seats` 對 esg 直接回空名單——開關對企業沒有任何作用，給了是騙人。App 用白名單（只認 `care`），不認得的類型也先不顯示。
+- **文案對照後端（已跟上 #711）**：第一版對照時發現機構端實際拿到的是掛心事短語、比後端自述的「症狀類別」寬；這個落差已由下面那一則（#711）在後端修掉——現在只給四類的次數（身體不舒服／睡不好／吃不下／心情或生活上的掛心事）。本張已併入主線，第 4 項文案改成「身體不舒服、睡不好、吃不下、其他掛心事，各提到幾次（只有次數，沒有內容）」；其餘八項對照新後端逐條核過、不用改。#711 新增的兩個失敗代碼也接上了：`consent_not_recorded` →「這次沒有開成功，開關還是關的。請稍後再試一次。」、`consent_not_applicable` →「這個機構用不到這項設定，沒有改到。」（後者與 `not_found` 會順手重讀名額，把入口收掉）。
+- **怎麼放**：行為全在新檔 `web/src/org-consent.js`；`web/src/app.js` 只加一個掛勾（`window.__muneaOrgConsentBridge`）、`web/src/seat-code.js` 多五行（綁好後通知重讀一次）。**沒碰撥號／語音任何一行**。四語文案 28 鍵（`orgConsent.*`）；日文 `seatCode.*` 七處「団体」統一成「施設」（官網 `site-src` 與 B2B 網站 `b2b-src` 的日文對照護機構都用「施設」）。
+- **call-path risk（無／低）**：動到 App／WebView 程式，但只加設定頁一列與獨立視窗。**App E2E pending**——要新版 App 裝到真 iPhone 才驗得到（登入 → 輸入照護機構的開通碼 → 設定頁出現那一列 → 打開／關掉 → 機構專區名單跟著出現／消失，另外照例撥一通）；目前只有本機瀏覽器預檢，不算已驗證。
+- **測試**：`node scripts/test-org-consent-ui.js`（入口顯示條件、預設關、開與關各打 `/org-consent/set` 且參數只有 `{ seatId, granted }`、八種失敗都留在原位、不自動打開、事件不帶機構與名額、四語 28 鍵、文案對照後端 14 行＋週摘要區塊清單＋掛心事類別清單；**64 種突變都會紅**）。`npm run test:ui-contracts`、`node scripts/test-seat-code-ui.js`、`npm run test:launch`（112 步）全過。畫面數 40→41、全畫面證據 492 張（PASS、0 失敗、0 外連請求；併入 #711 後整套重拍過一次）。手機尺寸 390×844 四語各狀態都截圖看過（另看了 375×667 與特大字級）。
+- **未做**：新測試還沒掛進 `npm run test:launch`（#694／#696 正在改 `package.json` 同一行，等它們合併後跟 `test-seat-code-ui.js` 一起補）。`web/index.html` 的快取版號沒升（改版號時一起）。真機沒驗。英日西沒有母語者看過。「已登記、機構還沒開通」的名額後端 `/org-consent` 不會列出來，所以那種情況成功畫面沒有次要按鈕，要等名額生效後從設定頁進。Q5（家人看得到「機構的誰看過」）是第 3 段。
+- **上線順序**：含這張的 App 版本上架前，後端要先帶上 #711（不然機構端還是舊行為，App 上寫的「只有次數」就不是事實）。
+- **跟開著的 PR 重疊的檔**：`web/index.html`、`web/src/app.js`、四語 json（#694／#696／#706）——都是各加各的、位置錯開；日文 `seatCode.*` 那七行是唯一改到既有行的地方。這個分支有全畫面證據，跟上 main 用 merge。
+- **檔**：`web/src/org-consent.js`（新）、`scripts/test-org-consent-ui.js`（新）、`web/index.html`、`web/src/app.js`、`web/src/seat-code.js`、`web/src/styles.css`、`web/src/i18n/{zh-TW,en,ja,es}.json`、`web/src/i18n/app-surface-manifest.json`、`web/src/i18n/app-surface-copy-manifest.json`、`scripts/app-full-surface-i18n-browser-precheck.js`、`scripts/test-app-surface-manifest.js`、`scripts/test-i18n-visual-qa-worklist.js`、`scripts/test-i18n-visual-qa-evidence.js`、`docs/I18N-SURFACE-INVENTORY.json`、`docs/qa/i18n/local-browser-precheck/full-surface-all-profiles-2026-07-29/`（492 張＋報告）、本看板。
 
 ### 2026-11-17 蘇菲｜🚪「想聊的話題」那一頁會把人卡住打不出去——「先跳過」從沒顯示過、按叉叉關掉後下次又跳（PR · 動 App 撥號前的詢問頁，不動通話本身）
 

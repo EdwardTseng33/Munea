@@ -773,7 +773,8 @@ const pathsOf = calls => calls.map(c => c.path);
 
   await check('沒登入：顯示登入頁；按下去用 Google 登入、回跳網址是這一頁（不帶網址參數）', async () => {
     const w = await boot('https://admin.munea.net/org.html?from=mail#alerts', { respond: backend('org_admin'), token: null });
-    assert.deepEqual(w.doc.scripts, ['src/auth-config.js', 'src/auth.js']);
+    // 2026-12-02：登入套件放本站（src/vendor/…），排在 auth.js 前面載入，不從外部網站抓
+    assert.deepEqual(w.doc.scripts, ['src/auth-config.js', 'src/vendor/supabase-js-2.45.4/supabase.js', 'src/auth.js']);
     assert.ok(text(w.doc.body).includes('只有機構邀請過的帳號才能進來'));
     assert.equal(byClass(w.doc.body, 'demo-badge').length, 0, '正常模式的登入頁不能出現「示範資料」');
     assert.deepEqual(pathsOf(w.calls), [], '沒登入就打了接口');

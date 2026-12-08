@@ -13,7 +13,7 @@ const muneaT = (key, fallback, values = null) => (
   window.MuneaI18n ? window.MuneaI18n.t(key, values, fallback) : fallback
 );
 // 分鐘資訊（後端給的 allowance／familyShare／capabilities）：放在檔頭，任何畫面函式都讀得到。說明見 resetCreditMeta 上方。
-const CREDIT_META = { allowance: null, familyShare: null, includedMonthly: null, subscription: null };
+const CREDIT_META = { allowance: null, familyShare: null, includedMonthly: null, purchased: null, subscription: null };
 const legacyStaticTextSources = new WeakMap();
 const legacyStaticAttributeSources = new WeakMap();
 function localizeLegacyStaticCopy() {
@@ -929,25 +929,71 @@ function persistCompanionProfile() {
 function isStaticPreview() {
   return location.port === '8135' || location.protocol === 'file:';
 }
-async function muneaAuthHeaders(base = {}) {
+// 新帳號第一次登入的頭幾秒：建帳號（/account-bootstrap，約 2–3 秒）還沒寫完，心情、吃藥、家人帶話、通知設定
+// 這些請求就先到了，主機回 403 account_scope_missing，以前就這樣丟掉（2026-12-05 正式機一位新用戶一次掉 5 筆）。
+// 兩道：① 送出前，建帳號還在路上就先等它（這裡）② 還是被擋，brainPost 等建好再送一次。
+// 建帳號那一支自己要帶 { accountWait: false }，不然會等自己。
+let accountScopeRetryFailedAt = 0;
+let accountScopeRetryOkAt = 0;
+// 這支手機上、這個人以前已經建好帳號範圍了嗎？建好的老用戶送出前不用等——
+// 每次開 App 的登入事件都會再確認一次帳號（約 2.7 秒），讓老用戶的首頁資料全部跟著晚出來不值得。
+function accountScopeAlreadyKnown() {
+  try {
+    const authUserId = currentAuthUserId();
+    return Boolean(authUserId
+      && storageGet(ACCOUNT_BOOTSTRAP_KEY) === 'true'
+      && storageGet(ACCOUNT_BOOTSTRAP_USER_KEY) === authUserId);
+  } catch (e) { return false; }
+}
+async function waitForAccountBootstrap(forceIfIdle) {
+  try {
+    if (!forceIfIdle && accountScopeAlreadyKnown()) return true;
+    const pending = accountBootstrapPromise;
+    if (pending) { const result = await pending; return !!(result && result.ok); }
+    if (!forceIfIdle) return true;
+    if (Date.now() - accountScopeRetryFailedAt < 10000) return false;
+    // 剛重建成功過就不再重建：同一批被擋的請求各自重送一次就好，不用每一筆都再建一次帳號。
+    if (Date.now() - accountScopeRetryOkAt < 5000) return true;
+    const result = await syncAccountBootstrap('create', { reason: 'scope_missing_retry', force: true });
+    if (result && result.ok) accountScopeRetryOkAt = Date.now();
+    else accountScopeRetryFailedAt = Date.now();
+    return !!(result && result.ok);
+  } catch (e) { return false; }
+}
+// 通知模組（notify.js）不是模組檔、看不到這裡的函式，掛一份給它用。
+try { window.__muneaWaitForAccount = waitForAccountBootstrap; } catch (e) {}
+async function muneaAuthHeaders(base = {}, options = {}) {
   const headers = { ...base };
   const auth = window.MuneaAuth;
   if (auth && typeof auth.getAccessToken === 'function') {
     const token = await auth.getAccessToken();
     if (token) headers.Authorization = `Bearer ${token}`;
   }
+  // 放在拿完憑證之後：這時同一個登入事件的其他處理都跑過了，建帳號若要做，已經在路上。
+  if (options.accountWait !== false && headers.Authorization) await waitForAccountBootstrap(false);
   // 薄門通行碼：管家腦雲端開門後靠它擋陌生流量（App 自動帶、用戶無感；本機沒設門=帶了也無妨）
   try { if (typeof MUNEA_APP_KEY === 'string' && MUNEA_APP_KEY) headers['X-Munea-Key'] = MUNEA_APP_KEY; } catch (e) {}
   return headers;
+}
+// 雲端語音腦（正式／測試機）除了 /auth-status、/account-bootstrap 一律要登入（engine/server.py PUBLIC_POST_PATHS）。
+// 沒有登入憑證還照送＝一定被擋：2026-11-28 正式線一位還沒登入的用戶 13 分鐘被擋 40 多次（心情、家人、提醒、事件…）。
+// 拿完憑證才判斷（getAccessToken 會自己等登入狀態還原），已登入的人不會被誤擋；本機開發（相對路徑）不擋。
+const BRAIN_GUEST_PATHS = new Set(['/auth-status', '/account-bootstrap']);
+function brainRequestWouldBeRejected(path, headers) {
+  if (headers && headers.Authorization) return false;
+  if (BRAIN_GUEST_PATHS.has(path)) return false;
+  return /^https:\/\//.test(brainURL(path));
 }
 async function companionProfileApi(action, profile) {
   if (isStaticPreview()) return null;
   const ctrl = new AbortController();
   const to = setTimeout(() => ctrl.abort(), 2500);
   try {
+    const headers = await muneaAuthHeaders({ 'Content-Type': 'application/json' });
+    if (brainRequestWouldBeRejected('/companion-profile', headers)) return null;
     const r = await fetch(brainURL('/companion-profile'), {
       method: 'POST',
-      headers: await muneaAuthHeaders({ 'Content-Type': 'application/json' }),
+      headers,
       body: JSON.stringify({ action, profile }),
       signal: ctrl.signal,
     });
@@ -1165,7 +1211,10 @@ function syncCompanionUI() {
   $$('.obs-ava img').forEach(i => { i.src = thumbSrc; });   // 狀態頁「○○的觀察」頭像＝跟著選的角色臉（Edward 2026-07-09）
   $$('.mr-face').forEach(i => { i.src = thumbSrc; });   // 同意卡、吃藥提醒卡的小臉也跟著角色（2026-10-28 沐沐回歸後抓到）
   const obsHeading = $('#obsHeading'); if (obsHeading) obsHeading.textContent = muneaT('status.companionObservation', '{companion}的觀察', { companion: display });
-  const medSub = $('#medSub'); if (medSub) medSub.textContent = muneaT('medication.emptyHint', '還沒設定用藥，跟{companion}說一聲就好', { companion: display });
+  // 狀態頁用藥卡那行小字要看他有沒有設藥，由 MMMED（index.html）決定；這裡只是角色名可能變了，請它照現況重畫。
+  // 以前這裡直接寫「還沒設定用藥」：帳號資料從伺服器回來（會再跑一次這支）後，有設藥的人那行也被蓋成沒設藥（2026-11-26）。
+  // 卡片藏著（正在看 7／30 天）就不動，切回今天時會重畫。
+  const medCard = $('#medCard'); if (medCard && medCard.style.display !== 'none' && window.MMMED) { try { window.MMMED('today'); } catch (e) {} }
   const retentionNotice = $('#retentionNotice'); if (retentionNotice) retentionNotice.textContent = muneaT('history.retentionNotice', '保存一年；滿一年前{companion}會先問你要不要留下來。', { companion: display });
   $$('#avatarPick .avo').forEach(o => o.classList.toggle('on', o.dataset.ava === currentAvatarId));
   avatarRuntime.setCharacter(display, currentAvatarId);
@@ -1227,10 +1276,18 @@ function isPackagedApp() {
     return !/^https?:$/.test(location.protocol);
   } catch (e) { return false; }
 }
+// 開發捷徑（網址參數或本機設定改連線位置）只給開發包與一般瀏覽器用；上架的 App 一律不認
+// （資安檢測 F4，2026-12-02）。開發包＝有 MUNEA_DEV_CONFIG.enabled，正式包沒有這塊設定。
+function devShortcutsAllowed() {
+  try {
+    const dev = window.MUNEA_DEV_CONFIG || {};
+    return dev.enabled === true || !isPackagedApp();
+  } catch (e) { return false; }
+}
 // 引擎住址：①設過 munea.brainUrl 優先 ②真機沒設→走雲端正式 ③一般網頁（本機/區網有引擎同源）→相對路徑照舊
 function brainURL(path) {
   try {
-    const b = localStorage.getItem('munea.brainUrl');
+    const b = devShortcutsAllowed() ? localStorage.getItem('munea.brainUrl') : null;
     if (b) return b.replace(/\/$/, '') + path;
     if (b === '' ) return path;                 // 明確設空字串＝強制走同源（開發用）
     const dev = window.MUNEA_DEV_CONFIG || {};  // 開發包釘測試機（同 voiceUrl 那條線、正式包沒這塊設定）
@@ -1239,34 +1296,101 @@ function brainURL(path) {
     return path;
   } catch (e) { return path; }
 }
-async function brainPost(url, body) {
+async function isAccountScopeMissing(response) {
+  try {
+    const data = await response.clone().json();
+    return !!(data && data.error && data.error.code === 'account_scope_missing');
+  } catch (e) { return false; }
+}
+async function brainPost(url, body, retried = false) {
   if (isStaticPreview()) return null;
   // 加超時護欄：語音腦連不上時，不卡死畫面（§6.5 降級鐵律：對話不斷、老實退回）
   // 等待分級：聊天回話給足 30 秒（畫面有「我想一下」思考態撐場）、記憶整理背景 45 秒、其餘 6 秒
   const ctrl = new AbortController();
-  const to = setTimeout(() => ctrl.abort(), BRAIN_PATIENCE[url] || 6000);
+  let to = null;
   try {
-    const r = await fetch(brainURL(url), { method: 'POST', headers: await muneaAuthHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify(body), signal: ctrl.signal });
-    if (!r.ok) return null;
+    const guestPath = BRAIN_GUEST_PATHS.has(url);
+    const headers = await muneaAuthHeaders({ 'Content-Type': 'application/json' }, { accountWait: !guestPath });
+    // 計時從真的要送出才開始：等建帳號的那兩三秒不算在這支請求的耐心裡。
+    to = setTimeout(() => ctrl.abort(), BRAIN_PATIENCE[url] || 6000);
+    if (brainRequestWouldBeRejected(url, headers)) return null;
+    const r = await fetch(brainURL(url), { method: 'POST', headers, body: JSON.stringify(body), signal: ctrl.signal });
+    if (!r.ok) {
+      if (r.status === 403 && !retried && !guestPath && await isAccountScopeMissing(r) && await waitForAccountBootstrap(true)) {
+        return brainPost(url, body, true);
+      }
+      return null;
+    }
     return await r.json();
   } catch (e) { return null; }
-  finally { clearTimeout(to); }
+  finally { if (to) clearTimeout(to); }
 }
 
-async function refreshServerPlanEntitlement() {
-  // The server is authoritative: this also reflects an expiry detected while
-  // the app was closed, rather than preserving a stale local paid-plan badge.
+// ── 方案身分：向伺服器問「這個人現在是什麼方案」（伺服器說了算，App 關著時到期也靠這裡收回）──
+// 2026-12-04 正式線：後台把帳號改成 Pro，iPhone 完全重開 App 仍顯示免費（分鐘數有更新）。本機重現出兩個洞：
+//  ① 開 App 那一次常趕在登入狀態讀出來之前，被下面的 isLoggedIn() 跳過，之後沒人補問
+//     （登入好了只補問分鐘數）→ init() 裡 munea:auth-state「登入好了」那一段現在會再問一次。
+//  ② 問到了也沒重畫：renderPlanState 在 init() 裡面，這裡叫不到、錯誤被吞掉，手機記的值改了、
+//     畫面還是舊的 → 改叫掛在 window 上的那兩支。
+// 「問到」只認伺服器真的回了方案。被跳過、被擋、逾時、主機出錯都算沒問到：畫面與手機上記的值
+// 都不動，稍後自己再問（最多兩次）；回到前景時也不受「30 秒內問過就省略」限制。
+const PLAN_RETRY_DELAYS_MS = [4000, 20000];
+const PLAN_ASK = { okAt: 0, okFor: '', inFlight: null, inFlightFor: '', retries: 0, timer: null };
+function planAskUserId() {
+  try { const st = authState(); return String((st && (st.authUserId || st.userId)) || ''); } catch (e) { return ''; }
+}
+function planConfirmedRecently(windowMs) {
+  return PLAN_ASK.okAt > 0 && PLAN_ASK.okFor === planAskUserId() && Date.now() - PLAN_ASK.okAt < windowMs;
+}
+function schedulePlanRetry() {
+  if (PLAN_ASK.timer || PLAN_ASK.retries >= PLAN_RETRY_DELAYS_MS.length) return;
+  const delay = PLAN_RETRY_DELAYS_MS[PLAN_ASK.retries];
+  PLAN_ASK.retries += 1;
+  PLAN_ASK.timer = setTimeout(() => { PLAN_ASK.timer = null; void refreshServerPlanEntitlement(); }, delay);
+}
+async function refreshServerPlanEntitlement(opts) {
+  // 還沒登入（或登入狀態還沒讀出來）：不問。登入好了 munea:auth-state 會再叫一次。
   if (!isLoggedIn()) return null;
-  const result = await brainPost('/entitlements', { action: 'load' });
-  if (result && typeof result === 'object') {
-    CREDIT_META.subscription = (result.billing && result.billing.subscription) || null;
+  const uid = planAskUserId();
+  if (PLAN_ASK.inFlight && PLAN_ASK.inFlightFor === uid) {
+    if (!(opts && opts.fresh)) return PLAN_ASK.inFlight;   // 同一個人正在問：不重複送
+    // 剛買完、剛輸入開通碼：路上那一次可能是「變更之前」送出去的，等它回來後一定要再問一次新的
+    try { await PLAN_ASK.inFlight; } catch (e) {}
+    if (!isLoggedIn() || planAskUserId() !== uid) return null;
   }
-  renderSubscriptionEndDate(result && result.billing && result.billing.subscription);
-  const plan = result && result.billing && result.billing.activePlan;
-  if (!['free', 'plus', 'pro'].includes(plan)) return result;
-  try { localStorage.setItem('munea.plan', plan); } catch (e) {}
-  try { renderPlanState(); renderFcRoster(); } catch (e) {}
-  return result;
+  const ask = (async () => {
+    const result = await brainPost('/entitlements', { action: 'load' });
+    const plan = result && result.billing && result.billing.activePlan;
+    if (!['free', 'plus', 'pro'].includes(plan)) {
+      if (isLoggedIn()) schedulePlanRetry();
+      return null;
+    }
+    if (planAskUserId() !== uid) return null;   // 等回覆的時候換人了：不拿上一個人的方案蓋過去
+    PLAN_ASK.okAt = Date.now();
+    PLAN_ASK.okFor = uid;
+    PLAN_ASK.retries = 0;
+    if (PLAN_ASK.timer) { clearTimeout(PLAN_ASK.timer); PLAN_ASK.timer = null; }
+    CREDIT_META.subscription = result.billing.subscription || null;
+    renderSubscriptionEndDate(result.billing.subscription);
+    let before = '';
+    try { before = localStorage.getItem('munea.plan') || 'free'; localStorage.setItem('munea.plan', plan); } catch (e) {}
+    // 方案變了，分鐘一定也跟著變（月額發下來了，或到期收回了）。手上那個月額數字是舊方案的：
+    // 先收起來（方案卡那行先空著），並馬上再問一次分鐘——不然會出現「已經是 Pro、這個月還剩 0 分鐘」。
+    if (plan !== before) {
+      CREDIT_META.includedMonthly = null;
+      try { saveCreditSnap(); } catch (e) {}
+      try { void refreshServerCredits(); } catch (e) {}
+    }
+    try { if (window.__muneaRenderPlanState) window.__muneaRenderPlanState(); } catch (e) {}
+    try { renderFreeMemberBadge(); } catch (e) {}   // 首頁右上角的「免費」標籤也照新方案收起來或露出來
+    // 家人名單（人數上限跟著方案）只在方案真的變了才重畫：這支每次回到前景都會跑，不去動正在看的名單
+    if (plan !== before) { try { if (window.__muneaAfterCircleSync) window.__muneaAfterCircleSync(); } catch (e) {} }
+    return result;
+  })();
+  PLAN_ASK.inFlight = ask;
+  PLAN_ASK.inFlightFor = uid;
+  try { return await ask; }
+  finally { if (PLAN_ASK.inFlight === ask) { PLAN_ASK.inFlight = null; PLAN_ASK.inFlightFor = ''; } }
 }
 
 // 機構開通碼視窗（web/src/seat-code.js，一般程式、看不到這個模組裡的東西）要用的工具借給它：
@@ -1277,7 +1401,7 @@ window.__muneaSeatCodeBridge = {
   isLoggedIn,
   requireLogin,
   track: trackProductEvent,
-  refreshPlan: refreshServerPlanEntitlement,
+  refreshPlan: () => refreshMembershipFromServer(),   // 開通後方案與分鐘一起重讀
 };
 // 機構照護模式同意開關（web/src/org-consent.js）要用的工具，同樣借給它；查與改的流程都在那支裡。
 window.__muneaOrgConsentBridge = {
@@ -1326,9 +1450,11 @@ async function routineRemindersPost(body) {
   const ctrl = new AbortController();
   const to = setTimeout(() => ctrl.abort(), 6000);
   try {
+    const headers = await muneaAuthHeaders({ 'Content-Type': 'application/json' });
+    if (brainRequestWouldBeRejected('/routine-reminders', headers)) return null;
     const r = await fetch(brainURL('/routine-reminders'), {
       method: 'POST',
-      headers: await muneaAuthHeaders({ 'Content-Type': 'application/json' }),
+      headers,
       body: JSON.stringify(body || {}),
       signal: ctrl.signal
     });
@@ -3319,7 +3445,7 @@ function getLiveVoiceUrl() {
     const cfg = developerConfig();
     if (isDeveloperBypassAllowed() && cfg.voiceUrl) return String(cfg.voiceUrl);
   } catch (e) {}
-  try { const u = localStorage.getItem('munea.liveVoiceUrl'); if (u !== null) return u; } catch (e) {}
+  try { const u = devShortcutsAllowed() ? localStorage.getItem('munea.liveVoiceUrl') : null; if (u !== null) return u; } catch (e) {}
   return LIVE_VOICE_URL_DEFAULT;
 }
 // ===== 撥號前連線暖身 · 第一階段（2026-07-16 Edward「撥號前暖機 接續推進」）=====
@@ -3386,7 +3512,7 @@ function getAvatarUrl() {
   }
   if (!remoteFaceEnabled()) return '';
   try {
-    const raw = localStorage.getItem('munea.avatarUrl');
+    const raw = devShortcutsAllowed() ? localStorage.getItem('munea.avatarUrl') : null;
     if (raw !== null) {
       const u = raw.replace(/\/$/, '');
       // 舊版曾把臨時 GLOWS 門牌寫進 localStorage；升版後要自動回到新主卡。
@@ -3596,17 +3722,11 @@ const Avatar = {
     try {
       // 連線路線（7/9 手機實測補強）：家用網路直連即可；手機行動網路（5G/4G）常要走「中繼站」轉一手
       // 中繼＝公開測試中繼（正式上線換自家帳號的中繼、一行換）；munea.avatarRelay=1 可強制全走中繼（診斷用）
+      // 2026-12-02（資安檢測 F1）：App 裡不再放任何中繼站帳密。中繼站一律用總機發的臨時帳密
+      // （每通 2 分鐘有效，CallControl.active.ice_servers）；總機沒發就只剩直連。
+      // 擬真臉重啟時的做法寫在 docs/擬真人臉-技術架構保留文件-2026-10-28.md「中繼站」一節。
       const legacyIceServers = [
         { urls: 'stun:stun.l.google.com:19302' },
-        // 自架可靠中繼站（GCP coturn · 34.81.102.52 · 2026-07-10 Edward 選 B、已實測能轉接）——手機行動網路優先走這台、穩
-        { urls: ['turn:34.81.102.52:3478?transport=udp', 'turn:34.81.102.52:3478?transport=tcp'],
-          username: 'muneaturn', credential: 'munea-turn-a7k2q' },
-        // 443 偽裝門（2026-07-11 治「第一通線路 failed」）：走大家都不擋的 443 端口——雲端側開門後生效、開之前這兩條只是白試一下無害
-        { urls: ['turn:34.81.102.52:443?transport=tcp', 'turn:34.81.102.52:443?transport=udp'],
-          username: 'muneaturn', credential: 'munea-turn-a7k2q' },
-        // 免費公用中繼＝備援（自架的萬一掛了還有得用）
-        { urls: ['turn:openrelay.metered.ca:80', 'turn:openrelay.metered.ca:443', 'turn:openrelay.metered.ca:443?transport=tcp'],
-          username: 'openrelayproject', credential: 'openrelayproject' },
       ];
       const leaseIceServers = CallControl.active && CallControl.active.ice_servers;
       const iceServers = Array.isArray(leaseIceServers) && leaseIceServers.length ? leaseIceServers : legacyIceServers;
@@ -4531,20 +4651,8 @@ const LiveVoice = {
     return ok;
   },
   nudge(level) { try { if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify({ type: 'nudge', level: level || 1 })); } catch (e) {} },   // 使用者一直沒講話 → 請 AI 溫柔提醒（省點 · Edward 2026-07-10）
-  // 掛斷時把整通對話送去萃取長期記憶（讓「聊聊」講的也記得住 · Edward 2026-07-10）——跟文字聊天同一條記憶入口
-  saveMemory() {
-    try {
-      const t = (this._transcript || []).filter(x => x && (x.text || '').trim());
-      if (t.length < 2) return;   // 至少一來一往才值得記
-      brainPost('/butler/post-turn', {
-        history: t.slice(-24),
-        char: currentChar,
-        companionProfile: savedCompanionProfile,
-        sessionId: activeChatSessionId,
-        ...authAnalyticsContext(),
-      });
-    } catch (e) {}
-  },
+  // 通話記憶由語音機收線時代存（#788 起等到存完）。App 掛斷不再自己送一份——同一通存兩次，
+  // 而且 App 這份只有內部一行摘要。舊版 App 仍會送 /butler/post-turn，後端照收、照對帳。
   _f2i(f) { const b = new Int16Array(f.length); for (let i = 0; i < f.length; i++) { let s = Math.max(-1, Math.min(1, f[i])); b[i] = s < 0 ? s * 0x8000 : s * 0x7fff; } return b; },
   _down(buf, inR, outR) { if (outR >= inR) return buf; const r = inR / outR, len = Math.round(buf.length / r), o = new Float32Array(len); let i = 0, j = 0; while (j < len) { const n = Math.round((j + 1) * r); let s = 0, c = 0; for (; i < n && i < buf.length; i++) { s += buf[i]; c++; } o[j++] = c ? s / c : 0; } return o; },
   _toSpeaking() { if (this.speaking) return; this.speaking = true; if (this.onSpeak) this.onSpeak(); },
@@ -5115,7 +5223,6 @@ const LiveVoice = {
     // 真正接通（markConnected）之後會立刻開麥，不再等她把招呼講完（2026-08-08）。
     this.micOpen = false; this._openMicAfterGreet = false;
     this._topicSaved = false; this._userBuf = '';   // 每通電話重新抓「你聊了什麼」
-    this._transcript = []; this._userTurn = '';   // 每通電話重新累積聊天記錄（掛斷送去萃取長期記憶）
     this._playoutUntil = 0; this._newAvatarTurn = true; this._micPackets = 0; this._micRebuilds = 0; this._silentKeepaliveAt = 0;
     this._playbackTurn = 0; this._playbackUnderruns = 0; this._turnHasScheduledAudio = false;
     this._voiceTurnId = 0; this._localVoiceTurnId = 0; this._lastHumanVoiceAt = 0;
@@ -5320,7 +5427,6 @@ const LiveVoice = {
             if (o.type === 'caption' && o.who === 'user' && o.text) {
               this._ackUserSpeech();
               if (!this._firstUserCaptionRecorded) { this._firstUserCaptionRecorded = true; voiceCallMark('asr_first_caption', 'pass'); }
-              this._userTurn = (this._userTurn || '') + o.text;   // 累積「這輪你說的話」→ 掛斷時送去萃取長期記憶（讓聊聊講的也記得住 · Edward 2026-07-10）
               if (!this._topicSaved) {
                 // 首頁「記得你說…」的在地記憶：抓這通電話你說的第一句話
                 this._userBuf = (this._userBuf || '') + o.text;
@@ -5336,14 +5442,6 @@ const LiveVoice = {
               const interruptedTurn = !!this._dropAssistantAudio;
               this._dropAssistantAudio = false;
               this._resetBargeInDetector();
-              // 把這一輪（你說的＋她回的）存進聊天記錄 → 掛斷時送去萃取長期記憶
-              try { if (!interruptedTurn) {
-                if (!this._transcript) this._transcript = [];
-                const ut = (this._userTurn || '').trim(), nt = (this._capBuf || '').trim();
-                if (ut) this._transcript.push({ role: 'user', text: ut });
-                if (nt) this._transcript.push({ role: 'assistant', text: nt });
-                this._userTurn = '';
-              } } catch (eT) {}
               if (interruptedTurn) Avatar.reset();
               else if (!this._faceDirect) Avatar.finish(); // direct route 由 Voice 在最後 PCM 後送 finish，避免跨 WS 亂序
               if (!interruptedTurn && this._slFallbackAfterTurn) this._scheduleSameLineBoundaryFallback();
@@ -5859,7 +5957,8 @@ function setCallToggle(connected) {
   setCallPreflightPending(false);
   try { CallKeepAwake.sync(); } catch (e) { console.warn('[keepAwake]', e); }
   const _b0 = $('#callToggle'); if (_b0) _b0.classList.remove('dialing');
-  // 在線狀態：撥通前「未在線」（灰點）、撥通後「在線」（綠點呼吸）
+  // 在線狀態：撥通前「隨時可以聊」（靜止綠點）、撥通後「通話中」（綠點呼吸）
+  // 2026-12-02：以前寫「未在線」＋灰點，長輩會以為寧寧不在、不能打；其實按下去隨時都能聊。
   const fn = document.querySelector('.face-name');
   if (fn) {
     fn.classList.toggle('off', !connected);
@@ -6125,8 +6224,6 @@ function completeChatSession(reason = 'ended') {
     turnCount: activeChatTurnCount,
     meaningful: durationMs >= 60000 || activeChatTurnCount >= 3,
   });
-  // 掛斷 → 把這通聊聊的對話送去萃取長期記憶（讓聊聊講的也記得住 · Edward 2026-07-10）
-  try { if (typeof LiveVoice !== 'undefined' && LiveVoice.saveMemory) LiveVoice.saveMemory(); } catch (e) {}
   activeChatSessionId = null;
   activeChatStartedAt = 0;
   activeChatTurnCount = 0;
@@ -6438,6 +6535,8 @@ function openAuthSheet() {
   const sheet = $('#authSheet');
   if (!sheet) return;
   localizeAuthTerms();
+  // 每次打開都重新判斷一次：萬一手機上的登入外掛比畫面晚一步準備好，開機那次會誤藏 Apple 鍵。
+  try { syncAuthProviderButtons(); } catch (e) {}
   sheet.classList.add('show');
   sheet.setAttribute('aria-hidden', 'false');
   setAuthMessage('');
@@ -6573,6 +6672,12 @@ function syncAccountScopedCaches(state) {
     try { if (typeof renderDailyTasks === 'function') renderDailyTasks(); } catch (e2) {}
     try { if (typeof renderCareCarousel === 'function') renderCareCarousel(); } catch (e2) {}
     try { if (typeof renderPoints === 'function') renderPoints(); } catch (e2) {}
+    // 狀態頁：上一個人的觀察那句話存在記憶體裡，本機清掉了它還在——一併收掉並照現在（已清空）的本機資料重畫
+    // （心情、健康數字、用藥卡都重讀，不留上一個人的字在畫面上）。
+    try { window.__muneaObsReal = ''; if (typeof window.__muneaRefreshMedicationUi === 'function') window.__muneaRefreshMedicationUi(); } catch (e2) {}
+    // 家人頁也一樣：名單、全家狀態、活動牆都照現在（已清空）的本機資料重畫，不留上一個人的家人與活動在畫面上。
+    try { if (typeof window.__muneaAfterCircleSync === 'function') window.__muneaAfterCircleSync(); } catch (e2) {}
+    try { if (typeof window.__muneaRepaintActs === 'function') window.__muneaRepaintActs(); } catch (e2) {}
     // 原生端（iOS/Android）已排的用藥／回診／行程本機提醒也要跟著取消——否則上一個人的
     // 提醒還是會在這台裝置上跳出來（sync() 會用現在（已清空）的本機資料重新計算待排清單）。
     try { if (window.MuneaNotify && typeof window.MuneaNotify.sync === 'function') window.MuneaNotify.sync(); } catch (e2) {}
@@ -6602,6 +6707,14 @@ function updateAuthUI() {
   // 剛登入完就去看有沒有人留話給他——不必等他自己切分頁（登出時這支會把卡片收乾淨）
   try { syncHomeFamilyRelay(); } catch (e) {}
   renderAiDiagnostics();
+}
+// Android 沒有 Apple 登入這條路（見 auth.js appleSignInAvailable）：按了只會失敗的鍵不要給。
+function syncAuthProviderButtons() {
+  const appleBtn = $('#authAppleBtn');
+  if (!appleBtn) return;
+  const auth = window.MuneaAuth;
+  const available = !(auth && typeof auth.appleSignInAvailable === 'function') || auth.appleSignInAvailable();
+  appleBtn.hidden = !available;
 }
 async function signInWithAuthProvider(provider) {
   // 7/9 正式化：沒設定好就老實說、不再假裝登入成功
@@ -6677,6 +6790,7 @@ function setupAuthControls() {
   });
   if ($('#authCloseBtn')) $('#authCloseBtn').addEventListener('click', closeAuthSheet);
   if ($('#authAppleBtn')) $('#authAppleBtn').addEventListener('click', () => signInWithAuthProvider('apple'));
+  syncAuthProviderButtons();
   if ($('#authGoogleBtn')) $('#authGoogleBtn').addEventListener('click', () => signInWithAuthProvider('google'));
   if ($('#authDeveloperBtn')) $('#authDeveloperBtn').addEventListener('click', signInDeveloperMode);
   const sheet = $('#authSheet');
@@ -7349,7 +7463,9 @@ function myMoodToday() {
 }
 // Apple 健康的完整摘要 → 狀態頁「今天」的真數值（原生端 health.js 讀到後呼叫）
 // s = { available, steps, hr, spo2, bpSys, bpDia, sleepHours }；缺哪項就不動哪項（示範值留著、不清空）
-window.__muneaSetHealth = function (s) {
+// opts.paintOnly：只畫畫面（數字、標籤、觀察那句話），不做後面的安全通知與數據記帳——
+// 給「開 App 先照今天上次讀到的畫」用（見下方 __muneaRestoreHealthObs），同一份資料不重複通知家人、不重複上傳。
+window.__muneaSetHealth = function (s, opts) {
   if (!s || s.available === false) return;
   const num = v => (typeof v === 'number' && isFinite(v) && v > 0) ? v : null;
   const put = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
@@ -7405,6 +7521,7 @@ window.__muneaSetHealth = function (s) {
       : muneaT('health.obsAllGood', '今天{metrics}，整體狀態不錯。{cheer}，想出門走走我陪你。', { metrics: metricsLine, cheer: '<span style="color:#8FD4CC;font-weight:700">' + muneaT('health.obsKeepItUp', '保持這個節奏就很好') + '</span>' });
     window.__muneaObsReal = obs.innerHTML;   // 真觀察已寫：分頁切換不得用預設蓋掉
   }
+  if (opts && opts.paintOnly) return;
   // 安全通知（真的動）：數據掉出危險範圍 → 寫進家人動態（雲端同步、家人打開沐寧就看到）；同類 6 小時最多一次
   try {
     const danger = [];
@@ -7435,6 +7552,19 @@ window.__muneaSetHealth = function (s) {
     if (sleep) cur.sleepHours = Math.round(sleep * 10) / 10;
     if (steps) cur.steps = Math.round(steps);
     mergeHealthHistory([Object.assign({ date: day }, cur)]);
+  } catch (e) {}
+};
+// 狀態頁「○○的觀察」那句話：重開 App 時先照今天上次讀到的 Apple 健康寫（2026-11-26 Edward：
+// 「狀態頁一點進去先是舊的樣子，過幾秒才換成新的」）。原本這句只存在記憶體裡，每次重開都要等
+// 這次讀完（好幾秒）才出現，中間先露「今天讀到的都整理在這裡了」再跳。
+// 資料來源 mmTodaySummary()（index.html）：只拿今天的、要連著 Apple 健康；登出／換帳號會被帳號清理清掉。
+// 等翻譯就緒才寫：這句存成畫好的字，太早寫會把中文版留給日文／英文使用者。
+window.__muneaRestoreHealthObs = function () {
+  try {
+    if (window.__muneaObsReal) return;
+    if (!(window.MuneaI18n && window.MuneaI18n.initialized)) return;
+    const s = typeof window.mmTodaySummary === 'function' ? window.mmTodaySummary() : null;
+    if (s) window.__muneaSetHealth(s, { paintOnly: true });
   } catch (e) {}
 };
 function renderMedList() { renderMedSlots(); }
@@ -7680,7 +7810,56 @@ function resetCreditMeta() {
   CREDIT_META.allowance = null;
   CREDIT_META.familyShare = null;
   CREDIT_META.includedMonthly = null;
+  CREDIT_META.purchased = null;
   CREDIT_META.subscription = null;
+  _creditFromSnap = false;
+}
+// 2026-11-26 Edward：「頁面不應該剛點進去是舊設計、過幾秒才換新設計」。
+// 分鐘資訊要等 /credits/balance 回來（幾秒），這段時間方案卡以前會先露出舊排法再跳。
+// 改成：每次伺服器回來就把這幾個欄位記在手機上（記帳號 id），下次開 App 先用上次的畫，伺服器回來只更新數字。
+// 只有本人看得到自己的分鐘；登出就刪；換成別的帳號登入時 id 對不上就不用。
+const CREDIT_SNAP_KEY = 'munea.creditSnap.v1';
+const CREDIT_SNAP_DROP_EVENTS = ['SIGNED_OUT', 'SESSION_REJECTED', 'DEV_SESSION_REJECTED'];
+let _creditFromSnap = false;   // 畫面上的分鐘是不是手機上的快照（伺服器還沒回）
+function saveCreditSnap() {
+  try {
+    const uid = authState().userId;
+    if (!uid) return;
+    localStorage.setItem(CREDIT_SNAP_KEY, JSON.stringify({
+      uid, allowance: CREDIT_META.allowance, includedMonthly: CREDIT_META.includedMonthly, purchased: CREDIT_META.purchased,
+      // 訂閱只留畫面用得到的兩格（狀態、到期日）；產品編號、蘋果交易編號不放在手機的快照裡
+      subscription: CREDIT_META.subscription && typeof CREDIT_META.subscription === 'object'
+        ? { status: CREDIT_META.subscription.status || null, expiresAt: CREDIT_META.subscription.expiresAt || null }
+        : null,
+      // 主機上次說的合計分鐘。開 App 主機還沒回之前先用它，不用手機自己加減出來的數字
+      //（那個算法是「方案月額－本機記的已用＋本機累計買過」，後台發的、別台手機用掉的都不知道）。
+      total: Number.isFinite(POINTS.serverRemaining) ? POINTS.serverRemaining : null,
+    }));
+  } catch (e) {}
+}
+function clearCreditSnap() { try { localStorage.removeItem(CREDIT_SNAP_KEY); } catch (e) {} }
+// 開 App 還在讀登入（INITIAL）時也先用：快照只有登出才刪，所以這時手機上的快照一定是上一個登入的人自己的。
+// 讀到登入結果後再比一次帳號 id，不同人就丟掉。
+function restoreCreditSnap() {
+  try {
+    const st = authState();
+    const known = st && st.status === 'signed-in' && st.userId;
+    const booting = st && st.status === 'guest' && st.event === 'INITIAL';
+    if (!known && !booting) return false;
+    const snap = JSON.parse(localStorage.getItem(CREDIT_SNAP_KEY) || 'null');
+    if (!snap || typeof snap !== 'object') return false;
+    if (known && snap.uid !== st.userId) { clearCreditSnap(); resetCreditMeta(); return false; }
+    if (CREDIT_META.allowance === null && snap.allowance && typeof snap.allowance === 'object') CREDIT_META.allowance = snap.allowance;
+    // 快照裡是 null＝當時就不知道月額剩多少；不能還原成 0（Number(null) 是 0，畫面會寫「這個月還剩 0 分鐘」）
+    if (CREDIT_META.includedMonthly === null && snap.includedMonthly !== undefined && snap.includedMonthly !== null) CREDIT_META.includedMonthly = muneaNonNegInt(snap.includedMonthly);
+    if (CREDIT_META.purchased === null && typeof snap.purchased === 'number') CREDIT_META.purchased = muneaNonNegInt(snap.purchased);
+    if (CREDIT_META.subscription === null && snap.subscription && typeof snap.subscription === 'object') CREDIT_META.subscription = snap.subscription;
+    if (!Number.isFinite(POINTS.serverRemaining) && typeof snap.total === 'number' && Number.isFinite(snap.total)) {
+      POINTS.serverRemaining = Math.max(0, snap.total);
+    }
+    _creditFromSnap = true;
+    return true;
+  } catch (e) { return false; }
 }
 function muneaNonNegInt(value) {
   const n = Number(value);
@@ -7859,27 +8038,63 @@ function renderPoints() {
   refreshLowState();
 }
 
-async function refreshServerCredits() {
-  if (!isLoggedIn()) return null;
-  const result = await brainPost('/credits/balance', {});
-  if (result && typeof result === 'object') {
-    CREDIT_META.allowance = result.allowance && typeof result.allowance === 'object' ? result.allowance : null;
-    CREDIT_META.familyShare = result.familyShare && typeof result.familyShare === 'object' ? result.familyShare : null;
-    const included = result.walletSummary && result.walletSummary.includedMonthly;
-    CREDIT_META.includedMonthly = included === null || included === undefined || included === ''
-      ? null
-      : muneaNonNegInt(included);
-  }
-  const rawTotal = result && result.walletSummary && result.walletSummary.total;
+// 主機給的錢包摘要（月額剩多少、加買剩多少、合計）→ 寫進畫面用的那幾個數字。
+// 兩個來源走同一支：/credits/balance 的回答，以及買完當下主機驗證通過時順手帶回來的那份
+// （2026-12-04：以前買完只改手機上的累計數、不看主機帶回來的，畫面上的分鐘要等下次回到前景才變）。
+// 回傳 true＝有拿到合計並且套上了。
+function applyServerWalletSummary(summary) {
+  if (!summary || typeof summary !== 'object') return false;
+  const included = summary.includedMonthly;
+  CREDIT_META.includedMonthly = included === null || included === undefined || included === ''
+    ? null
+    : muneaNonNegInt(included);
+  // 加買的分鐘（不會過期、月額用完才扣）：方案卡要另外寫一行，不然買了在設定頁看不到
+  const bought = summary.purchased;
+  CREDIT_META.purchased = bought === null || bought === undefined || bought === '' ? null : muneaNonNegInt(bought);
+  const rawTotal = summary.total;
   const total = Number(rawTotal);
-  if (rawTotal !== null && rawTotal !== undefined && rawTotal !== '' && Number.isFinite(total)) {
-    POINTS.serverRemaining = Math.max(0, total);
-    renderPoints();
-  }
+  const hasTotal = rawTotal !== null && rawTotal !== undefined && rawTotal !== '' && Number.isFinite(total);
+  if (hasTotal) POINTS.serverRemaining = Math.max(0, total);
+  _creditFromSnap = false;
+  saveCreditSnap();
+  return hasTotal;
+}
+function renderAfterCreditChange() {
+  try { renderPoints(); } catch (e) {}
   try { if (window.__muneaRenderPlanCard) window.__muneaRenderPlanCard(); } catch (e) {}
   try { if (window.__muneaRenderTopUpLeft) window.__muneaRenderTopUpLeft(); } catch (e) {}
   try { if (window.__muneaRenderCallEndCard) window.__muneaRenderCallEndCard({ fresh: true }); } catch (e) {}
+}
+// 同時送出好幾次時只認「最後送出的那一次」：先送的回得慢，不能拿舊答案蓋掉新答案
+// （例：開 App 問了一次還沒回，使用者買了分鐘又問一次——慢回來的那個是買之前的數字）。
+let _creditAskSeq = 0;
+async function refreshServerCredits() {
+  if (!isLoggedIn()) return null;
+  const seq = ++_creditAskSeq;
+  const uid = planAskUserId();
+  const result = await brainPost('/credits/balance', {});
+  if (seq !== _creditAskSeq || planAskUserId() !== uid) return result;   // 有更新的一次在路上，或等回覆時換人了
+  if (result && typeof result === 'object') {
+    CREDIT_META.allowance = result.allowance && typeof result.allowance === 'object' ? result.allowance : null;
+    CREDIT_META.familyShare = result.familyShare && typeof result.familyShare === 'object' ? result.familyShare : null;
+    if (!applyServerWalletSummary(result.walletSummary)) {
+      // 主機沒帶錢包摘要：月額那格照舊當作「不知道」，其餘（免費額度等）仍要記下來
+      if (!result.walletSummary) CREDIT_META.includedMonthly = null;
+      _creditFromSnap = false;
+      saveCreditSnap();
+    }
+  }
+  renderAfterCreditChange();
   return result;
+}
+// 會員身分或分鐘剛變（買了、恢復了、輸入開通碼了）：方案與分鐘「一起」向主機問回來。
+// 以前各問各的——買完只問方案、開通碼只問方案——畫面會出現「已經是 Pro、這個月還剩 0 分鐘」。
+function refreshMembershipFromServer() {
+  let plan = null;
+  let credits = null;
+  try { plan = refreshServerPlanEntitlement({ fresh: true }); } catch (e) {}
+  try { credits = refreshServerCredits(); } catch (e) {}
+  return Promise.all([Promise.resolve(plan).catch(() => null), Promise.resolve(credits).catch(() => null)]);
 }
 
 let _callTimerInt = null, _callSec = 0;
@@ -8029,7 +8244,7 @@ function setCaption(text, hint) {
     box.className = 'face-caption-box';
     document.getElementById('chat')?.appendChild(box);
   }
-  box.innerHTML = text + (hint ? '<small>' + hint + '</small>' : '');
+  box.innerHTML = muneaEscapeHtml(text) + (hint ? '<small>' + muneaEscapeHtml(hint) + '</small>' : '');   // 逐字稿與提示都是純文字：一律跳脫（2026-12-02）
 }
 
 let _toastTimer = null;
@@ -8089,6 +8304,7 @@ function syncPush(key, value) {
       _syncPushBodies.delete(key);
       if (!pendingBody) return;
       muneaAuthHeaders({ 'Content-Type': 'application/json' }).then(headers => {
+        if (brainRequestWouldBeRejected('/family/state', headers)) return;
         fetch(brainURL('/family/state'), { method: 'POST', headers, body: pendingBody })
           .then(response => {
             if (response.ok) { _syncPushLastSent.set(key, { body: pendingBody, at: Date.now() }); return; }
@@ -8110,7 +8326,9 @@ function syncPullAll(options) {
   if (!opts.force && Date.now() - _syncPullCompletedAt < minIntervalMs) return Promise.resolve();
   _syncPullPromise = (async () => {
    try {
-    const r = await fetch(brainURL('/family/state'), { method: 'POST', headers: await muneaAuthHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ action: 'load', familyGroupId: famGroupId() }) });
+    const pullHeaders = await muneaAuthHeaders({ 'Content-Type': 'application/json' });
+    if (brainRequestWouldBeRejected('/family/state', pullHeaders)) return;
+    const r = await fetch(brainURL('/family/state'), { method: 'POST', headers: pullHeaders, body: JSON.stringify({ action: 'load', familyGroupId: famGroupId() }) });
     if (!r.ok) return;
     const st = (await r.json()).state || {};
     const map = { activities: 'munea.activities', familyFeed: 'munea.familyFeed2', meds: 'munea.meds', visit: 'munea.visit', visits: 'munea.visits', routine: 'munea.routine', vitals: 'munea.famVitals' };
@@ -8452,10 +8670,10 @@ function renderCareCarousel() {
   body.innerHTML = items.map((it, i) =>
     '<div class="care-item' + (i === 0 ? ' on' : '') + '" data-k="' + it.k + '">' +
     '<span class="care-ico ' + it.tone + '">' + CARE_ICONS[it.icon] + '</span>' +
-    '<div class="care-txt"><p>' + it.title + '</p>' + (it.sub ? '<small>' + it.sub + '</small>' : '') +
+    '<div class="care-txt"><p>' + muneaEscapeHtml(it.title) + '</p>' + (it.sub ? '<small>' + muneaEscapeHtml(it.sub) + '</small>' : '') +
     (typeof it.feedIdx === 'number' && it.feedIdx > -1 ? '<div class="care-mod"><button type="button" class="care-mod-btn" data-remove="' + it.feedIdx + '">' + careLabels.remove + '</button><button type="button" class="care-mod-btn" data-report="' + it.feedIdx + '">' + careLabels.report + '</button></div>' : '') +
     '</div>' +
-    (it.btn ? '<button type="button" class="care-btn" data-go="' + it.k + '">' + it.btn + '</button>' : '') +
+    (it.btn ? '<button type="button" class="care-btn" data-go="' + muneaEscapeHtml(it.k) + '">' + muneaEscapeHtml(it.btn) + '</button>' : '') +
     '</div>').join('');
   dots.innerHTML = items.map((_, i) => '<i class="' + (i === 0 ? 'on' : '') + '"></i>').join('');
   _careIdx = 0;
@@ -8822,7 +9040,9 @@ const MOOD_ZH2KEY = {
 async function loadMoodWeekReal() {
   try {
     // 2026-11-17：這支以前只帶 Content-Type、沒帶通行碼也沒帶登入證，正式環境每次都被後端薄門擋（403）。
-    const r = await fetch(brainURL('/wellbeing/trend'), { method: 'POST', headers: await muneaAuthHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ days: 7 }) });
+    const trendHeaders = await muneaAuthHeaders({ 'Content-Type': 'application/json' });
+    if (brainRequestWouldBeRejected('/wellbeing/trend', trendHeaders)) return null;
+    const r = await fetch(brainURL('/wellbeing/trend'), { method: 'POST', headers: trendHeaders, body: JSON.stringify({ days: 7 }) });
     if (!r.ok) return null;
     const d = await r.json();
     const daily = d.daily || [];
@@ -8881,6 +9101,15 @@ function renderMoodWeek() {
         '還沒有足夠的紀錄。多聊幾次、或在下面點個心情，這裡就會長出你自己的一週。',
       ))
       + '</div>';
+    // 以前在這裡就 return、下面那段「抓真的」永遠跑不到——有紀錄的人也一直看到「還沒有足夠的紀錄」
+    // （11/17 體檢查到、12/8 複查仍在）。沒登入不抓；抓到滿三天才換上去。
+    try {
+      if (isLoggedIn()) {
+        fetchMoodWeekOnce().then(real => {
+          if (real && real.length >= 3 && MOOD_WEEK === MOOD_WEEK_DEMO) { MOOD_WEEK = real; renderMoodWeek(); }
+        }).catch(() => {});
+      }
+    } catch (e) {}
     return;
   }
   wrap.innerHTML = MOOD_WEEK.map((day, i) => {
@@ -8911,7 +9140,7 @@ function showMoodDay(i) {
   const box = $('#moodDayDetail');
   if (!box || !day) return;
   box.innerHTML = '<div class="dd-date">' + muneaT('mood.dayChatsCount', '{day} · 聊了 {count} 次', { day: moodDayLabel(day.d), count: day.chats.length }) + '</div>' +
-    day.chats.map(c => '<div class="dd-row">' + moodFaceSvg(c.m, 19) + '<span>' + (typeof c.t === 'function' ? c.t() : c.t) + '</span></div>').join('');
+    day.chats.map(c => '<div class="dd-row">' + moodFaceSvg(c.m, 19) + '<span>' + muneaEscapeHtml(typeof c.t === 'function' ? c.t() : c.t) + '</span></div>').join('');
 }
 const MOOD_DAY_LINES = {
   happy: () => muneaT('mood.dayHappy', '那天聊得很開心，聲音都亮亮的'),
@@ -9509,9 +9738,10 @@ function setupCriticalConsentControls() {
 document.addEventListener('DOMContentLoaded', setupCriticalConsentControls);
 
 function init() {
-  if (new URLSearchParams(location.search).get('debug')) document.body.classList.add('debug');
   // 體驗捷徑：網址帶 ?voiceUrl= / ?avatarUrl= → 寫進本機設定後生效（一鍵體驗 bat 用）
-  try {
+  // 上架的 App 不認任何網址捷徑（devShortcutsAllowed，資安檢測 F4）
+  if (devShortcutsAllowed()) try {
+    if (new URLSearchParams(location.search).get('debug')) document.body.classList.add('debug');
     const _q = new URLSearchParams(location.search);
     if (_q.get('voiceUrl') !== null) localStorage.setItem('munea.liveVoiceUrl', _q.get('voiceUrl'));
     if (_q.get('avatarUrl') !== null) localStorage.setItem('munea.avatarUrl', _q.get('avatarUrl'));
@@ -9558,10 +9788,13 @@ function init() {
       // 原本只有「完全關掉 App 再開」「換帳號」「點進管理方案」這三種時機才問伺服器，
       // 所以後台改了方案、手機切回來卻還是舊身分——顯示的是本機記著的值，它根本沒問過。
       // 30 秒節流，避免切來切去一直打。
+      // 方案那一題的 30 秒只算「真的問到」的那一次（2026-12-04）：上一次被跳過或沒問到，回來就再問。
+      if (!planConfirmedRecently(30000)) {
+        try { void refreshServerPlanEntitlement(); } catch (e) {}
+      }
       const now = Date.now();
       if (now - _lastPlanRecheckAt >= 30000) {
         _lastPlanRecheckAt = now;
-        try { void refreshServerPlanEntitlement(); } catch (e) {}
         try { void refreshServerCredits(); } catch (e) {}
       }
     });
@@ -9679,13 +9912,26 @@ function init() {
   setupAiProviderConsentControls();
   if (window.MuneaAuth && typeof window.MuneaAuth.init === 'function') {
     const authInit = window.MuneaAuth.init();
-    if (authInit && typeof authInit.then === 'function') authInit.then(updateAuthUI).catch(updateAuthUI);
+    // 登入結果出來後方案卡也要重畫一次：開 App 時可能先用了快照，得照真正的登入結果收回或保留
+    const afterAuth = () => { updateAuthUI(); try { if (window.__muneaRenderPlanCard) window.__muneaRenderPlanCard(); } catch (e) {} };
+    // 用藥卡開 App 時先照「上次登入的人」那份畫（medication.js）；登入狀態確認完其實沒登入（過期、被登出）就換回訪客那份。
+    // 有登入的那條由下面 munea:auth-state 的 configureMedicationService() 接手。
+    const settleMedicationScope = () => {
+      try { if (!isLoggedIn() && window.MuneaMedication && window.MuneaMedication.scope() !== 'guest') configureMedicationService(); } catch (e) {}
+    };
+    if (authInit && typeof authInit.then === 'function') authInit.then(afterAuth).catch(afterAuth).then(settleMedicationScope);
   }
   window.addEventListener('munea:auth-state', e => {
     const detail = e.detail || {};
     updateAuthUI();
     if (detail.status === 'signed-in') {
+      restoreCreditSnap();
+      try { if (window.__muneaRenderPlanCard) window.__muneaRenderPlanCard(); } catch (err) {}
       closeAuthSheet();
+      // 登入狀態讀出來了 → 補問一次方案（2026-12-04）。開 App 那一次通常比登入狀態早，被跳過了；
+      // 以前這裡只補問分鐘數，所以後台改了方案、完全重開 App 還是舊的。
+      // 開 App 時這個事件常連來兩次（讀出登入狀態、驗完登入證各一次）：30 秒內同一個人已經問到就不重問。
+      if (!planConfirmedRecently(30000)) void refreshServerPlanEntitlement();
       syncAccountBootstrap('create', { reason: 'auth_signed_in', force: true })
         .then(result => { if (result && result.ok) refreshServerCredits(); return syncPersonProfileCloud(); })
         .then(() => { maybeShowFirstRunProfilePrompt(); renderFreeMemberBadge(); })
@@ -9693,6 +9939,7 @@ function init() {
     } else {
       POINTS.serverRemaining = null;
       resetCreditMeta();
+      if (CREDIT_SNAP_DROP_EVENTS.includes(detail.event)) clearCreditSnap();
       renderPoints();
       try { if (window.__muneaRenderPlanCard) window.__muneaRenderPlanCard(); } catch (e) {}
     }
@@ -10452,7 +10699,8 @@ function init() {
       angry: 'mood.angry',
       upset: 'mood.upset',
     }[m.key];
-    return { key: m.key, label: muneaT(moodKey, MOODS[m.key].label()) };
+    // 2026-11-27：家庭帳本可能帶回「昨天」的心情；以前一律寫「今天心情」，看的人會誤會。
+    return { key: m.key, label: muneaT(moodKey, MOODS[m.key].label()), yesterday: m.date !== _todayISO() };
   }
   // 真數據 → 顯示格式（門檻白話跟狀態頁同一套規則）
   function vitalsToDisplay(v) {
@@ -10477,7 +10725,7 @@ function init() {
     const grid = $('#personGrid');
     if (!grid) return;
     const d = vitalsToDisplay(famVitalsFor(p));   // 只認真數據；沒有＝老實說還沒有
-    if (!d) { grid.innerHTML = '<div class="card" style="padding:16px;margin-bottom:16px;font-size:14.5px;color:var(--muted);text-align:center;line-height:1.7">' + muneaT('health.famEmptyHint', '等{name}連上沐寧，健康數據就會出現在這裡', { name: p || muneaT('familyCircle.memberFallback', '家人') }) + '</div>'; return; }
+    if (!d) { grid.innerHTML = '<div class="card" style="padding:16px;margin-bottom:16px;font-size:14.5px;color:var(--muted);text-align:center;line-height:1.7">' + muneaT('health.famEmptyHint', '等{name}連上沐寧，健康數據就會出現在這裡', { name: muneaEscapeHtml(p || muneaT('familyCircle.memberFallback', '家人')) }) + '</div>'; return; }
     if (!d.bp) d.bp = { n: '—', u: '', chip: muneaT('health.notProvided', '未提供'), warn: 0, sub: muneaT('health.noBpFromDevice', '他的裝置還沒帶到血壓') };
     if (!d.hr) d.hr = { n: '—', chip: muneaT('health.notProvided', '未提供'), warn: 0, sub: muneaT('health.noHrFromDevice', '他的裝置還沒帶到心率') };
     if (!d.spo2) d.spo2 = '—';
@@ -10514,7 +10762,11 @@ function init() {
   function renderPersonMood(p) {
     // 7/16 心情真串接：家庭帳本帶回來的「當天粗心情標籤」可以顯示；聊天觀察細節仍留在本人手機、這裡誠實不編
     const mood = famMoodFor(famVitalsFor(p));
-    if ($('#mcTitle')) $('#mcTitle').textContent = mood ? muneaT('mood.todayLooks', '今天心情看起來「{label}」', { label: mood.label }) : muneaT('mood.noObservation', '還沒有觀察');
+    if ($('#mcTitle')) $('#mcTitle').textContent = mood
+      ? (mood.yesterday
+        ? muneaT('mood.yesterdayLooks', '昨天心情看起來「{label}」', { label: mood.label })
+        : muneaT('mood.todayLooks', '今天心情看起來「{label}」', { label: mood.label }))
+      : muneaT('mood.noObservation', '還沒有觀察');
     // 有心情時不再多一句說明（Edward 2026-08-01）：上面那行「今天心情看起來『焦慮』」
     // 本身就講完了，底下再解釋一次「這是從聊天觀察到的、聊什麼留在他手機」只是變長。
     // 沒有心情的空狀態仍要留一句——不然畫面空白，看的人不知道是壞了還是還沒開始用。
@@ -10563,7 +10815,7 @@ function init() {
       else if (familyDay === '昨天') familyDay = muneaT('common.yesterday', '昨天');
       if (!familyDay) familyDay = muneaT('common.recently', '近日');
       const txt = rv
-        ? muneaT('family.status.updatedAt', '數據更新於 {day}', { day: familyDay })
+        ? muneaT('family.status.updatedAt', '數據更新於 {day}', { day: muneaEscapeHtml(familyDay) })
         : muneaT('family.status.waiting', '等他加入連上，就看得到狀態');
       return '<div class="health-row" data-person="' + muneaEscapeHtml(m.name) + '" data-rel="家人" data-init="' + muneaEscapeHtml(famInit(m)) + '" data-tint="' + muneaSafeTint(m.tint, m.name) + '">' +
         '<span class="hr-av"><span class="init-ava ' + muneaSafeTint(m.tint, m.name) + '">' + muneaEscapeHtml(famInit(m)) + '</span></span>' +
@@ -11122,34 +11374,67 @@ function init() {
   function renderPlanCard() {
     const card = $('#planCard');
     if (!card) return;
+    // 開 App 時先用了快照、結果其實沒登入（登入過期／被登出）→ 快照的數字收回，不能留在訪客畫面上
+    const authNow = authState();
+    if (_creditFromSnap && authNow.status !== 'signed-in' && authNow.event !== 'INITIAL') {
+      resetCreditMeta();
+      if (CREDIT_SNAP_DROP_EVENTS.includes(authNow.event)) clearCreditSnap();
+    }
+    if (!CREDIT_META.allowance && CREDIT_META.includedMonthly === null) restoreCreditSnap();
     const plan = circlePlan();
     const a = muneaAllowance();
     const facts = plan === 'free' ? null : planMonthFacts();
-    let mode = 'legacy';
-    if (facts) mode = 'plan';
-    else if (plan === 'free' && a && a.mode === 'free_once' && muneaNonNegInt(a.remaining) !== null) mode = 'free';
+    // 2026-11-26：拿掉「legacy 舊排法」這條退路——它就是 Edward 看到「先舊後新」的那個舊畫面。
+    // 有訂閱（本機記的方案）→ plan；其他 → free。分鐘數還沒到就只空著數字那行。
+    const mode = plan === 'free' ? 'free' : 'plan';
     card.dataset.mode = mode;
     const headTitle = $('#pcHeadTitle');
     const headMeta = $('#pcHeadMeta');
     const big = $('#pcBig');
+    const pending = () => { if (big) { big.replaceChildren(); big.classList.remove('is-note'); delete big.dataset.shown; } };
+    // 付費會員手上另外加買的分鐘：大數字講的是「方案這個月還剩多少」，加買的寫在量條下面一行；沒有就不出現
+    const extra = $('#pcExtra');
+    const boughtLeft = mode === 'plan' && facts ? muneaNonNegInt(CREDIT_META.purchased) : null;
+    if (extra) {
+      if (boughtLeft) {
+        extra.textContent = muneaT('settings.boughtLeft', 'Plus {minutes} extra minutes you bought', {
+          minutes: new Intl.NumberFormat(muneaLocale()).format(boughtLeft),
+        });
+        extra.hidden = false;
+      } else { extra.hidden = true; extra.textContent = ''; }
+    }
     if (mode === 'free') {
       if (headTitle) headTitle.textContent = muneaT('settings.trialTitle', 'Free plan');
       if (headMeta) headMeta.textContent = '';
-      setBigMinutes(big, 'settings.freeLeft', '{minutes} free minutes left', muneaNonNegInt(a.remaining));
-    } else if (mode === 'plan') {
-      const planKey = facts.plan === 'pro' ? 'subscription.planPro' : 'subscription.planPlus';
+      const st = authState();
+      // 免費會員能聊多久＝主機說的合計（登入送的＋手上還留著的加買分鐘）。以前只看登入送的那份，
+      // 訂閱到期降回免費、手上還有加買分鐘的人會看到「還能聊 0 分鐘」，但其實撥得出去（聊聊畫面也寫還有幾分鐘）。
+      const onceLeft = a && a.mode === 'free_once' ? muneaNonNegInt(a.remaining) : null;
+      const totalLeft = st.status === 'signed-in' && Number.isFinite(POINTS.serverRemaining) ? Math.round(POINTS.serverRemaining) : null;
+      const freeLeft = onceLeft === null ? null : Math.max(onceLeft, totalLeft === null ? 0 : totalLeft);
+      if (freeLeft !== null) {
+        if (big) big.classList.remove('is-note');
+        setBigMinutes(big, 'settings.freeLeft', '{minutes} free minutes left', freeLeft);
+      } else if (st.status === 'guest' && st.event !== 'INITIAL') {
+        // 還沒登入：直接講登入送 5 分鐘（跟方案頁同一句）
+        if (big) { big.classList.add('is-note'); big.textContent = muneaT('subscription.freeTrial', 'Sign in and get 5 minutes to try it out.'); delete big.dataset.shown; }
+      } else pending();
+    } else {
+      const shownPlan = facts ? facts.plan : (plan === 'pro' ? 'pro' : 'plus');
+      const planKey = shownPlan === 'pro' ? 'subscription.planPro' : 'subscription.planPlus';
       if (headTitle) headTitle.textContent = muneaT('settings.planName', '{plan} plan', {
-        plan: muneaT(planKey, facts.plan === 'pro' ? 'Pro' : 'Plus'),
+        plan: muneaT(planKey, shownPlan === 'pro' ? 'Pro' : 'Plus'),
       });
-      const renew = muneaShortDate(facts.renewsAt);
+      const renew = facts ? muneaShortDate(facts.renewsAt) : '';
       if (headMeta) headMeta.textContent = renew ? muneaT('settings.renewsOn', 'Renews {date}', { date: renew }) : '';
-      setBigMinutes(big, 'settings.monthLeft', '{minutes} minutes left this month', facts.remaining);
       const bar = $('#pcBar');
-      if (bar) {
-        let fill = bar.querySelector('i');
-        if (!fill) { fill = document.createElement('i'); bar.replaceChildren(fill); }
-        fill.style.width = (facts.grant > 0 ? Math.min(100, (facts.remaining / facts.grant) * 100) : 0).toFixed(2) + '%';
-      }
+      let fill = bar && bar.querySelector('i');
+      if (bar && !fill) { fill = document.createElement('i'); fill.style.width = '0%'; bar.replaceChildren(fill); }
+      if (facts) {
+        if (big) big.classList.remove('is-note');
+        setBigMinutes(big, 'settings.monthLeft', '{minutes} minutes left this month', facts.remaining);
+        if (fill) fill.style.width = (facts.grant > 0 ? Math.min(100, (facts.remaining / facts.grant) * 100) : 0).toFixed(2) + '%';
+      } else pending();
     }
   }
   window.__muneaRenderPlanCard = renderPlanCard;
@@ -11246,6 +11531,8 @@ function init() {
       : muneaT('settings.planName', '{plan} plan', { plan: label });
     // 帳號卡右上角唯一的身份標籤（開發測試帳號會蓋成 TEST）
     renderMemBadge(plan);
+    // 首頁頭像旁的「免費」標籤也看方案：以前只在登入狀態變動時重畫，方案變了它不動
+    try { renderFreeMemberBadge(); } catch (e) {}
     const sg = $('#setPlanGrant'); if (sg) sg.textContent = pts;
     // 換方案後本機記著的「已用」可能比新方案的月額度還大 → 夾到額度上限。
     // 舊寫法在這裡填 Math.round(pts * 0.3)，那是憑空生出來的假數字（畫面會寫「每月送 100 · 已用 30」，
@@ -11425,6 +11712,7 @@ function init() {
     $('#planModal').classList.add('show');
     void refreshLocalizedStoreProducts();
     void refreshServerPlanEntitlement();
+    void refreshServerCredits();   // 方案頁上也有分鐘數；只問方案的話，後台剛開通的人會看到舊分鐘
   });
   if ($('#planChangeBtn')) $('#planChangeBtn').addEventListener('click', () => {
     const open = $('#managePlanBtn'); if (open) open.click();
@@ -11504,20 +11792,35 @@ function init() {
       'net.munea.app.pro.monthly': 'pro', 'net.munea.app.pro.yearly': 'pro'
     };
     const PT_PID = { 'net.munea.app.points.200': 100, 'net.munea.app.points.500': 300, 'net.munea.app.points.1000': 600, 'net.munea.app.points.1800': 1000 };
+    // 主機驗證通過時順手帶回來的訂閱與錢包（store.js 放在 purchase 上）：買完當下就用它畫，
+    // 不等下一次問主機——付完錢畫面還是舊分鐘，是最容易讓人以為「錢付了東西沒到」的時刻。
+    const paidSubscription = purchase && purchase.billing && purchase.billing.subscription;
+    const paidWallet = purchase && purchase.walletSummary;
+    // 開發包的本機模擬購買（TEST 身分）主機上沒有這筆，不回頭問主機，免得模擬的結果馬上被蓋回去
+    const simulated = !!(purchase && purchase.developmentSimulation);
     if (SUB_PID[pid]) {
       try { localStorage.setItem('munea.plan', SUB_PID[pid]); localStorage.removeItem('munea.planNext'); } catch (e) {}
       trackProductEvent('subscription_purchased', { productId: pid, plan: SUB_PID[pid] });
-      renderSubscriptionEndDate(purchase && purchase.billing && purchase.billing.subscription);
+      if (paidSubscription && typeof paidSubscription === 'object') CREDIT_META.subscription = paidSubscription;
+      // 月額：主機有帶就用主機的；沒帶就先當「不知道」（方案卡那行空著），不沿用免費時期的 0
+      if (!applyServerWalletSummary(paidWallet)) { CREDIT_META.includedMonthly = null; try { saveCreditSnap(); } catch (e0) {} }
+      renderSubscriptionEndDate(paidSubscription);
       renderPlanState();
       if (typeof renderFcRoster === 'function') { try { renderFcRoster(); } catch (e2) {} }
-      void refreshServerPlanEntitlement();
+      if (!simulated) void refreshMembershipFromServer();
       toast(subscriptionSuccessMessage(SUB_PID[pid], purchase && purchase.billing && purchase.billing.subscription), 4200);
       return true;
     }
     if (PT_PID[pid]) {
       try { localStorage.setItem('munea.ptsBought', String((POINTS.bought || 0) + PT_PID[pid])); } catch (e3) {}
       trackProductEvent('points_purchased', { productId: pid, points: PT_PID[pid] });
-      pushWallet(); renderPoints();
+      // 畫面上的分鐘讀的是主機的合計；只改手機上的累計數它不會動。主機有帶新合計就當場套上，
+      // 沒帶（或是開發包的本機模擬）就把手上的合計先加上這次買的，接著向主機問一次真的。
+      if (!applyServerWalletSummary(paidWallet) && Number.isFinite(POINTS.serverRemaining)) {
+        POINTS.serverRemaining += PT_PID[pid];
+      }
+      pushWallet(); renderAfterCreditChange();
+      if (!simulated) void refreshServerCredits();
       toast(muneaT('purchase.success', '{credits} credits were added to your account.', {
         credits: new Intl.NumberFormat(muneaLocale()).format(PT_PID[pid]),
       }));
@@ -11584,7 +11887,7 @@ function init() {
   const FAM_STEP_GOAL = 7000, FAM_SLEEP_GOAL = 7.5;
   function famAvg(a, dec) { let s = 0; a.forEach(v => s += v); const m = s / a.length; return dec ? +m.toFixed(dec) : Math.round(m); }
   function famEmptyChart(box, note, name) {
-    if (box) box.innerHTML = '<div style="padding:16px 2px;font-size:14.5px;color:var(--muted);text-align:center;line-height:1.7">' + muneaT('health.famEmptyData', '等{name}連上沐寧，這裡就會長出他的真數據', { name }) + '</div>';
+    if (box) box.innerHTML = '<div style="padding:16px 2px;font-size:14.5px;color:var(--muted);text-align:center;line-height:1.7">' + muneaT('health.famEmptyData', '等{name}連上沐寧，這裡就會長出他的真數據', { name: muneaEscapeHtml(name) }) + '</div>';
     if (note) note.textContent = '';
   }
   let _famActRange = 'week', _famSleepRange = 'week', _famMoodRange = 'week';
@@ -11912,8 +12215,8 @@ function init() {
       const avInit = typeof av[0] === 'function' ? av[0]() : av[0];
       const noCls = i3 === 0 ? 'n1' : i3 === 1 ? 'n2' : i3 === 2 ? 'n3' : '';
       return '<div class="rank-row"><span class="rank-no ' + noCls + '">' + (i3 + 1) + '</span>' +
-        '<span class="rank-av"><span class="init-ava ' + av[1] + '">' + avInit + '</span></span>' +
-        '<b>' + actDisplayName(r2[0]) + '</b><span class="rank-score">' + muneaT('activity.rankCorrectCount', '答對 {count} 題', { count: r2[1] }) + '</span></div>';
+        '<span class="rank-av"><span class="init-ava ' + muneaEscapeHtml(av[1]) + '">' + muneaEscapeHtml(avInit) + '</span></span>' +
+        '<b>' + muneaEscapeHtml(actDisplayName(r2[0])) + '</b><span class="rank-score">' + muneaT('activity.rankCorrectCount', '答對 {count} 題', { count: r2[1] }) + '</span></div>';
     }).join('') + '</div><div class="qc-life">' + muneaT('activity.rankRetention', '排名保留一天，明天自動收進記錄簿') + '</div>';
   }
   // 揪一攤：我要去／我沒空 ＋ 名單（Edward 7/9：補完整互動）
@@ -11925,10 +12228,10 @@ function init() {
     let locked = false;
     try { if (act.dateISO) { const dt = new Date(act.dateISO + 'T' + (act.time || '23:59')); if (!isNaN(dt) && dt < new Date()) locked = true; } } catch (e) {}
     box.innerHTML =
-      '<div class="ad-note"><b>' + act.title + '</b>' + (act.place ? ' · ' + act.place : '') + (act.dateLabel ? '<br>' + act.dateLabel : '') + '</div>' +
+      '<div class="ad-note"><b>' + muneaEscapeHtml(act.title) + '</b>' + (act.place ? ' · ' + muneaEscapeHtml(act.place) : '') + (act.dateLabel ? '<br>' + muneaEscapeHtml(act.dateLabel) : '') + '</div>' +
       '<div class="rsvp-btns"><button type="button" class="rsvp-btn go' + (my === 'go' ? ' on' : '') + '" data-r="go"' + (locked ? ' disabled' : '') + '>' + muneaT('activity.rsvpGo', '我要去') + '</button>' +
       '<button type="button" class="rsvp-btn no' + (my === 'no' ? ' on' : '') + '" data-r="no"' + (locked ? ' disabled' : '') + '>' + muneaT('activity.rsvpNo', '我沒空') + '</button></div>' +
-      '<div class="qc-num">' + (going.length ? muneaT('activity.rsvpGoing', '要去的：{names}', { names: going.map(actDisplayName).join(muneaListSeparator()) }) : muneaT('activity.rsvpNoneYet', '還沒有人回「要去」')) + (no.length ? '　·　' + muneaT('activity.rsvpBusy', '沒空：{names}', { names: no.map(actDisplayName).join(muneaListSeparator()) }) : '') +
+      '<div class="qc-num">' + (going.length ? muneaT('activity.rsvpGoing', '要去的：{names}', { names: going.map(n => muneaEscapeHtml(actDisplayName(n))).join(muneaListSeparator()) }) : muneaT('activity.rsvpNoneYet', '還沒有人回「要去」')) + (no.length ? '　·　' + muneaT('activity.rsvpBusy', '沒空：{names}', { names: no.map(n => muneaEscapeHtml(actDisplayName(n))).join(muneaListSeparator()) }) : '') +
       '；' + (locked ? muneaT('activity.rsvpLocked', '活動時間到了，不能再改。') : (my ? muneaT('activity.rsvpTailMine', '想改隨時再點另一個就好；其他家人打開 App 也會看到。', { companion: cname() }) : muneaT('activity.rsvpTailAsk', '點一下回覆；其他家人打開 App 也會看到。', { companion: cname() }))) + '</div>';
     if (!locked) box.querySelector('.rsvp-btns').addEventListener('click', e => {
       const b = e.target.closest('.rsvp-btn'); if (!b || b.disabled) return;
@@ -12027,7 +12330,7 @@ function init() {
           (r.steps > 0 ? '<span class="wp-pct">' + share + '%</span>' : '') +
           '<span>' + val + '</span></div>';
       }).join(''); })(avaTintMap(parts)) + '</div>' +
-      '<div class="qc-num">' + muneaT('activity.walkAutoNote', '你的步數自動從 Apple 健康帶入；家人的步數同步過來就會一起算，{due}結算。', { due: act.dueLabel || muneaT('activity.daysChip', '{days} 天內', { days: act.days }) }) + '</div>';
+      '<div class="qc-num">' + muneaT('activity.walkAutoNote', '你的步數自動從 Apple 健康帶入；家人的步數同步過來就會一起算，{due}結算。', { due: muneaEscapeHtml(act.dueLabel || muneaT('activity.daysChip', '{days} 天內', { days: act.days })) }) + '</div>';
   }
   // 家庭記錄簿（Edward 2026-08-01）
   //
@@ -12247,7 +12550,7 @@ function init() {
       note = muneaT('activity.eventNote', '家人打開 App 就會看到，回「去 / 沒空」；過了那天卡片會自動收進記錄簿', { companion: cname() });
     }
     const rwLine = act.rewards && act.rewards.some(Boolean)
-      ? '<div class="qc-prize"><span class="qp-ico">🏅</span><div class="qp-txt">' + act.rewards.map((r, i2) => r ? muneaT('activity.prizeRankItem', '第 {rank} 名 {prize}', { rank: i2 + 1, prize: r }) : '').filter(Boolean).join(muneaListSeparator()) + '<small>' + muneaT('activity.prizeGiver', '獎品提供：{owner}', { owner: act.owner || muneaT('common.you', '你') }) + '</small></div></div>'
+      ? '<div class="qc-prize"><span class="qp-ico">🏅</span><div class="qp-txt">' + act.rewards.map((r, i2) => r ? muneaT('activity.prizeRankItem', '第 {rank} 名 {prize}', { rank: i2 + 1, prize: muneaEscapeHtml(r) }) : '').filter(Boolean).join(muneaListSeparator()) + '<small>' + muneaT('activity.prizeGiver', '獎品提供：{owner}', { owner: muneaEscapeHtml(act.owner || muneaT('common.you', '你')) }) + '</small></div></div>'
       : '';
     if (act._rankHtml) {
       card.innerHTML = '<div class="qc-kicker"><svg class="ic" viewBox="0 0 24 24"><path d="M8 21h8M12 17v4M17 5H7v5a5 5 0 0 0 10 0V5z"/><path d="M17 6h3a1 1 0 0 1 1 1c0 2-1.5 3.5-3.5 3.8M7 6H4a1 1 0 0 0-1 1c0 2 1.5 3.5 3.5 3.8"/></svg>' + muneaT('activity.rankKicker', '機智問答 · 排名出來了') + '<span class="qc-days">' + muneaT('activity.questionsChip', '{count} 題', { count: act.q || 5 }) + '</span></div>' + act._rankHtml + rwLine;
@@ -12255,10 +12558,10 @@ function init() {
     } else {
       card.innerHTML = '<div class="qc-kicker"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>' +
         actKindName(act) +
-        '<span class="qc-days">' + chip + '</span></div>' +
-        (goal ? '<div class="qc-goal">' + goal + '</div>' : '') +
+        '<span class="qc-days">' + muneaEscapeHtml(chip) + '</span></div>' +
+        (goal ? '<div class="qc-goal">' + muneaEscapeHtml(goal) + '</div>' : '') +
         (act._stateTag ? '<div class="qc-state ' + act._stateTag.cls + '">' + muneaEscapeHtml(act._stateTag.text) + '</div>' : '') +
-        (note ? '<div class="qc-num">' + note + '</div>' : '') + rwLine;
+        (note ? '<div class="qc-num">' + muneaEscapeHtml(note) + '</div>' : '') + rwLine;
       delete act._stateTag;
     }
     // 點整張卡片＝打開完整活動詳情頁（投票／作答／開獎／管理／刪除都在裡面）
@@ -12462,15 +12765,15 @@ function init() {
       : (act.title || kindName);
     body.innerHTML =
       '<div class="ad-kind">' + kindName + '</div>' +
-      '<div class="ad-title">' + title + '</div>' +
-      '<div><span class="ad-chip">' + chip + '</span></div>' +
+      '<div class="ad-title">' + muneaEscapeHtml(title) + '</div>' +
+      '<div><span class="ad-chip">' + muneaEscapeHtml(chip) + '</span></div>' +
       '<div class="ad-sec"><div class="ad-lbl">' + muneaT('activity.participantsLabel', '一起的人（{count} 人）', { count: actParts(act).length }) + '</div><div class="ad-avs">' + avatarsHtml(actParts(act)) + '</div></div>' +
       '<div class="ad-interact"></div>';
     const box = body.querySelector('.ad-interact');
     if (act.kind === 'vote') { renderVoteBody(act, box); }
     else if (act.kind === 'draw') { renderDrawBody(act, box); }
     else if (act.kind === 'quiz') {
-      if (act.myDone && act.answers && act.answers['你'] !== undefined) { box.innerHTML = '<div class="ad-note">' + muneaT('activity.quizWaitDetail', '你答對 {score} / {total} 題，等 {names} 答完看排名。', { score: act.answers['你'], total: act.q, names: (act.names || []).join(muneaListSeparator()) }) + '</div>'; }
+      if (act.myDone && act.answers && act.answers['你'] !== undefined) { box.innerHTML = '<div class="ad-note">' + muneaT('activity.quizWaitDetail', '你答對 {score} / {total} 題，等 {names} 答完看排名。', { score: act.answers['你'], total: act.q, names: (act.names || []).map(n => muneaEscapeHtml(n)).join(muneaListSeparator()) }) + '</div>'; }
       else {
         box.innerHTML = '<div class="ad-note">' + muneaT('activity.quizReadyDetail', '你的 {count} 題準備好了，點下面開始作答；其他人打開 App 也能玩，都答完看排名。', { count: act.q, companion: cname() }) + '</div>';
         const qb = document.createElement('button'); qb.className = 'modal-btn'; qb.style.marginTop = '14px'; qb.textContent = muneaT('activity.quizStart', '開始作答');
@@ -12481,7 +12784,7 @@ function init() {
     else if (act.kind === 'walk') { renderWalkBody(act, box); }
     else if (act.kind === 'event') { renderEventBody(act, box); }
     if (act.rewards && act.rewards.some(Boolean)) {
-      box.insertAdjacentHTML('beforeend', '<div class="ad-sec"><div class="ad-lbl">' + muneaT('activity.rewardsLabel', '小獎勵') + '</div><div class="ad-rewards">' + act.rewards.map((r, i) => r ? '<div>' + muneaT('activity.rewardRankItem', '第 {rank} 名 · {prize}', { rank: i + 1, prize: r }) + '</div>' : '').filter(Boolean).join('') + '</div></div>');
+      box.insertAdjacentHTML('beforeend', '<div class="ad-sec"><div class="ad-lbl">' + muneaT('activity.rewardsLabel', '小獎勵') + '</div><div class="ad-rewards">' + act.rewards.map((r, i) => r ? '<div>' + muneaT('activity.rewardRankItem', '第 {rank} 名 · {prize}', { rank: i + 1, prize: muneaEscapeHtml(r) }) + '</div>' : '').filter(Boolean).join('') + '</div></div>');
     }
     // 刪除是把活動從雲端拿掉、全家的都會不見——那是發起人的事。
     // 參加的人給「不看這個活動」：只收起自己的畫面，別人照樣看得到（Edward 2026-08-01）。
@@ -12544,7 +12847,7 @@ function init() {
         return '<span class="init-ava ' + tint + '" title="' + muneaEscapeHtml(actDisplayName(v)) + '">' + muneaEscapeHtml(ini) + '</span>';
       }).join('') + (voters.length > 4 ? '<span class="vo-more">+' + (voters.length - 4) + '</span>' : '');
       return '<button type="button" class="vote-opt ' + VOTE_TINTS[i % VOTE_TINTS.length] +
-        (my === o ? ' mine' : '') + (my ? ' voted' : '') + (my && n > 0 && n === topN ? ' lead' : '') + '" data-o="' + o + '">' +
+        (my === o ? ' mine' : '') + (my ? ' voted' : '') + (my && n > 0 && n === topN ? ' lead' : '') + '" data-o="' + muneaEscapeHtml(o) + '">' +
         '<i style="width:' + (my ? pct : 0) + '%"></i>' +
         '<span class="vo-no">' + LETTERS[i % LETTERS.length] + '</span>' +
         '<span class="vo-txt">' + muneaEscapeHtml(o) + '</span>' +
@@ -12553,7 +12856,7 @@ function init() {
         (my === o ? '<span class="vo-check">✓</span>' : '') + '</button>';
     }).join('') + '<div class="qc-num">' + (my
       ? (voteOpen
-        ? muneaT('activity.voteChangeNote', '想改隨時再點另一個，{when}截止', { when: act.dueLabel || drawWhen(act) })
+        ? muneaT('activity.voteChangeNote', '想改隨時再點另一個，{when}截止', { when: muneaEscapeHtml(act.dueLabel || drawWhen(act)) })
         : muneaT('activity.voteClosedNote', '投票結束了，這是最後的結果'))
       : (voteOpen
         ? muneaT('activity.votePickNote', '點一個選項投下你的票')
@@ -12596,7 +12899,7 @@ function init() {
         : (iAmGiver
           ? muneaT('activity.claimYouGiveAll', '獎品由你提供，記得拿給中獎的家人')
           : (giver
-            ? muneaT('activity.claimFromGiver', '獎品請找{giver}領', { giver })
+            ? muneaT('activity.claimFromGiver', '獎品請找{giver}領', { giver: muneaEscapeHtml(giver) })
             : muneaT('activity.claimFromHost', '獎品請找發起的人領')));
       // 兩種樣子：只有一個獎照舊放大顯示；有分等級就列成一張榜，自己中的那行標出來
       if (list.length > 1) {
@@ -12613,7 +12916,7 @@ function init() {
       const only = list[0] || { name: act.winner, prize: act.prize };
       return '<div class="draw-stage"><div class="draw-confetti"></div><div class="draw-win-card' + (pop ? '' : ' nopop') + '">' +
         '<span class="dw-ico">' + AWARD + '</span>' +
-        '<div class="dw-name">' + muneaT('activity.winnerLine', '{winner} 抽中了', { winner: actDisplayName(only.name) }) + '</div>' +
+        '<div class="dw-name">' + muneaT('activity.winnerLine', '{winner} 抽中了', { winner: muneaEscapeHtml(actDisplayName(only.name)) }) + '</div>' +
         '<div class="dw-prize">「' + muneaEscapeHtml(only.prize || act.prize || '') + '」</div>' +
         '<div class="dw-claim">' + claim + (iWon ? muneaT('activity.winnerFollowupSelf', '；記錄收進家庭記錄簿。') : muneaT('activity.winnerFollowupOther', '；記錄收進家庭記錄簿。')) + '</div>' +
         '</div></div>';
@@ -12670,7 +12973,7 @@ function init() {
     const tickets = act.tickets || {};
     const myTicket = tickets['你'];
     const drawnLine = () => '<div class="qc-num">' + (waiting.length
-      ? muneaT('activity.drawWaitingOn', '已經抽了 {n} 個人；還沒抽的：{names}', { n: pickedNames.length, names: waiting.map(actDisplayName).join(muneaListSeparator()) })
+      ? muneaT('activity.drawWaitingOn', '已經抽了 {n} 個人；還沒抽的：{names}', { n: pickedNames.length, names: waiting.map(n => muneaEscapeHtml(actDisplayName(n))).join(muneaListSeparator()) })
       : muneaT('activity.drawEveryoneDone', '{n} 個人都抽完了', { n: pickedNames.length })) + '</div>';
     // 開獎：只從抽過的人裡面開。動畫沿用原本的輪盤，轉的是號碼＋名字。
     function revealWinner() {
@@ -12742,7 +13045,7 @@ function init() {
       if (actIsMine(act)) return muneaT('activity.claimYouGiveSelf', '獎品是你自己出的，記得留著');
       const giver = muneaSafeDisplayText(act.owner, '');
       return giver
-        ? muneaT('activity.claimFromGiver', '獎品請找{giver}領', { giver })
+        ? muneaT('activity.claimFromGiver', '獎品請找{giver}領', { giver: muneaEscapeHtml(giver) })
         : muneaT('activity.claimFromHost', '獎品請找發起的人領');
     }
     if (act.winner) {
@@ -12751,14 +13054,14 @@ function init() {
       // 換版前就開著的抽獎：那些人已經拿了號碼，維持原本「等發起人開獎」的玩法，
       // 不要讓他們的卡片一夜之間變成另一個遊戲。
       wrap.innerHTML = prizeBoard + (myTicket === undefined
-        ? '<div class="qc-num">' + muneaT('activity.drawLegacyWait', '這場抽獎用的是舊的玩法，{when}由發起的人開獎', { when: drawWhen(act) }) + '</div>'
+        ? '<div class="qc-num">' + muneaT('activity.drawLegacyWait', '這場抽獎用的是舊的玩法，{when}由發起的人開獎', { when: muneaEscapeHtml(drawWhen(act)) }) + '</div>'
         : '<div class="draw-mine"><span class="dm-no">' + pad(myTicket) + '</span><div class="dm-txt"><b>' +
           muneaT('activity.drawMyTicket', '你抽到 {no} 號', { no: pad(myTicket) }) + '</b><small>' +
-          muneaT('activity.drawMyTicketSub', '{when}開獎，中了會告訴你', { when: drawWhen(act) }) + '</small></div></div>') +
+          muneaT('activity.drawMyTicketSub', '{when}開獎，中了會告訴你', { when: muneaEscapeHtml(drawWhen(act)) }) + '</small></div></div>') +
         (actIsMine(act)
           ? '<button type="button" class="draw-now">' + muneaT('activity.drawNowButton', '現在開獎') + '</button>'
           : '<div class="draw-wait">' + (muneaSafeDisplayText(act.owner, '')
-            ? muneaT('activity.drawWaitOwner', '等{owner}開獎', { owner: muneaSafeDisplayText(act.owner, '') })
+            ? muneaT('activity.drawWaitOwner', '等{owner}開獎', { owner: muneaEscapeHtml(muneaSafeDisplayText(act.owner, '')) })
             : muneaT('activity.drawWaitHost', '等發起的人開獎')) + '</div>');
       const now = wrap.querySelector('.draw-now');
       if (now) now.addEventListener('click', () => revealWinner());
@@ -12770,7 +13073,7 @@ function init() {
         drawnLine() + pickListHtml();
     } else if (myPick === undefined) {
       // 還沒抽：這是每個人自己的動作，不分發起人或參加者
-      wrap.innerHTML = prizeBoard + '<div class="qc-num">' + muneaT('activity.drawPickHint2', '點一下就知道自己抽到什麼，{when}截止', { when: drawWhen(act) }) + '</div>' +
+      wrap.innerHTML = prizeBoard + '<div class="qc-num">' + muneaT('activity.drawPickHint2', '點一下就知道自己抽到什麼，{when}截止', { when: muneaEscapeHtml(drawWhen(act)) }) + '</div>' +
         '<button type="button" class="draw-pick"><span class="dp-card">' + TICKET + '</span><span>' + muneaT('activity.drawPickButton', '抽獎') + '</span></button>' +
         (pickedNames.length ? drawnLine() + pickListHtml() : '');
       wrap.querySelector('.draw-pick').addEventListener('click', () => {
@@ -12967,7 +13270,28 @@ function init() {
     updateActEmpty();
   }
   window.__muneaSweepActs = sweepActsOnView;
-  Promise.resolve(__pullPromise).finally(() => restoreActsBoot());   // syncPullAll 可能不回 Promise（頁面隱藏啟動等）；不包住整個 init 會從這裡斷頭（7/15 修）
+  // 家人頁活動牆：開 App 先照手機裡上次的活動畫（2026-11-26 Edward：「一點進去先是舊的樣子，過幾秒才換成新的」）。
+  // 以前要等開機那次跟伺服器拉完（登入確認＋來回，慢的時候好幾秒）才畫，這段時間家人頁先寫
+  // 「還沒有進行中的活動」，之後才冒出卡片。現在先畫本機那份（已過期的不畫、只畫、不收不公布不上傳），
+  // 拉完再照最新的整面重畫一次：同一批活動重畫出來一模一樣，有變才看得出差別。
+  // 換帳號／登出時本機 munea.activities 會被帳號清理清掉，牆面由 __muneaRepaintActs 跟著重畫。
+  function clearActCards() { document.querySelectorAll('#family .quest-card[data-act-id]').forEach(c => c.remove()); }
+  function repaintActsFromLocal() {
+    clearActCards();
+    loadActs().filter(a => !actExpired(a)).forEach(a => renderActCard(a));
+    updateActEmpty();
+  }
+  window.__muneaRepaintActs = repaintActsFromLocal;
+  let _actsBootDone = false;
+  function paintActsBeforePull() {
+    if (_actsBootDone) return;
+    if (!(window.MuneaI18n && window.MuneaI18n.initialized)) return;   // 翻譯還沒好就先不畫，免得日文／英文先出中文
+    _actsBootDone = true;
+    try { repaintActsFromLocal(); } catch (e) {}
+  }
+  paintActsBeforePull();
+  if (!_actsBootDone) window.addEventListener('munea:locale-ready', paintActsBeforePull, { once: true });
+  Promise.resolve(__pullPromise).finally(() => { _actsBootDone = true; clearActCards(); restoreActsBoot(); });   // syncPullAll 可能不回 Promise（頁面隱藏啟動等）；不包住整個 init 會從這裡斷頭（7/15 修）
   if (chalModal) chalModal.addEventListener('click', e => { if (e.target === chalModal) closeChal(); });
   // 邀請勾選 → 依人數+能力動態算目標
   const inviteList = $('#inviteList');
@@ -13189,9 +13513,9 @@ function init() {
     const arr = loadVisits();
     // 每一筆都能直接看那次的摘要（Edward 2026-07-29：跟就診提醒連動）
     box.innerHTML = arr.length ? ('<div class="field-label">' + muneaT('appointment.scheduled', '已排的就診') + '</div>' + arr.map(v =>
-      '<div class="visit-item"><div class="vi-info"><b>' + muneaSafeDisplayText(v.title, muneaT('visit.defaultTitle', '回診')) + '</b><span>' + (v.label || '') + '</span></div>'
-      + '<button type="button" class="vi-sum" data-id="' + v.id + '">' + muneaT('visit.openSummary', '看摘要') + '</button>'
-      + '<button type="button" class="vi-del" data-id="' + v.id + '">' + muneaT('common.delete', '刪除') + '</button></div>').join('')) : '';   // 看診管理清單標題守門（Edward 2026-07-15 事故）
+      '<div class="visit-item"><div class="vi-info"><b>' + muneaEscapeHtml(muneaSafeDisplayText(v.title, muneaT('visit.defaultTitle', '回診'))) + '</b><span>' + muneaEscapeHtml(v.label || '') + '</span></div>'
+      + '<button type="button" class="vi-sum" data-id="' + muneaEscapeHtml(v.id) + '">' + muneaT('visit.openSummary', '看摘要') + '</button>'
+      + '<button type="button" class="vi-del" data-id="' + muneaEscapeHtml(v.id) + '">' + muneaT('common.delete', '刪除') + '</button></div>').join('')) : '';   // 看診管理清單標題守門（Edward 2026-07-15 事故）
   }
   if ($('#visitList')) $('#visitList').addEventListener('click', e => {
     const sum = e.target.closest('.vi-sum');
@@ -13348,8 +13672,8 @@ function init() {
     const sel = loadSafety();
     const mem = safetyMembers();
     picks.innerHTML = mem.length ? mem.map(m =>
-      '<button type="button" class="safety-pick' + (sel.includes(m.personId) ? ' on' : '') + '" data-id="' + m.personId + '">' +
-      '<span class="init-ava ' + muneaSafeTint(m.tint, m.name) + '">' + (m.init || (m.name || '')[0] || '') + '</span><span class="sp-name">' + m.name + '</span>' +
+      '<button type="button" class="safety-pick' + (sel.includes(m.personId) ? ' on' : '') + '" data-id="' + muneaEscapeHtml(m.personId) + '">' +
+      '<span class="init-ava ' + muneaSafeTint(m.tint, m.name) + '">' + muneaEscapeHtml(m.init || (m.name || '')[0] || '') + '</span><span class="sp-name">' + muneaEscapeHtml(m.name) + '</span>' +
       '<span class="sp-check"><svg class="ic" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg></span></button>').join('')
       : '<p class="modal-sub" style="margin:4px 0 0">' + muneaT('familyCircle.emptyContactPick', '圈裡還沒有家人。先到「家人」頁邀請家人加入，就能選緊急聯絡人。') + '</p>';
     updateSafetyCount();
@@ -13895,14 +14219,14 @@ function init() {
     $('#quizQ').textContent = item.q;
     const order = item.opts.map((_, k) => k).sort((a2, b2) => ((a2 * 7 + st.i * 3) % 4) - ((b2 * 7 + st.i * 3) % 4));
     st.map = order;
-    $('#quizOpts').innerHTML = order.map(k => '<button type="button" class="quiz-opt" data-k="' + k + '">' + item.opts[k] + '</button>').join('');
+    $('#quizOpts').innerHTML = order.map(k => '<button type="button" class="quiz-opt" data-k="' + k + '">' + muneaEscapeHtml(item.opts[k]) + '</button>').join('');
   }
   function finishQuiz() {
     const st = quizState;
     $('#quizProgress').textContent = muneaT('activity.quizDone', '完成！');
     $('#quizQ').textContent = '';
     $('#quizOpts').innerHTML = '<div class="quiz-score">' + muneaT('activity.quizScoreLine', '答對 {score} / {total} 題', { score: st.score, total: st.n }) + '</div>' +
-      '<p class="modal-sub" style="text-align:center">' + muneaT('activity.quizAskOthers', '{names} 打開 App 也能玩，都答完就看排名', { companion: cname(), names: st.act.names.join(muneaListSeparator()) }) + '</p>' +
+      '<p class="modal-sub" style="text-align:center">' + muneaT('activity.quizAskOthers', '{names} 打開 App 也能玩，都答完就看排名', { companion: cname(), names: st.act.names.map(n => muneaEscapeHtml(n)).join(muneaListSeparator()) }) + '</p>' +
       '<button class="modal-btn quiz-close-btn" type="button">' + muneaT('common.ok', '好') + '</button>';
     const closeBtn = $('#quizOpts .quiz-close-btn');
     if (closeBtn) closeBtn.addEventListener('click', () => $('#quizModal').classList.remove('show'));

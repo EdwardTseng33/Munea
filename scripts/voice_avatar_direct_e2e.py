@@ -609,7 +609,7 @@ class EvidenceRun:
             RTCIceServer(urls="stun:stun.l.google.com:19302"),
             RTCIceServer(
                 urls=["turn:34.81.102.52:3478?transport=udp", "turn:34.81.102.52:3478?transport=tcp"],
-                username="muneaturn", credential="munea-turn-a7k2q",
+                username=os.environ.get("MUNEA_TURN_USER", ""), credential=os.environ.get("MUNEA_TURN_CREDENTIAL", ""),  # 帳密不進程式庫（2026-12-02）
             ),
         ]))
         self.pc.addTransceiver("video", direction="recvonly")

@@ -137,9 +137,18 @@ window.MuneaStore = (function () {
     delete all[failureKey(txid, authUserId)];
     try { localStorage.setItem(FAIL_KEY, JSON.stringify(all)); } catch (e) {}
   }
+  // 上架的 App 不認「本機設定改後端位置」這條開發捷徑（資安檢測 F4，2026-12-02；跟 app.js devShortcutsAllowed 同一條規則）
+  function devOverrideAllowed() {
+    try {
+      var dev = window.MUNEA_DEV_CONFIG || {};
+      if (dev.enabled === true) return true;
+      if (window.Capacitor && (window.Capacitor.isNativePlatform ? window.Capacitor.isNativePlatform() : true)) return false;
+      return /^https?:$/.test(location.protocol);
+    } catch (e) { return false; }
+  }
   function brainBase() {
     try {
-      var override = localStorage.getItem('munea.brainUrl');
+      var override = devOverrideAllowed() ? localStorage.getItem('munea.brainUrl') : null;
       if (override) return override.replace(/\/$/, '');
       var dev = window.MUNEA_DEV_CONFIG || {};  // 開發包釘測試機（正式包沒這塊設定）
       if (dev.enabled === true && dev.brainUrl) return String(dev.brainUrl).replace(/\/$/, '');
@@ -199,6 +208,8 @@ window.MuneaStore = (function () {
       if (txid && seen.indexOf(txid) >= 0) { await finish(data); return { ok: true, duplicate: true, verified: true }; }
       if (typeof window.__muneaApplyPurchase !== 'function') return { ok: false };
       if (verified.payload && verified.payload.billing) data.billing = verified.payload.billing;
+      // 主機驗證完順手回的錢包摘要（合計、月額）也帶過去：畫面當場用它更新分鐘
+      if (verified.payload && verified.payload.walletSummary) data.walletSummary = verified.payload.walletSummary;
       var ok = !!window.__muneaApplyPurchase(pid, data);
       if (!ok) return { ok: false };
       var wallet = verified.payload && verified.payload.walletSummary;

@@ -1,5 +1,12 @@
 apply plugin: 'com.android.application'
 
+// 版號只有一個來源：根目錄 package.json（跟 iOS、網頁同一個數字，scripts/check-release-consistency.js 在守）。
+// 以前這裡寫死 1.0／1，裝到手機上看不出是哪一版。
+// 流水號（versionCode）由打包流程帶進來（-PmuneaVersionCode=雲端流程編號，只會變大）；本機沒帶就用 1。
+def muneaPackage = new groovy.json.JsonSlurper().parse(file("../../package.json"))
+def muneaVersionName = String.valueOf(muneaPackage.version)
+def muneaVersionCode = Integer.parseInt(String.valueOf(project.findProperty("muneaVersionCode") ?: "1"))
+
 android {
     namespace = "net.munea.app"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -7,15 +14,16 @@ android {
         applicationId "net.munea.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode muneaVersionCode
+        versionName muneaVersionName
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
             // 2026-10-30：再剔除舊真人臉素材（web/flashhead/ 約 10MB）與它的測試頁——寧寧已改手機插畫臉，
             // 只有開發用 munea.remoteFace=1 才會接雲端真人臉；跟 scripts/ios-archive.sh 的剔除清單同步。
-            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~:<dir>flashhead:flashhead-live-test.html'
+            // 2026-12-02（資安檢測 F2）：後台頁、機構頁、測試頁與它們的素材也不進安裝包（這裡比對的是檔名，不是路徑）。
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~:<dir>flashhead:flashhead-live-test.html:admin.html:admin.js:admin.css:admin-*:org.html:org.js:org.css:org-portal.html:selftest.html:live-voice-test.html:demo-face-local.html:<dir>demo-assets'
         }
     }
     buildTypes {

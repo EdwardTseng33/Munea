@@ -365,9 +365,11 @@ class RefreshAllTests(AlertsBase):
 class ServerWiringTests(unittest.TestCase):
     def test_routes_and_loader_are_wired(self):
         src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "server.py"), encoding="utf-8").read()
-        for path in ("/org/alerts", "/org/alert/mark", "/org/audit", "/org/settings", "/org/settings/save",
-                     "/admin/enterprise/alerts/export", "/admin/enterprise/alerts/refresh"):
+        for path in ("/org/alerts", "/org/alert/mark", "/org/audit", "/org/settings", "/org/settings/save"):
             self.assertIn(f'self.path == "{path}"', src)
+        # 後台路由 12/02 起登記在 ADMIN_POST_ROUTES 表（do_POST 查表、統一先驗管理通行碼）
+        for path in ("/admin/enterprise/alerts/export", "/admin/enterprise/alerts/refresh"):
+            self.assertIn(f'    "{path}": _admin_', src)
         self.assertIn("org_alerts.set_event_loader(load_org_audit_events)", src)
         self.assertIn('"/admin/enterprise/alerts/export",', src)
 

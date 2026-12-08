@@ -139,16 +139,49 @@ def _age_days(ts, now):
         return None
 
 
+RETRIEVE_EMBED_WORKERS = int(os.environ.get("MUNEA_RETRIEVE_EMBED_WORKERS", "8"))
+RETRIEVE_EMBED_BUDGET_S = float(os.environ.get("MUNEA_RETRIEVE_EMBED_BUDGET_S", "5"))
+
+
+def _prefetch_embeddings(texts, budget_s=None):
+    """把還沒算過的記憶一起送去算（同時 8 條），最多等 budget_s 秒。
+    12/04 正式線：主機剛換版時快取是空的，200 條記憶一條等完才送下一條＝29 秒。
+    沒趕上的這次就不參與比對（下次快取暖了就有）；不會讓整個請求卡住。"""
+    if not _client:
+        return
+    budget_s = RETRIEVE_EMBED_BUDGET_S if budget_s is None else budget_s
+    missing = []
+    seen = set()
+    for text in texts:
+        text = (text or "").strip()
+        if not text or text in seen or ("RETRIEVAL_DOCUMENT", text) in _embed_cache:
+            continue
+        seen.add(text)
+        missing.append(text)
+    if not missing:
+        return
+    from concurrent.futures import ThreadPoolExecutor, wait
+    pool = ThreadPoolExecutor(max_workers=max(1, min(RETRIEVE_EMBED_WORKERS, len(missing))))
+    try:
+        futures = [pool.submit(_embed, text) for text in missing]
+        wait(futures, timeout=budget_s)
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
+
+
 def retrieve(query, items, limit=5):
     """語意召回：用「意思」找回相關記憶（本機版，之後一鍵換 pgvector）。
     分數 = 語意相似度 × 重要性加權。回傳 top-K，含 _score/_sim 供驗證。"""
     qv = _embed(query, task_type="RETRIEVAL_QUERY")
     if qv is None:
         return []
+    items = list(items or [])
+    _prefetch_embeddings([it.get("content") for it in items])
     now = datetime.datetime.now(datetime.timezone.utc)
     scored = []
-    for it in items or []:
-        vec = _embed(it.get("content"))
+    for it in items:
+        # 只用已經算好的；沒趕上的跳過，不在這裡一條條補算（那正是 29 秒的來源）。
+        vec = _embed_cache.get(("RETRIEVAL_DOCUMENT", (it.get("content") or "").strip()))
         if vec is None:
             continue
         sim = _cosine(qv, vec)
