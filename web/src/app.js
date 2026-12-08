@@ -929,13 +929,48 @@ function persistCompanionProfile() {
 function isStaticPreview() {
   return location.port === '8135' || location.protocol === 'file:';
 }
-async function muneaAuthHeaders(base = {}) {
+// 新帳號第一次登入的頭幾秒：建帳號（/account-bootstrap，約 2–3 秒）還沒寫完，心情、吃藥、家人帶話、通知設定
+// 這些請求就先到了，主機回 403 account_scope_missing，以前就這樣丟掉（2026-12-05 正式機一位新用戶一次掉 5 筆）。
+// 兩道：① 送出前，建帳號還在路上就先等它（這裡）② 還是被擋，brainPost 等建好再送一次。
+// 建帳號那一支自己要帶 { accountWait: false }，不然會等自己。
+let accountScopeRetryFailedAt = 0;
+let accountScopeRetryOkAt = 0;
+// 這支手機上、這個人以前已經建好帳號範圍了嗎？建好的老用戶送出前不用等——
+// 每次開 App 的登入事件都會再確認一次帳號（約 2.7 秒），讓老用戶的首頁資料全部跟著晚出來不值得。
+function accountScopeAlreadyKnown() {
+  try {
+    const authUserId = currentAuthUserId();
+    return Boolean(authUserId
+      && storageGet(ACCOUNT_BOOTSTRAP_KEY) === 'true'
+      && storageGet(ACCOUNT_BOOTSTRAP_USER_KEY) === authUserId);
+  } catch (e) { return false; }
+}
+async function waitForAccountBootstrap(forceIfIdle) {
+  try {
+    if (!forceIfIdle && accountScopeAlreadyKnown()) return true;
+    const pending = accountBootstrapPromise;
+    if (pending) { const result = await pending; return !!(result && result.ok); }
+    if (!forceIfIdle) return true;
+    if (Date.now() - accountScopeRetryFailedAt < 10000) return false;
+    // 剛重建成功過就不再重建：同一批被擋的請求各自重送一次就好，不用每一筆都再建一次帳號。
+    if (Date.now() - accountScopeRetryOkAt < 5000) return true;
+    const result = await syncAccountBootstrap('create', { reason: 'scope_missing_retry', force: true });
+    if (result && result.ok) accountScopeRetryOkAt = Date.now();
+    else accountScopeRetryFailedAt = Date.now();
+    return !!(result && result.ok);
+  } catch (e) { return false; }
+}
+// 通知模組（notify.js）不是模組檔、看不到這裡的函式，掛一份給它用。
+try { window.__muneaWaitForAccount = waitForAccountBootstrap; } catch (e) {}
+async function muneaAuthHeaders(base = {}, options = {}) {
   const headers = { ...base };
   const auth = window.MuneaAuth;
   if (auth && typeof auth.getAccessToken === 'function') {
     const token = await auth.getAccessToken();
     if (token) headers.Authorization = `Bearer ${token}`;
   }
+  // 放在拿完憑證之後：這時同一個登入事件的其他處理都跑過了，建帳號若要做，已經在路上。
+  if (options.accountWait !== false && headers.Authorization) await waitForAccountBootstrap(false);
   // 薄門通行碼：管家腦雲端開門後靠它擋陌生流量（App 自動帶、用戶無感；本機沒設門=帶了也無妨）
   try { if (typeof MUNEA_APP_KEY === 'string' && MUNEA_APP_KEY) headers['X-Munea-Key'] = MUNEA_APP_KEY; } catch (e) {}
   return headers;
@@ -1261,20 +1296,34 @@ function brainURL(path) {
     return path;
   } catch (e) { return path; }
 }
-async function brainPost(url, body) {
+async function isAccountScopeMissing(response) {
+  try {
+    const data = await response.clone().json();
+    return !!(data && data.error && data.error.code === 'account_scope_missing');
+  } catch (e) { return false; }
+}
+async function brainPost(url, body, retried = false) {
   if (isStaticPreview()) return null;
   // 加超時護欄：語音腦連不上時，不卡死畫面（§6.5 降級鐵律：對話不斷、老實退回）
   // 等待分級：聊天回話給足 30 秒（畫面有「我想一下」思考態撐場）、記憶整理背景 45 秒、其餘 6 秒
   const ctrl = new AbortController();
-  const to = setTimeout(() => ctrl.abort(), BRAIN_PATIENCE[url] || 6000);
+  let to = null;
   try {
-    const headers = await muneaAuthHeaders({ 'Content-Type': 'application/json' });
+    const guestPath = BRAIN_GUEST_PATHS.has(url);
+    const headers = await muneaAuthHeaders({ 'Content-Type': 'application/json' }, { accountWait: !guestPath });
+    // 計時從真的要送出才開始：等建帳號的那兩三秒不算在這支請求的耐心裡。
+    to = setTimeout(() => ctrl.abort(), BRAIN_PATIENCE[url] || 6000);
     if (brainRequestWouldBeRejected(url, headers)) return null;
     const r = await fetch(brainURL(url), { method: 'POST', headers, body: JSON.stringify(body), signal: ctrl.signal });
-    if (!r.ok) return null;
+    if (!r.ok) {
+      if (r.status === 403 && !retried && !guestPath && await isAccountScopeMissing(r) && await waitForAccountBootstrap(true)) {
+        return brainPost(url, body, true);
+      }
+      return null;
+    }
     return await r.json();
   } catch (e) { return null; }
-  finally { clearTimeout(to); }
+  finally { if (to) clearTimeout(to); }
 }
 
 // ── 方案身分：向伺服器問「這個人現在是什麼方案」（伺服器說了算，App 關著時到期也靠這裡收回）──
@@ -9045,6 +9094,15 @@ function renderMoodWeek() {
         '還沒有足夠的紀錄。多聊幾次、或在下面點個心情，這裡就會長出你自己的一週。',
       ))
       + '</div>';
+    // 以前在這裡就 return、下面那段「抓真的」永遠跑不到——有紀錄的人也一直看到「還沒有足夠的紀錄」
+    // （11/17 體檢查到、12/8 複查仍在）。沒登入不抓；抓到滿三天才換上去。
+    try {
+      if (isLoggedIn()) {
+        fetchMoodWeekOnce().then(real => {
+          if (real && real.length >= 3 && MOOD_WEEK === MOOD_WEEK_DEMO) { MOOD_WEEK = real; renderMoodWeek(); }
+        }).catch(() => {});
+      }
+    } catch (e) {}
     return;
   }
   wrap.innerHTML = MOOD_WEEK.map((day, i) => {
