@@ -6650,6 +6650,14 @@ function updateAuthUI() {
   try { syncHomeFamilyRelay(); } catch (e) {}
   renderAiDiagnostics();
 }
+// Android 沒有 Apple 登入這條路（見 auth.js appleSignInAvailable）：按了只會失敗的鍵不要給。
+function syncAuthProviderButtons() {
+  const appleBtn = $('#authAppleBtn');
+  if (!appleBtn) return;
+  const auth = window.MuneaAuth;
+  const available = !(auth && typeof auth.appleSignInAvailable === 'function') || auth.appleSignInAvailable();
+  appleBtn.hidden = !available;
+}
 async function signInWithAuthProvider(provider) {
   // 7/9 正式化：沒設定好就老實說、不再假裝登入成功
   if (authState().configured === false) {
@@ -6724,6 +6732,7 @@ function setupAuthControls() {
   });
   if ($('#authCloseBtn')) $('#authCloseBtn').addEventListener('click', closeAuthSheet);
   if ($('#authAppleBtn')) $('#authAppleBtn').addEventListener('click', () => signInWithAuthProvider('apple'));
+  syncAuthProviderButtons();
   if ($('#authGoogleBtn')) $('#authGoogleBtn').addEventListener('click', () => signInWithAuthProvider('google'));
   if ($('#authDeveloperBtn')) $('#authDeveloperBtn').addEventListener('click', signInDeveloperMode);
   const sheet = $('#authSheet');
