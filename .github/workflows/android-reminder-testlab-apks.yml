@@ -22,6 +22,10 @@ concurrency:
   group: android-reminder-testlab-${{ github.ref }}
   cancel-in-progress: true
 
+# 令牌只給讀程式碼的權限（12/9 信任審查建議）
+permissions:
+  contents: read
+
 jobs:
   build:
     name: 建置 App＋測試包
