@@ -1403,6 +1403,13 @@ window.__muneaSeatCodeBridge = {
   track: trackProductEvent,
   refreshPlan: () => refreshMembershipFromServer(),   // 開通後方案與分鐘一起重讀
 };
+// 機構照護模式同意開關（web/src/seat-consent.js）要用的工具，同樣借給它；查與改的流程都在那支裡。
+window.__muneaOrgConsentBridge = {
+  brainURL,
+  authHeaders: muneaAuthHeaders,
+  isLoggedIn,
+  track: trackProductEvent,
+};
 
 function renderSubscriptionEndDate(subscription) {
   const el = $('#setPlanRenewalDate');
