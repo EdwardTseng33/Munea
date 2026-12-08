@@ -71,6 +71,15 @@
     return capacitor && capacitor.Plugins ? capacitor.Plugins[name] || null : null;
   }
 
+  // Android 包沒有原生 Apple 登入外掛，網頁版 Apple 登入也還沒設定好（Apple 端回 Invalid client id）。
+  // 所以在原生 App 裡找不到外掛＝這台按了一定失敗；畫面拿這個判斷要不要給 Apple 那顆鍵。
+  // 瀏覽器照舊回 true（不改既有行為）。
+  function appleSignInAvailable() {
+    if (!isNativeApp()) return true;
+    const apple = nativePlugin('AppleSignIn');
+    return !!(apple && typeof apple.signIn === 'function');
+  }
+
   function isNativeApp() {
     const capacitor = window.Capacitor;
     if (!capacitor) return false;
@@ -627,6 +636,7 @@
     signInWithProvider,
     signInWithApple: () => signInWithProvider('apple'),
     signInWithGoogle: () => signInWithProvider('google'),
+    appleSignInAvailable,
     signInAsDeveloper,
     signInWithTestAccount,
     signOut,
