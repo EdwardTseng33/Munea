@@ -2078,7 +2078,7 @@ function renderVisitSummary(summary) {
       + '<i class="vs-dot"></i>' + rptEsc(muneaT('visit.timelineLoading', '聊天中提到的還在讀…')) + '</div>');
   } else if (summary.timelineFailed) {
     parts.push('<div class="vs-pend" style="border-top:0;margin-top:0;padding-top:0">'
-      + '⌛ ' + rptEsc(muneaT('visit.timelineOffline', '這次沒連上，聊天中提到的沒有列進來')) + '</div>');
+      + '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 2l20 20"/><path d="M5.8 5.8A7 7 0 0 0 7 19h11.5c.5 0 1-.1 1.4-.2"/><path d="M21.5 16.4A4.5 4.5 0 0 0 17.5 10h-1.8A7 7 0 0 0 9.2 5.4"/></svg>' + rptEsc(muneaT('visit.timelineOffline', '這次沒連上，聊天中提到的沒有列進來')) + '</div>');
   } else {
     parts.push('<p class="vs-empty" style="padding:0">'
       + rptEsc(muneaT('visit.timelineEmpty', '這段期間沒有記錄到特別的變化。')) + '</p>');
@@ -13534,8 +13534,8 @@ function init() {
   refreshRoutineRemindersFromBackend();
   const FONT_STEPS = [
     ['std', () => muneaT('font.standard', '標準'), ''],
-    ['lg', () => muneaT('font.large', '大'), '1.07'],
-    ['xl', () => muneaT('font.extraLarge', '特大'), '1.14'],
+    ['lg', () => muneaT('font.large', '大'), '1.15'],
+    ['xl', () => muneaT('font.extraLarge', '特大'), '1.3'],
   ];
   function applyFontScale() {
     const cur = localStorage.getItem('munea.fontScale') || 'std';
@@ -13545,6 +13545,9 @@ function init() {
     // 放大的一頁（長輩在診間拿著唸給醫生聽）。順帶把通知中心、條款那幾個子頁
     // 一起納入，它們本來也一直沒被縮放到。
     document.querySelectorAll('.screen .pad, .modal, .reader-page').forEach(el => { el.style.zoom = step[2]; });
+    // 聊聊畫面與底部導覽不在上面那組容器裡（整頁放大會把人物畫面與導覽列撐壞），
+    // 改成把選到的級距掛在最外層，樣式檔只放大它們的字（2026-12-09：選了「特大」這兩處原本完全沒變）。
+    try { if (cur === 'std') delete document.documentElement.dataset.fontScale; else document.documentElement.dataset.fontScale = cur; } catch (e) {}
     const row = $('#fontNow');
     if (row) row.textContent = step[1]() + ' ›';
   }

@@ -1344,6 +1344,7 @@
   "notification.denied": "iPhoneの設定で通知がオフになっています。設定を開いてオンにしてください。",
   "notification.permissionPrompt": "オンにするとiPhoneが通知の許可を確認します",
   "notification.inboxSubtitle": "通知が届かなかったときも、大切なお知らせはここに残ります。",
+  "notification.inboxEntry": "受け取った通知",
   "notification.noItems": "通知はありません",
   "notification.health": "健康に関する通知",
   "notification.care": "見守りのお知らせ",

@@ -1344,6 +1344,7 @@
   "notification.denied": "Notifications are turned off for Munea in iPhone Settings. Open Settings to turn them on.",
   "notification.permissionPrompt": "iPhone will ask for notification permission when you turn this on",
   "notification.inboxSubtitle": "If a notification doesn’t arrive, important ones are still kept here.",
+  "notification.inboxEntry": "Notifications you received",
   "notification.noItems": "No notifications",
   "notification.health": "Health notification",
   "notification.care": "Care notification",

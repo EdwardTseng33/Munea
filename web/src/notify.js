@@ -490,6 +490,7 @@ window.MuneaNotify = (function () {
       '<div class="notification-setting-row"><span><b>' + safetyTitle + '</b><small>' + escapeHtml(t('settings.safetyNotificationsSubtitle', '同步資料需要留意時，通知你選定的家人。')) + '</small></span><button class="notification-switch" type="button" role="switch" data-notification-setting="safety" aria-label="' + safetyTitle + '"><i></i></button></div>' +
       '<div class="notification-setting-row notification-safety-contacts" id="notificationSafetyContacts" role="button" tabindex="0"><span><b>' + escapeHtml(t('notification.safetyRecipients', '安全通知的通知對象')) + '</b><small id="notificationSafetyContactsState">' + escapeHtml(t('notification.noContacts', '還沒設定緊急聯絡人')) + '</small></span><span class="notification-row-arrow">›</span></div>' +
       '</div>' +
+      '<div class="notification-setting-list notification-inbox-list"><div class="notification-setting-row notification-inbox-entry" id="notificationInboxEntry" role="button" tabindex="0"><span><b>' + escapeHtml(t('notification.inboxEntry', '收到的通知')) + '</b><small>' + escapeHtml(t('notification.inboxSubtitle', '推播沒有送達時，重要事件仍會保留在這裡。')) + '</small></span><span class="notification-row-arrow" aria-hidden="true">›</span></div></div>' +
       '<p class="notification-privacy-note">' + escapeHtml(t('notification.privacy', '鎖定畫面不顯示藥名、健康數值或家人訊息內容。')) + '</p>' +
       '<p class="notification-save-state" id="notificationSaveState" aria-live="polite"></p></div>';
     document.body.appendChild(page);
@@ -497,10 +498,12 @@ window.MuneaNotify = (function () {
     page.addEventListener('click', function (event) {
       var toggle = event.target.closest('[data-notification-setting]');
       if (toggle) { void changeNotificationSetting(toggle.dataset.notificationSetting); return; }
-      if (event.target.closest('#notificationSafetyContacts')) openSafetyContacts();
+      if (event.target.closest('#notificationSafetyContacts')) { openSafetyContacts(); return; }
+      if (event.target.closest('#notificationInboxEntry')) void openNotificationInbox();
     });
     page.addEventListener('keydown', function (event) {
       if (event.key === 'Enter' && event.target.closest('#notificationSafetyContacts')) openSafetyContacts();
+      if (event.key === 'Enter' && event.target.closest('#notificationInboxEntry')) void openNotificationInbox();
     });
     return page;
   }
