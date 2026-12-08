@@ -267,6 +267,7 @@ jobs:
     needs:
       - smoke-no-api
       - auth-gate
+      - launch-tests
     if: >-
       ${{
         always() &&
@@ -277,7 +278,8 @@ jobs:
           needs['smoke-no-api'].outputs['supabase-doctor-outcome'] != 'success' ||
           needs['smoke-no-api'].outputs['release-consistency-outcome'] != 'success' ||
           needs['smoke-no-api'].outputs['guardian-crisis-outcome'] != 'success' ||
-          needs['auth-gate'].outputs['auth-gate-outcome'] != 'success'
+          needs['auth-gate'].outputs['auth-gate-outcome'] != 'success' ||
+          needs['launch-tests'].result == 'failure'
         )
       }}
     runs-on: ubuntu-latest
@@ -292,6 +294,7 @@ jobs:
           RELEASE_CONSISTENCY: ${{ needs['smoke-no-api'].outputs['release-consistency-outcome'] }}
           GUARDIAN_CRISIS: ${{ needs['smoke-no-api'].outputs['guardian-crisis-outcome'] }}
           AUTH_GATE: ${{ needs['auth-gate'].outputs['auth-gate-outcome'] }}
+          LAUNCH_TESTS: ${{ needs['launch-tests'].result }}
           RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           python - <<'PY'
@@ -310,6 +313,7 @@ jobs:
               f"Release consistency: {os.environ['RELEASE_CONSISTENCY']}",
               f"Guardian crisis gate: {os.environ['GUARDIAN_CRISIS']}",
               f"Auth gate: {os.environ['AUTH_GATE']}",
+              f"Launch tests: {os.environ['LAUNCH_TESTS']}",
               f"查看結果: {os.environ['RUN_URL']}",
           ])
           request = urllib.request.Request(
