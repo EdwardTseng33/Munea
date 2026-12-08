@@ -6479,6 +6479,8 @@ function openAuthSheet() {
   const sheet = $('#authSheet');
   if (!sheet) return;
   localizeAuthTerms();
+  // 每次打開都重新判斷一次：萬一手機上的登入外掛比畫面晚一步準備好，開機那次會誤藏 Apple 鍵。
+  try { syncAuthProviderButtons(); } catch (e) {}
   sheet.classList.add('show');
   sheet.setAttribute('aria-hidden', 'false');
   setAuthMessage('');
