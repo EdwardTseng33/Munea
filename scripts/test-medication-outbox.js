@@ -21,6 +21,9 @@
  *      雲端只是純排程的空白紀錄 → 不可以蓋掉手機上還沒送出去的「吃了」
  *   K. 一筆一直送不出去的，不會擋住後面的
  *   L. 別人的清單不會用現在這個人的身分送出去
+ *   N. App 一直開著、只靠「回到前景／網路恢復」補送時，先看一眼雲端：另一支手機已經把同一筆改成更新的狀態 → 不送舊的；
+ *      雲端拉不到 → 這一輪先不送（寧可晚送，不蓋掉別人比較新的紀錄）
+ *   O. 手機存不進去（空間滿了）、待送清單內容壞掉 → 打卡照樣成功，不丟例外
  *   M. 接上真的 brainPost：主機回 500、連線丟例外都會進清單；補送時帶登入憑證、走同一支 brainPost
  *
  * 跑法：node scripts/test-medication-outbox.js（不需網路）
@@ -40,6 +43,9 @@ const meds = [{ id: 'med-a', name: '血壓藥', time: '早餐後、晚餐後' }]
 // 讓排在佇列裡的送出／補送全部跑完（這裡的假主機都是馬上回，不用真的等時間）
 async function settle() { for (let i = 0; i < 6; i += 1) await new Promise(resolve => setImmediate(resolve)); }
 
+// 模擬「手機存不進去」：回傳 true 的那個 key 寫入時丟例外（跟空間滿了一樣）
+let failSet = null;
+
 function boot(seed) {
   const values = new Map(Object.entries(seed || {}));
   const windowListeners = new Map();
@@ -47,7 +53,7 @@ function boot(seed) {
   const sandbox = {
     localStorage: {
       getItem: key => (values.has(key) ? values.get(key) : null),
-      setItem: (key, value) => values.set(key, String(value)),
+      setItem: (key, value) => { if (failSet && failSet(key)) throw new Error('QuotaExceededError'); values.set(key, String(value)); },
       removeItem: key => values.delete(key),
     },
     CustomEvent: function (name, options) { this.type = name; this.detail = options && options.detail; },
@@ -444,5 +450,71 @@ function oldDose(M, daysAgo, status, extra) {
     assert.ok(resent.every(r => r.path === '/medication-doses' && r.auth === 'Bearer test-token' && r.body.dose.status === 'taken'), 'M：補送走同一支 brainPost、帶登入憑證');
   }
 
-  console.log('Medication outbox PASS：存失敗進待送清單；回前景／網路恢復／下次 configure／下一筆存成功後補送；同一筆只留最新；過期不送；訪客不存；上限 200；不蓋掉雲端較新的狀態（15 種情境）');
+  // ── N：App 一直開著，只靠回到前景／網路恢復補送——補送前要先看一眼雲端 ──
+  {
+    const { M, values, fireWindow, setVisibility } = boot();
+    const cloud = makeCloud();
+    const net = { listDown: false };
+    const post = async body => (body.action === 'list' && net.listDown ? null : cloud.post(body));
+    await M.configure({ scope: 'person-a', meds: () => meds, post });
+    cloud.online = false;
+    const taken = M.markNext(meds, 'home');
+    await settle();
+    assert.strictEqual(M.outboxSize(), 1, 'N：離線按「吃了」進待送清單');
+
+    // N1：雲端這時拉不到 → 這一輪不送，那筆留在清單裡
+    cloud.online = true;
+    net.listDown = true;
+    const before = cloud.attempts.length;
+    setVisibility('hidden');
+    setVisibility('visible');
+    await settle();
+    assert.strictEqual(cloud.attempts.length, before, 'N：雲端拉不到時不補送（不知道別支手機有沒有改過）');
+    assert.strictEqual(M.outboxSize(), 1, 'N：那筆還留著，等下一次時機');
+
+    // N2：另一支手機已經把同一劑改成「略過」（時間比較新）→ 網路恢復時不可以把舊的「吃了」送上去
+    net.listDown = false;
+    cloud.remote = [{ ...taken, status: 'skipped', takenAt: null, source: 'other-device', updatedAt: new Date(Date.now() + 5000).toISOString() }];
+    fireWindow('online');
+    await settle();
+    assert.strictEqual(cloud.attempts.slice(before).filter(d => d.doseKey === taken.doseKey).length, 0, 'N：雲端有更新的狀態時，回前景／網路恢復的補送不把舊的送上去');
+    assert.strictEqual(M.outboxSize(), 0, 'N：舊的那筆從清單拿掉');
+    assert.strictEqual(JSON.parse(values.get(STORE_PREFIX + 'person-a'))[taken.doseKey].status, 'skipped', 'N：手機上跟著雲端的新狀態');
+
+    // N3：雲端沒有人改過 → 照常補送
+    cloud.online = false;
+    const next = M.markNext(meds, 'home');
+    await settle();
+    assert.strictEqual(M.outboxSize(), 1);
+    cloud.online = true;
+    fireWindow('online');
+    await settle();
+    assert.ok(cloud.saves.some(d => d.doseKey === next.doseKey && d.status === 'taken'), 'N：雲端沒有更新的狀態時照常補送');
+    assert.strictEqual(M.outboxSize(), 0);
+  }
+
+  // ── O：手機存不進去、清單內容壞掉 → 打卡照樣成功 ──
+  {
+    const { M } = boot();
+    const cloud = makeCloud();
+    await M.configure({ scope: 'person-a', meds: () => meds, post: cloud.post });
+    cloud.online = false;
+    failSet = key => key.indexOf(OUTBOX_PREFIX) === 0;
+    let event = null;
+    try {
+      assert.doesNotThrow(() => { event = M.markNext(meds, 'home'); }, 'O：待送清單存不進去時，打卡不可以丟例外');
+      await settle();
+    } finally { failSet = null; }
+    assert.ok(event && event.status === 'taken', 'O：手機上照樣記成「吃了」');
+    assert.strictEqual(M.findDose(meds, event.slot + '|' + event.medicationName).status, 'taken');
+
+    const broken = boot({ [OUTBOX_PREFIX + 'person-a']: '{壞掉的內容' });
+    const cloud2 = makeCloud();
+    await broken.M.configure({ scope: 'person-a', meds: () => meds, post: cloud2.post });
+    assert.strictEqual(broken.M.outboxSize(), 0, 'O：清單內容壞掉就當成空的');
+    assert.ok(broken.M.markNext(meds, 'home'), 'O：清單壞掉時打卡照樣成功');
+    await settle();
+  }
+
+  console.log('Medication outbox PASS：存失敗進待送清單；回前景／網路恢復／下次 configure／下一筆存成功後補送；同一筆只留最新；過期不送；訪客不存；上限 200；補送前先看雲端、不蓋掉雲端較新的狀態；存不進去也不影響打卡（17 種情境）');
 })().catch(error => { console.error(error); process.exit(1); });

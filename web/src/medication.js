@@ -266,6 +266,12 @@
 
   function outboxKey(owner) { return OUTBOX_PREFIX + safeScope(owner); }
 
+  // 待送的那筆被放棄（過期、超過上限、主機明確不收、手機存不進去）時留一行診斷：
+  // 手機畫面還寫著「吃了」、雲端卻沒有，至少之後查得到是哪一種原因。
+  function noteOutboxDrop(reason, count) {
+    try { if (global.console && typeof global.console.warn === 'function') global.console.warn('[medication] outbox dropped', reason, count || 1); } catch (e) {}
+  }
+
   function saveOutbox(owner, box) {
     if (!owner || owner === 'guest') return;
     try {
@@ -274,9 +280,10 @@
       if (keys.length > OUTBOX_MAX) {
         keys.sort((a, b) => (Number(box[a].queuedAt) || 0) - (Number(box[b].queuedAt) || 0));
         keys.slice(0, keys.length - OUTBOX_MAX).forEach(key => { delete box[key]; });
+        noteOutboxDrop('over-limit', keys.length - OUTBOX_MAX);
       }
       localStorage.setItem(outboxKey(owner), JSON.stringify(box));
-    } catch (e) {}
+    } catch (e) { noteOutboxDrop('storage-failed', Object.keys(box || {}).length); }
   }
 
   function loadOutbox(owner) {
@@ -286,15 +293,15 @@
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
     const now = Date.now();
     const box = {};
-    let dropped = false;
+    let dropped = 0;
     Object.keys(raw).forEach(key => {
       const entry = raw[key];
       const usable = entry && entry.dose && entry.dose.doseKey === key
         && now - (Number(entry.queuedAt) || 0) <= OUTBOX_TTL_MS;
       if (usable) box[key] = entry;
-      else dropped = true;
+      else dropped += 1;
     });
-    if (dropped) saveOutbox(owner, box);
+    if (dropped) { noteOutboxDrop('expired-or-invalid', dropped); saveOutbox(owner, box); }
     return box;
   }
 
@@ -349,8 +356,21 @@
       // 主機明確回「不收」（ok:false）也拿掉：再送幾次都一樣。
       settleOutbox(owner, dose);
       if (result.ok !== false) delivered += 1;
+      else noteOutboxDrop('rejected', 1);
     }
     return delivered;
+  }
+
+  // 補送之前先看一眼雲端：App 一直開著、只是回到前景或網路恢復時，另一支手機可能已經把同一筆改掉了。
+  // 主機不比新舊（後到的蓋掉先到的），所以要先拉回來、讓 mergeRemote 把清單裡比較舊的那筆拿掉，才送剩下的。
+  // 拉不到（多半還沒網路）就這一輪先不送，等下一次時機——寧可晚送，不可以蓋掉別人比較新的紀錄。
+  async function pullBeforeResend(owner) {
+    if (!post || owner === 'guest' || owner !== scope) return false;
+    let result = null;
+    try { result = await post(listRequest(35)); } catch (e) { result = null; }
+    if (owner !== scope || !result || !Array.isArray(result.doses)) return false;
+    mergeRemote(result.doses);
+    return true;
   }
 
   // auto＝「剛有一筆存成功」順便補送：30 秒內才失敗過就不跟著每一筆重試。
@@ -361,7 +381,10 @@
     const owner = scope;
     if (!Object.keys(loadOutbox(owner)).length) return Promise.resolve(0);
     // 接在同一條佇列後面：補送和新的存檔不會交錯，後按的一定後到。
-    const run = syncPromise.then(() => drainOutbox(owner)).catch(() => 0);
+    const run = syncPromise.then(() => pullBeforeResend(owner)).then(fresh => {
+      if (!fresh) { outboxFailedAt = Date.now(); return 0; }
+      return drainOutbox(owner);
+    }).catch(() => 0);
     const done = () => { if (outboxFlush === run) outboxFlush = null; };
     outboxFlush = run;
     syncPromise = run;
@@ -489,12 +512,16 @@
     return changed;
   }
 
-  async function refresh(days) {
-    if (!post || scope === 'guest') return [];
+  function listRequest(days) {
     const end = dateKey();
     const startDate = new Date(end + 'T12:00:00');
     startDate.setDate(startDate.getDate() - Math.max(1, Number(days) || 35) + 1);
-    const result = await post({ action: 'list', personId: scope, startDate: dateKey(startDate), endDate: end, limit: 1000 });
+    return { action: 'list', personId: scope, startDate: dateKey(startDate), endDate: end, limit: 1000 };
+  }
+
+  async function refresh(days) {
+    if (!post || scope === 'guest') return [];
+    const result = await post(listRequest(days));
     const events = result && Array.isArray(result.doses) ? result.doses : [];
     mergeRemote(events);
     return events;
