@@ -251,11 +251,12 @@ expect([voiceCanaryDeploy, voiceProdDeploy].every((deployScript) =>
   // 「第二個參數明確指定 31｜38」——仍然不准靜默換模型、也不准出現第三種值。
   // 2026-12-02：11/16 起正式已是 3.8，預設改 38（不給參數不會再悄悄退回 3.1）。
   deployScript.includes('VOICE_ENGINE="${2:-38}"') &&
-  deployScript.includes('31|38) ;;') &&
+  // 2026-12-15：加第三個明確值 4（gemini-4-live）；預設仍是 38，不帶參數不會換模型。
+  deployScript.includes('31|38|4) ;;') &&
   deployScript.includes('MUNEA_VOICE_ENGINE=$VOICE_ENGINE') &&
   deployScript.includes('MUNEA_VOICE_EXPLICIT_TURN_TAIL_MS,MUNEA_VERTEX_LOCATION,MUNEA_VOICE_MODEL_OVERRIDE') &&
   deployScript.includes('MUNEA_VOICE_SHARD_ID=gemini-live-asia-east1-01')),
-  'Voice deploy can silently change the approved voice engine (38 default, 31 only when explicitly passed) or break the Gateway shard identity');
+  'Voice deploy can silently change the approved voice engine (38 default, 31 or 4 only when explicitly passed) or break the Gateway shard identity');
 expect(voiceServer.includes('"voiceEngine": VOICE_ENGINE') &&
        voiceServer.includes('"voiceModel": MODEL') &&
        voiceServer.includes('"voiceName":'),
