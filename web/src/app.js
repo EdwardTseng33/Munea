@@ -8091,18 +8091,33 @@ function refreshMembershipFromServer() {
 }
 
 let _callTimerInt = null, _callSec = 0;
-let _lowWarned = false, _zeroSaid = false, _freeWarned = false;
+let _lowWarned = false, _zeroSaid = false, _freeWarned = false, _lastMinuteWarned = false;
 let _brainDegraded = false;
 function callBudgetTick() {
   if (window.MMPLAN && window.MMPLAN.isFree()) return;   // 免費用「單次時間試用」、不吃點數
   const left = ptsLeft() - Math.floor(_callSec / 60);
+  // 預告要讓每個人都看得到（2026-12-15）：原本只寫進字幕框，而字幕預設是關的——
+  // 付費的人等於完全沒預告就被切斷。字幕開著照舊寫進字幕框；另外一律用畫面上那條提示講一次
+  // （跟免費體驗剩 1 分鐘同一條提示、同一個樣子，不新增任何樣式）。
+  const sayLow = (minutesLeft) => {
+    const minutes = new Intl.NumberFormat(muneaLocale()).format(minutesLeft);
+    const title = muneaT('credits.lowTitle', '點數快用完了，大概還能聊 {minutes} 分鐘', { minutes });
+    setCaption(title, muneaT('credits.lowBody', '用完聊天會先停，補點數就能繼續'));
+    toast(title, 4200);
+  };
+  // 最後一分鐘：再講一次，並悄悄請她自然收尾——跟免費體驗同一個做法，不再講到一半被切。
+  if (!_lastMinuteWarned && left <= 1 && left > 0) {
+    _lastMinuteWarned = true; _lowWarned = true;
+    sayLow(left);
+    try {
+      if (LiveVoice && LiveVoice.on && LiveVoice.ws && LiveVoice.ws.readyState === 1) {
+        LiveVoice.ws.send(JSON.stringify({ type: 'text', text: '（系統悄悄話，請不要唸出這段、也不要提到系統或倒數：這通電話只剩大約一分鐘，請自然地把話題暖心收尾，溫柔說今天先聊到這。）' }));
+      }
+    } catch (e) {}
+  }
   if (!_lowWarned && left <= 15 && left > 0) {
     _lowWarned = true;
-    const minutes = new Intl.NumberFormat(muneaLocale()).format(left);
-    setCaption(
-      muneaT('credits.lowTitle', '點數快用完了，大概還能聊 {minutes} 分鐘', { minutes }),
-      muneaT('credits.lowBody', '用完聊天會先停，補點數就能繼續'),
-    );
+    sayLow(left);
   }
   if (!_zeroSaid && left <= 0) {
     _zeroSaid = true;
@@ -8197,7 +8212,7 @@ function startCallTimer() {
   }, 1000);
 }
 function stopCallTimer() {
-  _lowWarned = false; _zeroSaid = false; _freeWarned = false; _brainDegraded = false; if (_callTimerInt) { clearInterval(_callTimerInt); _callTimerInt = null; } const el = $('#callTimer'); if (el) el.textContent = '00:00'; }
+  _lowWarned = false; _zeroSaid = false; _freeWarned = false; _lastMinuteWarned = false; _brainDegraded = false; if (_callTimerInt) { clearInterval(_callTimerInt); _callTimerInt = null; } const el = $('#callTimer'); if (el) el.textContent = '00:00'; }
 // 字幕（逐字稿）預設「關」——依產品規劃，聊聊像視訊通話、只留必要狀態；字幕是給重聽長輩的可選輔助。
 let captionsOn = false;
 try { captionsOn = localStorage.getItem('munea.captions') === '1'; } catch (e) {}
