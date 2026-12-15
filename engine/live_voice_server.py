@@ -49,6 +49,7 @@ import live_lookup
 import voice_turn_semantics
 import voice_turn_completion
 import voice_tool_continuity
+import voice_reasoning_leak
 from voice_locale_session import VoiceLocaleSession
 from call_control_client import post_internal, verify_call_token, CallControlError
 from google import genai
@@ -3061,6 +3062,11 @@ def _new_call_state():
           # Unsupported *user input* still uses language_block below.
           "hokkien_output_seen": 0,
           "blocked_output_text": "", "language_retry_count": 0,
+          # 她把內部推理稿當回答講出來（2026-12-15，見 voice_reasoning_leak.py）：
+          # 這一輪到目前為止的原始字幕、同一個使用者回合已請她重講幾次、整通攔了幾次。
+          "leak_scan_text": "", "reasoning_leak_redos": 0,
+          "reasoning_leak_cue_sent": False, "reasoning_leak_count": 0,
+          "reasoning_leak_drop_captions": False,
           "client_barge_in": False, "pending_barge_in": None,
           "barge_in_rejected": 0, "barge_post_duck_accepted": 0,
           "barge_pre_duck_accepted": 0, "asr_turns": 0, "asr_chars": 0,
@@ -3191,6 +3197,16 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
         st["user_turn_started_at"] = None
         st["goaway_pending"] = False
         st["goaway_deadline"] = None
+        if st.get("language_block_source") == "reasoning_leak" or st.get("reasoning_leak_drop_captions"):
+            # 攔下推理稿的當下剛好換線：舊連線那一輪的收尾訊號不會來了。
+            # 不清掉的話，新連線的下一句回答會被當成「還在攔」整句沒聲音。
+            st["language_block"] = False
+            st["language_block_source"] = None
+            st["reasoning_leak_cue_sent"] = False
+            st["reasoning_leak_drop_captions"] = False
+            st["reasoning_leak_redos"] = 0
+            st["leak_scan_text"] = ""
+            _diag(cid, "node.reasoning_leak_cleared_on_reconnect")
         _diag(cid, "node.session_reconnected", handle=bool(resumption_handle))
 
     call_ended = False   # 這條底層連線跑完之後，由下面的 wait/branch 邏輯決定要不要換線
@@ -4093,6 +4109,54 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
         await _reset_face_audio_turn("language_block")
         _diag(cid, "node.language_block", source=source)
 
+    async def _block_reasoning_leak(markers):
+        """她開始把內部推理稿講出來：切掉這一輪的聲音與字幕，立刻請她重講。
+
+        聲音是照講話速度生出來的，稿子一講就是幾分鐘——等它自己講完才重來，
+        長輩要對著沒聲音的畫面等好幾分鐘。所以不等：修正提示當下就送，對方收到
+        會馬上中斷舊的那一輪（實測中斷與收尾訊號同一瞬間到），新的一輪接著開始。
+        """
+        st["reasoning_leak_count"] += 1
+        cue = voice_reasoning_leak.cue_for_attempt(st["reasoning_leak_redos"])
+        redo = cue is not None
+        # 已經送出去的那幾個字不留在守護腦視窗與通話紀錄裡（內容是說明書本身）。
+        st["ai_buf"] = ""
+        st["turn_ai_text"] = ""
+        st["turn_ai_raw_tail"] = ""
+        st["leak_scan_text"] = ""
+        await _arm_language_block("reasoning_leak")
+        _diag(
+            cid, "node.reasoning_leak_blocked",
+            markers=",".join(markers), redo=redo,
+            redos=st["reasoning_leak_redos"], model=MODEL,
+        )
+        if not redo:
+            return
+        st["reasoning_leak_redos"] += 1
+        try:
+            await session.send_client_content(
+                turns=types.Content(
+                    role="user",
+                    parts=[types.Part(text=cue)],
+                ),
+                turn_complete=True,
+            )
+            st["reasoning_leak_cue_sent"] = True
+            st["reasoning_leak_drop_captions"] = True
+        except Exception as exc:
+            _diag(
+                cid, "node.reasoning_leak_cue_err",
+                err=f"{type(exc).__name__}:{str(exc)[:80]}",
+            )
+
+    def _is_late_leak_caption(msg):
+        """被中斷的那一輪，字幕會比收尾訊號晚到一小段（實測「時候，千萬」這種殘句）。
+        請她重講之後、新的聲音出來之前到的字幕都算舊輪的：不顯示、也不拿來再判一次——
+        不然殘句裡剛好有兩個記號，會把正在重講的那一輪又打斷。"""
+        return bool(
+            st.get("reasoning_leak_drop_captions") and not getattr(msg, "data", None)
+        )
+
     async def from_browser():
         async for message in ws:
             if isinstance(message, (bytes, bytearray)):
@@ -4776,7 +4840,11 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                                 "node.recovered_tail_caption_suppressed",
                                 chars=late_chars,
                             )
-                        if (not recovered_tail) and ot_pre and getattr(ot_pre, "text", None):
+                        if (
+                            (not recovered_tail)
+                            and not _is_late_leak_caption(msg)
+                            and ot_pre and getattr(ot_pre, "text", None)
+                        ):
                             current_profile = (
                                 st.get("voice_locale_profile")
                                 or voice_locale_session.current_profile()
@@ -4786,6 +4854,21 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                                 ot_pre.text,
                                 output_locale,
                             )
+                            # 內部推理稿守門：看原始字幕（條列星號、粗體小標這些記號
+                            # 不能先被整理掉）。要排在這一塊聲音送出去之前。
+                            st["leak_scan_text"] = voice_reasoning_leak.append_scan_text(
+                                st.get("leak_scan_text"), ot_pre.text,
+                            )
+                            if (
+                                not st.get("language_block")
+                                and not st.get("client_barge_in")
+                                and voice_reasoning_leak.looks_like_reasoning_leak(
+                                    st["leak_scan_text"]
+                                )
+                            ):
+                                await _block_reasoning_leak(
+                                    voice_reasoning_leak.leak_markers(st["leak_scan_text"])
+                                )
                             st["blocked_output_text"] = (st["blocked_output_text"] + output_text)[-600:]
                             if (
                                 output_locale == "zh-TW"
@@ -4881,6 +4964,7 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                         _provider_audio_at = time.monotonic()
                         _invalidate_short_opening_recovery("provider_audio")
                         turn_out += len(data)
+                        st["reasoning_leak_drop_captions"] = False
                         st["provider_turn_active"] = True
                         st["provider_turn_last_audio_at"] = _provider_audio_at
                         st["provider_turn_out_bytes"] = turn_out
@@ -4919,7 +5003,11 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                         ot = getattr(sc, "output_transcription", None)
                         if (not recovered_tail) and ot and getattr(ot, "text", None) and st.get("server_lookup_on"):
                             await _server_lookup_check()
-                        if (not recovered_tail) and ot and getattr(ot, "text", None):
+                        if (
+                            (not recovered_tail)
+                            and not _is_late_leak_caption(msg)
+                            and ot and getattr(ot, "text", None)
+                        ):
                             # 2026-07-25（卡西法・三修③）：語音線字幕出口也要過同一道防禦性
                             # 清洗，剝掉可能漏出的 <thinking> 內部推理標記，跟文字線同一把關卡。
                             current_profile = (
@@ -4979,6 +5067,7 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                             st["srv_lookup_hold"] = False
                             _diag(cid, "node.server_lookup_hold_released")
                         if getattr(sc, "interrupted", False) and not st.get("language_block"):
+                            st["leak_scan_text"] = ""
                             st["playout_head"] = 0.0   # 模型端插話：App 收到 interrupted 也會清播放
                             _diag(cid, "node.interrupted")
                             await ws.send(json.dumps({"type": "interrupted"}))
@@ -5052,7 +5141,24 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                                 # Clear the cancelled turn on the App before
                                 # sending a safe replacement turn.
                                 await ws.send(json.dumps({"type": "turn_complete"}))
-                                if barge_cancelled and source == "model_output":
+                                st["leak_scan_text"] = ""
+                                if source != "reasoning_leak":
+                                    st["reasoning_leak_drop_captions"] = False
+                                if source == "reasoning_leak":
+                                    if st.get("reasoning_leak_cue_sent"):
+                                        # 修正提示在攔下的當下就送了，她的重講接著就來。
+                                        # 這一輪和重講算同一個回合：通話紀錄、守護腦排隊的
+                                        # 提示、換線，都等重講講完那次收尾再做——現在就做，
+                                        # 排隊的提示會把重講又打斷一次。
+                                        st["reasoning_leak_cue_sent"] = False
+                                        _diag(cid, "node.reasoning_leak_redo")
+                                        continue
+                                    # 連最後那一句都變成推理稿（或提示送不出去）：
+                                    # 這一輪安靜收掉，不換罐頭句、不換聲線。
+                                    st["reasoning_leak_redos"] = 0
+                                    st["reasoning_leak_drop_captions"] = False
+                                    _diag(cid, "node.reasoning_leak_gave_up")
+                                elif barge_cancelled and source == "model_output":
                                     _diag(cid, "node.language_replacement_skipped", reason="barge_in", source=source)
                                 elif source == "model_output" and st.get("language_retry_count", 0) < 1:
                                     # 病歷 d（聲線變）：先讓模型用「她自己的聲音」重講國語版。
@@ -5072,6 +5178,9 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                                 await ws.send(json.dumps({"type": "turn_complete"}))
                                 st["language_retry_count"] = 0
                                 st["blocked_output_text"] = ""
+                                st["leak_scan_text"] = ""
+                                st["reasoning_leak_redos"] = 0
+                                st["reasoning_leak_drop_captions"] = False
                             st["client_barge_in"] = False
                             st["user_turn_started_at"] = None
                             st["locale_user_transcript"] = ""
@@ -5225,6 +5334,9 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                     await ws.send(json.dumps({"type": "turn_complete", "recovered": True}))
                     st["await_first"] = True
                     st["client_barge_in"] = False
+                    st["leak_scan_text"] = ""
+                    st["reasoning_leak_redos"] = 0
+                    st["reasoning_leak_drop_captions"] = False
                     st["user_turn_started_at"] = None
                     st["locale_user_transcript"] = ""
                     st["locale_resolved_text"] = ""
@@ -5706,6 +5818,7 @@ async def handle(ws):
             barge_post_duck_accepted=st["barge_post_duck_accepted"],
             barge_pre_duck_accepted=st["barge_pre_duck_accepted"],
             language_blocks=st["language_block_count"],
+            reasoning_leaks=st["reasoning_leak_count"],
             lookups=st["lookup_count"], lookup_sources=st["lookup_sources"],
             lookup_failures=st["lookup_failures"],
             tool_wait_interrupts=st["tool_wait_interrupts"],
