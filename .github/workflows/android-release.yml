@@ -107,7 +107,9 @@ jobs:
           BT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
           CERTS="$("$BT/apksigner" verify --verbose --print-certs "$APK")"
           echo "$CERTS" | grep -E "Verified using|certificate SHA-256|certificate DN"
-          GOT="$(echo "$CERTS" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | tr 'A-F' 'a-f')"
+          # apksigner 的行首依簽章版本不同（"Signer #1 …"、"V2 Signer: …"），所以只認後半段；
+          # 每一個簽章者的指紋都要是我們那一把，而且至少要有一個。
+          GOT="$(echo "$CERTS" | sed -n 's/^.*certificate SHA-256 digest: //p' | tr 'A-F' 'a-f' | sort -u)"
           if [ "$GOT" != "$EXPECTED_CERT_SHA256" ]; then
             echo "FAIL 簽章憑證不是我們的上傳金鑰：$GOT"
             exit 1
