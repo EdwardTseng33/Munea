@@ -11009,15 +11009,19 @@ def relationship_state_from_turn(data, context, stored_memories):
 def _post_turn_extract(history, person_id, store=True, source_summary_id=None):
     """聊完萃取記憶：真萃取（memory_engine，只存長輩事實）優先，失敗退回關鍵字版。
     回傳 dict 相容原本 butler 用法。保留四層 tier。"""
-    candidates, extractor = [], "keyword_fallback"
+    candidates, extractor, ran_ok = [], "keyword_fallback", False
     try:
         import memory_engine
         candidates = memory_engine.extract(history)
-        if candidates:
+        # 「模型有回答、但這通沒有值得記的事」也算跑成功——空清單就是答案，不退回關鍵字版。
+        # 2026-12-15：關鍵字版是把整段對話原文當一條記憶存；以前空清單一律退回，
+        # 閒聊的一通（早安、還好）就會把整通逐字稿存成記憶，還可能蓋掉真的那條。
+        ran_ok = bool(getattr(candidates, "ran_ok", bool(candidates)))
+        if ran_ok:
             extractor = "memory_engine"
     except Exception:
-        candidates = []
-    if not candidates:
+        candidates, ran_ok = [], False
+    if not ran_ok:
         candidates = (model_router.memory_extract_response({"history": history}) or {}).get("candidates") or []
     stored_items = []
     superseded = 0
