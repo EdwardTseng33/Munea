@@ -158,3 +158,60 @@ jobs:
             android/app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
           retention-days: 14
+
+  emulator-smoke:
+    name: 正式簽章檔裝上模擬器、畫面出得來
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Download signed APK
+        uses: actions/download-artifact@v4
+        with:
+          name: munea-android-release-${{ github.run_number }}
+          path: ./apk-download
+
+      - name: Enable KVM group perms
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      # 正式簽章檔的內建瀏覽器不開偵錯，不能像 debug 流程那樣從外面讀網頁內容；
+      # 這裡只驗「裝得上、開得起來、行程還活著、畫面上看得到 App 自己的字」。
+      - name: Install signed APK on emulator and check first screen
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          force-avd-creation: false
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: |
+            APK="$(find ./apk-download -name app-release.apk | head -1)"; test -n "$APK"; adb install -r "$APK"
+            adb shell monkey -p net.munea.app -c android.intent.category.LAUNCHER 1
+            sleep 8
+            python3 scripts/android-ui-tap-by-text.py --dismiss-anr-only --dump-path release-pre-shot.xml || true
+            python3 scripts/android-ui-tap-by-text.py --text "聊聊,Talk" --dump-path release-first-screen.xml --timeout 120
+            adb exec-out screencap -p > release-first-screen.png
+            adb shell pidof net.munea.app
+            if adb shell dumpsys package net.munea.app | grep -q "DEBUGGABLE"; then echo "FAIL 裝上去的是可偵錯版"; exit 1; fi
+            echo "PASS 正式簽章檔裝得上、畫面出得來、不是可偵錯版"
+
+      - name: Upload first-screen evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: munea-android-release-screens-${{ github.run_number }}
+          path: |
+            release-first-screen.png
+            release-first-screen.xml
+            release-pre-shot.xml
+          if-no-files-found: warn
+          retention-days: 14
