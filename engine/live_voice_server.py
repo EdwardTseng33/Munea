@@ -2065,6 +2065,7 @@ def system_instruction(char="寧寧", name=None, mood=None, topics=None, user=No
     # 沒授書的語系自動退回中文版（不開天窗）；正本在 engine/persona/voice-style.<語系>.txt。
     if not agent:
         base += eng._persona_text("voice-style", _book_locale)
+    base += engine_pacing_addendum(_book_locale)
     # Keep verified language and region policy absolutely last. The long-lived
     # Taiwan persona prompt above remains useful for the current launch, but it
     # must not override a signed non-Taiwan call context.
@@ -2547,6 +2548,30 @@ def greet_language_tail(profile):
     if _ENGINE_38_FAMILY:
         return ""
     return profile.get("replyLanguageInstruction") or ""
+
+
+# 2026-12-15 同一天、同一份 79 題語音考卷對照（3.8 對 4）：4 的回話字數中位 73 字（3.8 是 45 字），
+# 172 句裡 14 句超過 120 字（3.8 是 0 句）；單通 32 分鐘長通話回話中位 14.5 秒、6/35 句超過 20 秒。
+# 說明書裡「不要把同理、回顧、建議和追問全部塞在同一輪」那條 4 沒有照做——它習慣一輪把
+# 接住、建議、叮嚀、追問全講完。這段只給 4、只給繁中，放在口語風格後面再講一次、講得更具體。
+# 3.8 的教訓（11/13）：給固定句它會跳針，所以這裡只給做法、不給照唸的句子。
+_ENGINE4_PACING_ZH_TW = (
+    "\n[這一通的話量——再講一次]\n"
+    "一輪只做一件事：接住他、回答他、或問他一句，挑他現在最需要的那一件，說完就停，把話交還給他。"
+    "日常聊天一輪一到兩句、十秒以內。他說身體哪裡不舒服、心裡悶，先接住，再問清楚一件事；"
+    "做法和叮嚀等他回了再給，一次給一個，不要把休息、熱敷、看醫生、多喝水排成一串。"
+    "他明確要你說明、比較、教做法、講故事，才講長。"
+    "該請他問醫生或藥師的那一句不能省；危急與安全的事不受這段限制，該講的步驟講清楚。\n"
+)
+
+
+def engine_pacing_addendum(book_locale):
+    """只有 gemini-4-live＋繁中說明書才加；其他引擎與語系回空字串＝零改變。"""
+    if VOICE_ENGINE != "4":
+        return ""
+    if str(book_locale or "").lower() not in ("zh-tw", "zh_tw", "zh"):
+        return ""
+    return _ENGINE4_PACING_ZH_TW
 
 
 def _tools_for_engine(tools):
