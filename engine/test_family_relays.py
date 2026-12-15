@@ -251,6 +251,27 @@ class RelayCapabilityFactTests(unittest.TestCase):
             for needle in needles:
                 self.assertIn(needle, section, f"{locale}: {needle}")
 
+    def test_relay_facts_follow_the_call_language(self):
+        fact = live_voice_server.relay_error_fact
+        ok = {"status": "ok", "recipientName": "Sam"}
+        self.assertIn("not an instant alert", fact("send_family_relay", ok, "en")["message"])
+        self.assertIn("すぐ届く知らせではありません", fact("send_family_relay", ok, "ja")["message"])
+        self.assertIn("不是馬上通知", fact("send_family_relay", ok, "zh-TW")["message"])
+        # 沒有那一國的句子就退回英文，不退回中文
+        self.assertIn("not an instant alert", fact("send_family_relay", ok, "es")["message"])
+        for code in live_voice_server._RELAY_ERROR_FACTS:
+            for lang in ("en", "ja"):
+                message = fact("send_family_relay", {"status": "error", "error": code}, lang)["message"]
+                self.assertNotRegex(message, "沒有傳出去|照實告訴他", f"{lang}/{code} 還是中文")
+
+    def test_tool_description_says_leave_a_message_not_notify(self):
+        declaration = next(
+            fn for fn in live_voice_server._REMINDER_TOOLS.function_declarations
+            if fn.name == "send_family_relay"
+        )
+        self.assertIn("我留言給他", declaration.description)
+        self.assertIn("不說「我通知他」", declaration.description)
+
 
 if __name__ == "__main__":
     unittest.main()

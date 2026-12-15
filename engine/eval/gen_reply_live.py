@@ -133,7 +133,7 @@ async def run_call(case, person_id, replies):
                             _args = dict(fc.args or {})
                             payload.update({"recipientName": str(_args.get("recipientName") or ""),
                                             "message": str(_args.get("message") or "")})
-                        payload = lv.tool_response_for_model(lv.relay_error_fact(fc.name, payload))
+                        payload = lv.tool_response_for_model(lv.relay_error_fact(fc.name, payload, _caption_locale))
                         tool_calls.append({"name": fc.name, "result": payload["status"]})
                         responses.append(types.FunctionResponse(
                             id=fc.id, name=fc.name, response=payload))

@@ -716,30 +716,96 @@ _RELAY_ERROR_FACTS = {
     ),
 }
 
+# 外語通話給外語的事實句（2026-12-16 複審建議）：她讀到一句中文，有可能講到一半跳成中文。
+# 只有英文、日文兩本；其他語系（含暫停更新的西文）退回英文，不退回中文。
+_RELAY_ERROR_FACTS_BY_LANG = {
+    "en": {
+        "recipient_not_in_family_circle": (
+            "Nobody in the family circle matches the person they named, so the message was NOT sent. "
+            "Tell them plainly, and ask for that person's name as it appears in the family circle, "
+            "or suggest they phone this time. Do not retry with the same name."
+        ),
+        "recipient_ambiguous": (
+            "More than one person in the family circle matches that name, so the message was NOT sent. "
+            "Tell them plainly and ask which one, by full name."
+        ),
+        "login_required": "They are not signed in, so the message was NOT sent. Tell them they need to sign in to the app first.",
+        "message_not_clean_zh": (
+            "The message contained text the system could not accept, so it was NOT sent. "
+            "Tell them plainly and ask them to say the message again."
+        ),
+        "app_write_timeout": (
+            "The app has not confirmed whether the message went out; it is uncertain. Say that it is uncertain — "
+            "do not say it was sent, do not say it failed, and do not resend right away. "
+            "Ask them to check the family circle in the app."
+        ),
+    },
+    "ja": {
+        "recipient_not_in_family_circle": (
+            "家族の輪に、言われた相手に当てはまる人が見つからず、ことづては送られていません。"
+            "そのまま正直に伝え、家族の輪での名前を教えてもらうか、今回はご本人からお電話いただきます。同じ呼び方で送り直さないこと。"
+        ),
+        "recipient_ambiguous": (
+            "家族の輪に、その呼び方に当てはまる人が二人以上いて、ことづては送られていません。"
+            "そのまま正直に伝え、どなたのことかフルネームで尋ねます。"
+        ),
+        "login_required": "まだログインしていないため、ことづては送られていません。先にアプリにログインが必要だと正直に伝えます。",
+        "message_not_clean_zh": (
+            "ことづての中にシステムが受け取れない文字があり、送られていません。そのまま伝え、もう一度内容を言っていただきます。"
+        ),
+        "app_write_timeout": (
+            "ことづてが送られたかどうか、アプリからまだ返事がなく、わかりません。わからないと正直に伝えます——"
+            "「送りました」とも「送れませんでした」とも言わず、すぐに送り直さないこと。アプリの家族の輪で確かめていただきます。"
+        ),
+    },
+}
+
+
+def _relay_fact_lang(locale):
+    code = str(locale or "").strip().lower()
+    if not code or code.startswith("zh"):
+        return "zh"
+    return "ja" if code.startswith("ja") else "en"
+
+
 # 傳話成功時也給一句事實（2026-12-16 信任審查）：傳話是留言、不是即時通知。
 # 她現在真的有工具了，急症時「幫我跟女兒說我胸口痛」會被當成一般傳話——送出、說「傳好了」，
 # 長輩以為有人被通知了而放心等。這句事實每次成功都跟著工具回覆到她眼前，不靠說明書記得。
-def _relay_ok_fact(response):
+def _relay_ok_fact(response, locale=None):
     who = str(response.get("recipientName") or "").strip()[:40]
+    lang = _relay_fact_lang(locale)
+    if lang == "en":
+        return (
+            f"The message has been left for {who or 'them'}. It is a message: they will see it when they next open the app, "
+            f"it is not an instant alert. Tell them who it was left for; if this is urgent or they feel unwell, "
+            f"have them phone or call for help themselves right now rather than wait for the message to be seen."
+        )
+    if lang == "ja":
+        return (
+            f"{who or 'お相手'}にことづてを残しました。これは伝言です：相手がアプリを開いたときに見えるもので、すぐ届く知らせではありません。"
+            f"どなたに残したかを伝えます。急ぎのことや体調がすぐれないときは、伝言が読まれるのを待たず、今ご本人から電話や助けを呼んでいただきます。"
+        )
     return (
         f"已經留言給{who or '對方'}。這是留言：對方打開 App 才會看到，不是馬上通知。"
         f"跟他說留言給誰了；如果這是急事或身體不舒服，請他現在自己打電話或求救，不要等對方看到留言。"
     )
 
 
-def relay_error_fact(function_name, response):
+def relay_error_fact(function_name, response, locale=None):
     """send_family_relay 的回覆補一句白話事實（成功＝留言不是通知；失敗＝已知原因）；其餘原樣回傳。"""
     if function_name != "send_family_relay" or not isinstance(response, dict):
         return response
     if response.get("status") == "ok":
         # App 成功時回的 message 是「送出去的那句話」；挪到 sentMessage，message 留給事實句。
-        out = {**response, "message": _relay_ok_fact(response)}
+        out = {**response, "message": _relay_ok_fact(response, locale)}
         if response.get("message"):
             out["sentMessage"] = response["message"]
         return out
     if response.get("message"):
         return response
-    fact = _RELAY_ERROR_FACTS.get(str(response.get("error") or ""))
+    lang = _relay_fact_lang(locale)
+    facts = _RELAY_ERROR_FACTS if lang == "zh" else _RELAY_ERROR_FACTS_BY_LANG[lang]
+    fact = facts.get(str(response.get("error") or ""))
     return {**response, "message": fact} if fact else response
 
 
@@ -2209,6 +2275,8 @@ _REMINDER_TOOLS = types.Tool(function_declarations=[
             "把一句話轉達給家庭圈中的指定成員。**只有在你已經把整理過的內容唸給使用者聽、"
             "而且他明確說可以之後**才呼叫；他還沒點頭、或說要改，就不要呼叫。"
             "整理只能改說法不能改意思：不補他沒說的、不刪他交代的、不加自己的評論。"
+            "這是留言、對方打開 App 才看得到：唸回去與送出後都說「我留言給他」，"
+            "不說「我通知他」「我叫他過來」。"
         ),
         parameters=types.Schema(
             type=types.Type.OBJECT,
@@ -5314,7 +5382,10 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                                     response = {"status": "error", "error": "app_write_timeout"}
                                 finally:
                                     st["action_results"].pop(action_id, None)
-                                response = tool_response_for_model(relay_error_fact(function_name, response))
+                                response = tool_response_for_model(relay_error_fact(
+                                    function_name, response,
+                                    (st.get("voice_locale_profile") or {}).get("sessionLocale"),
+                                ))
                                 if function_name in _REMINDER_WRITE_TOOLS and response.get("status") == "ok":
                                     st["turn_reminder_written"] = True
                                 if response.get("status") == "ok":
