@@ -47,6 +47,11 @@ class VoiceEngineSelectTests(unittest.TestCase):
         self.assertEqual(_resolve("38", "gemini-3.8-live-extended-thinking"),
                          ("38", "gemini-3.8-live-extended-thinking"))
 
+    def test_4_selects_gemini_4_live(self):
+        # 2026-12-15：gemini-4-live 是 3.8 的接替者（同價、同一條 Live 線）。
+        for value in ("4", "40", "live4", "g4", " 4 "):
+            self.assertEqual(_resolve(value), ("4", "gemini-4-live"), value)
+
     def test_typo_falls_back_to_31(self):
         self.assertEqual(_resolve("3,8"), ("31", "gemini-3.1-flash-live-preview"))
         self.assertEqual(_resolve("gemini38"), ("31", "gemini-3.1-flash-live-preview"))
@@ -81,6 +86,10 @@ class VoiceEngineThinkingGuardTests(unittest.TestCase):
     def test_38_never_sends_thinking_level(self):
         self.assertFalse(self._thinking("38"))
 
+    def test_4_never_sends_thinking_level(self):
+        # 官方遷移做法：從 3.8 換到 4 不送 thinking_level，回合收尾與工具行為才跟 3.8 一樣。
+        self.assertFalse(self._thinking("4"))
+
     def test_31_still_sends_when_asked(self):
         self.assertTrue(self._thinking("31"))
 
@@ -114,6 +123,12 @@ class VoiceEngineToolBehaviorTests(unittest.TestCase):
         self.assertEqual(blocking, total)
         self.assertEqual(shared_touched, 0)
 
+    def test_4_marks_every_function_blocking(self):
+        total, blocking, shared_touched = self._counts("4")
+        self.assertGreater(total, 0)
+        self.assertEqual(blocking, total)
+        self.assertEqual(shared_touched, 0)
+
     def test_31_sends_no_behavior_field(self):
         total, blocking, shared_touched = self._counts("31")
         self.assertGreater(total, 0)
@@ -141,6 +156,9 @@ class VoiceEngineGreetTailTests(unittest.TestCase):
 
     def test_38_drops_language_rules_from_every_greeting(self):
         self.assertEqual(self._tails("38"), "''|''")
+
+    def test_4_drops_language_rules_from_every_greeting(self):
+        self.assertEqual(self._tails("4"), "''|''")
 
     def test_31_keeps_language_rules_in_greeting(self):
         self.assertEqual(self._tails("31"), "'LANG-RULES'|'LANG-RULES'")

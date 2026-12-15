@@ -75,9 +75,18 @@ if VOICE_ENGINE in ("vertex25", "25", "native25"):
 elif VOICE_ENGINE in ("38", "live38", "3.8"):
     VOICE_ENGINE = "38"
     MODEL = os.environ.get("MUNEA_VOICE_MODEL_OVERRIDE") or "gemini-3.8-live"
+elif VOICE_ENGINE in ("4", "40", "live4", "g4"):
+    # 4＝gemini-4-live（2026-12-02 上線）。Google 官方（2026-12-15 直接讀原始頁）：
+    # 是 gemini-3.8-live 的接替者、牌價相同（文字入 0.75／聲音入 3.00／聲音出 12.00 美金每百萬）；
+    # 3.8 沒有公布關閉日。官方遷移做法＝只換模型名、不送 thinking_level，回合收尾與工具呼叫行為照 3.8。
+    # 所以這裡跟 38 走同一套調校（_ENGINE_38_FAMILY）：工具標 BLOCKING、不送 thinking_level、開場不接語言尾巴。
+    VOICE_ENGINE = "4"
+    MODEL = os.environ.get("MUNEA_VOICE_MODEL_OVERRIDE") or "gemini-4-live"
 else:
     VOICE_ENGINE = "31"
     MODEL = "gemini-3.1-flash-live-preview"
+# 3.8 那一代以後的調校（為 3.8 量出來的三件事）4 照樣適用；之後換代先加進這裡、再逐項重驗。
+_ENGINE_38_FAMILY = VOICE_ENGINE in ("38", "4")
 TURN_END_SILENCE_MS = 180
 TURN_END_SILENCE_PCM = b"\x00\x00" * int(24000 * TURN_END_SILENCE_MS / 1000)
 # Vertex Live currently needs actual PCM silence to close an explicit audio
@@ -2535,7 +2544,7 @@ def greet_language_tail(profile):
     2026-11-16 補驗英／日／西（3.8、同一份設定）：西文帶尾巴 7/11 通唸免責聲明、不帶 1/9；
     不帶尾巴的開場 12/12 都還是用對的語言。所以：3.8 一律不接；3.1 維持原樣。"""
     profile = profile or {}
-    if VOICE_ENGINE == "38":
+    if _ENGINE_38_FAMILY:
         return ""
     return profile.get("replyLanguageInstruction") or ""
 
@@ -2546,7 +2555,7 @@ def _tools_for_engine(tools):
     無聲的回合結束；把每個函式明確標成 BLOCKING 後，順序回到跟 3.1 一樣
     （叫工具→收到結果→開口→一次 turn_complete），App 端不用改。
     回傳新的 Tool 物件，不改動模組層的共用宣告；31／vertex25 原樣回傳、零改變。"""
-    if VOICE_ENGINE != "38":
+    if not _ENGINE_38_FAMILY:
         return tools
     out = []
     for tool in tools:
@@ -2563,7 +2572,7 @@ def _tools_for_engine(tools):
 def _model_accepts_thinking_level():
     """這顆語音模型收不收 thinking_level。3.8 基本款不收（硬送＝1007 斷線）；
     3.8 的 extended-thinking 款與 3.1／2.5 照舊。"""
-    return not (VOICE_ENGINE == "38" and "extended-thinking" not in MODEL)
+    return not (_ENGINE_38_FAMILY and "extended-thinking" not in MODEL)
 
 
 def live_config(char="寧寧", name=None, mood=None, topics=None, user=None, location=None, allow_reminders=False, fam=0, memory_scope=None, allow_events=False, demo_mode=False,
@@ -5283,7 +5292,8 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
 # 用途是讓「一通電話大概多少錢」變成看得到的數字，再拿去跟真實帳單對。
 # 對不上就以帳單為準，把這裡的數字改掉（或用環境變數蓋過去）。
 _PRICE_TEXT_IN = float(os.environ.get("MUNEA_PRICE_TEXT_IN_PER_M", "0.75"))
-_PRICE_AUDIO_IN = float(os.environ.get("MUNEA_PRICE_AUDIO_IN_PER_M", "1.00"))
+# 2026-12-15 直接讀官方價格頁：語音模型聲音入＝3.00 美金每百萬（3.8 與 4 同價）。原本寫 1.00 會把紀錄裡的估算花費算少。
+_PRICE_AUDIO_IN = float(os.environ.get("MUNEA_PRICE_AUDIO_IN_PER_M", "3.00"))
 _PRICE_OUT = float(os.environ.get("MUNEA_PRICE_OUT_PER_M", "12.00"))
 
 
