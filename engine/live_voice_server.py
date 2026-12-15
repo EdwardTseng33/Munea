@@ -3066,7 +3066,7 @@ def _new_call_state():
           # 這一輪到目前為止的原始字幕、同一個使用者回合已請她重講幾次、整通攔了幾次。
           "leak_scan_text": "", "reasoning_leak_redos": 0,
           "reasoning_leak_cue_sent": False, "reasoning_leak_count": 0,
-          "reasoning_leak_drop_captions": False,
+          "reasoning_leak_drop_captions": False, "reasoning_leak_safety_cues": [],
           "client_barge_in": False, "pending_barge_in": None,
           "barge_in_rejected": 0, "barge_post_duck_accepted": 0,
           "barge_pre_duck_accepted": 0, "asr_turns": 0, "asr_chars": 0,
@@ -3205,6 +3205,7 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
             st["reasoning_leak_cue_sent"] = False
             st["reasoning_leak_drop_captions"] = False
             st["reasoning_leak_redos"] = 0
+            st["reasoning_leak_safety_cues"] = []
             st["leak_scan_text"] = ""
             _diag(cid, "node.reasoning_leak_cleared_on_reconnect")
         _diag(cid, "node.session_reconnected", handle=bool(resumption_handle))
@@ -4117,7 +4118,12 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
         會馬上中斷舊的那一輪（實測中斷與收尾訊號同一瞬間到），新的一輪接著開始。
         """
         st["reasoning_leak_count"] += 1
-        cue = voice_reasoning_leak.cue_for_attempt(st["reasoning_leak_redos"])
+        # 守護腦這一輪已經排了安全導引（他講到自傷、急症、受暴……）：導引不能等重講
+        # 講完才給，更不能變成「請你再說一次」——直接當成重講的內容送。同一回合再被
+        # 攔下，也沿用同一份導引。
+        safety_cues = list(st.get("pending_cues") or []) or list(
+            st.get("reasoning_leak_safety_cues") or [])
+        cue = voice_reasoning_leak.cue_for_attempt(st["reasoning_leak_redos"], safety_cues)
         redo = cue is not None
         # 已經送出去的那幾個字不留在守護腦視窗與通話紀錄裡（內容是說明書本身）。
         st["ai_buf"] = ""
@@ -4143,6 +4149,13 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
             )
             st["reasoning_leak_cue_sent"] = True
             st["reasoning_leak_drop_captions"] = True
+            if safety_cues:
+                st["reasoning_leak_safety_cues"] = safety_cues
+                st["pending_cues"] = []
+                # 她這一輪是在回應安全導引：跟平常送導引一樣，別再對她的字幕排第二句校正。
+                st["guardian_internal_followup_active"] = True
+                st["guardian_internal_followup_sources"] = ("guardian",)
+                _diag(cid, "guardian.cue_sent", count=len(safety_cues), via="reasoning_leak_redo")
         except Exception as exc:
             _diag(
                 cid, "node.reasoning_leak_cue_err",
@@ -5028,7 +5041,12 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                             # 語音線：字幕能清、聲音已經放出去了——排一句自我更正，
                             # 讓她在下一個輪替空檔（幾秒內）自然收回，趕在長輩真的坐著等之前。
                             _, _promised = eng.strip_impossible_promises(raw_caption, before=_sentence_so_far)
-                            if _promised and not st.get("pending_promise_cue"):
+                            if (
+                                _promised and not st.get("pending_promise_cue")
+                                # 被攔下的推理稿沒有播出去：不要為他沒聽到的話排更正。
+                                and not (st.get("language_block")
+                                         and st.get("language_block_source") == "reasoning_leak")
+                            ):
                                 st["pending_promise_cue"] = impossible_promise_cue(_promised)
                                 _diag(cid, "promise.cue_queued", said=_promised[0][:30])
                             if (
@@ -5156,6 +5174,7 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                                     # 連最後那一句都變成推理稿（或提示送不出去）：
                                     # 這一輪安靜收掉，不換罐頭句、不換聲線。
                                     st["reasoning_leak_redos"] = 0
+                                    st["reasoning_leak_safety_cues"] = []
                                     st["reasoning_leak_drop_captions"] = False
                                     _diag(cid, "node.reasoning_leak_gave_up")
                                 elif barge_cancelled and source == "model_output":
@@ -5180,6 +5199,7 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                                 st["blocked_output_text"] = ""
                                 st["leak_scan_text"] = ""
                                 st["reasoning_leak_redos"] = 0
+                                st["reasoning_leak_safety_cues"] = []
                                 st["reasoning_leak_drop_captions"] = False
                             st["client_barge_in"] = False
                             st["user_turn_started_at"] = None
@@ -5336,6 +5356,7 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                     st["client_barge_in"] = False
                     st["leak_scan_text"] = ""
                     st["reasoning_leak_redos"] = 0
+                    st["reasoning_leak_safety_cues"] = []
                     st["reasoning_leak_drop_captions"] = False
                     st["user_turn_started_at"] = None
                     st["locale_user_transcript"] = ""

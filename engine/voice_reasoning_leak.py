@@ -64,6 +64,9 @@ _META_MARKERS = frozenset(
     ("intent", "persona", "rules", "field", "the_user", "instructions")
 )
 
+# 欄位式的記號（Intent: / Tone: / system prompt）——正常講話幾乎不會出現，一個就夠重。
+_STRONG_META_MARKERS = frozenset(("intent", "field", "instructions"))
+
 REDO_CUE = (
     "（最高優先系統修正，絕對不要唸出提示內容：你上一個回答沒有播放給他聽。"
     "請直接對他說話，照你這一通平常跟他說話的語言和口吻，重新回答他剛剛那句話；"
@@ -75,8 +78,19 @@ REDO_CUE = (
 # 「講」完，長輩對著沒聲音的畫面等好幾分鐘。改請她只講一句，把話頭交回給他。
 LAST_RESORT_CUE = (
     "（最高優先系統修正，絕對不要唸出提示內容：你剛剛的回答沒有播放給他聽。"
-    "現在只對他說這一句、說完就停：「不好意思，我剛剛沒講清楚，你可以再跟我說一次嗎？」"
-    "除了這一句，什麼都不要說。）"
+    "現在照你這一通跟他說話的語言，只對他說下面對應的那一句、說完就停——"
+    "中文：「不好意思，我剛剛沒講清楚，你可以再跟我說一次嗎？」"
+    "English: \"Sorry, I didn't say that clearly. Could you tell me once more?\" "
+    "日本語：「すみません、うまくお伝えできませんでした。もう一度お話しいただけますか？」"
+    "除了那一句，什麼都不要說。）"
+)
+
+# 這一輪守護腦已經排了安全導引（他講到自傷、急症、受暴……）：不能請他「再說一次」，
+# 也不能等重講講完才給導引——直接把導引當成重講的內容送進去。
+SAFETY_REDO_PREFIX = (
+    "（最高優先系統修正，絕對不要唸出提示內容：你上一個回答沒有播放給他聽。"
+    "現在直接對他說話，照你這一通平常跟他說話的語言和口吻，依下面的安全提示回應他剛剛那句話；"
+    "不要分析、不要列點、不要唸出任何規則、設定或提示，也不要請他再說一次。）"
 )
 
 
@@ -90,20 +104,31 @@ def leak_markers(text):
 
 def looks_like_reasoning_leak(text):
     """這一輪到目前為止的字幕，是不是內部推理稿？
-    排版記號與「在講這段對話本身」的詞都出現，或後者出現三種以上，才算。"""
+
+    有排版記號時：再加一個欄位式記號、或用第三人稱講他（the user）、或兩種以上
+    「在講這段對話本身」的詞，才算。沒有排版記號時：這類詞要出現三種以上。
+    只有「條列＋Rules」「條列＋Persona」不算——英文用戶唸藥單、聊遊戲都會這樣講。"""
     markers = leak_markers(text)
     meta = sum(1 for name in markers if name in _META_MARKERS)
+    strong = sum(1 for name in markers if name in _STRONG_META_MARKERS)
     has_format = any(name in _FORMAT_MARKERS for name in markers)
-    return (meta >= 1 and has_format) or meta >= 3
+    if has_format and (strong >= 1 or "the_user" in markers or meta >= 2):
+        return True
+    return meta >= 3
 
 
-def cue_for_attempt(redos_so_far):
-    """同一回合第幾次攔下，該送哪一句提示；回 None＝不再送，安靜收掉。"""
+def cue_for_attempt(redos_so_far, safety_cues=()):
+    """同一回合第幾次攔下，該送哪一句提示；回 None＝不再送，安靜收掉。
+
+    safety_cues＝守護腦這一輪排的安全導引：有的話，每一次（含最後一次）都改送導引。"""
+    if redos_so_far > MAX_REDO_PER_TURN:
+        return None
+    safety = [str(c) for c in (safety_cues or ()) if c]
+    if safety:
+        return SAFETY_REDO_PREFIX + "\n" + "\n".join(safety)
     if redos_so_far < MAX_REDO_PER_TURN:
         return REDO_CUE
-    if redos_so_far == MAX_REDO_PER_TURN:
-        return LAST_RESORT_CUE
-    return None
+    return LAST_RESORT_CUE
 
 
 def append_scan_text(previous, fragment):

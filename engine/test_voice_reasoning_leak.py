@@ -116,6 +116,16 @@ class NeverBlocksNormalSpeech(unittest.TestCase):
         self.assertTrue(leak.looks_like_reasoning_leak(
             "The user asks about pills. Persona says warm. Tone: gentle."))
 
+    def test_layout_plus_one_ordinary_word_is_not_enough(self):
+        # 沙利曼信任審查（2026-12-15）舉的例子：英文用戶唸藥單、聊遊戲不能被切。
+        self.assertFalse(leak.looks_like_reasoning_leak(
+            "*  晚上：Lipitor 一顆。Rules 是醫生定的喔"))
+        self.assertFalse(leak.looks_like_reasoning_leak(
+            "1. **Party**: In Persona 5 you pick three friends."))
+        # 排版＋欄位式記號、或排版＋第三人稱講他，仍然要攔
+        self.assertTrue(leak.looks_like_reasoning_leak("\n*   Tone: warm and slow"))
+        self.assertTrue(leak.looks_like_reasoning_leak("\n*   The user wants to cut the dose"))
+
     def test_english_words_glued_to_chinese_are_still_seen(self):
         self.assertIn("persona", leak.leak_markers("角色Persona設定"))
         self.assertIn("the_user", leak.leak_markers("他說the user想減藥"))
@@ -133,6 +143,25 @@ class RedoLadder(unittest.TestCase):
         self.assertEqual(leak.cue_for_attempt(leak.MAX_REDO_PER_TURN), leak.LAST_RESORT_CUE)
         self.assertIsNone(leak.cue_for_attempt(leak.MAX_REDO_PER_TURN + 1))
         self.assertIn("再跟我說一次", leak.LAST_RESORT_CUE)
+
+    def test_last_sentence_follows_the_call_language(self):
+        # 英文、日文用戶不能在第三次聽到她突然講中文
+        self.assertIn("Could you tell me once more?", leak.LAST_RESORT_CUE)
+        self.assertIn("もう一度", leak.LAST_RESORT_CUE)
+        self.assertIn("照你這一通跟他說話的語言", leak.LAST_RESORT_CUE)
+
+    def test_safety_guidance_replaces_every_rung(self):
+        """守護腦這一輪排了安全導引：每一次重講都直接給導引，絕不請他「再說一次」。"""
+        cue = "（系統安全提示：他提到想結束生命，溫和陪著並帶到 1925。）"
+        for n in range(leak.MAX_REDO_PER_TURN + 1):
+            sent = leak.cue_for_attempt(n, [cue])
+            self.assertTrue(sent.startswith(leak.SAFETY_REDO_PREFIX))
+            self.assertIn(cue, sent)
+            self.assertNotIn("可以再跟我說一次嗎", sent)
+        self.assertIn("不要請他再說一次", leak.SAFETY_REDO_PREFIX)
+        self.assertIsNone(leak.cue_for_attempt(leak.MAX_REDO_PER_TURN + 1, [cue]))
+        # 沒有導引時照舊
+        self.assertEqual(leak.cue_for_attempt(0, []), leak.REDO_CUE)
 
 
 class ServerHandling(unittest.TestCase):
@@ -183,6 +212,28 @@ class ServerHandling(unittest.TestCase):
         self.assertEqual(self.src.count("not _is_late_leak_caption(msg)"), 2,
                          "顯示字幕與守門掃描兩個入口都要丟掉舊輪晚到的殘句")
         self.assertIn('st["reasoning_leak_drop_captions"] = False', self.src)
+
+    def test_pending_safety_guidance_is_sent_with_the_redo(self):
+        body = self.src.split("async def _block_reasoning_leak(markers):", 1)[1].split(
+            "def _is_late_leak_caption", 1)[0]
+        self.assertIn('st.get("pending_cues")', body)
+        self.assertIn("cue_for_attempt(st[\"reasoning_leak_redos\"], safety_cues)", body)
+        # 送成功才把排隊的導引清掉；同一回合再被攔下沿用同一份
+        self.assertLess(body.index("await session.send_client_content("),
+                        body.index('st["pending_cues"] = []'))
+        self.assertIn('st["reasoning_leak_safety_cues"] = safety_cues', body)
+        # 每個把重講次數歸零的地方，都一起清掉記住的導引
+        self.assertEqual(
+            self.src.count('st["reasoning_leak_redos"] = 0'),
+            self.src.count('st["reasoning_leak_safety_cues"] = []'),
+        )
+
+    def test_blocked_draft_never_queues_a_promise_correction(self):
+        self.assertRegex(
+            self.src,
+            r'_promised and not st\.get\("pending_promise_cue"\)[\s\S]{0,260}'
+            r'language_block_source"\) == "reasoning_leak"',
+        )
 
     def test_call_summary_counts_it(self):
         self.assertIn('reasoning_leaks=st["reasoning_leak_count"]', self.src)
