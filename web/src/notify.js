@@ -747,9 +747,25 @@ window.MuneaNotify = (function () {
     if (button) button.click();
   }
 
+  // 通知要帶人去的地方，不能被還開著的全螢幕子頁蓋住（2026-12-15 實測）：
+  // 在「通知中心 → 收到的通知」點一則，清單收了、目的頁也在底下打開了，
+  // 但通知中心那一頁還蓋在最上面——看起來就是「按了沒反應」。
+  // 方案頁、條款、就診摘要開著時點推播進來也一樣。換頁前先把這些子頁收掉。
+  var DEEP_LINK_ROUTES = ['munea://medications', 'munea://visits', 'munea://relay', 'munea://family', 'munea://health'];
+  function closeFullScreenPages() {
+    var pages = document.querySelectorAll('.reader-page.show');
+    for (var i = 0; i < pages.length; i += 1) {
+      pages[i].classList.remove('show');
+      pages[i].setAttribute('aria-hidden', 'true');
+    }
+  }
+
   function routeDeepLink(url) {
     if (!url || String(url).indexOf('munea://') !== 0) return false;
     var value = String(url);
+    var known = DEEP_LINK_ROUTES.some(function (prefix) { return value.indexOf(prefix) === 0; });
+    if (!known) return false;   // 不認得的連結不動畫面
+    closeFullScreenPages();
     if (value.indexOf('munea://medications') === 0) clickView('status');
     else if (value.indexOf('munea://visits') === 0) {
       // 就診推播點開＝直接看摘要（Edward 2026-07-29：跟就診提醒連動）。
