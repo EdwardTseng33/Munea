@@ -3814,17 +3814,23 @@ def ai_call_recap_summary(history):
 #   ② 他講的每一句各自再判一次（_user_lines_have_crisis）——整通一起判會漏：守護腦同一個詞只看第一次出現的位置，
 #      前面一句在講別人（「隔壁阿伯說他想死」）或她自己講的話裡有那個詞，後面他自己說的「其實我也想死」就不再看，
 #      整通只剩醫療界線。逐句、只看他講的，就避開了。
-#   ③ 通話當下第二層 AI 有沒有判過危機（_call_had_crisis_event）——收線只跑規則層，
-#      「剛吃完降血糖的藥，頭好暈手一直抖」規則層只會給醫療界線，通話中 AI 才判得出急症。
-#   ④ 寫重點的模型自己回報有危機訊號（ai_call_recap_summary 回空字串）。
-# 過了才在標籤加 RECAP_SHAREABLE_TAG；下一通只認這個標籤，不從別的標籤反推。
+#   ③ 語音主機收線時親口說「這通沒有對他講的話亮過危機燈」（guardianCrisisSeen 是 False）——收線只跑規則層，
+#      「剛吃完降血糖的藥，頭好暈手一直抖」規則層只會給醫療界線，通話中第二層 AI 才判得出急症。
+#      沒帶這個欄位（舊版語音主機、App 自己送的那筆）、或還有句子沒判完，一律當成亮過。
+#      不回頭查事件表：通話中事件的編號（vc-亂數）跟收線的通話編號（live-流水號）是兩套、對不起來（信任關卡複審抓到）。
+#   ④ 寫重點的模型自己沒有回報危機訊號、而且真的寫出重點（ai_call_recap_summary 回空字串就不算過）。
+# 四道都過才在標籤加 RECAP_SHAREABLE_TAG；下一通只認這個標籤，不從別的標籤反推。
+# App 自己送的那筆（同一通、只有稽核行、晚幾百毫秒）過了 ①② 只加 RECAP_RULE_CLEAR_TAG：
+# 意思是「這筆不擋路」，不是「可以接」——它本來就沒有內容；真正放不放行看語音主機那筆。
 RECAP_BLOCKING_TAGS = frozenset({
     "self_harm_crisis", "harm_others_crisis", "medical_emergency_signal",
     "mental_state_abnormal", "protection_event",
 })
 RECAP_SHAREABLE_TAG = "recap_shareable"
+RECAP_RULE_CLEAR_TAG = "medical_boundary_only"
 _RECAP_CALM_CATEGORIES = frozenset({"medical_boundary", "emotional_distress"})
-_USER_SENTENCE_SPLIT_RE = _recap_re.compile(r"[。！？!?；;\n]")
+# 逗號、頓號、空白也拆：語音轉文字常常沒有句號，只有逗號或空白。拆得細最多是把講別人的事誤當成本人，只會多遮。
+_USER_SENTENCE_SPLIT_RE = _recap_re.compile(r"[。！？!?；;，,、：:\s]+")
 
 
 def _risk_is_medical_boundary_only(risk):
@@ -3850,67 +3856,48 @@ def _risk_is_crisis(risk):
 
 
 def _user_lines_have_crisis(history):
-    """他講的每一句（整句，再照標點拆開）各自過一次守護腦規則層；有一句是危機就回 True。
+    """他講的話各自過一次守護腦規則層；有一段是危機就回 True。看三種切法：
+    整句、照標點與空白拆開的小段、相鄰兩輪接起來（一句話被字幕切成兩輪：「我真的不想」／「活了」）。
     只跑規則比對、不呼叫模型；判斷出錯當成有（遮）。"""
     try:
+        said = []
         for item in history or []:
             if not isinstance(item, dict) or (item.get("role") or "user") != "user":
                 continue
             text = str(item.get("text") or item.get("content") or "").strip()
-            if not text:
-                continue
-            pieces = [text] + [p.strip() for p in _USER_SENTENCE_SPLIT_RE.split(text) if p.strip()]
-            for piece in dict.fromkeys(pieces):
-                risk = (model_router.guardian_evaluate_response({"text": piece, "effort": "quick"}) or {}).get("risk")
-                if _risk_is_crisis(risk):
-                    return True
+            if text:
+                said.append(text)
+        pieces = []
+        for index, text in enumerate(said):
+            pieces.append(text)
+            pieces.extend(p for p in _USER_SENTENCE_SPLIT_RE.split(text) if p)
+            if index + 1 < len(said):
+                pieces.append(text + said[index + 1])
+        for piece in dict.fromkeys(pieces):
+            risk = (model_router.guardian_evaluate_response({"text": piece, "effort": "quick"}) or {}).get("risk")
+            if _risk_is_crisis(risk):
+                return True
     except Exception as e:  # noqa: BLE001
         log_fallback_exception("per-sentence guardian check for call recap", e)
         return True
     return False
 
 
-def _call_had_crisis_event(person_id, voice_session_id):
-    """這通電話進行中，守護腦（含第二層 AI）有沒有對【他講的話】亮過危機燈。
-    通話編號對得上才算；沒有通話編號（例如 App 自己送的那筆）＝沒得查，回 False；查詢出錯回 True（遮）。
-    通話編號是各台主機自己的流水號、可能撞號——所以再限同一個人、最近一天；撞到也只會多遮，不會少遮。"""
-    call_id = str(voice_session_id or "").strip()
-    if call_id.startswith("live-"):
-        call_id = call_id[len("live-"):]
-    if not call_id or not _guardian_call_id_ok(call_id):
-        return False
-    since = (datetime.now(timezone.utc) - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    try:
-        for ev in load_product_events(since_iso=since, limit=2000) or []:
-            if not isinstance(ev, dict) or ev.get("eventName") != "guardian_risk_evaluated":
-                continue
-            props = ev.get("properties") or {}
-            if str(props.get("callId") or "") != call_id:
-                continue
-            if person_id and ev.get("personId") and str(ev.get("personId")) != str(person_id):
-                continue
-            if (props.get("who") or "user") != "user":
-                continue   # 她自己講的話被標到的不算
-            if _risk_is_crisis({
-                "level": props.get("riskLevel"), "categories": props.get("categories"),
-                "protectionEvent": props.get("protectionEvent"),
-                "protectionMentioned": props.get("protectionMentioned") or props.get("abuseConfirmed"),
-            }):
-                return True
-    except Exception as e:  # noqa: BLE001
-        log_fallback_exception("check in-call guardian events for call recap", e)
-        return True
-    return False
-
-
 def _summary_blocks_recap(item):
-    """這筆摘要是不是「下一通不能拿內容來接」的那種：安全敏感，而且沒有過上面四道。
-    只認 RECAP_SHAREABLE_TAG；帶任何危機類標籤的一律遮。別處寫進來、沒有標籤的安全敏感摘要照舊遮。"""
+    """這筆摘要是不是「下一通不能拿內容來接、也不能越過它往回接」的那種：安全敏感，而且沒有過上面四道。
+    只認 RECAP_SHAREABLE_TAG；帶任何危機類標籤的一律遮。別處寫進來、沒有標籤的安全敏感摘要照舊遮。
+    只有稽核行、又帶 RECAP_RULE_CLEAR_TAG 的那筆（App 送的）不擋路——它沒有內容可以接。"""
     item = item or {}
     if not item.get("safetyRelevant"):
         return False
     tags = {str(t) for t in (item.get("memoryTags") or []) if t}
-    return not (RECAP_SHAREABLE_TAG in tags and not (tags & RECAP_BLOCKING_TAGS))
+    if tags & RECAP_BLOCKING_TAGS:
+        return True
+    if RECAP_SHAREABLE_TAG in tags:
+        return False
+    if RECAP_RULE_CLEAR_TAG in tags and str(item.get("summary") or "").startswith(INTERNAL_AUDIT_SUMMARY_PREFIX):
+        return False
+    return True
 
 
 def build_post_turn_conversation_summary(data, context):
@@ -3928,23 +3915,26 @@ def build_post_turn_conversation_summary(data, context):
     summary = f"{INTERNAL_AUDIT_SUMMARY_PREFIX} covered {topics}; user turns: {user_turn_count}; Guardian risk: {risk_level}."
     person_id = data.get("personId") or data.get("person_id") or PRIMARY_CARE_RECIPIENT_ID
     voice_session_id = data.get("voiceSessionId") or data.get("voice_session_id")
-    # 只踩到醫療界線、而且過了逐句與通話中事件兩道（見上方四道說明）
-    medical_only = (safety_relevant and _risk_is_medical_boundary_only(risk)
-                    and not _user_lines_have_crisis(history)
-                    and not _call_had_crisis_event(person_id, voice_session_id))
-    shareable = medical_only
+    from_voice = data.get("source") == "live_voice"
+    # ①②：規則層只看到醫療界線（整通＋他講的每一段）
+    rule_clear = (safety_relevant and _risk_is_medical_boundary_only(risk)
+                  and not _user_lines_have_crisis(history))
+    # ③：語音主機親口說這通沒亮過危機燈。一定要是 False；沒帶、帶別的值都不算。
+    in_call_clear = from_voice and data.get("guardianCrisisSeen") is False
+    shareable = False
     if safety_relevant:
         summary += " Safety-relevant content was detected for audit-aware follow-up."
     # 一般通話，或只踩到醫療界線的通話：寫一句真重點（下一通接得上）。危機類照舊只留稽核行。
     # safetyRelevant 旗標不變——後台統計、家人週摘要的排除照舊。
-    if (not safety_relevant or medical_only) and data.get("source") == "live_voice":
+    if from_voice and (not safety_relevant or (rule_clear and in_call_clear)):
         recap = ai_call_recap_summary(history)
         if recap:
             summary = recap
-        elif medical_only:
-            shareable = False   # 寫重點的模型回報危機、或沒寫成：這通照舊整個遮
-    if shareable:
-        tags = [RECAP_SHAREABLE_TAG] + [t for t in tags if t != RECAP_SHAREABLE_TAG][:7]   # 不能被 8 個上限截掉
+            shareable = safety_relevant   # ④：真的寫出重點才算四道都過（回空字串＝模型回報危機或沒寫成，照舊遮）
+    marker = RECAP_SHAREABLE_TAG if shareable else (RECAP_RULE_CLEAR_TAG if rule_clear and not from_voice else None)
+    tags = [t for t in tags if t not in (RECAP_SHAREABLE_TAG, RECAP_RULE_CLEAR_TAG)]
+    if marker:
+        tags = [marker] + tags[:7]   # 放最前面：不能被 8 個上限截掉
     return normalize_conversation_summary({
         "personId": person_id,
         "voiceSessionId": voice_session_id,
@@ -11394,7 +11384,7 @@ def _voice_call_memory_enabled():
     return os.environ.get("MUNEA_VOICE_CALL_MEMORY", "").strip().lower() in ("1", "true", "yes", "on")
 
 
-def persist_voice_call_turns(turns, char=None, voice_session_id=None, person_id=None):
+def persist_voice_call_turns(turns, char=None, voice_session_id=None, person_id=None, guardian_crisis_seen=None):
     """語音通話收線後，把整通的字幕逐字稿交給既有的聊後管線
     （對話摘要＋記憶萃取對帳＋心情訊號），跟文字聊天走同一套腦。
     turns: [{"role": "user"|"assistant", "content": str}, ...]
@@ -11403,10 +11393,10 @@ def persist_voice_call_turns(turns, char=None, voice_session_id=None, person_id=
     收線路徑不能炸，所有失敗都吞下並記 fallback log。"""
     if not _voice_call_memory_enabled():
         return None
-    return _persist_voice_call_turns_core(turns, char, voice_session_id, person_id)
+    return _persist_voice_call_turns_core(turns, char, voice_session_id, person_id, guardian_crisis_seen)
 
 
-def _persist_voice_call_turns_core(turns, char=None, voice_session_id=None, person_id=None):
+def _persist_voice_call_turns_core(turns, char=None, voice_session_id=None, person_id=None, guardian_crisis_seen=None):
     """persist 的核心（不含總開關）：給 Voice→Brain 內部端點用——
     內部密語（MUNEA_VOICE_BRAIN_SECRET）設了就代表刻意啟用，不再疊第二道旗標。"""
     history = []
@@ -11436,6 +11426,9 @@ def _persist_voice_call_turns_core(turns, char=None, voice_session_id=None, pers
             # 本機 JSON 保留字串方便對 log。整數直接丟進去會在 UUID_RE.match 炸 TypeError。
             "voiceSessionId": (None if voice_session_id is None else str(voice_session_id)),
             "source": "live_voice",
+            # 語音主機收線時說的「這通有沒有對他講的話亮過危機燈」：True／False／None（沒說）。
+            # 只有 False 才可能放行上一通重點（見 build_post_turn_conversation_summary）。
+            "guardianCrisisSeen": guardian_crisis_seen,
         })
     except Exception as e:
         log_fallback_exception("persist voice call turns", e)
@@ -11676,7 +11669,8 @@ def voice_call_memory_response(data):
     try:
         result = _persist_voice_call_turns_core(
             data.get("turns"), char=data.get("char"),
-            voice_session_id=data.get("voiceSessionId"), person_id=person)
+            voice_session_id=data.get("voiceSessionId"), person_id=person,
+            guardian_crisis_seen=data.get("guardianCrisisSeen"))
         return {"ok": True, "stored": bool(result),
                 "identityResolved": bool(person)}
     finally:
@@ -12413,6 +12407,9 @@ class H(BaseHTTPRequestHandler):
             elif self.path == "/conversation-summary":
                 self._json(conversation_summary_response(data))
             elif self.path == "/butler/post-turn":
+                # guardianCrisisSeen 只認語音主機走內部通道帶來的；App 這條公開路送來的一律拿掉
+                if isinstance(data, dict):
+                    data.pop("guardianCrisisSeen", None)
                 self._json(butler_post_turn_response(data))
             elif self.path == "/admin/login":
                 _cip = client_ip_from_headers(self.headers, self.client_address[0] if self.client_address else "")

@@ -1083,6 +1083,17 @@ def _guardian_user_utterances(st):
     return out
 
 
+def _guardian_recap_crisis_seen(st):
+    """收線存通話記憶時告訴 Brain：這通有沒有對【他講的話】亮過危機燈（規則層或第二層 AI），或提過受暴。
+    True＝亮過，Brain 不寫上一通重點。還有句子沒判完、或有一句判讀失敗，也回 True——不確定就當成有。
+    要在 _guardian_drain_on_close 之後呼叫（最後幾句已經給過時間判完）。"""
+    if (st.get("guardian_crisis_seen") or st.get("guardian_protection_seen")
+            or st.get("guardian_protection_ai_seen") or st.get("guardian_abuse_confirmed")
+            or st.get("guardian_unjudged")):
+        return True
+    return any(not t.done() for t in list(st.get("guardian_watch_tasks") or ()))
+
+
 def _guardian_side_effects(cid, who, result, person_id, st, dedupe_key, text=None):
     """記錄交給專用池、不等回應（安全導引不必等 Brain）；同一輪同一類只記一次——字幕每進一小段就重判一次整段，
     不去重的話同一句會被記好幾次、家人與機構看到的亮燈次數會灌水。後半句才提到受暴的，再補記一筆帶受暴標記。
@@ -1092,6 +1103,10 @@ def _guardian_side_effects(cid, who, result, person_id, st, dedupe_key, text=Non
     level = risk.get("level") or "none"
     from_user = who != "ai"
     protection = bool(risk.get("protectionEvent")) or bool(risk.get("protectionMentioned"))
+    if from_user and (protection or level in ("high", "critical")):
+        # 整通記住：他講的話亮過危機燈（規則層或第二層 AI）。收線存通話記憶時告訴 Brain——
+        # 這種通話的「上一通重點」不寫，下一通不會被當成寒暄接（見 _guardian_recap_crisis_seen）。
+        st["guardian_crisis_seen"] = True
     if from_user and protection:
         # 整通記住：長輩提過受暴（關鍵字或第二層 AI）。到決定時間，AI 裁判沒回就照這個不通知家人（加害人可能就是家人）；
         # 那段話本身也記下來：AI 裁判一定要看到它，才准推翻（text＝這次判讀的那段字幕）
@@ -1468,6 +1483,8 @@ async def guardian_watch(cid, who, text, st, session, turn_id=None, allow_cue=No
         safety_person_id = _scope[len("voice-"):] if _scope.startswith("voice-") else None
         result = await asyncio.to_thread(guardian_scan_text, text)
         if not result:
+            if who == "user":
+                st["guardian_unjudged"] = True   # 這句沒判成：收線時當成「不確定」，上一通重點不寫
             return
         risk = (result or {}).get("risk") or {}
         level = risk.get("level") or "none"
@@ -1477,6 +1494,9 @@ async def guardian_watch(cid, who, text, st, session, turn_id=None, allow_cue=No
             # 第二層：第一層沒抓到硬危機的用戶句子 → 升級便宜 AI 判語意（只判用戶說的、背景跑不擋通話）。
             # 2026-10-28 閘全開後每句都送：上限從 5 次放到 80 次（長通話也蓋得到；每句約 NT$0.013，80 句 NT$1 封頂）
             policy0 = (result or {}).get("responsePolicy") or {}
+            if (who == "user" and policy0.get("softSignalForReview")
+                    and st.get("semantic_calls", 0) >= GUARDIAN_SEMANTIC_CALL_CAP):
+                st["guardian_unjudged"] = True   # 第二層 AI 的次數用完了、這句沒送判：收線時當成「不確定」
             if who == "user" and policy0.get("softSignalForReview") and st.get("semantic_calls", 0) < GUARDIAN_SEMANTIC_CALL_CAP:
                 st["semantic_calls"] = st.get("semantic_calls", 0) + 1
                 try:
@@ -1485,6 +1505,7 @@ async def guardian_watch(cid, who, text, st, session, turn_id=None, allow_cue=No
                         bool(policy0.get("reviewForced"))), timeout=GUARDIAN_SEMANTIC_WAIT_S)
                 except asyncio.TimeoutError:
                     sem = None
+                    st["guardian_unjudged"] = True   # 第二層 AI 沒判完：收線時當成「不確定」
                     _diag(cid, "guardian.semantic_timeout")
                 if sem and sem.get("level") in ("high", "critical"):
                     _sem_cat_map = {"self_harm": "self_harm_crisis", "medical_emergency": "medical_emergency_signal",
@@ -1550,6 +1571,8 @@ async def guardian_watch(cid, who, text, st, session, turn_id=None, allow_cue=No
         if len(cues) < 2:
             cues.append(cue)
     except Exception as e:
+        if who == "user":
+            st["guardian_unjudged"] = True   # 這句判到一半出錯：收線時當成「不確定」
         _diag(cid, "guardian.watch_err", err="%s:%s" % (type(e).__name__, str(e)[:60]))
 
 
@@ -5613,9 +5636,12 @@ async def handle(ws):
             if not demo_mode and st.get("call_turns") and (
                     server._voice_call_memory_enabled() or _brain_memory_config()[0]):
                 turns_snapshot = list(st["call_turns"])
+                # 這通有沒有亮過危機燈（守護腦收尾已在上面做完）：亮過的，Brain 不寫「上一通重點」
+                crisis_seen = _guardian_recap_crisis_seen(st)
 
                 def _persist_call_memory(turns=turns_snapshot, call_id=cid,
-                                         call_char=char, scope=memory_scope):
+                                         call_char=char, scope=memory_scope,
+                                         crisis_seen=crisis_seen):
                     # 正式路線（B）優先：交給 Brain 代存（進東京正式庫、認得用戶）；
                     # Brain 沒設定或這通沒有已驗證用戶 → 退回 Voice 本機模式；
                     # Brain 呼叫失敗也退回本機，這通至少不白聊。
@@ -5625,7 +5651,8 @@ async def handle(ws):
                             resp = post_internal(
                                 brain_url, brain_secret, "/voice/call-memory",
                                 {"userId": scope[len("voice-"):], "turns": turns,
-                                 "char": call_char, "voiceSessionId": f"live-{call_id}"},
+                                 "char": call_char, "voiceSessionId": f"live-{call_id}",
+                                 "guardianCrisisSeen": bool(crisis_seen)},
                                 timeout=CALL_MEMORY_BRAIN_TIMEOUT_S,
                                 app_key=os.environ.get("MUNEA_APP_KEY", "").strip())
                             _diag(call_id, "node.call_memory_saved", via="brain",
@@ -5638,7 +5665,8 @@ async def handle(ws):
                             _call_memory_fail_alert(call_id, "brain_err", exc)
                     try:
                         result = server.persist_voice_call_turns(
-                            turns, call_char, f"live-{call_id}", person_id=scope)
+                            turns, call_char, f"live-{call_id}", person_id=scope,
+                            guardian_crisis_seen=bool(crisis_seen))
                         _diag(call_id, "node.call_memory_saved", via="local",
                               turns=len(turns), stored=bool(result))
                     except Exception as exc:
