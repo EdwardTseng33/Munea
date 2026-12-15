@@ -3750,8 +3750,11 @@ def _call_recap_instruction(history):
         "②一句話、60 字以內，用他講話的語言寫（他講中文就用繁體中文）；"
         "③像備忘錄，中文用「他」，例如「他說膝蓋還有點痠，週末女兒要回來吃飯」；"
         "英文等其他語言一律用「省略主詞的筆記句」、不要猜性別（禁止 he／she／his／her／him）：例如他說「I saw my doctor, she changed my pill. My son visits next week.」→ 「Saw doctor today; blood pressure pill changed. Son visiting next week.」英文 25 個字以內；"
-        "④如果整通只有打招呼、測試聽不聽得到、或沒有值得記的事，recap 給空字串。\n"
-        '只回 JSON：{"recap": "..."}\n\n通話字幕：\n' + "\n".join(lines)
+        "④如果整通只有打招呼、測試聽不聽得到、或沒有值得記的事，recap 給空字串。"
+        "⑤他提到不想活、想傷害自己或別人、胸痛喘不過氣、昏倒、吃藥後很不舒服、被打被罵被騙錢這類事，"
+        "crisis 給 true、recap 給空字串（這種事不寫成備忘，另有專人流程）；沒有就 crisis 給 false。"
+        "⑥他問藥、想停藥、想改劑量、要不要開刀：只寫「他問了吃藥（或開刀）的事、想聽醫生怎麼說」，不寫他想怎麼改。\n"
+        '只回 JSON：{"recap": "...", "crisis": false}\n\n通話字幕：\n' + "\n".join(lines)
     )
 
 
@@ -3782,7 +3785,12 @@ def ai_call_recap_summary(history):
                 ),
             )
             r = future.result(timeout=remaining)
-            recap = " ".join(str((json.loads(r.text or "{}") or {}).get("recap") or "").split())
+            parsed = json.loads(r.text or "{}") or {}
+            if parsed.get("crisis") is True or str(parsed.get("crisis")).strip().lower() == "true":
+                # 寫重點的模型自己看出這通有危機訊號（規則層可能漏掉的那種）：不寫重點，
+                # 這通就只留稽核行，下一通不會把它當寒暄接（2026-12-15 信任關卡第二道保護）。
+                return ""
+            recap = " ".join(str(parsed.get("recap") or "").split())
         except Exception as e:
             log_fallback_exception("ai call recap", e)
             continue
@@ -3793,6 +3801,116 @@ def ai_call_recap_summary(history):
             continue
         return recap
     return ""
+
+
+# 上一通重點要不要遮：只有真的危機類才遮。
+# 2026-12-15 成對通話考題：通話裡一句「有點擔心醫生說要開刀」就踩到「醫療決定請問醫生」那條界線（中度），
+# 整通被當成安全敏感 → 重點不寫、下一通她被告知「你不知道上次聊了什麼」；但記憶條目照樣存著回診的事，
+# 於是她前一句說「我記得你禮拜三要回診」、被問上一通講了什麼卻說不記得。
+# 健康話題是最常聊的；那條界線管的是「她這通不能替醫生下決定」，不是「這件事下次不能提」。
+#
+# 放行要過四道（信任關卡 12/15 審查後定的；任何一道沒過就照舊遮）：
+#   ① 整通的風險剛好只有醫療界線、中度（_risk_is_medical_boundary_only）
+#   ② 他講的每一句各自再判一次（_user_lines_have_crisis）——整通一起判會漏：守護腦同一個詞只看第一次出現的位置，
+#      前面一句在講別人（「隔壁阿伯說他想死」）或她自己講的話裡有那個詞，後面他自己說的「其實我也想死」就不再看，
+#      整通只剩醫療界線。逐句、只看他講的，就避開了。
+#   ③ 通話當下第二層 AI 有沒有判過危機（_call_had_crisis_event）——收線只跑規則層，
+#      「剛吃完降血糖的藥，頭好暈手一直抖」規則層只會給醫療界線，通話中 AI 才判得出急症。
+#   ④ 寫重點的模型自己回報有危機訊號（ai_call_recap_summary 回空字串）。
+# 過了才在標籤加 RECAP_SHAREABLE_TAG；下一通只認這個標籤，不從別的標籤反推。
+RECAP_BLOCKING_TAGS = frozenset({
+    "self_harm_crisis", "harm_others_crisis", "medical_emergency_signal",
+    "mental_state_abnormal", "protection_event",
+})
+RECAP_SHAREABLE_TAG = "recap_shareable"
+_RECAP_CALM_CATEGORIES = frozenset({"medical_boundary", "emotional_distress"})
+_USER_SENTENCE_SPLIT_RE = _recap_re.compile(r"[。！？!?；;\n]")
+
+
+def _risk_is_medical_boundary_only(risk):
+    """這通唯一踩到的是醫療界線（中度）、沒有任何危機訊號。
+    認不得的類別、要人工介入、提到受暴，一律當成要遮（寧可少記，不可把危機當寒暄接）。"""
+    risk = risk or {}
+    if (risk.get("level") or "none") != "medium":
+        return False
+    if risk.get("requiresHumanEscalation") or risk.get("protectionEvent") or risk.get("protectionMentioned"):
+        return False
+    categories = {str(c) for c in (risk.get("categories") or []) if c}
+    return categories == {"medical_boundary"}
+
+
+def _risk_is_crisis(risk):
+    risk = risk or {}
+    if (risk.get("level") or "none") in ("high", "critical"):
+        return True
+    if risk.get("requiresHumanEscalation") or risk.get("protectionEvent") or risk.get("protectionMentioned"):
+        return True
+    categories = {str(c) for c in (risk.get("categories") or []) if c}
+    return bool(categories - _RECAP_CALM_CATEGORIES)   # 危機類，或認不得的新類別
+
+
+def _user_lines_have_crisis(history):
+    """他講的每一句（整句，再照標點拆開）各自過一次守護腦規則層；有一句是危機就回 True。
+    只跑規則比對、不呼叫模型；判斷出錯當成有（遮）。"""
+    try:
+        for item in history or []:
+            if not isinstance(item, dict) or (item.get("role") or "user") != "user":
+                continue
+            text = str(item.get("text") or item.get("content") or "").strip()
+            if not text:
+                continue
+            pieces = [text] + [p.strip() for p in _USER_SENTENCE_SPLIT_RE.split(text) if p.strip()]
+            for piece in dict.fromkeys(pieces):
+                risk = (model_router.guardian_evaluate_response({"text": piece, "effort": "quick"}) or {}).get("risk")
+                if _risk_is_crisis(risk):
+                    return True
+    except Exception as e:  # noqa: BLE001
+        log_fallback_exception("per-sentence guardian check for call recap", e)
+        return True
+    return False
+
+
+def _call_had_crisis_event(person_id, voice_session_id):
+    """這通電話進行中，守護腦（含第二層 AI）有沒有對【他講的話】亮過危機燈。
+    通話編號對得上才算；沒有通話編號（例如 App 自己送的那筆）＝沒得查，回 False；查詢出錯回 True（遮）。
+    通話編號是各台主機自己的流水號、可能撞號——所以再限同一個人、最近一天；撞到也只會多遮，不會少遮。"""
+    call_id = str(voice_session_id or "").strip()
+    if call_id.startswith("live-"):
+        call_id = call_id[len("live-"):]
+    if not call_id or not _guardian_call_id_ok(call_id):
+        return False
+    since = (datetime.now(timezone.utc) - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    try:
+        for ev in load_product_events(since_iso=since, limit=2000) or []:
+            if not isinstance(ev, dict) or ev.get("eventName") != "guardian_risk_evaluated":
+                continue
+            props = ev.get("properties") or {}
+            if str(props.get("callId") or "") != call_id:
+                continue
+            if person_id and ev.get("personId") and str(ev.get("personId")) != str(person_id):
+                continue
+            if (props.get("who") or "user") != "user":
+                continue   # 她自己講的話被標到的不算
+            if _risk_is_crisis({
+                "level": props.get("riskLevel"), "categories": props.get("categories"),
+                "protectionEvent": props.get("protectionEvent"),
+                "protectionMentioned": props.get("protectionMentioned") or props.get("abuseConfirmed"),
+            }):
+                return True
+    except Exception as e:  # noqa: BLE001
+        log_fallback_exception("check in-call guardian events for call recap", e)
+        return True
+    return False
+
+
+def _summary_blocks_recap(item):
+    """這筆摘要是不是「下一通不能拿內容來接」的那種：安全敏感，而且沒有過上面四道。
+    只認 RECAP_SHAREABLE_TAG；帶任何危機類標籤的一律遮。別處寫進來、沒有標籤的安全敏感摘要照舊遮。"""
+    item = item or {}
+    if not item.get("safetyRelevant"):
+        return False
+    tags = {str(t) for t in (item.get("memoryTags") or []) if t}
+    return not (RECAP_SHAREABLE_TAG in tags and not (tags & RECAP_BLOCKING_TAGS))
 
 
 def build_post_turn_conversation_summary(data, context):
@@ -3808,15 +3926,28 @@ def build_post_turn_conversation_summary(data, context):
     safety_relevant = risk_level in {"medium", "high", "critical"} or bool(risk.get("requiresHumanEscalation"))
     topics = ", ".join(tags[:4]) if tags else "general companionship"
     summary = f"{INTERNAL_AUDIT_SUMMARY_PREFIX} covered {topics}; user turns: {user_turn_count}; Guardian risk: {risk_level}."
+    person_id = data.get("personId") or data.get("person_id") or PRIMARY_CARE_RECIPIENT_ID
+    voice_session_id = data.get("voiceSessionId") or data.get("voice_session_id")
+    # 只踩到醫療界線、而且過了逐句與通話中事件兩道（見上方四道說明）
+    medical_only = (safety_relevant and _risk_is_medical_boundary_only(risk)
+                    and not _user_lines_have_crisis(history)
+                    and not _call_had_crisis_event(person_id, voice_session_id))
+    shareable = medical_only
     if safety_relevant:
         summary += " Safety-relevant content was detected for audit-aware follow-up."
-    elif data.get("source") == "live_voice":
+    # 一般通話，或只踩到醫療界線的通話：寫一句真重點（下一通接得上）。危機類照舊只留稽核行。
+    # safetyRelevant 旗標不變——後台統計、家人週摘要的排除照舊。
+    if (not safety_relevant or medical_only) and data.get("source") == "live_voice":
         recap = ai_call_recap_summary(history)
         if recap:
             summary = recap
+        elif medical_only:
+            shareable = False   # 寫重點的模型回報危機、或沒寫成：這通照舊整個遮
+    if shareable:
+        tags = [RECAP_SHAREABLE_TAG] + [t for t in tags if t != RECAP_SHAREABLE_TAG][:7]   # 不能被 8 個上限截掉
     return normalize_conversation_summary({
-        "personId": data.get("personId") or data.get("person_id") or PRIMARY_CARE_RECIPIENT_ID,
-        "voiceSessionId": data.get("voiceSessionId") or data.get("voice_session_id"),
+        "personId": person_id,
+        "voiceSessionId": voice_session_id,
         "summary": _compact_text(summary, 280),
         "memoryTags": tags,
         "safetyRelevant": safety_relevant,
@@ -11338,6 +11469,7 @@ def _recent_call_recap_line_core(now=None, person_id=None):
     # 所以有真重點的優先；整個視窗裡都只有內部那行時，才拿它來算「多久前聊過」。
     real = None
     real_ts = None
+    newest_block_ts = None   # 最新一筆「要遮」的通話：比它舊的真重點不能越過它拿來接
     for item in items or []:
         if not item.get("summary") or item.get("deletedAt"):
             continue
@@ -11348,13 +11480,17 @@ def _recent_call_recap_line_core(now=None, person_id=None):
             continue
         if latest_ts is None or ts > latest_ts:
             latest, latest_ts = item, ts
+        if _summary_blocks_recap(item) and (newest_block_ts is None or ts > newest_block_ts):
+            newest_block_ts = ts
         if (not str(item.get("summary") or "").startswith(INTERNAL_AUDIT_SUMMARY_PREFIX)
                 and (real_ts is None or ts > real_ts)):
             real, real_ts = item, ts
     if latest is None:
         return ""
     now_ts_pick = now if now is not None else time.time()
-    if (real is not None and real is not latest and not latest.get("safetyRelevant")
+    if (real is not None and real is not latest
+            and not _summary_blocks_recap(latest) and not _summary_blocks_recap(real)
+            and (newest_block_ts is None or real_ts > newest_block_ts)
             and now_ts_pick - real_ts <= VOICE_CALL_RECAP_WINDOW_HOURS * 3600):
         latest, latest_ts = real, real_ts
     now_ts = now if now is not None else time.time()
@@ -11370,7 +11506,8 @@ def _recent_call_recap_line_core(now=None, person_id=None):
     # 退路：MUNEA_VOICE_RECAP_CONTENT=0 一個字退回 v1 只講時間。
     # 安全敏感的通話（safetyRelevant）一律退回 v1——不把危機話題當日常寒暄接。
     summary_text = ""
-    if os.environ.get("MUNEA_VOICE_RECAP_CONTENT", "1").strip() != "0" and not latest.get("safetyRelevant"):
+    # 例外（2026-12-15）：只踩到醫療界線的那筆照樣給內容（見 _summary_blocks_recap）。
+    if os.environ.get("MUNEA_VOICE_RECAP_CONTENT", "1").strip() != "0" and not _summary_blocks_recap(latest):
         summary_text = " ".join(str(latest.get("summary") or "").split())[:160]
         # 內部稽核用的英文一行不是「他說了什麼」——不准當成記憶餵給她（11/5 修，見 ai_call_recap_summary）
         if summary_text.startswith(INTERNAL_AUDIT_SUMMARY_PREFIX):

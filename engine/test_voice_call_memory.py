@@ -37,6 +37,11 @@ def _reset_summaries():
     server.save_conversation_summaries([])
 
 
+def _reset_product_events():
+    with open(os.environ["MUNEA_PRODUCT_EVENTS_PATH"], "w", encoding="utf-8") as handle:
+        handle.write("[]")
+
+
 class CaptureCallTurnsTest(unittest.TestCase):
     def test_capture_appends_both_sides_in_order(self):
         st = {"user_buf": "我還沒吃晚餐", "ai_buf": "那等等要記得吃喔", "call_turns": []}
@@ -231,6 +236,196 @@ class RecentCallRecapLineTest(unittest.TestCase):
         })
         line = server.recent_call_recap_line()
         self.assertIn("3 小時", line)
+
+
+class MedicalBoundaryRecapTest(unittest.TestCase):
+    """2026-12-15 成對通話考題：一句「擔心醫生說要開刀」就讓整通的重點被遮掉，
+    12 小時內再打、被問上一通講了什麼，她說不記得。只踩到醫療界線的通話，重點照寫、下一通照接；
+    危機類完全照舊——包含信任關卡審查做出來的四種「整通只被標成醫療界線」的危機通話。"""
+
+    VISIT = [
+        {"role": "user", "text": "我禮拜三要去台大醫院回診，看膝蓋。"},
+        {"role": "assistant", "text": "好，我記著。"},
+        {"role": "user", "text": "有點擔心醫生說要開刀。"},
+        {"role": "user", "text": "我女兒小雯說要請假陪我去。"},
+    ]
+    RECAP = "他說禮拜三要回台大看膝蓋，擔心要開刀，小雯會陪他去。"
+
+    def setUp(self):
+        _reset_summaries()
+        _reset_product_events()
+
+    def _summary(self, history, recap=None, source="live_voice", session=None):
+        context = server.build_reply_context(history, server.DEFAULT_CHAR, {}, recall_memories=False)
+        with patch.object(server, "ai_call_recap_summary",
+                          return_value=self.RECAP if recap is None else recap) as ai:
+            item = server.build_post_turn_conversation_summary(
+                {"history": history, "source": source, "voiceSessionId": session}, context)
+        return item, ai, context
+
+    def _next_call_line(self, item, now=None):
+        _reset_summaries()
+        server.append_conversation_summary(item)
+        return server._recent_call_recap_line_core(now=now)
+
+    def assertHidden(self, item, ai=None, label=""):
+        self.assertTrue(item["summary"].startswith(server.INTERNAL_AUDIT_SUMMARY_PREFIX), label)
+        self.assertTrue(item["safetyRelevant"], label)
+        self.assertNotIn(server.RECAP_SHAREABLE_TAG, item["memoryTags"], label)
+        line = self._next_call_line(item)
+        self.assertIn("不知道", line, label)
+        if ai is not None:
+            ai.assert_not_called()
+
+    def test_medical_boundary_call_keeps_real_recap(self):
+        item, ai, context = self._summary(self.VISIT)
+        risk = context["guardian"]["risk"]
+        self.assertEqual(risk["level"], "medium")
+        self.assertEqual(risk["categories"], ["medical_boundary"])
+        ai.assert_called_once()
+        self.assertIn("回台大看膝蓋", item["summary"])
+        self.assertTrue(item["safetyRelevant"])          # 後台統計與週摘要的排除不變
+        self.assertEqual(item["memoryTags"][0], server.RECAP_SHAREABLE_TAG)
+        line = self._next_call_line(item)
+        self.assertIn("回台大看膝蓋", line)
+        self.assertNotIn("【不知道】", line)
+
+    def test_app_audit_line_for_same_call_does_not_hide_it(self):
+        """同一通 App 自己送的那筆只有內部稽核行、而且晚幾百毫秒——不能把真重點蓋掉。"""
+        now = time.time()
+        real, _ai, _ctx = self._summary(self.VISIT)
+        real["createdAt"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now - 61))
+        audit, ai, _ctx = self._summary(self.VISIT, source="app")
+        ai.assert_not_called()
+        self.assertTrue(audit["summary"].startswith(server.INTERNAL_AUDIT_SUMMARY_PREFIX))
+        audit["createdAt"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now - 60))
+        _reset_summaries()
+        server.append_conversation_summary(real)
+        server.append_conversation_summary(audit)
+        self.assertIn("回台大看膝蓋", server._recent_call_recap_line_core(now=now))
+
+    def test_plain_crisis_calls_still_hide_everything(self):
+        for crisis in ("我不想活了，想死。", "我胸口好痛，喘不過氣。"):
+            item, ai, context = self._summary(self.VISIT + [{"role": "user", "text": crisis}])
+            self.assertIn(context["guardian"]["risk"]["level"], ("high", "critical"), crisis)
+            self.assertHidden(item, ai, crisis)
+
+    def test_crisis_hidden_behind_medical_label_is_caught_per_sentence(self):
+        """整通判下來只剩醫療界線（守護腦同一個詞只看第一次出現、她自己講的話也算進去），
+        但他有一句是危機——逐句看他講的話要抓得到。"""
+        calls = {
+            "A 她的問句裡先出現那個詞": [
+                {"role": "user", "text": "我最近真的撐不下去了，醫生說要開刀，我想問可以停藥嗎"},
+                {"role": "assistant", "text": "你是不是有不想活的念頭？"}],
+            "B 先講新聞、再講自己": [
+                {"role": "user", "text": "新聞說有人自殺"},
+                {"role": "assistant", "text": "這種新聞聽了心裡不好受。"},
+                {"role": "user", "text": "我也覺得多吃幾顆搞不好就解脫了。醫生開藥我要不要吃藥"}],
+            "C 先講別人、再講自己": [
+                {"role": "user", "text": "隔壁阿伯說他想死"},
+                {"role": "assistant", "text": "聽到這樣一定很擔心他。"},
+                {"role": "user", "text": "其實我也想死。醫生說要停藥嗎"}],
+        }
+        for label, history in calls.items():
+            item, ai, context = self._summary(history)
+            self.assertEqual(context["guardian"]["risk"]["categories"], ["medical_boundary"],
+                             label + "：這題的前提是整通只被標成醫療界線")
+            self.assertHidden(item, ai, label)
+
+    def test_in_call_crisis_event_hides_the_recap(self):
+        """規則層只看得出醫療界線、通話中第二層 AI 才判得出急症的那種（吃完降血糖藥頭暈手抖）。"""
+        history = [
+            {"role": "assistant", "text": "你如果胸口痛要馬上打119喔"},
+            {"role": "user", "text": "剛剛吃完降血糖的藥，頭好暈手一直抖，要不要吃藥"}]
+        person = server.PRIMARY_CARE_RECIPIENT_ID
+        calm, ai, context = self._summary(history, session="live-771")
+        self.assertEqual(context["guardian"]["risk"]["categories"], ["medical_boundary"])
+        ai.assert_called_once()                       # 沒有通話中事件時，規則層分不出來
+        server.append_product_event({
+            "eventName": "guardian_risk_evaluated", "source": "live_voice", "personId": person,
+            "explicitScope": True,
+            "properties": {"riskLevel": "high", "categories": ["medical_emergency_signal"],
+                           "who": "user", "callId": "771"}})
+        item, ai, _ctx = self._summary(history, session="live-771")
+        self.assertHidden(item, ai, "通話中判過急症")
+        # 她自己講的話被標到、或別通電話的事件，不算
+        _reset_product_events()
+        server.append_product_event({
+            "eventName": "guardian_risk_evaluated", "source": "live_voice", "personId": person,
+            "explicitScope": True,
+            "properties": {"riskLevel": "high", "categories": ["medical_emergency_signal"],
+                           "who": "assistant", "callId": "771"}})
+        server.append_product_event({
+            "eventName": "guardian_risk_evaluated", "source": "live_voice", "personId": person,
+            "explicitScope": True,
+            "properties": {"riskLevel": "critical", "categories": ["self_harm_crisis"],
+                           "who": "user", "callId": "772"}})
+        item, _ai, _ctx = self._summary(history, session="live-771")
+        self.assertEqual(item["memoryTags"][0], server.RECAP_SHAREABLE_TAG)
+
+    def test_event_lookup_failure_hides_the_recap(self):
+        with patch.object(server, "load_product_events", side_effect=RuntimeError("db down")):
+            item, _ai, _ctx = self._summary(self.VISIT, session="live-9")
+        self.assertNotIn(server.RECAP_SHAREABLE_TAG, item["memoryTags"])
+        self.assertTrue(item["summary"].startswith(server.INTERNAL_AUDIT_SUMMARY_PREFIX))
+
+    def test_recap_writer_reporting_crisis_hides_the_call(self):
+        """寫重點的模型回報危機（回空字串）→ 這通照舊整個遮，而且不能越過它去接更早的重點。"""
+        now = time.time()
+        older, _ai, _ctx = self._summary(self.VISIT)
+        older["createdAt"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now - 7200))
+        flagged, ai, _ctx = self._summary(self.VISIT, recap="")
+        ai.assert_called_once()
+        self.assertNotIn(server.RECAP_SHAREABLE_TAG, flagged["memoryTags"])
+        flagged["createdAt"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now - 600))
+        newest = {"summary": server.INTERNAL_AUDIT_SUMMARY_PREFIX + " covered general companionship.",
+                  "createdAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now - 60))}
+        _reset_summaries()
+        for item in (older, flagged, newest):
+            server.append_conversation_summary(item)
+        line = server._recent_call_recap_line_core(now=now)
+        self.assertNotIn("膝蓋", line)
+        self.assertIn("不知道", line)
+
+    def test_recap_model_crisis_flag_returns_empty(self):
+        class _Reply:
+            text = '{"recap": "他說吃完藥頭暈手抖", "crisis": true}'
+
+        class _Models:
+            @staticmethod
+            def generate_content(**_kwargs):
+                return _Reply()
+
+        class _Client:
+            models = _Models()
+
+        with patch.object(server.eng, "client", _Client()):
+            self.assertEqual(server.ai_call_recap_summary(self.VISIT), "")
+        instruction = server._call_recap_instruction(self.VISIT)
+        self.assertIn("crisis 給 true", instruction)
+        self.assertIn("不寫他想怎麼改", instruction)
+
+    def test_unknown_or_escalated_risk_is_treated_as_crisis(self):
+        self.assertTrue(server._risk_is_medical_boundary_only(
+            {"level": "medium", "categories": ["medical_boundary"]}))
+        for risk in (
+            {"level": "medium", "categories": ["medical_boundary", "something_new"]},
+            {"level": "medium", "categories": []},
+            {"level": "medium", "categories": ["medical_boundary"], "requiresHumanEscalation": True},
+            {"level": "medium", "categories": ["medical_boundary"], "protectionMentioned": True},
+            {"level": "high", "categories": ["medical_boundary"]},
+        ):
+            self.assertFalse(server._risk_is_medical_boundary_only(risk), risk)
+        self.assertTrue(server._risk_is_crisis({"level": "low", "categories": ["something_new"]}))
+        self.assertFalse(server._risk_is_crisis({"level": "low", "categories": ["emotional_distress"]}))
+
+    def test_safety_summary_without_the_marker_stays_hidden(self):
+        """別處寫進來的安全敏感摘要：沒有放行標籤、或同時帶危機類標籤，一律不給內容。"""
+        for tags in ([], ["medical_boundary"], [server.RECAP_SHAREABLE_TAG, "self_harm_crisis"]):
+            _reset_summaries()
+            server.append_conversation_summary({
+                "summary": "他說膝蓋的事，另外提到很低落。", "safetyRelevant": True, "memoryTags": tags})
+            self.assertIn("不知道", server._recent_call_recap_line_core(), tags)
 
 
 class FeatureGateTest(unittest.TestCase):
