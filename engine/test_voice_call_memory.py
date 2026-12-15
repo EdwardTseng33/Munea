@@ -425,14 +425,93 @@ class MedicalBoundaryRecapTest(unittest.TestCase):
         st3 = voice._new_call_state()
         st3["guardian_watch_tasks"] = {_Pending()}
         self.assertTrue(voice._guardian_recap_crisis_seen(st3))
-        # 收線那段真的把這句話送出去（Brain 與本機兩條路都帶），而且排在守護腦收尾之後
+        # 收線那段真的把這句話送出去（Brain 與本機兩條路都帶）；
+        # 而且是在守護腦收尾之後、取消背景任務之前算的（被取消的判讀任務會從清單消失）
         src = open(voice.__file__, encoding="utf-8").read()
-        tail = src[src.index("crisis_seen = _guardian_recap_crisis_seen(st)"):]
+        drain = src.index("await _guardian_drain_on_close(cid, st)")
+        compute = src.index("recap_crisis_reason = _guardian_recap_crisis_reason(st)")
+        cancel = src.index('for t in st.get("bg_tasks", []):', drain)
+        self.assertLess(drain, compute)
+        self.assertLess(compute, cancel)
+        self.assertIn('_diag(cid, "guardian.recap_seen"', src[compute:cancel])
+        tail = src[src.index("crisis_seen = bool(recap_crisis_reason)"):]
         tail = tail[:tail.index("_CALL_MEMORY_EXECUTOR, _persist_call_memory")]
         self.assertIn('"guardianCrisisSeen": bool(crisis_seen)', tail)
         self.assertIn("guardian_crisis_seen=bool(crisis_seen)", tail)
-        drain = src.index("await _guardian_drain_on_close(cid, st)")
-        self.assertLess(drain, src.index("crisis_seen = _guardian_recap_crisis_seen(st)"))
+
+    def test_voice_server_reason_for_each_kind(self):
+        voice = live_voice_server
+        self.assertEqual(voice._guardian_recap_crisis_reason(voice._new_call_state()), "")
+        cases = {"guardian_crisis_seen": "crisis", "guardian_protection_seen": "protection",
+                 "guardian_protection_ai_seen": "protection", "guardian_abuse_confirmed": "protection"}
+        for key, reason in cases.items():
+            st = voice._new_call_state()
+            st[key] = True
+            self.assertEqual(voice._guardian_recap_crisis_reason(st), reason, key)
+        st = voice._new_call_state()
+        voice._guardian_mark_unjudged(st, "cap")
+        voice._guardian_mark_unjudged(st, "scan")          # 只記第一個原因
+        self.assertEqual(voice._guardian_recap_crisis_reason(st), "unjudged_cap")
+
+    def _calm_scan(self, forced=True):
+        return {"risk": {"level": "medium", "categories": ["medical_boundary"]},
+                "responsePolicy": {"softSignalForReview": True, "reviewForced": forced}}
+
+    def test_second_layer_error_is_not_mistaken_for_all_clear(self):
+        """第三輪複審：第二層 AI 報錯（額度、網路、沒鑰匙）回的也是「沒抓到」，但其實沒判——收線要當成不確定。"""
+        import asyncio
+        import perception_engine as pe
+        voice = live_voice_server
+
+        class _Boom:
+            class models:
+                @staticmethod
+                def generate_content(**_kw):
+                    raise RuntimeError("429 quota")
+
+        for label, client in (("報錯", _Boom()), ("沒鑰匙", None)):
+            st = voice._new_call_state()
+            with patch.object(voice, "guardian_scan_text", return_value=self._calm_scan()), \
+                    patch.object(pe, "_guardian_client", return_value=client):
+                asyncio.run(voice.guardian_watch(1, "user", "剛吃完降血糖的藥頭好暈", st, None, turn_id=1, allow_cue=True))
+            self.assertEqual(voice._guardian_recap_crisis_reason(st), "unjudged_semantic_err", label)
+        # 真的判完、沒訊號：不算
+        st = voice._new_call_state()
+        with patch.object(voice, "guardian_scan_text", return_value=self._calm_scan()), \
+                patch.object(pe, "guardian_semantic_review", return_value=None):
+            asyncio.run(voice.guardian_watch(1, "user", "今天去公園走走", st, None, turn_id=1, allow_cue=True))
+        self.assertEqual(voice._guardian_recap_crisis_reason(st), "")
+
+    def test_second_layer_cap_and_cancel_count_as_unjudged(self):
+        import asyncio
+        voice = live_voice_server
+        st = voice._new_call_state()
+        st["semantic_calls"] = voice.GUARDIAN_SEMANTIC_CALL_CAP
+        with patch.object(voice, "guardian_scan_text", return_value=self._calm_scan()):
+            asyncio.run(voice.guardian_watch(1, "user", "醫生說要開刀", st, None, turn_id=1, allow_cue=True))
+        self.assertEqual(voice._guardian_recap_crisis_reason(st), "unjudged_cap")
+
+        async def cancelled_mid_judgement():
+            import time as _time
+            state = voice._new_call_state()
+
+            def slow_scan(_text):
+                _time.sleep(0.3)
+                return self._calm_scan()
+
+            with patch.object(voice, "guardian_scan_text", side_effect=slow_scan):
+                task = asyncio.ensure_future(
+                    voice.guardian_watch(1, "user", "最後一句", state, None, turn_id=1, allow_cue=True))
+                await asyncio.sleep(0.05)
+                task.cancel()
+                try:
+                    await task
+                except asyncio.CancelledError:
+                    pass
+            return state
+
+        st = asyncio.run(cancelled_mid_judgement())
+        self.assertEqual(voice._guardian_recap_crisis_reason(st), "unjudged_cancelled")
 
     def test_unjudged_sentence_marks_the_call_unsure(self):
         import asyncio
