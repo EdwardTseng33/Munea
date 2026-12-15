@@ -694,6 +694,34 @@ def reminder_unfulfilled_cue(said):
     )
 
 
+# 傳話送不出去的原因，由系統在工具回覆裡用白話講給她聽（2026-12-16）。
+# 以前她只拿到一串英文代碼＋通用的「這一筆沒有存成功」，分不出是「家庭圈沒有這個人」
+# 還是「有兩個人對得上」，只好一直反問「請問要傳給誰」。事實放這裡、不放說明書。
+_RELAY_ERROR_FACTS = {
+    "recipient_not_in_family_circle": (
+        "家庭圈裡找不到他說的這位收件人，這句話沒有傳出去。照實告訴他，"
+        "請他說對方在家庭圈裡的名字，或這次由他自己打電話。不要再用同一個稱呼重試。"
+    ),
+    "recipient_ambiguous": (
+        "家庭圈裡有兩位以上對得上這個稱呼，這句話沒有傳出去。照實告訴他，問他是哪一位的完整名字。"
+    ),
+    "login_required": "他還沒登入，這句話沒有傳出去。照實告訴他要先登入 App 才能傳話。",
+    "message_not_clean_zh": (
+        "這句話裡有系統認不得的字，沒有傳出去。照實告訴他，請他再說一次要傳的內容。"
+    ),
+}
+
+
+def relay_error_fact(function_name, response):
+    """send_family_relay 失敗時，把已知原因換成一句白話事實；其餘工具與未知原因原樣回傳。"""
+    if function_name != "send_family_relay" or not isinstance(response, dict):
+        return response
+    if response.get("status") == "ok" or response.get("message"):
+        return response
+    fact = _RELAY_ERROR_FACTS.get(str(response.get("error") or ""))
+    return {**response, "message": fact} if fact else response
+
+
 def tool_response_for_model(response):
     """把 App 回報的寫入結果補成 3.8 官方要求的樣子（2026-11-13）。
 
@@ -1881,6 +1909,7 @@ def system_instruction(char="寧寧", name=None, mood=None, topics=None, user=No
     _core = eng.core_instruction(
         "online" if (search_online_enabled() and not demo_mode) else "offline",
         _book_locale,
+        relay=bool(allow_reminders and not demo_mode),
     )
     if agent:
         base += _agent_opening(
@@ -2163,7 +2192,10 @@ _REMINDER_TOOLS = types.Tool(function_declarations=[
         parameters=types.Schema(
             type=types.Type.OBJECT,
             properties={
-                "recipientName": types.Schema(type=types.Type.STRING, description="家庭圈收件人的名稱或稱呼，例如「小宇」"),
+                "recipientName": types.Schema(type=types.Type.STRING, description=(
+                    "他怎麼叫這個人就填什麼：名字（小宇、阿明）或稱謂（女兒、兒子、太太）都可以，"
+                    "App 會自己到家庭圈對人，不需要先問全名。"
+                )),
                 "message": types.Schema(type=types.Type.STRING, description=(
                     "整理成「直接對收件人說」的口氣、並且已經唸給使用者聽過、他也同意的內容，最多 240 字。"
                     "例：他說「跟他說他晚餐的藥忘記吃了」→「晚餐的藥還沒吃，記得去吃喔」。"
@@ -5261,7 +5293,7 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                                     response = {"status": "error", "error": "app_write_timeout"}
                                 finally:
                                     st["action_results"].pop(action_id, None)
-                                response = tool_response_for_model(response)
+                                response = tool_response_for_model(relay_error_fact(function_name, response))
                                 if function_name in _REMINDER_WRITE_TOOLS and response.get("status") == "ok":
                                     st["turn_reminder_written"] = True
                                 if response.get("status") == "ok":
