@@ -9829,25 +9829,6 @@ function init() {
     FaceWave.stop();
     showView('home');
   });
-  // iOS WebView 在音訊路由／系統面板切換時可能短暫 hidden。舊版立刻 click 掛斷，會把
-  // 短暫切換誤當成使用者離開。改成穩定背景 5 秒才收線；回前景就取消。
-  let _hangupOnLeaveT = null;
-  const _cancelHangupOnLeave = () => { clearTimeout(_hangupOnLeaveT); _hangupOnLeaveT = null; };
-  const _hangupOnLeave = (source = 'visibility_hidden') => {
-    _cancelHangupOnLeave();
-    if (!(callConnected || callDialing || callPreflightPending)) return;
-    _hangupOnLeaveT = setTimeout(() => {
-      _hangupOnLeaveT = null;
-      if (document.visibilityState !== 'hidden') return;
-      try { trackProductEvent('voice_background_release', { source, hiddenMs: 5000 }); } catch (e) {}
-      try { releaseCallForBackground(source); } catch (e) {}
-    }, 5000);
-  };
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') _hangupOnLeave('visibility_hidden');
-    else { _cancelHangupOnLeave(); try { LiveVoice._resumeAudio(); } catch (e) {} LiveVoice._foregroundAt = Date.now(); try { showBackgroundReleaseNotice(); } catch (e) {} }
-  });
-  window.addEventListener('pagehide', () => _hangupOnLeave('pagehide'));
   // Android 返回鍵（2026-12-15）：原本在 App 裡完全沒作用——關不了彈窗、退不了子頁，
   // Android 的人會以為 App 當掉。規矩＝「關掉最上面那一層」，而且一律去按那一層自己的關閉鍵，
   // 讓各頁原本的收尾（例如條款看完回同意窗、聊聊離開先結算）照跑，不另寫一套。
@@ -9860,8 +9841,8 @@ function init() {
       const pop = document.getElementById(id);
       if (pop) { pop.click(); if (document.getElementById(id)) pop.remove(); return 'popup'; }
     }
-    const lightbox = document.querySelector('#medLightbox.show');
-    if (lightbox) { if (!press(lightbox.querySelector('.mlb-close'))) lightbox.classList.remove('show'); return 'lightbox'; }
+    const lightbox = document.getElementById('medLightbox');   // 動態建立的，不在 index.html 裡
+    if (lightbox && lightbox.classList.contains('show')) { if (!press(lightbox.querySelector('.mlb-close'))) lightbox.classList.remove('show'); return 'lightbox'; }
     const masks = $$('.modal-mask.show');
     if (masks.length) {
       const mask = masks[masks.length - 1];
@@ -9909,6 +9890,25 @@ function init() {
       });
     }
   } catch (e) {}
+  // iOS WebView 在音訊路由／系統面板切換時可能短暫 hidden。舊版立刻 click 掛斷，會把
+  // 短暫切換誤當成使用者離開。改成穩定背景 5 秒才收線；回前景就取消。
+  let _hangupOnLeaveT = null;
+  const _cancelHangupOnLeave = () => { clearTimeout(_hangupOnLeaveT); _hangupOnLeaveT = null; };
+  const _hangupOnLeave = (source = 'visibility_hidden') => {
+    _cancelHangupOnLeave();
+    if (!(callConnected || callDialing || callPreflightPending)) return;
+    _hangupOnLeaveT = setTimeout(() => {
+      _hangupOnLeaveT = null;
+      if (document.visibilityState !== 'hidden') return;
+      try { trackProductEvent('voice_background_release', { source, hiddenMs: 5000 }); } catch (e) {}
+      try { releaseCallForBackground(source); } catch (e) {}
+    }, 5000);
+  };
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') _hangupOnLeave('visibility_hidden');
+    else { _cancelHangupOnLeave(); try { LiveVoice._resumeAudio(); } catch (e) {} LiveVoice._foregroundAt = Date.now(); try { showBackgroundReleaseNotice(); } catch (e) {} }
+  });
+  window.addEventListener('pagehide', () => _hangupOnLeave('pagehide'));
   // 忙線／失敗卡按鈕：排隊＝取消排隊（走通話鍵同一條取消線）；登入失效＝重新登入；
   // 聽不到你的聲音＝再試一次（重新開始收音，2026-11-09 取代原本跳系統文字輸入框的做法）；其餘＝知道了、收卡
   if ($('#busyCardBtn')) $('#busyCardBtn').addEventListener('click', () => {
