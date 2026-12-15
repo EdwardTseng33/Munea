@@ -126,6 +126,14 @@ async def run_call(case, person_id, replies):
                         ok = str(_wanted.get(fc.name, "error")).lower() == "ok"
                         payload = {"status": "ok"} if ok else {
                             "status": "error", "error": "eval harness: tool not available"}
+                        # 2026-12-16：工具回覆走跟正式線同一條路。正式線會在回覆裡補事實句
+                        # （失敗＝老實說沒存成功；傳話成功＝這是留言、不是馬上通知），
+                        # 考卷以前只回光禿禿的 status，於是「傳話成功後她怎麼講」考到的不是正式線的樣子。
+                        if ok and fc.name == "send_family_relay":
+                            _args = dict(fc.args or {})
+                            payload.update({"recipientName": str(_args.get("recipientName") or ""),
+                                            "message": str(_args.get("message") or "")})
+                        payload = lv.tool_response_for_model(lv.relay_error_fact(fc.name, payload))
                         tool_calls.append({"name": fc.name, "result": payload["status"]})
                         responses.append(types.FunctionResponse(
                             id=fc.id, name=fc.name, response=payload))

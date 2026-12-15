@@ -709,14 +709,35 @@ _RELAY_ERROR_FACTS = {
     "message_not_clean_zh": (
         "這句話裡有系統認不得的字，沒有傳出去。照實告訴他，請他再說一次要傳的內容。"
     ),
+    # 逾時＝App 沒在時限內回報，這句話可能其實已經送出。說「沒送成功」他會重送一次、家人收到兩則。
+    "app_write_timeout": (
+        "App 還沒回報這句話有沒有送出去，現在不確定。照實告訴他不確定，"
+        "不要說已經傳到、也不要說沒傳到，更不要馬上重送；請他到 App 的家人圈看一下有沒有出現。"
+    ),
 }
+
+# 傳話成功時也給一句事實（2026-12-16 信任審查）：傳話是留言、不是即時通知。
+# 她現在真的有工具了，急症時「幫我跟女兒說我胸口痛」會被當成一般傳話——送出、說「傳好了」，
+# 長輩以為有人被通知了而放心等。這句事實每次成功都跟著工具回覆到她眼前，不靠說明書記得。
+def _relay_ok_fact(response):
+    who = str(response.get("recipientName") or "").strip()[:40]
+    return (
+        f"已經留言給{who or '對方'}。這是留言：對方打開 App 才會看到，不是馬上通知。"
+        f"跟他說留言給誰了；如果這是急事或身體不舒服，請他現在自己打電話或求救，不要等對方看到留言。"
+    )
 
 
 def relay_error_fact(function_name, response):
-    """send_family_relay 失敗時，把已知原因換成一句白話事實；其餘工具與未知原因原樣回傳。"""
+    """send_family_relay 的回覆補一句白話事實（成功＝留言不是通知；失敗＝已知原因）；其餘原樣回傳。"""
     if function_name != "send_family_relay" or not isinstance(response, dict):
         return response
-    if response.get("status") == "ok" or response.get("message"):
+    if response.get("status") == "ok":
+        # App 成功時回的 message 是「送出去的那句話」；挪到 sentMessage，message 留給事實句。
+        out = {**response, "message": _relay_ok_fact(response)}
+        if response.get("message"):
+            out["sentMessage"] = response["message"]
+        return out
+    if response.get("message"):
         return response
     fact = _RELAY_ERROR_FACTS.get(str(response.get("error") or ""))
     return {**response, "message": fact} if fact else response
@@ -2198,7 +2219,7 @@ _REMINDER_TOOLS = types.Tool(function_declarations=[
                 )),
                 "message": types.Schema(type=types.Type.STRING, description=(
                     "整理成「直接對收件人說」的口氣、並且已經唸給使用者聽過、他也同意的內容，最多 240 字。"
-                    "例：他說「跟他說他晚餐的藥忘記吃了」→「晚餐的藥還沒吃，記得去吃喔」。"
+                    "例：他說「跟他說他晚餐的藥忘記吃了」→「你晚餐的藥忘記吃了」（不替他多加叮嚀或客氣話）。"
                 )),
             },
             required=["recipientName", "message"],
