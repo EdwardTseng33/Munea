@@ -1,6 +1,8 @@
 package net.munea.app;
 
+import android.os.Build;
 import android.os.Bundle;
+import android.view.WindowManager;
 
 import com.getcapacitor.BridgeActivity;
 
@@ -14,5 +16,28 @@ public class MainActivity extends BridgeActivity {
         // 本機資料加密儲存：要趕在網頁載入前掛好（2026-12-16 資安檢測 4.1.2.3.6）
         registerPlugin(SecureStorePlugin.class);
         super.onCreate(savedInstanceState);
+        // App 切換畫面的縮圖不帶出健康、用藥這些內容（2026-12-16 資安檢測 4.1.2.3.9 基準 2）。
+        // Android 13 起系統有專用開關：只關「切換畫面的自動截圖」，使用者自己截圖不受影響。
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            setRecentsScreenshotEnabled(false);
+        }
+    }
+
+    @Override
+    public void onPause() {
+        // Android 12 以下沒有那個開關：離開前景的這段時間把視窗標成不可擷取，縮圖就是空白的；
+        // 回到前景（onResume）立刻拿掉，使用者在 App 裡照樣可以自己截圖。
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        }
+        super.onPause();
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        }
     }
 }
