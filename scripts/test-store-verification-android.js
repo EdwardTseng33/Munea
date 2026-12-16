@@ -330,5 +330,29 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 0));
     assert.ok(/implementation "com\.android\.billingclient:billing:\d+\.\d+\.\d+"/.test(gradle));
   }
 
+  // 開發時改連別台伺服器的位址：只收 https，http 只給本機與區網；其他一律退回正式位址
+  // （登入憑證與購買憑證會送到這個位址，不能被帶去別的地方）。
+  {
+    const match = source.match(/function checkedBase\(candidate\) \{[\s\S]*?\n  \}\r?\n/);
+    assert.ok(match, 'store.js lost checkedBase()');
+    const sandbox = { BRAIN_URL: 'https://prod.example', URL };
+    vm.createContext(sandbox);
+    vm.runInContext(match[0] + ';this.checkedBase = checkedBase;', sandbox);
+    const expected = {
+      'https://staging.example.run.app/': 'https://staging.example.run.app',
+      'http://localhost:8787': 'http://localhost:8787',
+      'http://192.168.1.20:8787/': 'http://192.168.1.20:8787',
+      'http://evil.example': 'https://prod.example',
+      'javascript:alert(1)': 'https://prod.example',
+      'https://user:pw@evil.example': 'https://prod.example',
+      '//evil.example': 'https://prod.example',
+      '': 'https://prod.example',
+    };
+    for (const [input, want] of Object.entries(expected)) {
+      assert.strictEqual(sandbox.checkedBase(input), want, 'checkedBase(' + JSON.stringify(input) + ')');
+    }
+    assert.ok(!/override\.replace\(|String\(dev\.brainUrl\)\.replace\(/.test(source), 'brainBase() must go through checkedBase()');
+  }
+
   console.log('Android store verification PASS');
 })().catch(error => { console.error(error); process.exit(1); });

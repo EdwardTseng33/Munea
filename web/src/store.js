@@ -55,6 +55,7 @@ window.MuneaStore = (function () {
     google_account_id_mismatch: 'apple_account_token_mismatch',
     google_account_id_missing: 'apple_account_token_mismatch',
     google_purchase_token_missing: 'signed_transaction_missing',
+    google_purchase_token_invalid: 'unverified',
     google_purchase_not_found: 'unverified',
     google_purchase_not_purchased: 'unverified',
     google_subscription_not_active: 'unverified',
@@ -196,12 +197,27 @@ window.MuneaStore = (function () {
       return /^https?:$/.test(location.protocol);
     } catch (e) { return false; }
   }
+  // 開發時改連別台伺服器的位址先驗過：只收 https；http 只給本機與區網（開發機）。
+  // 登入憑證與購買憑證會送到這個位址，格式不對或協定不對一律退回正式位址。
+  function checkedBase(candidate) {
+    try {
+      var url = new URL(String(candidate));
+      var host = url.hostname;
+      var local = host === 'localhost' || host === '127.0.0.1' || /^10\./.test(host) || /^192\.168\./.test(host)
+        || /^172\.(1[6-9]|2\d|3[01])\./.test(host);
+      if (url.username || url.password) return BRAIN_URL;
+      if (url.protocol === 'https:' || (url.protocol === 'http:' && local)) {
+        return url.origin + url.pathname.replace(/\/$/, '');
+      }
+    } catch (e) {}
+    return BRAIN_URL;
+  }
   function brainBase() {
     try {
       var override = devOverrideAllowed() ? localStorage.getItem('munea.brainUrl') : null;
-      if (override) return override.replace(/\/$/, '');
+      if (override) return checkedBase(override);
       var dev = window.MUNEA_DEV_CONFIG || {};  // 開發包釘測試機（正式包沒這塊設定）
-      if (dev.enabled === true && dev.brainUrl) return String(dev.brainUrl).replace(/\/$/, '');
+      if (dev.enabled === true && dev.brainUrl) return checkedBase(dev.brainUrl);
       return BRAIN_URL;
     } catch (e) { return BRAIN_URL; }
   }

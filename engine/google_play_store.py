@@ -64,6 +64,7 @@ ENTITLED_SUBSCRIPTION_STATES = {
 # App 重送也不會變好的原因（憑證本身有問題）；其餘視為暫時性，App 可以稍後再試。
 PERMANENT_ERROR_CODES = frozenset({
     "google_purchase_token_missing",
+    "google_purchase_token_invalid",
     "google_product_unknown",
     "google_product_mismatch",
     "google_purchase_not_found",
@@ -107,6 +108,19 @@ class VerifiedGooglePurchase:
     consumed: bool = False
     linkedTokenId: str = ""
     purchaseToken: str = field(default="", repr=False)
+
+
+# 會被放進 Google 網址路徑的值（購買憑證、訂單編號、商品代號）先驗格式：
+# 只收這些值本來就會出現的字元，斜線、問號、百分號、空白、控制字元一律不收；之後仍照樣跳脫。
+# 主機與前面的路徑是寫死的常數（API_BASE、PACKAGE_NAME），外來值改不到。
+_URL_SEGMENT = re.compile(r"[A-Za-z0-9._~:\-]{1,2048}")
+
+
+def _url_segment(value, error_code):
+    text = str(value or "")
+    if not _URL_SEGMENT.fullmatch(text):
+        raise GooglePlayVerificationError(error_code)
+    return urllib.parse.quote(text, safe="")
 
 
 def purchase_token_id(purchase_token):
@@ -303,19 +317,19 @@ class GooglePlayClient:
         raise GooglePlayVerificationError("google_play_api_unavailable", {"httpStatus": status})
 
     def get_subscription(self, purchase_token):
-        return self._call("GET", "purchases/subscriptionsv2/tokens/" + urllib.parse.quote(purchase_token, safe=""))
+        return self._call("GET", "purchases/subscriptionsv2/tokens/" + _url_segment(purchase_token, "google_purchase_token_invalid"))
 
     def get_product(self, purchase_token):
-        return self._call("GET", "purchases/productsv2/tokens/" + urllib.parse.quote(purchase_token, safe=""))
+        return self._call("GET", "purchases/productsv2/tokens/" + _url_segment(purchase_token, "google_purchase_token_invalid"))
 
     def get_order(self, order_id):
-        return self._call("GET", "orders/" + urllib.parse.quote(order_id, safe=""))
+        return self._call("GET", "orders/" + _url_segment(order_id, "google_order_id_invalid"))
 
     def acknowledge_subscription(self, product_id, purchase_token):
         return self._call(
             "POST",
             "purchases/subscriptions/%s/tokens/%s:acknowledge" % (
-                urllib.parse.quote(product_id, safe=""), urllib.parse.quote(purchase_token, safe="")),
+                _url_segment(product_id, "google_product_unknown"), _url_segment(purchase_token, "google_purchase_token_invalid")),
             body={},
         )
 
@@ -323,7 +337,7 @@ class GooglePlayClient:
         return self._call(
             "POST",
             "purchases/products/%s/tokens/%s:consume" % (
-                urllib.parse.quote(product_id, safe=""), urllib.parse.quote(purchase_token, safe="")),
+                _url_segment(product_id, "google_product_unknown"), _url_segment(purchase_token, "google_purchase_token_invalid")),
             body={},
         )
 
@@ -374,6 +388,9 @@ def verify_purchase(purchase_token, product_id, expected_auth_user_id, client=No
     product_id = str(product_id or "").strip()
     if not purchase_token:
         raise GooglePlayVerificationError("google_purchase_token_missing")
+    if not _URL_SEGMENT.fullmatch(purchase_token):
+        # 格式不像 Google 發的憑證：不拿去組網址、不呼叫 Google
+        raise GooglePlayVerificationError("google_purchase_token_invalid")
     token_id = purchase_token_id(purchase_token)
     detail = {"transactionId": token_id, "productId": product_id[:120]}
     product = PRODUCTS.get(product_id)

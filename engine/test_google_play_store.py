@@ -251,6 +251,13 @@ class GooglePlayPointsVerificationTests(unittest.TestCase):
         self.assertEqual(self.code(transport, token="  "), "google_purchase_token_missing")
         self.assertEqual(transport.calls, [])
 
+    def test_malformed_token_never_reaches_a_google_url(self):
+        for bad in ("abc/../../orders/1", "abc?x=1", "abc%2Fdef", "abc def", "abc#frag", "abc\\def", "a" * 2049, "憑證"):
+            transport = FakeTransport(product=product_payload())
+            self.assertEqual(self.code(transport, token=bad), "google_purchase_token_invalid", bad[:20])
+            self.assertEqual(transport.calls, [], bad[:20])
+        self.assertIn("google_purchase_token_invalid", gps.PERMANENT_ERROR_CODES)
+
     def test_google_error_statuses_map_to_fail_closed_codes(self):
         self.assertEqual(self.code(FakeTransport()), "google_purchase_not_found")
         self.assertEqual(self.code(FakeTransport(product=product_payload(), status={"productsv2": 403})), "google_play_api_forbidden")
