@@ -29,6 +29,7 @@
     platform: state.platform || '',
     mode: state.mode || '',
     degraded: state.degraded === true,
+    reason: state.reason || '',
     migrated: state.migrated || 0,
     run: run,
     markerSurvived: markerBefore === VAULT_MARK + '-用藥與健康',

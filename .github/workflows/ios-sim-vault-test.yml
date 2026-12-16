@@ -57,7 +57,12 @@ jobs:
             -destination "generic/platform=iOS Simulator" \
             -derivedDataPath "$BUILD_ROOT/dd" \
             -clonedSourcePackagesDirPath "$BUILD_ROOT/spm" \
-            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGN_IDENTITY=- \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=YES \
+            DEVELOPMENT_TEAM= \
+            PROVISIONING_PROFILE_SPECIFIER= \
+            CODE_SIGN_STYLE=Manual \
             build > "$BUILD_ROOT/build.log" 2>&1; then
             grep -n -E "error:|warning: .*MuneaViewController|warning: .*AppDelegate" "$BUILD_ROOT/build.log" | head -60 || true
             tail -60 "$BUILD_ROOT/build.log"
@@ -67,6 +72,9 @@ jobs:
           grep -n -E "(MuneaViewController|AppDelegate)\.swift:[0-9]+:[0-9]+: (warning|error)" "$BUILD_ROOT/build.log" | sort -u | head -40 || true
           APP="$BUILD_ROOT/dd/Build/Products/Debug-iphonesimulator/App.app"
           test -d "$APP"
+          echo "== signature and entitlements of the simulator build =="
+          codesign -dv "$APP" 2>&1 | head -8 || true
+          codesign -d --entitlements - "$APP" 2>/dev/null | head -30 || true
           echo "APP_PATH=$APP" >> "$GITHUB_ENV"
 
       - name: Run the vault scenario in the simulator
