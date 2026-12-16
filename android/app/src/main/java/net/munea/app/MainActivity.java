@@ -11,6 +11,8 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(KeepAwakePlugin.class);
         // 通知被關掉時，「到手機設定打開」要能直接跳到沐寧的通知設定頁（2026-11-20 提醒流程）
         registerPlugin(NotificationSettingsPlugin.class);
+        // 本機資料加密儲存：要趕在網頁載入前掛好（2026-12-16 資安檢測 4.1.2.3.6）
+        registerPlugin(SecureStorePlugin.class);
         super.onCreate(savedInstanceState);
     }
 }
