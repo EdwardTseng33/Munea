@@ -64,6 +64,18 @@ public class SecureStorePlugin extends Plugin {
         private static final int IV_BYTES = 12;
         private static final String UNUSABLE = "{\"v\":1,\"ok\":false}";
 
+        private static String unusable(String why) {
+            try {
+                JSONObject out = new JSONObject();
+                out.put("v", 1);
+                out.put("ok", false);
+                out.put("why", why == null ? "" : why);
+                return out.toString();
+            } catch (Exception e) {
+                return UNUSABLE;
+            }
+        }
+
         private final File dir;
         private final SecureRandom random = new SecureRandom();
         private SecretKey dataKey;
@@ -78,7 +90,7 @@ public class SecureStorePlugin extends Plugin {
         @JavascriptInterface
         public synchronized String load() {
             try {
-                if (!prepare()) return UNUSABLE;
+                if (!prepare()) return unusable("not-ready");
                 JSONObject items = new JSONObject();
                 File[] files = dir.listFiles();
                 if (files != null) {
@@ -100,7 +112,8 @@ public class SecureStorePlugin extends Plugin {
                 out.put("items", items);
                 return out.toString();
             } catch (Exception e) {
-                return UNUSABLE;
+                // 只回例外的類別名稱當原因代號，方便查問題；不含任何資料
+                return unusable(e.getClass().getSimpleName());
             }
         }
 
