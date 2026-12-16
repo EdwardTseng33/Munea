@@ -9295,8 +9295,23 @@ def purchase_history_response(data=None):
         limit = int((data or {}).get("limit") or 50)
     except (TypeError, ValueError):
         limit = 50
+    subscription = None
+    try:
+        billing = load_billing_store() or {}
+        sub = billing.get("subscription") or {}
+        if sub.get("status") == "active" and str(billing.get("activePlan") or "free") != "free":
+            # 訂閱＝事先同意商店每期自動扣款（基準 3.8 預授權交易）：讓使用者看得到現在授權的是什麼、到哪一天
+            subscription = {
+                "status": "active",
+                "plan": str(billing.get("activePlan") or "")[:20],
+                "productId": str(sub.get("productId") or "")[:120] or None,
+                "expiresAt": sub.get("expiresAt") or None,
+            }
+    except Exception as exc:  # 讀不到訂閱狀態不該讓整張購買紀錄出不來
+        log_fallback_exception("load billing store for purchase history", exc)
     return {
         "ok": True,
+        "subscription": subscription,
         "purchases": purchase_records.history_from_transactions(
             store.get("transactions", []),
             products=apple_store.PRODUCTS,
