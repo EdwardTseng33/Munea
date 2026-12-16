@@ -11671,6 +11671,12 @@ function init() {
       else toast(planPurchaseFailMessage(r.reason), 4200);
       return;
     }
+    // 安裝版沒有付款層＝不能買，絕不能當成買成功（示範切換只留給網頁預覽與開發包；資安檢測 L3 交易類）
+    if (!devShortcutsAllowed()) {
+      hidePlanConfirm();
+      toast(muneaT('purchase.storeUnavailable', 'The App Store is unavailable right now. Please try again later.'), 4200);
+      return;
+    }
     const picked = _planPick;
     try { localStorage.setItem('munea.plan', picked); localStorage.removeItem('munea.planNext'); } catch (e2) {}
     hidePlanConfirm();
@@ -11766,6 +11772,11 @@ function init() {
       const r = await window.MuneaStore.purchase(window.MuneaStore.ptsId(p));
       clearBtnBusy(b);
       if (!r.ok && r.reason !== 'cancelled') toast(planPurchaseFailMessage(r.reason), 5200);
+      return;
+    }
+    // 同上：安裝版沒有付款層就老實說買不了，不在本機自己加點數
+    if (!devShortcutsAllowed()) {
+      toast(muneaT('purchase.storeUnavailable', 'The App Store is unavailable right now. Please try again later.'), 4200);
       return;
     }
     try { localStorage.setItem('munea.ptsBought', String((POINTS.bought || 0) + p)); } catch (e2) {}
