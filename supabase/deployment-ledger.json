@@ -281,6 +281,12 @@
           "verifiedAt": "2026-11-27T03:45:00+08:00",
           "captureMethod": "read-only-probe",
           "sourceCommit": "afed406e958d0f9b58cb2dfda7f47ad42819e54f"
+        },
+        {
+          "filename": "036_companion_template_mumu.sql",
+          "sha256": "eaf9ad60ec3c1209a26e8bdd27bc397b71dcbcc0ea0d6e78e9a364c4e6687047",
+          "status": "unknown",
+          "blocker": "not_yet_applied_to_tokyo_pending_manual_run"
         }
       ],
       "rollback": {

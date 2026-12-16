@@ -89,3 +89,6 @@ docs/qa/i18n/local-browser-precheck/_targeted/
 
 # google-github-actions/auth 在工作目錄留下的暫存憑證（iOS 雲端打包要求乾淨工作目錄）
 gha-creds-*.json
+
+# 雲端回補待補佇列＝執行期狀態，不可進版控／映像（12/7：誤提交的兩筆測試資料隨每次部署復活、每兩小時假告警）
+engine/cloud_pending_writes.json
