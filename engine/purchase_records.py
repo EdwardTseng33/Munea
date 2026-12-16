@@ -16,7 +16,15 @@ STORE_PROVIDERS = {
     "google_play": "google",
 }
 
+_STORES = frozenset(STORE_PROVIDERS.values())
 _KINDS = ("subscription", "points")
+
+
+def _canonical_store(value):
+    text = str(value or "").strip().lower()
+    if text in _STORES:
+        return text
+    return STORE_PROVIDERS.get(text)
 _MAX_HISTORY = 100
 
 
@@ -47,7 +55,8 @@ def normalize_purchase(purchase):
     kind = _clean_text(purchase.get("kind"), 20)
     currency = _clean_text(purchase.get("currency"), 3).upper()
     record = {
-        "store": _clean_text(purchase.get("store"), 20) or None,
+        # 商店名稱只留兩種寫法（apple／google）；帳本裡的 provider 寫法（apple_storekit2／google_play）也認
+        "store": _canonical_store(purchase.get("store")),
         "transactionId": transaction_id,
         "originalTransactionId": _clean_text(purchase.get("originalTransactionId"), 120) or None,
         "productId": _clean_text(purchase.get("productId"), 120) or None,
@@ -143,10 +152,13 @@ def history_from_transactions(transactions, products=None, limit=_MAX_HISTORY):
             continue
         if tx_type != "grant":
             continue
-        purchase = normalize_purchase(tx.get("purchase")) or _legacy_purchase(tx, products)
+        # 沒帶購買資料的舊帳只有 Apple 有（這個功能上線前的購買），才用點數去回推；
+        # Google 從第一天就帶購買資料，沒帶的列是年繳每月補發的分鐘，不是一筆扣款。
+        purchase = normalize_purchase(tx.get("purchase")) or (_legacy_purchase(tx, products) if store == "apple" else None)
         if not purchase:
             continue
-        purchase["store"] = purchase.get("store") or store
+        # 以帳本的 provider 為準：收據上自稱的商店不能把紀錄掛到另一家名下
+        purchase["store"] = store
         key = (purchase["store"], purchase["transactionId"])
         recorded_at = str(tx.get("createdAt") or "")
         credits = tx.get("amount") or 0

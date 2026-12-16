@@ -228,5 +228,33 @@ class ServerWiringTests(unittest.TestCase):
         self.assertNotIn("purchase", plain["metadata"])
 
 
+class GooglePlayHistoryTest(unittest.TestCase):
+    def test_google_rows_use_the_ledger_provider_and_accept_provider_style_store_names(self):
+        rows = purchase_records.history_from_transactions([
+            {"type": "grant", "provider": "google_play", "providerTransactionId": "GPA.1234-5678", "amount": 300,
+             "createdAt": "2026-12-20T02:00:00Z",
+             "purchase": {"store": "google_play", "transactionId": "GPA.1234-5678", "productId": "net.munea.app.points.500",
+                          "kind": "points", "purchasedAt": "2026-12-20T02:00:00Z", "priceMilli": 150000, "currency": "TWD"}},
+        ])
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["store"], "google")
+        self.assertEqual(rows[0]["priceMilli"], 150000)
+
+    def test_google_monthly_top_up_without_purchase_data_is_not_a_purchase(self):
+        rows = purchase_records.history_from_transactions([
+            {"type": "grant", "provider": "google_play", "providerTransactionId": "gp1.abcdef", "amount": 300,
+             "walletType": "included_monthly", "reason": "subscription_monthly_allowance", "createdAt": "2027-01-20T00:00:00Z"},
+        ])
+        self.assertEqual(rows, [])
+
+    def test_a_receipt_cannot_file_itself_under_the_other_store(self):
+        rows = purchase_records.history_from_transactions([
+            {"type": "grant", "provider": "apple_storekit2", "providerTransactionId": "2000001", "amount": 100,
+             "createdAt": "2026-12-20T02:00:00Z",
+             "purchase": {"store": "google", "transactionId": "2000001", "productId": "net.munea.app.points.200", "kind": "points"}},
+        ])
+        self.assertEqual(rows[0]["store"], "apple")
+
+
 if __name__ == "__main__":
     unittest.main()
