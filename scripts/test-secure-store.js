@@ -129,11 +129,12 @@ function makeAndroidNative(files, calls) {
   const win = boot({
     Storage: real.Storage,
     localStorage: real.instance,
-    __muneaVaultBoot: { v: 1, ok: false },
+    __muneaVaultBoot: { v: 1, ok: false, why: 'keychain-read:-34018' },
     webkit: { messageHandlers: { muneaVault: { postMessage: (message) => sent.push(message) } } },
   });
   const store = win.localStorage;
   assert.equal(win.MuneaSecureStore.degraded, true);
+  assert.equal(win.MuneaSecureStore.reason, 'keychain-read:-34018', 'The native reason code must be readable for diagnosis');
   store.setItem('munea.plan', 'pro');
   assert.equal(store.getItem('munea.plan'), 'pro', 'The session must still work from memory');
   assert.equal(sent.length, 0, 'A degraded vault must not be written to');

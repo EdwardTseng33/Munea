@@ -16,7 +16,7 @@
   'use strict';
 
   var W = window;
-  var state = { active: false, platform: '', degraded: false, migrated: 0, mode: '' };
+  var state = { active: false, platform: '', degraded: false, reason: '', migrated: 0, mode: '' };
   W.MuneaSecureStore = state;
 
   function nativeBridge() {
@@ -59,6 +59,8 @@
   // 原生殼解不開（金鑰不見、檔案壞掉）或沒回應：這一輪只放記憶體、不落地，絕不退回明碼儲存。
   if (!boot || boot.ok !== true || !boot.items || typeof boot.items !== 'object') {
     state.degraded = true;
+    // 原生殼給的原因代號（例如 keychain-read:-34018），只供查問題用
+    state.reason = boot && typeof boot.why === 'string' ? boot.why.slice(0, 60) : 'no-boot-data';
   } else {
     Object.keys(boot.items).forEach(function (key) {
       if (typeof boot.items[key] === 'string') mem[key] = boot.items[key];

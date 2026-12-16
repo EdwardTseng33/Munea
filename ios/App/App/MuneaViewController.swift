@@ -44,6 +44,8 @@ final class MuneaVault: NSObject, WKScriptMessageHandler {
     private var key: SymmetricKey?
     private var items: [String: String] = [:]
     private var usable = false
+    /// 用不了的原因代號（只有代號，例如 keychain-read:-34018），交給網頁層方便查問題；不含任何資料
+    private var failure = ""
     private weak var webView: WKWebView?
     private var allowedScheme = "capacitor"
     private var allowedHost = "localhost"
@@ -97,7 +99,7 @@ final class MuneaVault: NSObject, WKScriptMessageHandler {
     // MARK: 開 App 時交給網頁的資料
 
     private func bootScript() -> WKUserScript {
-        let payload: [String: Any] = usable ? ["v": 1, "ok": true, "items": items] : ["v": 1, "ok": false]
+        let payload: [String: Any] = usable ? ["v": 1, "ok": true, "items": items] : ["v": 1, "ok": false, "why": failure]
         var json = "{\"v\":1,\"ok\":false}"
         if let data = try? JSONSerialization.data(withJSONObject: payload), let text = String(data: data, encoding: .utf8) {
             json = text
@@ -134,6 +136,7 @@ final class MuneaVault: NSObject, WKScriptMessageHandler {
             try manager.createDirectory(at: directory, withIntermediateDirectories: true)
             MuneaVault.excludeFromBackup(directory)
         } catch {
+            failure = "folder"
             return
         }
         // WebView 自己的資料夾（快取、網站資料）也不要進備份；搬完之後那裡已經沒有個人資料，這是多一道保險
@@ -150,8 +153,9 @@ final class MuneaVault: NSObject, WKScriptMessageHandler {
             // Keychain 裡沒有金鑰＝第一次使用，或金鑰確定不在了：舊的加密檔沒有鑰匙能開，清掉重新開始
             MuneaVault.removeItemFiles(in: directory)
             key = createKey()
-        case .failed:
+        case .failed(let status):
             // Keychain 暫時讀不到（例如重開機後還沒解鎖過）：這一輪不落地，不動既有的檔
+            failure = "keychain-read:\(status)"
             key = nil
         }
         guard let key = key else { return }
@@ -207,7 +211,7 @@ final class MuneaVault: NSObject, WKScriptMessageHandler {
     private enum KeyLookup {
         case found(SymmetricKey)
         case missing
-        case failed
+        case failed(OSStatus)
     }
 
     private func keychainQuery() -> [String: Any] {
@@ -227,7 +231,7 @@ final class MuneaVault: NSObject, WKScriptMessageHandler {
         if status == errSecSuccess, let data = result as? Data, data.count == 32 {
             return .found(SymmetricKey(data: data))
         }
-        return status == errSecItemNotFound ? .missing : .failed
+        return status == errSecItemNotFound ? .missing : .failed(status)
     }
 
     private func createKey() -> SymmetricKey? {
@@ -236,6 +240,8 @@ final class MuneaVault: NSObject, WKScriptMessageHandler {
         attributes[kSecValueData as String] = fresh.withUnsafeBytes { Data($0) }
         // 解鎖過一次之後才讀得到；只留在這台裝置，不進備份、不同步到別台
         attributes[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        return SecItemAdd(attributes as CFDictionary, nil) == errSecSuccess ? fresh : nil
+        let status = SecItemAdd(attributes as CFDictionary, nil)
+        if status != errSecSuccess { failure = "keychain-add:\(status)" }
+        return status == errSecSuccess ? fresh : nil
     }
 }
