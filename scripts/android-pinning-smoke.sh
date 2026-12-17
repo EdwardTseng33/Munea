@@ -43,7 +43,7 @@ connect_webview() {
   return 1
 }
 
-say "Android 模擬器：憑證綁定實測（預期：$EXPECT）"
+say "Android 模擬器：憑證綁定實測（預期：${EXPECT}）"
 say "系統版本：Android $(adb shell getprop ro.build.version.release | tr -d '\r')（API $(adb shell getprop ro.build.version.sdk | tr -d '\r')）"
 say "WebView 版本：$(adb shell dumpsys package com.google.android.webview 2>/dev/null | grep -m1 versionName | tr -d '\r ' || true)"
 if unzip -l "$APK" 2>/dev/null | grep -q "res/xml/network_security_config.xml"; then
@@ -123,7 +123,7 @@ if [ -s "$OUT/logcat-tls.txt" ]; then
 fi
 
 {
-  echo "### Android 模擬器：憑證綁定實測（預期：$EXPECT）"
+  echo "### Android 模擬器：憑證綁定實測（預期：${EXPECT}）"
   echo '```'
   cat "$SUMMARY"
   echo '```'

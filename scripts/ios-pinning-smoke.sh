@@ -38,7 +38,7 @@ print("%s|%s|%s" % (best[1], best[2], best[3].split(".")[-1]) if best else "")
 UDID="${PICK%%|*}"
 if [ -z "$UDID" ]; then echo "no iPhone simulator available"; xcrun simctl list devices available; exit 1; fi
 
-say "iPhone 模擬器：憑證綁定實測（預期：$EXPECT）"
+say "iPhone 模擬器：憑證綁定實測（預期：${EXPECT}）"
 say "模擬器：$(echo "$PICK" | cut -d'|' -f2)，系統：$(echo "$PICK" | cut -d'|' -f3)"
 say "Xcode：$(xcodebuild -version | tr '\n' ' ')"
 
@@ -165,7 +165,7 @@ if [ -s "$OUT/system-log.txt" ]; then
 fi
 
 {
-  echo "### iPhone 模擬器：憑證綁定實測（預期：$EXPECT）"
+  echo "### iPhone 模擬器：憑證綁定實測（預期：${EXPECT}）"
   echo '```'
   cat "$SUMMARY"
   echo '```'
