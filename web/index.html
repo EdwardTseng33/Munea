@@ -3,6 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self' capacitor:; script-src 'self' capacitor: 'sha256-8mLbqHU5nYmtG/tfpVzFGN63uQcM6wC24FzcBMVviAY=' 'sha256-5n8Y1Q8BMnHWvxquNM719ncr+vSsRAgb6gguNvxSsy0=' 'sha256-UelAgQUphd0Wyl59+AA6U672K+VevIZ8OR8orRgXUdc=' 'sha256-HQ8f7iVgIS30jj6z86uKd91pI1T3EUYTX9ZuYxwjWTk=' 'sha256-kptfUyJNuo3LRXGBDxW4GHRjLhz+AkUmyoxw1FADAHU=' 'sha256-MdE0zw2DWa9CiQgiqShVMoKbP066mjet/jYniRSZ/Cc='; style-src 'self' capacitor: 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' capacitor: data: https://fonts.gstatic.com; img-src 'self' capacitor: data: blob: https:; media-src 'self' capacitor: data: blob: https:; connect-src 'self' capacitor: data: blob: https://*.run.app wss://*.run.app https://*.supabase.co wss://*.supabase.co https://api.open-meteo.com https://geocoding-api.open-meteo.com https://*.glows.ai:* wss://*.glows.ai:* https://*.proxy.runpod.net wss://*.proxy.runpod.net https://*.modal.run wss://*.modal.run http://127.0.0.1:* ws://127.0.0.1:* http://localhost:* ws://localhost:*; worker-src 'self' capacitor: blob:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'" />
+  <!-- 手機端本機資料加密儲存（資安檢測 4.1.2.3.6）：一定要是整頁第一支程式，才接得住後面每一次 localStorage 讀寫 -->
+  <script src="src/secure-store.js?v=20261216-vault1"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#3AA8A0" />
   <title data-i18n="app.title">Munea 沐寧</title>
@@ -535,6 +537,8 @@ setTimeout(function () {
           <button class="plan-link" id="planChangeBtn" type="button" data-i18n="settings.changePlan">換方案</button>
           <button class="plan-link" id="planCancelBtn" type="button" data-i18n="purchase.manageSubscription" data-i18n-live>管理訂閱</button>
           <button class="plan-link" id="restoreBtn" type="button" data-i18n="purchase.restore" data-i18n-live>恢復購買</button>
+          <!-- 購買紀錄（資安檢測 L3：交易記錄要查得到商品、時間、金額；訂閱每期扣款也在裡面） -->
+          <button class="plan-link" id="purchaseHistoryBtn" type="button" data-i18n="purchaseHistory.entry">購買紀錄</button>
           <!-- 機構發的紙卡上印「點『設定』→『機構開通碼』」，這顆的字要跟卡片對得上（2026-11-17）。 -->
           <button class="plan-link" id="seatCodeEntry" type="button" data-i18n="seatCode.entry">機構開通碼</button>
         </div>
@@ -874,7 +878,7 @@ setTimeout(function () {
         </div>
       </div>
       <div class="field-label" id="fbTextLabel" data-i18n="legacyUi.feedbackDetailLabel" data-i18n-live>想說的話（越具體我們修得越快）</div>
-      <textarea class="chal-input" id="fbText" rows="4" maxlength="1000" placeholder="例：聊聊講到一半沒聲音了／希望可以幫我記血糖" data-i18n-placeholder="feedback.placeholder"></textarea>
+      <textarea class="chal-input" id="fbText" rows="4" maxlength="1000" placeholder="例：聊聊講到一半沒聲音了／希望可以幫我記血糖" data-i18n-placeholder="feedback.placeholder" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
       <div class="field-label" id="fbPhotoLabel" style="margin-top:14px"><span data-i18n="feedback.photoLabel">附上圖片（選填）</span><span style="font-weight:400;color:var(--muted)" data-i18n="legacyUi.feedbackPhotoHint">　說不清楚時，拍個畫面給我們看</span></div>
       <input type="file" id="fbPhotoInput" accept="image/*" style="display:none">
       <div id="fbPhotoWrap">
@@ -1014,13 +1018,13 @@ setTimeout(function () {
           </div>
           <input type="file" id="pfAvatarFile" accept="image/*" hidden />
         </div>
-        <div class="pf-field"><span class="pf-label" data-i18n="profile.name">名稱</span><input class="chal-input" id="pfName" maxlength="12" /></div>
-        <div class="pf-field"><span class="pf-label" data-i18n="profile.familyNickname">希望AI怎麼叫你</span><input class="chal-input" id="pfNick" maxlength="8" placeholder="例如：阿嬤、志明" data-i18n-placeholder="profile.familyNicknamePlaceholder" /></div>
+        <div class="pf-field"><span class="pf-label" data-i18n="profile.name">名稱</span><input class="chal-input" id="pfName" maxlength="12" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" /></div>
+        <div class="pf-field"><span class="pf-label" data-i18n="profile.familyNickname">希望AI怎麼叫你</span><input class="chal-input" id="pfNick" maxlength="8" placeholder="例如：阿嬤、志明" data-i18n-placeholder="profile.familyNicknamePlaceholder" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" /></div>
         <div class="pf-field"><span class="pf-label" data-i18n="profile.birthdate">生日</span>
           <div class="pf-birth"><select class="chal-input" id="pfBirthY"></select><select class="chal-input" id="pfBirthM"></select></div>
         </div>
         <div class="pf-field"><span class="pf-label" data-i18n="profile.location">所在地</span>
-          <input class="chal-input" id="pfCityFree" maxlength="40" data-i18n-placeholder="profile.locationPlaceholder" placeholder="例：台北市南港區" />
+          <input class="chal-input" id="pfCityFree" maxlength="40" data-i18n-placeholder="profile.locationPlaceholder" placeholder="例：台北市南港區" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" />
           <span class="pf-hint" id="pfLocationHint"></span></div>
       </div>
       <p class="pf-first-run-disclosure" id="pfFirstRunDisclosure" hidden data-i18n="profile.firstRunDisclosure">你填的稱呼、出生年月、所在縣市會安全同步到雲端（主機在國外），換手機登入也找得到；隨時能在這裡修改或清空。照片只留在這支手機、不會上傳。</p>
@@ -1240,7 +1244,7 @@ setTimeout(function () {
       <p class="modal-sub" data-i18n="legacyUi.appointmentSubtitle">記下就診時間，我會在當天提醒你、就診摘要也先準備好。可以記好幾筆。</p>
       <div class="visit-list" id="visitList"></div>
       <div class="field-label" data-i18n="appointment.visitType">看什麼診</div>
-      <input class="chal-input" id="visitTitle" maxlength="16" placeholder="例：心臟科回診、眼科" data-i18n-placeholder="appointment.titlePlaceholder">
+      <input class="chal-input" id="visitTitle" maxlength="16" placeholder="例：心臟科回診、眼科" data-i18n-placeholder="appointment.titlePlaceholder" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
       <div class="field-label" data-i18n="legacyUi.appointmentDate">哪一天</div>
       <!-- 原本是「未來 14 天」十四格：兩個月後的回診根本記不進來（Edward 2026-08-01）。
            改成點日期欄叫出手機自己的年月日行事曆，往後多久都能選。
@@ -1353,7 +1357,7 @@ setTimeout(function () {
       <p class="modal-sub"><span data-i18n="medication.reminderSetupHint">設定好，到時間會用系統通知提醒你；開啟 App 後可確認是否已服用。</span><br><span class="cname" data-i18n="companion.nening.name">寧寧</span><span data-i18n="medication.reminderDisclaimer">只協助提醒，不是藥師，藥怎麼吃請聽醫生的。</span></p>
       <div id="medSlots"></div>
       <div class="field-label sect-new" data-i18n="medicationManager.addMedicine">新增一種藥</div>
-      <input class="chal-input" id="medName" placeholder="藥名照藥袋抄（例：脈優）" data-i18n-placeholder="medication.namePlaceholder" />
+      <input class="chal-input" id="medName" placeholder="藥名照藥袋抄（例：脈優）" data-i18n-placeholder="medication.namePlaceholder" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" />
       <div class="med-photo-row">
         <span class="med-photo-box" id="medPhotoBox"><svg class="ic" viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></span>
         <div class="med-photo-side">
@@ -1433,7 +1437,7 @@ setTimeout(function () {
   <script src="src/health.js?v=20261115-health5"></script>
   <script src="src/notify-android.js?v=20261120-android1"></script><!-- Android 本機提醒（官方 local-notifications 包成跟 iOS Notify 同一套介面）；iOS／瀏覽器不生效 -->
   <script src="src/store.js?v=20261126-v1073"></script>
-  <script src="src/notify.js?v=20261126-android1-v1073"></script>
+  <script src="src/notify.js?v=20261217-midnight1-v1073"></script>
   <script src="src/medication.js?v=20261209-med4"></script>
   <script>
   window.muneaUiT = function(key, fallback, values) {

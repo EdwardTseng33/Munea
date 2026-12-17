@@ -236,7 +236,13 @@ window.MuneaNotify = (function () {
     var match = map[slot];
     if (!match) return null;
     var parts = String(routineTimes()[match[0]] || '08:00').split(':');
-    var minutes = ((+parts[0] || 8) * 60 + (+parts[1] || 0) + match[1] + 1440) % 1440;
+    // 0 點是有效的時間（過了午夜才睡的人，睡覺時間就是 00:xx）；只有格式不對才退回 8 點。
+    // 以前寫成 (+parts[0] || 8)，0 點會被當成沒填、變成早上 8 點，睡前的藥就在早上才提醒。
+    var hour = /^\d{1,2}$/.test(String(parts[0]).trim()) ? +parts[0] : NaN;
+    if (!(hour >= 0 && hour <= 23)) hour = 8;
+    var minute = /^\d{1,2}$/.test(String(parts[1] === undefined ? '' : parts[1]).trim()) ? +parts[1] : 0;
+    if (!(minute >= 0 && minute <= 59)) minute = 0;
+    var minutes = (hour * 60 + minute + match[1] + 1440) % 1440;
     return { hour: Math.floor(minutes / 60), minute: minutes % 60 };
   }
 

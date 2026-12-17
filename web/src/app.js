@@ -9692,6 +9692,133 @@ function closeInAppReader() {
   }
 }
 
+// ── 購買紀錄（資安檢測 L3：4.1.3.2.2 交易記錄／4.1.3.2.3 預授權交易記錄）──
+// 資料只來自伺服器驗過的商店收據（/purchases/history），App 不自己記帳；沿用條款的閱讀頁，不另做版面。
+function purchaseAmountText(row) {
+  const milli = row ? row.priceMilli : null;
+  const currency = row ? row.currency : null;
+  if (typeof milli !== 'number' || !Number.isFinite(milli) || !currency) {
+    return muneaT('purchaseHistory.amountUnknown', 'See the store receipt for the amount');
+  }
+  const amount = milli / 1000;
+  // 台灣人看慣的寫法是「NT$599」（Intl 的 TWD 只會給「$599.00」或「TWD 599」）
+  if (currency === 'TWD' && Number.isInteger(amount)) return 'NT$' + new Intl.NumberFormat(muneaLocale()).format(amount);
+  try { return new Intl.NumberFormat(muneaLocale(), { style: 'currency', currency }).format(amount); }
+  catch (e) { return amount + ' ' + currency; }
+}
+function purchasePlanName(plan) {
+  if (plan === 'pro') return muneaT('subscription.planPro', 'Pro');
+  if (plan === 'plus') return muneaT('subscription.planPlus', 'Plus');
+  return '';
+}
+function purchaseItemName(row) {
+  if (row && row.kind === 'subscription') {
+    const plan = purchasePlanName(row.plan);
+    const productId = String(row.productId || '');
+    if (/\.yearly$/.test(productId)) return muneaT('purchaseHistory.itemSubscriptionYearly', '{plan} yearly subscription', { plan });
+    if (/\.monthly$/.test(productId)) return muneaT('purchaseHistory.itemSubscriptionMonthly', '{plan} monthly subscription', { plan });
+    return muneaT('purchaseHistory.itemSubscription', '{plan} subscription', { plan });
+  }
+  const credits = Math.round(Number(row && row.credits) || 0);
+  return muneaT('purchaseHistory.itemCredits', '{credits} extra minutes', {
+    credits: new Intl.NumberFormat(muneaLocale()).format(credits),
+  });
+}
+function purchaseDateText(value, dateOnly) {
+  const d = value ? new Date(value) : null;
+  if (!d || Number.isNaN(d.getTime())) return '';
+  const style = dateOnly ? { dateStyle: 'medium' } : { dateStyle: 'medium', timeStyle: 'short' };
+  try { return new Intl.DateTimeFormat(muneaLocale(), style).format(d); }
+  catch (e) { return d.toISOString().slice(0, dateOnly ? 10 : 16).replace('T', ' '); }
+}
+function purchaseStoreName(store) {
+  return store === 'google' ? 'Google Play' : 'Apple App Store';
+}
+function renderPurchaseHistory(body, result) {
+  const heading = text => { const h = document.createElement('h4'); h.textContent = text; return h; };
+  const para = text => { const p = document.createElement('p'); p.textContent = text; return p; };
+  const nodes = [];
+  const sub = result && result.subscription;
+  nodes.push(heading(muneaT('purchaseHistory.subscriptionHeading', 'Subscription and auto-renewal')));
+  if (sub && sub.status === 'active') {
+    const date = purchaseDateText(sub.expiresAt, true);
+    nodes.push(para(muneaT('purchaseHistory.subscriptionActive',
+      'You are subscribed to {plan}. It renews automatically on {date}, and the store charges you then.',
+      { plan: purchasePlanName(sub.plan), date })));
+    nodes.push(para(muneaT('purchaseHistory.subscriptionCancelHint',
+      'To stop auto-renewal, go back and tap “Manage subscription”.')));
+  } else {
+    nodes.push(para(muneaT('purchaseHistory.subscriptionNone', 'You have no active subscription, so nothing renews automatically.')));
+  }
+  nodes.push(heading(muneaT('purchaseHistory.listHeading', 'Every purchase')));
+  const rows = (result && Array.isArray(result.purchases)) ? result.purchases : [];
+  if (!rows.length) {
+    nodes.push(para(muneaT('purchaseHistory.empty', 'No purchases yet.')));
+  } else {
+    const list = document.createElement('ul');
+    list.className = 'purchase-history-list';
+    rows.forEach(row => {
+      const item = document.createElement('li');
+      const name = document.createElement('strong');
+      name.textContent = purchaseItemName(row);
+      item.appendChild(name);
+      if (row.status === 'refunded') {
+        item.appendChild(document.createTextNode('（' + muneaT('purchaseHistory.refunded', 'Refunded') + '）'));
+      }
+      // 一行一件事（時間／金額與商店），窄螢幕與放大字都不會斷在奇怪的地方
+      const when = purchaseDateText(row.purchasedAt);
+      if (when) {
+        item.appendChild(document.createElement('br'));
+        item.appendChild(document.createTextNode(when));
+      }
+      item.appendChild(document.createElement('br'));
+      item.appendChild(document.createTextNode(purchaseAmountText(row) + '・' + purchaseStoreName(row.store)));
+      list.appendChild(item);
+    });
+    nodes.push(list);
+  }
+  body.replaceChildren(...nodes);
+}
+async function openPurchaseHistory() {
+  const reader = $('#readerPage');
+  const body = $('#readerBody');
+  if (!reader || !body) return;
+  $('#readerTitle').textContent = muneaT('purchaseHistory.title', 'Purchase history');
+  reader.dataset.returnToConsent = '';
+  setReaderStatus(body, muneaT('reader.loading', '內容載入中…'));
+  reader.classList.add('show');
+  reader.setAttribute('aria-hidden', 'false');
+  const scroll = body.closest('.reader-scroll');
+  if (scroll) scroll.scrollTop = 0;
+  const auth = window.MuneaAuth && typeof window.MuneaAuth.state === 'function' ? window.MuneaAuth.state() : {};
+  if (!auth.authUserId) {
+    setReaderStatus(body, muneaT('purchaseHistory.signInRequired', 'Sign in to see your purchase history.'));
+    return;
+  }
+  let result = null;
+  try { result = await brainPost('/purchases/history', {}); } catch (e) { result = null; }
+  if (!result || result.ok !== true) {
+    setReaderStatus(body, muneaT('purchaseHistory.loadError', 'Your purchase history could not be loaded. Please try again later.'));
+    return;
+  }
+  renderPurchaseHistory(body, result);
+}
+// 截圖與測試用：網頁預覽沒有伺服器，直接塞一份資料看畫面（安裝版不開這個口）
+if (devShortcutsAllowed()) {
+  window.__purchaseHistoryTest = {
+    show: result => {
+      const reader = $('#readerPage');
+      const body = $('#readerBody');
+      if (!reader || !body) return false;
+      $('#readerTitle').textContent = muneaT('purchaseHistory.title', 'Purchase history');
+      reader.classList.add('show');
+      reader.setAttribute('aria-hidden', 'false');
+      renderPurchaseHistory(body, result);
+      return true;
+    },
+  };
+}
+
 function applyTaskAccessibilityLabels() {
   document.querySelectorAll('#taskCard svg').forEach(s2 => s2.setAttribute('aria-hidden', 'true'));
   document.querySelectorAll('#taskCard .task-check').forEach(s2 => {
@@ -11671,6 +11798,12 @@ function init() {
       else toast(planPurchaseFailMessage(r.reason), 4200);
       return;
     }
+    // 安裝版沒有付款層＝不能買，絕不能當成買成功（示範切換只留給網頁預覽與開發包；資安檢測 L3 交易類）
+    if (!devShortcutsAllowed()) {
+      hidePlanConfirm();
+      toast(muneaT('purchase.storeUnavailable', 'The App Store is unavailable right now. Please try again later.'), 4200);
+      return;
+    }
     const picked = _planPick;
     try { localStorage.setItem('munea.plan', picked); localStorage.removeItem('munea.planNext'); } catch (e2) {}
     hidePlanConfirm();
@@ -11741,6 +11874,7 @@ function init() {
   });
   if ($('#legalTermsLink')) $('#legalTermsLink').addEventListener('click', e => { e.preventDefault(); openInAppReader('terms'); });
   if ($('#legalPrivacyLink')) $('#legalPrivacyLink').addEventListener('click', e => { e.preventDefault(); openInAppReader('privacy'); });
+  if ($('#purchaseHistoryBtn')) $('#purchaseHistoryBtn').addEventListener('click', () => openPurchaseHistory());
   // 點數購買
   if ($('#subPoints')) $('#subPoints').addEventListener('click', e => {
     const card = e.target.closest('.tu-card'); if (!card) return;
@@ -11766,6 +11900,11 @@ function init() {
       const r = await window.MuneaStore.purchase(window.MuneaStore.ptsId(p));
       clearBtnBusy(b);
       if (!r.ok && r.reason !== 'cancelled') toast(planPurchaseFailMessage(r.reason), 5200);
+      return;
+    }
+    // 同上：安裝版沒有付款層就老實說買不了，不在本機自己加點數
+    if (!devShortcutsAllowed()) {
+      toast(muneaT('purchase.storeUnavailable', 'The App Store is unavailable right now. Please try again later.'), 4200);
       return;
     }
     try { localStorage.setItem('munea.ptsBought', String((POINTS.bought || 0) + p)); } catch (e2) {}
