@@ -11,7 +11,7 @@
     "Voice /chat-test must fail closed in managed cloud environments and requires MUNEA_ENABLE_CHAT_TEST=1 elsewhere."
   ],
   "routeCounts": {
-    "brain": 124,
+    "brain": 126,
     "gateway": 23,
     "voice": 4
   },
@@ -1111,6 +1111,21 @@
     {
       "surface": "brain",
       "method": "POST",
+      "path": "/google/transaction",
+      "auth": "user",
+      "criticality": "critical",
+      "idempotency": "provider-or-operation-key",
+      "rateLimit": "none",
+      "pii": "billing",
+      "envelope": "json-object",
+      "tests": [
+        "engine/test_google_play_store.py",
+        "scripts/test-store-verification-android.js"
+      ]
+    },
+    {
+      "surface": "brain",
+      "method": "POST",
       "path": "/guardian/evaluate",
       "auth": "user",
       "criticality": "high",
@@ -1445,6 +1460,20 @@
       "pii": "account",
       "envelope": "json-object",
       "tests": []
+    },
+    {
+      "surface": "brain",
+      "method": "POST",
+      "path": "/purchases/history",
+      "auth": "user",
+      "criticality": "standard",
+      "idempotency": "operation-defined",
+      "rateLimit": "none",
+      "pii": "billing",
+      "envelope": "json-object",
+      "tests": [
+        "engine/test_purchase_records.py"
+      ]
     },
     {
       "surface": "brain",

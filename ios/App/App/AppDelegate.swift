@@ -15,6 +15,32 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
 
     var window: UIWindow?
 
+    /// 離開前景時蓋在整個 App 上的遮罩（資安檢測 4.1.2.3.9：App 切換畫面不可露出內容）。
+    /// 直接用啟動畫面那一張，不另做素材；健康、用藥、對話內容不會留在系統的 App 切換縮圖裡。
+    private var privacyCover: UIView?
+
+    private func showPrivacyCover() {
+        guard privacyCover == nil, let window = self.window else { return }
+        let cover: UIView
+        if let launchView = UIStoryboard(name: "LaunchScreen", bundle: nil).instantiateInitialViewController()?.view {
+            cover = launchView
+        } else {
+            cover = UIView()
+            cover.backgroundColor = .systemBackground
+        }
+        cover.frame = window.bounds
+        cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        cover.isUserInteractionEnabled = false
+        cover.accessibilityElementsHidden = true
+        window.addSubview(cover)
+        privacyCover = cover
+    }
+
+    private func hidePrivacyCover() {
+        privacyCover?.removeFromSuperview()
+        privacyCover = nil
+    }
+
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         UNUserNotificationCenter.current().delegate = self
         if let payload = launchOptions?[.remoteNotification] as? [AnyHashable: Any] {
@@ -51,13 +77,14 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
     }
 
     func applicationWillResignActive(_ application: UIApplication) {
-        // Sent when the application is about to move from active to inactive state. This can occur for certain types of temporary interruptions (such as an incoming phone call or SMS message) or when the user quits the application and it begins the transition to the background state.
-        // Use this method to pause ongoing tasks, disable timers, and invalidate graphics rendering callbacks. Games should use this method to pause the game.
+        // 叫出 App 切換畫面、下拉控制中心、系統付款單跳出時都會走到這裡：先把內容遮住。
+        // 通話不受影響——遮罩只是蓋一層畫面，聲音與網頁照常跑。
+        showPrivacyCover()
     }
 
     func applicationDidEnterBackground(_ application: UIApplication) {
-        // Use this method to release shared resources, save user data, invalidate timers, and store enough application state information to restore your application to its current state in case it is terminated later.
-        // If your application supports background execution, this method is called instead of applicationWillTerminate: when the user quits.
+        // 系統在這之後才拍 App 切換縮圖；保險起見再確認一次遮罩在。
+        showPrivacyCover()
     }
 
     func applicationWillEnterForeground(_ application: UIApplication) {
@@ -65,7 +92,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
     }
 
     func applicationDidBecomeActive(_ application: UIApplication) {
-        // Restart any tasks that were paused (or not yet started) while the application was inactive. If the application was previously in the background, optionally refresh the user interface.
+        hidePrivacyCover()
     }
 
     func applicationWillTerminate(_ application: UIApplication) {

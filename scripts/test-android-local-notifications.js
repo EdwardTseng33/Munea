@@ -189,16 +189,16 @@ function makeStorage(seed) {
   };
 }
 
-function runNotify(capacitor) {
+function runNotify(capacitor, seedOverride) {
   const now = new Date();
   const remind = new Date(now.getTime() + 3 * 60 * 1000);
   const breakfast = new Date(remind.getTime() - 30 * 60 * 1000);   // 早餐後＝早餐時間＋30 分
   const hhmm = (d) => String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
-  const localStorage = makeStorage({
+  const localStorage = makeStorage(Object.assign({
     'munea.meds': JSON.stringify([{ id: 'm1', name: '脈優 5mg', time: '早餐後' }]),
     'munea.routine': JSON.stringify({ b: hhmm(breakfast) }),
     'munea.notification.settings.v1': JSON.stringify({ pushEnabled: true, categories: { medication: true, clinic: true, family: true, safety: true } }),
-  });
+  }, seedOverride || {}));
   const document = {
     readyState: 'complete',
     getElementById: () => null,
@@ -251,6 +251,31 @@ async function notifyJsTests() {
   const item = iosCalls[iosCalls.length - 1].items.find((i) => i.id === 'med-recurring-早餐後');
   assert(item && item.repeats === true && item.publicTitle, 'iOS receives the same recurring item shape as before');
   assert.strictEqual(iosCalls[iosCalls.length - 1].showSensitiveContent, false);
+
+  // 作息時間在 0 點那一個小時（過了午夜才睡、或凌晨吃早餐的人）：0 點是有效時間，不能被當成沒填而變成 8 點。
+  // 2026-12-17 雲端模擬器在 UTC 0 點多跑提醒流程時抓到：早餐 00:19 的藥被排到 08:49。
+  const expectTimes = async (routine, meds, expected) => {
+    const calls = [];
+    const plugin = Object.assign({}, notify, { async sync(arg) { calls.push(arg); return { scheduled: arg.items.length, failed: 0, dropped: 0 }; } });
+    const win = runNotify({ getPlatform: () => 'ios', isNativePlatform: () => true, Plugins: { Notify: plugin } }, {
+      'munea.meds': JSON.stringify(meds),
+      'munea.routine': JSON.stringify(routine),
+    });
+    await wait(50);
+    win.MuneaNotify.sync();
+    await wait(1100);
+    assert(calls.length >= 1, 'sync must reach the plugin');
+    for (const [slot, hour, minute] of expected) {
+      const found = calls[calls.length - 1].items.find((i) => i.id === 'med-recurring-' + slot);
+      assert(found, slot + ' reminder must be scheduled');
+      assert.deepStrictEqual([found.hour, found.minute], [hour, minute], slot + ' reminder time for routine ' + JSON.stringify(routine));
+    }
+  };
+  await expectTimes({ s: '00:30', b: '00:19' }, [{ id: 'a', name: 'A', time: '睡前' }, { id: 'b', name: 'B', time: '早餐後' }],
+    [['睡前', 0, 0], ['早餐後', 0, 49]]);
+  await expectTimes({ s: '00:10' }, [{ id: 'a', name: 'A', time: '睡前' }], [['睡前', 23, 40]]);
+  await expectTimes({ b: '亂填', s: '25:99' }, [{ id: 'a', name: 'A', time: '睡前' }, { id: 'b', name: 'B', time: '早餐後' }],
+    [['睡前', 7, 30], ['早餐後', 8, 30]]);
 }
 
 module.exports = (async () => {

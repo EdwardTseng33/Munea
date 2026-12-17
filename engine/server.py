@@ -41,6 +41,8 @@ import org_alerts
 import model_router
 import notify
 import apple_store
+import google_play_store
+import purchase_records
 import credit_allowance
 import notification_service
 import apns_service
@@ -8890,7 +8892,8 @@ def ensure_current_monthly_allowance(now=None):
         "expiresAt": details["expiresAt"],
         "source": "included_monthly",
         "reason": "subscription_monthly_allowance",
-        "provider": "apple_storekit2",
+        # Google Play 訂閱的每月補發要掛 Google 的名字，其餘維持原樣
+        "provider": google_play_store.PROVIDER if billing.get("provider") == google_play_store.PROVIDER else "apple_storekit2",
         "providerTransactionId": details["originalTransactionId"],
         "idempotencyKey": f"subscription-allowance:{details['originalTransactionId']}:{details['period']}",
     })
@@ -8915,7 +8918,7 @@ def credit_idempotency_response(store, key):
     return None
 
 
-def append_credit_transaction(store, *, transaction_type, wallet, amount, source, reason, idempotency_key, feature=None, provider=None, provider_transaction_id=None, person_id=None):
+def append_credit_transaction(store, *, transaction_type, wallet, amount, source, reason, idempotency_key, feature=None, provider=None, provider_transaction_id=None, person_id=None, purchase=None):
     tx = {
         "id": f"credit_tx_{int(time.time() * 1000)}_{len(store.get('transactions', [])) + 1}",
         "type": transaction_type,
@@ -8934,6 +8937,10 @@ def append_credit_transaction(store, *, transaction_type, wallet, amount, source
     if person_id:
         # 誰用的分鐘：扣圈主錢包時記來電者，圈主才算得出每個人用了幾分鐘。
         tx["personId"] = str(person_id)[:80]
+    purchase = purchase_records.normalize_purchase(purchase)
+    if purchase:
+        # 商店收據上的「買了什麼、何時、付多少」：給使用者自己的購買紀錄頁用（資安檢測交易類）
+        tx["purchase"] = purchase
     store.setdefault("transactions", []).append(tx)
     store.setdefault("ledger", []).append({
         "id": f"credit_ledger_{int(time.time() * 1000)}_{len(store.get('ledger', [])) + 1}",
@@ -9277,9 +9284,42 @@ def credits_grant_response(data):
         idempotency_key=idempotency_key,
         provider=data.get("provider"),
         provider_transaction_id=data.get("providerTransactionId") or data.get("provider_transaction_id"),
+        purchase=data.get("purchase"),
     )
     store = save_credits_store(store)
     return {"ok": True, "transaction": tx, "walletSummary": credit_wallet_summary(store), "credits": store}
+
+
+def purchase_history_response(data=None):
+    """使用者自己的購買紀錄：商品、時間、金額（含訂閱每次續扣）。只讀、只回自己帳號的。"""
+    store = load_credits_store()
+    try:
+        limit = int((data or {}).get("limit") or 50)
+    except (TypeError, ValueError):
+        limit = 50
+    subscription = None
+    try:
+        billing = load_billing_store() or {}
+        sub = billing.get("subscription") or {}
+        if sub.get("status") == "active" and str(billing.get("activePlan") or "free") != "free":
+            # 訂閱＝事先同意商店每期自動扣款（基準 3.8 預授權交易）：讓使用者看得到現在授權的是什麼、到哪一天
+            subscription = {
+                "status": "active",
+                "plan": str(billing.get("activePlan") or "")[:20],
+                "productId": str(sub.get("productId") or "")[:120] or None,
+                "expiresAt": sub.get("expiresAt") or None,
+            }
+    except Exception as exc:  # 讀不到訂閱狀態不該讓整張購買紀錄出不來
+        log_fallback_exception("load billing store for purchase history", exc)
+    return {
+        "ok": True,
+        "subscription": subscription,
+        "purchases": purchase_records.history_from_transactions(
+            store.get("transactions", []),
+            products=apple_store.PRODUCTS,
+            limit=limit,
+        ),
+    }
 
 
 def credits_refund_response(data):
@@ -10170,6 +10210,7 @@ def _activate_apple_subscription(verified):
             "reason": "app_store_server_notification_allowance",
             "provider": "apple_storekit2",
             "providerTransactionId": verified.transactionId or verified.originalTransactionId,
+            "purchase": purchase_records.apple_purchase(verified),
             "idempotencyKey": f"apple-subscription:{verified.transactionId or verified.originalTransactionId}:{allowance['period']}",
         })
     return billing, grant
@@ -10294,6 +10335,78 @@ def apple_notification_response(data):
     return apply_verified_apple_notification(verified)
 
 
+def apply_verified_store_purchase(
+    verified, *, platform, provider, points_source, points_reason, points_idempotency_key,
+    subscription_reason, subscription_idempotency_key, provider_transaction_id=None,
+    subscription_fields=None, purchase=None,
+):
+    """商店驗證過的購買怎麼入帳——Apple 與 Google 共用這一段，規則只寫在這裡。
+
+    點數包：加進「加購」錢包。訂閱：開方案＋權益，再發這一期的每月分鐘。
+    兩家商店只差在標籤（平台、來源、防重複鍵），所以那些由呼叫的人帶進來；
+    「方案給什麼權益、每月幾分鐘」不分商店，一律照 verified 上的商品資料。
+    回 (grant, billing)；點數包的 billing 是 None。
+    """
+    provider_transaction_id = provider_transaction_id or verified.transactionId
+    if verified.kind == "points":
+        grant = credits_grant_response({
+            "amount": verified.points,
+            "walletType": "purchased",
+            "source": points_source,
+            "reason": points_reason,
+            "provider": provider,
+            "providerTransactionId": provider_transaction_id,
+            "idempotencyKey": points_idempotency_key,
+            **({"purchase": purchase} if purchase else {}),
+        })
+        return grant, None
+    if verified.kind != "subscription":
+        return None, None
+    billing = load_billing_store()
+    billing.update({
+        "platform": platform,
+        "provider": provider,
+        "activePlan": verified.plan,
+        "serverVerificationRequired": False,
+    })
+    billing["subscription"] = {
+        **(billing.get("subscription") or {}),
+        "status": "active",
+        "productId": verified.productId,
+        "originalTransactionId": verified.originalTransactionId,
+        "expiresAt": verified.expiresDate,
+        "lastVerifiedAt": utc_now(),
+        **(subscription_fields or {}),
+    }
+    billing["entitlements"] = {
+        **(billing.get("entitlements") or {}),
+        "voiceCompanion": True,
+        "familyDashboard": True,
+        "routineReminders": True,
+        "realtimeAvatar": True,
+        "familyMembersMax": 4 if verified.plan == "plus" else 12,
+        "familyCircleInvite": True,
+        "familyCircleJoin": True,
+        "monthlyCredits": verified.points,
+        "monthlyCreditAnchorAt": verified.originalPurchaseDate or verified.purchaseDate,
+    }
+    billing = save_billing_store(billing)
+    allowance = monthly_allowance_details(billing)
+    grant = credits_grant_response({
+        "amount": verified.points,
+        "walletType": "included_monthly",
+        "period": (allowance or {}).get("period"),
+        "expiresAt": (allowance or {}).get("expiresAt") or verified.expiresDate,
+        "source": "included_monthly",
+        "reason": subscription_reason,
+        "provider": provider,
+        "providerTransactionId": provider_transaction_id,
+        "idempotencyKey": subscription_idempotency_key(allowance),
+        **({"purchase": purchase} if purchase else {}),
+    })
+    return grant, billing
+
+
 def apple_transaction_response(data, auth_gate=None):
     auth_user_id = ((auth_gate or {}).get("auth") or {}).get("authUserId")
     try:
@@ -10319,59 +10432,17 @@ def apple_transaction_response(data, auth_gate=None):
     if claimed_transaction_id and claimed_transaction_id != verified.transactionId:
         return {"ok": False, "verified": False, "error": {"code": "apple_transaction_id_mismatch"}}
 
-    grant = None
-    billing = None
-    if verified.kind == "points":
-        grant = credits_grant_response({
-            "amount": verified.points,
-            "walletType": "purchased",
-            "source": "apple_iap",
-            "reason": "verified_storekit_purchase",
-            "provider": "apple_storekit2",
-            "providerTransactionId": verified.transactionId,
-            "idempotencyKey": f"apple:{verified.transactionId}",
-        })
-    elif verified.kind == "subscription":
-        billing = load_billing_store()
-        billing.update({
-            "platform": "ios",
-            "provider": "apple_storekit2",
-            "activePlan": verified.plan,
-            "serverVerificationRequired": False,
-        })
-        billing["subscription"] = {
-            **(billing.get("subscription") or {}),
-            "status": "active",
-            "productId": verified.productId,
-            "originalTransactionId": verified.originalTransactionId,
-            "expiresAt": verified.expiresDate,
-            "lastVerifiedAt": utc_now(),
-        }
-        billing["entitlements"] = {
-            **(billing.get("entitlements") or {}),
-            "voiceCompanion": True,
-            "familyDashboard": True,
-            "routineReminders": True,
-            "realtimeAvatar": True,
-            "familyMembersMax": 4 if verified.plan == "plus" else 12,
-            "familyCircleInvite": True,
-            "familyCircleJoin": True,
-            "monthlyCredits": verified.points,
-            "monthlyCreditAnchorAt": verified.originalPurchaseDate or verified.purchaseDate,
-        }
-        billing = save_billing_store(billing)
-        allowance = monthly_allowance_details(billing)
-        grant = credits_grant_response({
-            "amount": verified.points,
-            "walletType": "included_monthly",
-            "period": (allowance or {}).get("period"),
-            "expiresAt": (allowance or {}).get("expiresAt") or verified.expiresDate,
-            "source": "included_monthly",
-            "reason": "verified_storekit_subscription_allowance",
-            "provider": "apple_storekit2",
-            "providerTransactionId": verified.transactionId,
-            "idempotencyKey": f"apple-subscription:{verified.transactionId}",
-        })
+    grant, billing = apply_verified_store_purchase(
+        verified,
+        platform="ios",
+        provider="apple_storekit2",
+        points_source="apple_iap",
+        points_reason="verified_storekit_purchase",
+        points_idempotency_key=f"apple:{verified.transactionId}",
+        subscription_reason="verified_storekit_subscription_allowance",
+        subscription_idempotency_key=lambda allowance: f"apple-subscription:{verified.transactionId}",
+        purchase=purchase_records.apple_purchase(verified),
+    )
 
     append_audit_event({
         "eventType": "apple_transaction_verified",
@@ -10392,6 +10463,107 @@ def apple_transaction_response(data, auth_gate=None):
         "originalTransactionId": verified.originalTransactionId,
         "environment": verified.environment,
         "idempotentReplay": bool((grant or {}).get("idempotentReplay")),
+        "walletSummary": (grant or {}).get("walletSummary"),
+        "billing": billing,
+    }
+
+
+# ══════════ Google Play 購買驗證（Android 版內購，2026-12-16） ══════════
+# 點數帳的 source 欄在資料庫有白名單（supabase/sql/006，沒有 Google 專用的值）；寫白名單外的值
+# 會存不進雲端、只落在這台機器的暫存檔。所以點數包沿用白名單裡的 "system"，是哪家商店
+# 看 provider（"google_play"）。之後資料庫白名單加了專用值，改這一行就好。
+GOOGLE_PLAY_POINTS_SOURCE = "system"
+
+
+def google_transaction_response(data, auth_gate=None):
+    """App 送上 Google 購買憑證 → 向 Google 查證 → 用跟 Apple 同一段程式入帳。
+
+    沒設定 Google 憑證、查不到、付款還在處理、不是這個登入帳號買的，一律不入帳並回原因。
+    同一張憑證重送只會回「已入過」，不會多發。
+    """
+    data = data or {}
+    auth_user_id = ((auth_gate or {}).get("auth") or {}).get("authUserId")
+    purchase_token = data.get("purchaseToken") or data.get("purchase_token")
+    product_id = str(data.get("productId") or data.get("product_id") or "")
+
+    def rejected(code, detail=None):
+        append_audit_event({
+            "eventType": "google_transaction_rejected",
+            "targetTable": "credit_transactions",
+            "details": {"reason": code, "actorType": "authenticated_user", **(detail or {})},
+        })
+        return {
+            "ok": False,
+            "verified": False,
+            "retryable": code not in google_play_store.PERMANENT_ERROR_CODES,
+            "error": {"code": code},
+        }
+
+    try:
+        verified = google_play_store.verify_purchase(purchase_token, product_id, auth_user_id)
+    except google_play_store.GooglePlayVerificationError as exc:
+        return rejected(str(exc), getattr(exc, "detail", None))
+
+    detail = {"transactionId": verified.transactionId, "productId": verified.productId}
+    if verified.kind == "points":
+        points_key = f"google:{verified.transactionId}"
+        already_granted = bool(credit_idempotency_response(load_credits_store(), points_key))
+        if verified.consumed and not already_granted:
+            # Google 說這包已經領過、我們帳上卻沒有：不是這個帳號入的帳，不能再發一次
+            return rejected("google_purchase_already_consumed", detail)
+    else:
+        points_key = None
+
+    grant, billing = apply_verified_store_purchase(
+        verified,
+        platform="android",
+        provider=google_play_store.PROVIDER,
+        points_source=GOOGLE_PLAY_POINTS_SOURCE,
+        points_reason="verified_google_play_purchase",
+        points_idempotency_key=points_key,
+        subscription_reason="verified_google_play_subscription_allowance",
+        # 跟每月自動補發（ensure_current_monthly_allowance）用同一把鍵：同一期只發一次，
+        # App 每次開啟重新對帳、或之後查餘額，都不會把用掉的分鐘補回滿的。
+        subscription_idempotency_key=lambda allowance: (
+            f"subscription-allowance:{verified.originalTransactionId}:{(allowance or {}).get('period') or 'current'}"
+        ),
+        provider_transaction_id=verified.orderId or verified.transactionId,
+        subscription_fields={
+            "status": verified.status,
+            "willRenew": bool(verified.willRenew) if verified.willRenew is not None else True,
+            "purchaseDate": verified.purchaseDate,
+            "originalPurchaseDate": verified.originalPurchaseDate,
+        },
+        purchase=google_play_store.purchase_record(verified),
+    )
+    granted = bool((grant or {}).get("ok"))
+    # 帳入了才跟 Google 說「貨給了」（點數包＝消耗、訂閱＝確認）；沒入帳絕不確認，讓 Google 自動退款。
+    store_finished = google_play_store.finish_purchase(verified) if granted else False
+
+    append_audit_event({
+        "eventType": "google_transaction_verified",
+        "targetTable": "credit_transactions" if verified.kind == "points" else "subscription_ledger",
+        "details": {
+            "actorType": "authenticated_user",
+            "transactionId": verified.transactionId,
+            "orderId": verified.orderId,
+            "productId": verified.productId,
+            "environment": verified.environment,
+            "idempotentReplay": bool((grant or {}).get("idempotentReplay")),
+            "storeFinished": store_finished,
+        },
+    })
+    return {
+        "ok": granted,
+        "verified": True,
+        "platform": "android",
+        "productId": verified.productId,
+        "transactionId": verified.transactionId,
+        "originalTransactionId": verified.originalTransactionId,
+        "orderId": verified.orderId,
+        "environment": verified.environment,
+        "idempotentReplay": bool((grant or {}).get("idempotentReplay")),
+        "storeFinished": store_finished,
         "walletSummary": (grant or {}).get("walletSummary"),
         "billing": billing,
     }
@@ -12409,8 +12581,12 @@ class H(BaseHTTPRequestHandler):
                 self._json(response)
             elif self.path == "/credits/balance":
                 self._json(credits_balance_response(data))
+            elif self.path == "/purchases/history":
+                self._json(purchase_history_response(data))
             elif self.path == "/apple/transaction":
                 self._json(apple_transaction_response(data, auth_gate=auth_gate))
+            elif self.path == "/google/transaction":
+                self._json(google_transaction_response(data, auth_gate=auth_gate))
             elif self.path == "/apple/notifications":
                 response = apple_notification_response(data)
                 if response.get("ok"):
