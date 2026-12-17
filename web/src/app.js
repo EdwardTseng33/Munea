@@ -3248,12 +3248,24 @@ const LIVE_VOICE_URL_DEFAULT = 'wss://munea-voice-491603544409.asia-east1.run.ap
 // 正式通話一律用總機發的短效通話票（CallControl.active.call_token）。
 // 只有內部測舊的雲端臉／開發直連有門的測試機時，才從這台手機的本機設定讀一把開發用鑰匙；
 // 沒設就是空字串＝什麼都不帶。
+// 只收安全字元（英數、底線、連字號）；其他一律當作沒有——不讓手機本機設定裡的任意字串進到請求網址。
 function devAvatarKey() {
-  try { return String(localStorage.getItem('munea.devAvatarKey') || '').trim(); } catch (e) { return ''; }
+  try {
+    const k = String(localStorage.getItem('munea.devAvatarKey') || '').trim();
+    return /^[A-Za-z0-9_-]{8,128}$/.test(k) ? k : '';
+  } catch (e) { return ''; }
 }
+// 臉主機只認首頁連線白名單裡的那幾種（與 index.html 的 connect-src 一致）＋本機開發；其他主機回空字串＝不連。
+const AVATAR_HOST_SUFFIXES = ['.run.app', '.glows.ai', '.proxy.runpod.net', '.modal.run'];
 function avatarHealthUrl(base) {
+  let u;
+  try { u = new URL(String(base || '')); } catch (e) { return ''; }
+  const host = u.hostname.toLowerCase();
+  const known = u.protocol === 'https:' && AVATAR_HOST_SUFFIXES.some(suffix => host.endsWith(suffix));
+  const local = u.protocol === 'http:' && (host === 'localhost' || host === '127.0.0.1');
+  if (!known && !local) return '';
   const k = devAvatarKey();
-  return String(base || '').replace(/\/$/, '') + '/health' + (k ? ('?key=' + encodeURIComponent(k)) : '');
+  return u.origin + u.pathname.replace(/\/$/, '') + '/health' + (k ? ('?key=' + encodeURIComponent(k)) : '');
 }
 const CALL_CONTROL_URL_DEFAULT = 'https://munea-call-control-fiu65jd4da-de.a.run.app';
 let _clientReleaseInfoPromise = null;
@@ -3508,7 +3520,8 @@ function preDialConnWarm(reason) {
     let n = 0;
     try {
       const a = getAvatarUrl();
-      if (a) { n++; fetch(avatarHealthUrl(a), { mode: 'cors', cache: 'no-store' }).catch(() => {}); }
+      const h = a ? avatarHealthUrl(a) : '';
+      if (h) { n++; fetch(h, { mode: 'cors', cache: 'no-store' }).catch(() => {}); }
     } catch (e) {}
     try {
       const v = getLiveVoiceUrl();
@@ -3742,7 +3755,8 @@ const Avatar = {
     this._waking = true; this.warm = false;
     const gen = ++this._wakeGen;
     const onChat = () => { const c = document.getElementById('chat'); return c && c.classList.contains('active'); };
-    const ping = () => fetch(avatarHealthUrl(u), { mode: 'cors' })
+    const healthUrl = avatarHealthUrl(u);   // 不在白名單的主機回空字串 → 不連、當作沒醒
+    const ping = () => (healthUrl ? fetch(healthUrl, { mode: 'cors' }) : Promise.resolve(null))
       .then(r => (r && r.ok) ? r.json() : null).catch(() => null);
     const poll = tries => {
       if (gen !== this._wakeGen) return;                 // 換角色/重進頁 → 舊輪作廢

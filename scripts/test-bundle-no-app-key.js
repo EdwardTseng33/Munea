@@ -118,8 +118,16 @@ assert.strictEqual(outsideHits.length, 0, '不進安裝包的網頁工具裡還�
 
 // ── 4. 新行為釘住：沒有票就不連、遠端臉的鑰匙只從本機設定讀 ─────────────────────
 const app = read(path.join(WEB, 'src', 'app.js'));
-assert(/function devAvatarKey\(\) \{\s*try \{ return String\(localStorage\.getItem\('munea\.devAvatarKey'\) \|\| ''\)\.trim\(\); \} catch \(e\) \{ return ''; \}\s*\}/.test(app),
-  'app.js 的 devAvatarKey() 必須只從本機設定 munea.devAvatarKey 讀、沒有就是空字串');
+const devKeyFn = app.slice(app.indexOf('function devAvatarKey() {'), app.indexOf('const AVATAR_HOST_SUFFIXES'));
+assert(devKeyFn.includes("localStorage.getItem('munea.devAvatarKey')") && !/return\s+['"][^'"]+['"]/.test(devKeyFn)
+  && /\/\^\[A-Za-z0-9_-\]\{8,128\}\$\/\.test\(k\) \? k : ''/.test(devKeyFn),
+  'app.js 的 devAvatarKey() 必須只從本機設定 munea.devAvatarKey 讀、只收安全字元、沒有就是空字串');
+// 臉主機健康檢查的網址：主機不在白名單就回空字串、不連（CodeQL js/client-side-request-forgery）
+const healthFn = app.slice(app.indexOf('function avatarHealthUrl(base) {'), app.indexOf('const CALL_CONTROL_URL_DEFAULT'));
+assert(/new URL\(/.test(healthFn) && /AVATAR_HOST_SUFFIXES\.some\(suffix => host\.endsWith\(suffix\)\)/.test(healthFn)
+  && /if \(!known && !local\) return '';/.test(healthFn),
+  'avatarHealthUrl() 必須先確認主機在白名單（與 index.html 的 connect-src 一致），不在就不連');
+assert(!/fetch\(avatarHealthUrl\(/.test(app), '不可以把 avatarHealthUrl() 的結果直接丟給 fetch（空字串會打到自己這一頁）');
 assert(/'munea\.devAvatarKey',/.test(app.slice(app.indexOf('const ACCOUNT_SCOPE_KEEP_KEYS = new Set(['), app.indexOf('const ACCOUNT_SCOPE_KEEP_PREFIXES'))),
   'munea.devAvatarKey 要列在登出保留清單 ACCOUNT_SCOPE_KEEP_KEYS（跟其他開發用連線設定同類）');
 assert(/if \(!_callToken && !usesDevelopmentDirectCall\(\)\) \{ voiceCallFail\('voice_socket_connecting', 'call_token_missing'\); return false; \}/.test(app),
