@@ -968,6 +968,7 @@ require('./test-ios-build-identity.js');
 require('./test-i18n-app-e2e-evidence.js');
 require('./test-ios-export-i18n-binary-gate.js');
 require('./test-i18n-layout-risk-worklist.js');
+require('./test-i18n-platform-variants.js');
 require('./test-legal-localizations.js');
 require('./test-marketing-site-localizations.js');
 require('./test-app-store-localizations.js');
