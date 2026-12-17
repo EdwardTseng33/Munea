@@ -54,6 +54,23 @@ check((pinning.pinsForHost('munea-brain-491603544409.asia-east1.run.app') || [])
 check((pinning.pinsForHost('fespbkdwafueyonppzwq.supabase.co') || []).some((p) => p[0] === 'GTS Root R4'), 'supabase.co 要有 GTS Root R4');
 check(pinning.pinsForHost('api.open-meteo.com') === null, '第三方網域不綁');
 
+// App 預設會連的自家主機與 Supabase 專案，都要列在 LIVE_HOSTS（--check-live 與上面的 iOS 檢查都靠它）
+const appJs = read(path.join(__dirname, '..', 'web', 'src', 'app.js'));
+const authConfig = read(path.join(__dirname, '..', 'web', 'src', 'auth-config.js'));
+const defaultHosts = [];
+[/const BRAIN_URL_DEFAULT = 'https:\/\/([^'/]+)'/, /const LIVE_VOICE_URL_DEFAULT = 'wss:\/\/([^'/]+)'/, /const CALL_CONTROL_URL_DEFAULT = 'https:\/\/([^'/]+)'/].forEach((re) => {
+  const m = re.exec(appJs);
+  check(!!m, 'web/src/app.js 找不到預設主機常數：' + re);
+  if (m) defaultHosts.push(m[1]);
+});
+const supabaseHost = /url: 'https:\/\/([^'/]+)'/.exec(authConfig);
+check(!!supabaseHost, 'web/src/auth-config.js 找不到 Supabase 網址');
+if (supabaseHost) defaultHosts.push(supabaseHost[1]);
+defaultHosts.forEach((host) => {
+  check(pinning.LIVE_HOSTS.includes(host), 'App 預設會連 ' + host + '，但 scripts/cert-pinning.js 的 LIVE_HOSTS 沒有它');
+  check(pinning.pinsForHost(host) !== null, 'App 預設會連 ' + host + '，但它不在任何綁定網域底下');
+});
+
 // ---- Android ----
 const androidConfig = lf(read(pinning.ANDROID_CONFIG_PATH));
 check(!!androidConfig, '找不到 android/app/src/main/res/xml/network_security_config.xml');
@@ -77,10 +94,15 @@ check(!!plist, '找不到 ios/App/App/Info.plist');
 check(plist === pinning.applyIosBlock(plist, pinning.IOS_ENABLED),
   'Info.plist 的憑證綁定段落跟名單正本的決定對不上：跑 node scripts/cert-pinning.js --write');
 if (pinning.IOS_ENABLED) {
-  pinning.PINNED_DOMAINS.forEach((entry) => {
+  pinning.iosEntries().forEach((entry) => {
     check(plist.includes('<key>' + entry.domain + '</key>'), 'Info.plist 的 NSPinnedDomains 少了 ' + entry.domain);
   });
   check(/<key>NSPinnedCAIdentities<\/key>/.test(plist), 'Info.plist 要用 NSPinnedCAIdentities（綁憑證機構，不綁單張憑證）');
+  check(!/<key>NSPinnedLeafIdentities<\/key>/.test(plist), 'Info.plist 不要綁單張憑證（NSPinnedLeafIdentities）：Google 約三個月換一張，會把 App 鎖死');
+  // iOS 的「含子網域」只管到下一層：App 預設會連的每一台都要剛好落在某個綁定網域的下一層
+  pinning.LIVE_HOSTS.forEach((host) => {
+    check(pinning.iosCovers(host), 'iOS 的綁定網域蓋不到 ' + host + '（iOS 只管到下一層；在 scripts/cert-pinning.js 的 iosDomains 補上它的上一層）');
+  });
 } else {
   check(!/NSPinnedDomains/.test(plist), 'IOS_ENABLED 關著時 Info.plist 不能留 NSPinnedDomains（iOS 沒有到期保險）');
 }

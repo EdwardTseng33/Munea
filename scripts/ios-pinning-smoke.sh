@@ -2,13 +2,14 @@
 # CI 專用（2026-12-17 資安檢測 4.1.4.2.2）：在雲端 Mac 的 iPhone 模擬器上實測
 # 「Info.plist 的 NSPinnedDomains 對 App 的網頁層（WKWebView）有沒有效」。不會進任何送審的安裝包。
 #
-# 用法：APP_PATH=<App.app> bash scripts/ios-pinning-smoke.sh <connect|blocked>
+# 用法：APP_PATH=<App.app> bash scripts/ios-pinning-smoke.sh <connect|blocked|observe>
 #   connect：正確名單——全部要連得上（連不上就讓工作變紅：代表名單會把 App 鎖死）。
-#   blocked：故意放錯名單——看每一條路是被擋還是照樣連上。這一關是「查明事實」，不讓工作變紅：
-#            原生連線被擋＝設定有寫對；網頁層 fetch／WebSocket 被擋＝網頁層吃這個設定，照樣連上＝不吃。
+#   blocked：故意放錯名單——有綁定的主機三條路（原生、網頁層 fetch、網頁層 WebSocket）都要被擋，
+#            沒綁定的對照組要連得上；不符就讓工作變紅（2026-12-17 實測 iOS 16.4～26.2 都是這樣）。
+#   observe：只記錄每一條路被擋還是連上，不讓工作變紅（備案「掛點拒絕」那一版用）。
 set -uo pipefail
 
-EXPECT="${1:?connect or blocked}"
+EXPECT="${1:?connect, blocked or observe}"
 OUT="${OUT:-ios-pinning}"
 APP_PATH="${APP_PATH:?APP_PATH is required}"
 BUNDLE="net.munea.app"
@@ -170,8 +171,14 @@ if expect == "connect":
         print("結論：不符預期——正確名單卻有連不上的")
         sys.exit(1)
     print("結論：符合預期（正確名單：全部連得上）")
+elif expect == "blocked":
+    leaked = [r for r in rows if r["pinned"] and r["connected"] and not r.get("skipped")]
+    if leaked or not control_ok:
+        print("結論：不符預期——" + ("放錯名單仍有連得上的：" + "、".join("%s %s" % (r["layer"], r["id"]) for r in leaked) if leaked else "對照組連不上，這次結果不能用"))
+        sys.exit(1)
+    print("結論：符合預期（故意放錯名單：有綁定的三條路全部被擋、對照組連得上）")
 else:
-    print("結論（故意放錯名單）：原生連線被擋＝設定有寫對；網頁層那兩條被擋＝吃這個設定，連上＝不吃。")
+    print("結論：只記錄、不判定（這一版不是送審用的做法）。")
 PY
 VERDICT=${PIPESTATUS[0]}
 

@@ -6,8 +6,9 @@ name: Cert pinning check
 #   bogus＝故意放錯名單       → 有綁定的主機要被擋、沒綁定的對照組（首頁天氣）仍連得上
 # 兩顆都只在這條流程裡用，不送商店、不用任何鑰匙。名單正本與產生器：scripts/cert-pinning.js。
 # 什麼時候跑：改到名單或這套工具的合併單、手動、以及 test/l3-pinning-** 實驗分支。
-# iOS 那一半是「查明事實」（NSPinnedDomains 對網頁層有沒有效），結論記在
-# docs/資安檢測-憑證綁定-2026-12-17.md；只有手動或實驗分支才跑（雲端 Mac 比較慢）。
+# iOS 那一半一個系統版本跑一份（16.4、17.5、18、最新），另外多測一種備案
+# （不靠 Info.plist、由 App 自己拒絕憑證，只記錄不判定）；只有手動或實驗分支才跑（雲端 Mac 比較慢）。
+# 結論與證據連結記在 docs/資安檢測-憑證綁定-2026-12-17.md。
 
 on:
   workflow_dispatch:
@@ -190,13 +191,13 @@ jobs:
       - name: Real pins in Info.plist (must connect)
         run: bash scripts/ios-pinning-variant.sh real connect
 
-      - name: Deliberately wrong pins in Info.plist (what gets blocked?)
+      - name: Deliberately wrong pins in Info.plist (must be blocked)
         if: always()
         run: bash scripts/ios-pinning-variant.sh bogus blocked
 
-      - name: Challenge hook rejects the pinned domains (what gets blocked?)
+      - name: Fallback idea, challenge hook rejects the pinned domains (record only)
         if: always()
-        run: bash scripts/ios-pinning-variant.sh delegate-cancel blocked
+        run: bash scripts/ios-pinning-variant.sh delegate-cancel observe
 
       - name: Upload evidence
         if: always()

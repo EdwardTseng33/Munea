@@ -7,13 +7,13 @@
 
    這支做四件事：
      node scripts/cert-pinning.js                  印出目前名單（網域、幾個釘、到期日）
-     node scripts/cert-pinning.js --write          依名單重寫 Android 設定檔（iOS 見下方 IOS_ENABLED）
+     node scripts/cert-pinning.js --write          依名單重寫 Android 設定檔與 iOS 的 Info.plist 綁定段落
      node scripts/cert-pinning.js --hash <檔.pem>  算一包憑證裡每一張的公鑰雜湊（更新名單時用）
      node scripts/cert-pinning.js --check-live     實際連一次每台主機，確認它現在的憑證鏈在名單內
 
    只給雲端實驗用（scripts/android-pinning-smoke.sh／ios-pinning-smoke.sh 所在的流程）：
      --write --bogus      把每個釘換成對不上任何憑證的假雜湊（故意放錯，證明綁定真的會擋）
-     --write --with-ios   連 iOS 的 Info.plist 一起寫（不管 IOS_ENABLED）
+     --write --with-ios   不管 IOS_ENABLED 是開是關，都把綁定段落寫進 iOS 的 Info.plist
 
    守門：scripts/test-l3-cert-pinning.js。說明與維護步驟：docs/資安檢測-憑證綁定-2026-12-17.md。 */
 'use strict';
@@ -31,9 +31,12 @@ const IOS_PLIST_PATH = path.join(ROOT, 'ios', 'App', 'App', 'Info.plist');
    每次更新名單就往後推約 12 個月。守門測試在到期前 30 天會開始紅，提醒該更新了。 */
 const PIN_EXPIRATION = '2027-12-15';
 
-/* iOS 要不要寫進 Info.plist。iOS 沒有到期保險，而且設定對 App 的網頁層有沒有效要看實測，
-   結論與證據寫在說明文件第 5 節。 */
-const IOS_ENABLED = false;
+/* iOS 要不要寫進 Info.plist（NSAppTransportSecurity → NSPinnedDomains）。
+   2026-12-17 在 iOS 16.4、17.5、18、26 的模擬器實測：App 網頁層的 fetch 與 WebSocket 都吃這個設定
+   （證據在說明文件第 5 節），所以開著。
+   ★ iOS 沒有到期保險：名單過時不會自動失效，要靠更新 App。要緊急停用就把這裡改成 false、
+     重跑 --write、送新版。 */
+const IOS_ENABLED = true;
 
 /* 一、Google 公布「連 Google 服務的程式應該信任的全部根」：https://pki.goog/roots.pem
    2026-12-17 下載，21 張，檔案 SHA-256 ec989df46c8f4419ef2ee2517cad7619d555e4973f3307be697662aa2497e480。
@@ -94,8 +97,10 @@ const CLOUDFLARE_EXTRA_ROOTS = [
 const PINNED_DOMAINS = [
   {
     domain: 'run.app',
-    // iOS 的「含子網域」只管到下一層（實測：寫 run.app 管不到 xxx.asia-east1.run.app），
-    // 所以 iOS 要寫到主機的上一層：舊式網址 xxx.a.run.app 與新式網址 xxx.asia-east1.run.app（服務所在區域）。
+    // iOS 的「含子網域」只管到下一層（2026-12-17 實測：寫 run.app 管不到 xxx.asia-east1.run.app，
+    // 連原生連線都不擋），所以 iOS 要寫到主機的上一層：舊式網址 xxx.a.run.app 與
+    // 新式網址 xxx.asia-east1.run.app（服務所在區域）。服務搬到別的區域要在這裡補那一區，
+    // 沒補的話那台主機在 iOS 上就沒有綁定（不會連不上）。守門測試會檢查 LIVE_HOSTS 每一台都被蓋到。
     iosDomains: ['a.run.app', 'asia-east1.run.app'],
     note: '自家主機（Google Cloud Run：大腦、語音、通話總機）',
     pins: GOOGLE_ROOTS.concat(GOOGLE_CROSS_SIGNER),
@@ -223,6 +228,12 @@ function spkiHashOfCert(cert) {
   return crypto.createHash('sha256').update(der).digest('base64');
 }
 
+/* iOS 上這台主機會不會被綁到：網域本身，或剛好是某個綁定網域的下一層。 */
+function iosCovers(host) {
+  const parent = host.split('.').slice(1).join('.');
+  return iosEntries().some((entry) => entry.domain === host || entry.domain === parent);
+}
+
 function pinsForHost(host) {
   const entry = PINNED_DOMAINS.find((d) => host === d.domain || host.endsWith('.' + d.domain));
   return entry ? entry.pins : null;
@@ -253,7 +264,7 @@ function checkLive(hosts) {
 module.exports = {
   ANDROID_CONFIG_PATH, ANDROID_MANIFEST_PATH, IOS_PLIST_PATH,
   PIN_EXPIRATION, IOS_ENABLED, GOOGLE_ROOTS, GOOGLE_CROSS_SIGNER, CLOUDFLARE_EXTRA_ROOTS, PINNED_DOMAINS, LIVE_HOSTS,
-  buildAndroidConfig, buildIosBlock, iosEntries, applyIosBlock, spkiHashesFromPem, pinsForHost, checkLive,
+  buildAndroidConfig, buildIosBlock, iosEntries, applyIosBlock, spkiHashesFromPem, pinsForHost, iosCovers, checkLive,
 };
 
 if (require.main === module) {
