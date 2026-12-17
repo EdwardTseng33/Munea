@@ -94,6 +94,9 @@ const CLOUDFLARE_EXTRA_ROOTS = [
 const PINNED_DOMAINS = [
   {
     domain: 'run.app',
+    // iOS 的「含子網域」只管到下一層（實測：寫 run.app 管不到 xxx.asia-east1.run.app），
+    // 所以 iOS 要寫到主機的上一層：舊式網址 xxx.a.run.app 與新式網址 xxx.asia-east1.run.app（服務所在區域）。
+    iosDomains: ['a.run.app', 'asia-east1.run.app'],
     note: '自家主機（Google Cloud Run：大腦、語音、通話總機）',
     pins: GOOGLE_ROOTS.concat(GOOGLE_CROSS_SIGNER),
   },
@@ -160,10 +163,19 @@ const IOS_END = '<!-- cert-pinning:end -->';
 const IOS_BLOCK_RE = /[ \t]*<!-- cert-pinning:begin[\s\S]*?<!-- cert-pinning:end -->\r?\n/;
 const IOS_ANCHOR_RE = /(<key>NSAppTransportSecurity<\/key>\s*<dict>\r?\n)/;
 
+/* iOS 用的網域清單：有 iosDomains 的那一筆拆成多筆（釘相同）。 */
+function iosEntries(options) {
+  const out = [];
+  domainsFor(options).forEach((entry) => {
+    (entry.iosDomains || [entry.domain]).forEach((domain) => out.push(Object.assign({}, entry, { domain })));
+  });
+  return out;
+}
+
 function buildIosBlock(options) {
   const t = '\t';
   const lines = [t + t + IOS_BEGIN, t + t + '<key>NSPinnedDomains</key>', t + t + '<dict>'];
-  domainsFor(options).forEach((entry) => {
+  iosEntries(options).forEach((entry) => {
     lines.push(t + t + t + '<key>' + entry.domain + '</key>');
     lines.push(t + t + t + '<dict>');
     lines.push(t + t + t + t + '<key>NSIncludesSubdomains</key>');
@@ -241,7 +253,7 @@ function checkLive(hosts) {
 module.exports = {
   ANDROID_CONFIG_PATH, ANDROID_MANIFEST_PATH, IOS_PLIST_PATH,
   PIN_EXPIRATION, IOS_ENABLED, GOOGLE_ROOTS, GOOGLE_CROSS_SIGNER, CLOUDFLARE_EXTRA_ROOTS, PINNED_DOMAINS, LIVE_HOSTS,
-  buildAndroidConfig, buildIosBlock, applyIosBlock, spkiHashesFromPem, pinsForHost, checkLive,
+  buildAndroidConfig, buildIosBlock, iosEntries, applyIosBlock, spkiHashesFromPem, pinsForHost, checkLive,
 };
 
 if (require.main === module) {

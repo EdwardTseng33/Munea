@@ -17,28 +17,45 @@ SUMMARY="$OUT/summary.txt"
 : > "$SUMMARY"
 say() { echo "$*" | tee -a "$SUMMARY"; }
 
-PICK="$(xcrun simctl list devices available -j | python3 -c '
-import json, sys
-d = json.load(sys.stdin)["devices"]
-best = None
-for runtime, devs in d.items():
-    if "iOS" not in runtime:
-        continue
-    ver = tuple(int(x) for x in runtime.split("iOS-")[-1].split("-") if x.isdigit())
-    for dev in devs:
-        name = dev.get("name", "")
-        if not name.startswith("iPhone") or not dev.get("isAvailable", True):
-            continue
-        plain = all(tag not in name for tag in ("Pro", "Plus", "SE", "Air", "mini"))
-        score = (ver, 1 if plain else 0, name)
-        if best is None or score > best[0]:
-            best = (score, dev["udid"], name, runtime)
-print("%s|%s|%s" % (best[1], best[2], best[3].split(".")[-1]) if best else "")
+# 要哪一版系統：IOS_RUNTIME=latest（預設，機器上最新的）或版本開頭，例如 18、17.5、16.4。
+# 那一版沒有現成的 iPhone 模擬器就自己建一台。
+PICK="$(IOS_RUNTIME="${IOS_RUNTIME:-latest}" python3 -c '
+import json, os, subprocess, sys
+want = os.environ.get("IOS_RUNTIME", "latest")
+def simctl(*args):
+    return subprocess.check_output(["xcrun", "simctl"] + list(args)).decode()
+runtimes = [r for r in json.loads(simctl("list", "runtimes", "-j"))["runtimes"]
+            if r.get("isAvailable", True) and (r.get("platform") == "iOS" or str(r.get("name", "")).startswith("iOS"))]
+def ver(r):
+    return tuple(int(x) for x in str(r.get("version", "0")).split(".") if x.isdigit())
+if want != "latest":
+    runtimes = [r for r in runtimes if r.get("version") == want or str(r.get("version", "")).startswith(want + ".")]
+if not runtimes:
+    sys.stderr.write("no iOS runtime matching %s\n" % want)
+    print("")
+    sys.exit(0)
+rt = max(runtimes, key=ver)
+def plain(name):
+    return all(tag not in name for tag in ("Pro", "Plus", "SE", "Air", "mini", "Max"))
+devices = json.loads(simctl("list", "devices", "available", "-j"))["devices"].get(rt["identifier"], [])
+phones = sorted([d for d in devices if d.get("name", "").startswith("iPhone")], key=lambda d: (1 if plain(d["name"]) else 0, d["name"]))
+if phones:
+    udid, name = phones[-1]["udid"], phones[-1]["name"]
+else:
+    types = [t for t in rt.get("supportedDeviceTypes", []) if t.get("productFamily") == "iPhone"]
+    types = sorted(types, key=lambda t: (1 if plain(t["name"]) else 0, t["name"]))
+    if not types:
+        sys.stderr.write("runtime %s has no iPhone device type\n" % rt.get("name"))
+        print("")
+        sys.exit(0)
+    name = types[-1]["name"]
+    udid = simctl("create", "munea-pin-probe", types[-1]["identifier"], rt["identifier"]).strip()
+print("%s|%s|%s (%s)" % (udid, name, rt.get("name"), rt.get("buildversion", "")))
 ')"
 UDID="${PICK%%|*}"
-if [ -z "$UDID" ]; then echo "no iPhone simulator available"; xcrun simctl list devices available; exit 1; fi
+if [ -z "$UDID" ]; then echo "no iPhone simulator available for IOS_RUNTIME=${IOS_RUNTIME:-latest}"; xcrun simctl list runtimes; exit 1; fi
 
-say "iPhone 模擬器：憑證綁定實測（預期：${EXPECT}）"
+say "iPhone 模擬器：憑證綁定實測（這一版：${VARIANT:-未標示}，預期：${EXPECT}）"
 say "模擬器：$(echo "$PICK" | cut -d'|' -f2)，系統：$(echo "$PICK" | cut -d'|' -f3)"
 say "Xcode：$(xcodebuild -version | tr '\n' ' ')"
 
@@ -165,7 +182,7 @@ if [ -s "$OUT/system-log.txt" ]; then
 fi
 
 {
-  echo "### iPhone 模擬器：憑證綁定實測（預期：${EXPECT}）"
+  echo "### iPhone 模擬器：憑證綁定實測（這一版：${VARIANT:-未標示}，預期：${EXPECT}）"
   echo '```'
   cat "$SUMMARY"
   echo '```'

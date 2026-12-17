@@ -120,23 +120,26 @@ jobs:
           retention-days: 30
 
   ios:
-    name: iPhone 模擬器（${{ matrix.variant }}）
+    name: iPhone 模擬器（iOS ${{ matrix.runtime }}）
     if: github.event_name != 'pull_request'
     runs-on: macos-15
-    timeout-minutes: 40
+    timeout-minutes: 80
+    # 舊版系統要現場下載模擬器，下載不到不算這條流程失敗
+    continue-on-error: ${{ matrix.optional }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          # 正確名單寫進 Info.plist（NSPinnedDomains）
-          - variant: real
-            expect: connect
-          # 故意放錯的名單寫進 Info.plist
-          - variant: bogus
-            expect: blocked
-          # Info.plist 不寫名單；改由「App 自己決定要不要信這張憑證」的掛點，對有綁定的網域一律拒絕
-          - variant: delegate-cancel
-            expect: blocked
+          - runtime: latest
+            optional: false
+          - runtime: "18"
+            optional: true
+          - runtime: "17.5"
+            optional: true
+          - runtime: "16.4"
+            optional: true
+    env:
+      IOS_RUNTIME: ${{ matrix.runtime }}
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -154,79 +157,52 @@ jobs:
       - name: npm ci
         run: npm ci
 
-      # 不管正式分支有沒有把綁定寫進 Info.plist，real／bogus 這兩版都寫進去再測（--with-ios）。
-      - name: Write the pin list into Info.plist (${{ matrix.variant }})
+      - name: Make sure the requested simulator runtime is installed
         run: |
-          case "${{ matrix.variant }}" in
-            real) node scripts/cert-pinning.js --write --with-ios ;;
-            bogus) node scripts/cert-pinning.js --write --with-ios --bogus ;;
-            *) echo "this variant leaves Info.plist as checked in" ;;
-          esac
-          git diff --stat
+          xcrun simctl list runtimes
+          if [ "$IOS_RUNTIME" != "latest" ] && ! xcrun simctl list runtimes | grep -q "iOS $IOS_RUNTIME"; then
+            xcodebuild -downloadPlatform iOS -buildVersion "$IOS_RUNTIME"
+            xcrun simctl list runtimes
+          fi
 
-      # 只在這條流程的模擬器包裡：加一個「記錄系統有沒有把憑證檢查交給 App」的觀察外掛。
-      # delegate-cancel 那一版把它改成對有綁定的網域一律拒絕。
-      - name: Add the challenge observer (simulator build only)
-        run: |
-          set -euo pipefail
-          FILE=ios/App/App/MuneaViewController.swift
-          cat scripts/ios-pinning-challenge-observer.swift >> "$FILE"
-          python3 - "$FILE" "${{ matrix.variant }}" <<'PY'
-          import sys
-          path, variant = sys.argv[1], sys.argv[2]
-          text = open(path, encoding="utf-8").read()
-          anchor = "bridge?.registerPluginInstance(KeepAwakePlugin())"
-          assert text.count(anchor) == 1, "register anchor not found"
-          text = text.replace(anchor, anchor + "\n        bridge?.registerPluginInstance(MuneaPinObserverPlugin())")
-          if variant == "delegate-cancel":
-              flag = "private let muneaPinObserverCancels = false"
-              assert text.count(flag) == 1, "flag not found"
-              text = text.replace(flag, "private let muneaPinObserverCancels = true")
-          open(path, "w", encoding="utf-8").write(text)
-          PY
-          grep -n "MuneaPinObserverPlugin())\|muneaPinObserverCancels = " "$FILE"
-
-      - name: Build simulator App (release source + pinning probe)
+      # 只在這條流程的模擬器包裡：網頁層加探針（接在「產生出來的」auth-config.js 後面），
+      # 原生加一個「記錄系統有沒有把憑證檢查交給 App」的觀察外掛。兩者都不在版控的 App 原始碼裡。
+      - name: Add the probe and the challenge observer (simulator build only)
         run: |
           set -euo pipefail
           npx cap sync ios
           cat scripts/pinning-probe-page.js scripts/ios-pinning-probe-runner.js >> ios/App/App/public/src/auth-config.js
           grep -c "MUNEA iOS SIMULATOR PINNING PROBE RUNNER" ios/App/App/public/src/auth-config.js
-          BUILD_ROOT="$RUNNER_TEMP/munea-sim"
-          mkdir -p "$BUILD_ROOT"
-          if ! xcodebuild \
-            -project ios/App/App.xcodeproj \
-            -scheme App \
-            -configuration Debug \
-            -sdk iphonesimulator \
-            -destination "generic/platform=iOS Simulator" \
-            -derivedDataPath "$BUILD_ROOT/dd" \
-            -clonedSourcePackagesDirPath "$BUILD_ROOT/spm" \
-            CODE_SIGN_IDENTITY=- \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGNING_ALLOWED=YES \
-            DEVELOPMENT_TEAM= \
-            PROVISIONING_PROFILE_SPECIFIER= \
-            CODE_SIGN_STYLE=Manual \
-            build > "$BUILD_ROOT/build.log" 2>&1; then
-            grep -n -E "error:" "$BUILD_ROOT/build.log" | head -60 || true
-            tail -60 "$BUILD_ROOT/build.log"
-            exit 1
-          fi
-          APP="$BUILD_ROOT/dd/Build/Products/Debug-iphonesimulator/App.app"
-          test -d "$APP"
-          echo "APP_PATH=$APP" >> "$GITHUB_ENV"
+          FILE=ios/App/App/MuneaViewController.swift
+          cat scripts/ios-pinning-challenge-observer.swift >> "$FILE"
+          python3 - "$FILE" <<'PY'
+          import sys
+          path = sys.argv[1]
+          text = open(path, encoding="utf-8").read()
+          anchor = "bridge?.registerPluginInstance(KeepAwakePlugin())"
+          assert text.count(anchor) == 1, "register anchor not found"
+          text = text.replace(anchor, anchor + "\n        bridge?.registerPluginInstance(MuneaPinObserverPlugin())")
+          open(path, "w", encoding="utf-8").write(text)
+          PY
+          grep -n "MuneaPinObserverPlugin())" "$FILE"
 
-      - name: Run the pinning probe in the simulator
-        env:
-          OUT: ios-pinning
-        run: bash scripts/ios-pinning-smoke.sh ${{ matrix.expect }}
+      # 不管正式分支有沒有把綁定寫進 Info.plist，real／bogus 這兩版都寫進去再測。
+      - name: Real pins in Info.plist (must connect)
+        run: bash scripts/ios-pinning-variant.sh real connect
+
+      - name: Deliberately wrong pins in Info.plist (what gets blocked?)
+        if: always()
+        run: bash scripts/ios-pinning-variant.sh bogus blocked
+
+      - name: Challenge hook rejects the pinned domains (what gets blocked?)
+        if: always()
+        run: bash scripts/ios-pinning-variant.sh delegate-cancel blocked
 
       - name: Upload evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: cert-pinning-ios-${{ matrix.variant }}-${{ github.run_number }}
+          name: cert-pinning-ios-${{ matrix.runtime }}-${{ github.run_number }}
           path: ios-pinning/
           if-no-files-found: warn
           retention-days: 30
