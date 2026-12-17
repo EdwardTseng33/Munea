@@ -89,3 +89,8 @@ docs/qa/i18n/local-browser-precheck/_targeted/
 
 # google-github-actions/auth 在工作目錄留下的暫存憑證（iOS 雲端打包要求乾淨工作目錄）
 gha-creds-*.json
+
+# 補助案驗收資料夾是內部資料，只放本機與雲端硬碟；程式庫是公開的，絕不進版控（2026-12-15 資安複檢發現它只是「未追蹤」）
+補助案-驗收管理/
+*.jks
+*.keystore
