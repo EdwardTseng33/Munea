@@ -4,6 +4,8 @@ name: Android Packet Capture (封包實錄)
 #   4.1.4.2.4「封包流向要跟調查表宣告的一致」、4.1.2.4.1「傳輸只用 TLS 1.2 以上」。
 # 這條流程把 Android 安裝檔裝上雲端模擬器、走一遍主要畫面，同時把**整台模擬器**的封包錄下來，
 # 再用 tshark 整理成「這支 App 實際連了哪些主機、用哪一版 TLS、有沒有明文」的表。
+# 整台封包錄兩份：模擬器的 -tcpdump 參數一份、模擬器裡面 tcpdump -i any 一份（前者實測錄不到 Wi-Fi 那張
+# 虛擬網卡，所以分析用後者）。
 #
 # 兩段各錄一次、各出一張表：
 #   guest＝未登入。優先用正式簽章檔（從「Android Release (signed)」那條流程的產物拿；這裡不碰簽章金鑰），
@@ -240,9 +242,15 @@ jobs:
         run: |
           set -uo pipefail
           ls -l netcap-out || true
-          FULL=netcap-out/emulator-all.pcap; CLOCK=host; FULL_NOTE="模擬器 -tcpdump 錄的整台封包"
-          if [ ! -s "$FULL" ] || [ "$(stat -c %s "$FULL")" -lt 2000 ]; then
-            FULL=netcap-out/guest-all.pcap; CLOCK=guest; FULL_NOTE="⚠ 模擬器 -tcpdump 沒錄到內容，改用模擬器內 tcpdump -i any 錄的那份"
+          # 整台封包有兩份：模擬器 -tcpdump 那份（emulator-all.pcap）與模擬器內 tcpdump -i any 那份（guest-all.pcap）。
+          # 2026-12-17 實測：-tcpdump 只錄得到行動網路那張虛擬網卡（10.0.2.15），App 實際走的 Wi-Fi 那張（10.0.2.16）
+          # 不在裡面，所以分析以模擬器內那份為準；兩份都上傳，-tcpdump 那份有幾個封包照實寫在摘要。
+          EMU_PKTS="$(capinfos -c -M netcap-out/emulator-all.pcap 2>/dev/null | sed -n 's/^Number of packets: *//p')"
+          GUEST_PKTS="$(capinfos -c -M netcap-out/guest-all.pcap 2>/dev/null | sed -n 's/^Number of packets: *//p')"
+          FULL=netcap-out/guest-all.pcap; CLOCK=guest
+          FULL_NOTE="模擬器內 tcpdump -i any（${GUEST_PKTS:-?} 個封包）。模擬器 -tcpdump 那份只有 ${EMU_PKTS:-0} 個封包（只含行動網路那張虛擬網卡，App 走的 Wi-Fi 那張不在裡面），一併上傳"
+          if [ ! -s "$FULL" ]; then
+            FULL=netcap-out/emulator-all.pcap; CLOCK=host; FULL_NOTE="⚠ 模擬器內那份沒錄成，只剩模擬器 -tcpdump 那份（${EMU_PKTS:-0} 個封包；可能不含 App 走的那張網卡）"
           fi
           if [ ! -s "$FULL" ]; then
             echo "FAIL 兩份整台封包檔都沒有內容" | tee -a "$GITHUB_STEP_SUMMARY"

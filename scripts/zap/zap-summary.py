@@ -43,6 +43,20 @@ def main():
             continue
         data = json.load(open(rpt, encoding='utf-8'))
         lines.append('- ZAP 版本：%s；報告時間：%s' % (data.get('@version', '?'), data.get('@generated', '?')))
+        # 報告檔每一項最多只列 5 個例子；全站實際幾筆、爬了幾個網址，在 ZAP 主控台輸出裡
+        console = {}
+        total_urls = ''
+        cp = os.path.join(d, 'zap-console.txt')
+        if os.path.exists(cp):
+            for line in open(cp, encoding='utf-8', errors='replace'):
+                m = re.search(r'(?:WARN|FAIL)-(?:NEW|INPROG): .*\[(\d+)\] x (\d+)', line)
+                if m:
+                    console[m.group(1)] = int(m.group(2))
+                m = re.search(r'Total of (\d+) URLs', line)
+                if m:
+                    total_urls = m.group(1)
+        if total_urls:
+            lines.append('- 爬到並檢查的網址數：%s' % total_urls)
         counts = {'3': 0, '2': 0, '1': 0, '0': 0}
         rows = []
         urls_seen = set()
@@ -58,6 +72,8 @@ def main():
                     'name': a.get('name', a.get('alert', '')), 'riskcode': rc, 'risk': RISK.get(rc, rc),
                     'confidence': CONF.get(str(a.get('confidence', '')), str(a.get('confidence', ''))),
                     'count': int(a.get('count', len(inst)) or 0), 'cweid': a.get('cweid', ''),
+                    'site_total_for_rule': console.get(str(a.get('pluginid', ''))),
+                    'otherinfo': strip_html(a.get('otherinfo', '') or (inst[0].get('otherinfo', '') if inst else ''))[:300],
                     'urls': sorted({i.get('uri', '') for i in inst})[:8],
                     'evidence': [(i.get('evidence') or '')[:160] for i in inst[:3]],
                     'params': sorted({i.get('param', '') for i in inst if i.get('param')})[:6],
@@ -67,16 +83,18 @@ def main():
         lines.append('')
         rows.sort(key=lambda r: (-int(r['riskcode']), r['name']))
         if rows:
-            lines.append('| 等級 | 項目（ZAP 規則編號） | 把握度 | 出現次數 | 網站 | 例子 |')
+            lines.append('| 等級 | 項目（ZAP 規則編號） | 把握度 | 報告列出的例子數 | 同一條規則全站筆數 | 例子 |')
             lines.append('|---|---|---|---|---|---|')
             for r in rows:
                 ex = r['urls'][0] if r['urls'] else ''
                 lines.append('| %s | %s（%s） | %s | %d | %s | %s |' % (
-                    r['risk'], r['name'].replace('|', '／'), r['alertRef'] or r['pluginid'], r['confidence'], r['count'], r['site'], ex))
+                    r['risk'], r['name'].replace('|', '／'), r['alertRef'] or r['pluginid'], r['confidence'], r['count'],
+                    r['site_total_for_rule'] if r['site_total_for_rule'] is not None else '—', ex))
         else:
             lines.append('（沒有任何警示）')
         lines.append('')
         out['targets'].append({'name': name, 'meta': meta, 'zap_version': data.get('@version'), 'generated': data.get('@generated'),
+                               'urls_checked': total_urls,
                                'counts': {RISK[k]: v for k, v in counts.items()}, 'alerts': rows})
     with open(os.path.join(root, 'summary.json'), 'w', encoding='utf-8') as fh:
         json.dump(out, fh, ensure_ascii=False, indent=2)

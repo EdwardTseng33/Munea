@@ -52,6 +52,8 @@
     "fonts.googleapis.com": "Google 字型樣式表",
     "fonts.gstatic.com": "Google 字型檔",
     "api.open-meteo.com": "首頁天氣",
-    "geocoding-api.open-meteo.com": "縣市名稱轉座標（天氣用）"
+    "geocoding-api.open-meteo.com": "縣市名稱轉座標（天氣用）",
+    "content-autofill.googleapis.com": "App 的程式沒有這個網址；推定是系統 WebView 元件（Chromium）的表單自動填入查詢",
+    "firebaselogging.googleapis.com": "App 的程式沒有這個網址；推定是系統 WebView／Google 元件的使用統計回報"
   }
 }

@@ -37,18 +37,27 @@ CIPHERS = {
 }
 PHASE_LABELS = {
     'boot': '開機（基準開始前）', 'baseline': '基準（App 還沒裝）', 'install': '安裝 App',
-    'flow': '開 App→聊聊→按通話', 'call_hold': '通話畫面停留', 'tabs': '其餘分頁',
+    'flow': '開 App→聊聊→按通話', 'intro': '開場介紹卡', 'call': '聊聊通話', 'tabs': '其餘分頁', 'signin': '按登入（開 Google 登入頁）',
     'idle_end': '收尾', 'end': '結束後',
 }
 PRE_APP_PHASES = ('boot', 'baseline')
 
 
+NOT_ICMP = ' && !icmp && !icmpv6'   # ICMP 錯誤訊息會夾帶原封包表頭，不能當成真的連線
+
+
 def tshark(pcap, dfilter, fields):
-    cmd = ['tshark', '-r', pcap, '-n', '-Y', dfilter, '-T', 'fields',
+    # 封包檔一律從標準輸入餵給 tshark：GitHub 新版 runner（Ubuntu 26.04）的安全規則不准 tshark 直接開家目錄底下的檔
+    cmd = ['tshark', '-r', '-', '-n', '-Y', dfilter, '-T', 'fields',
            '-E', 'separator=\t', '-E', 'occurrence=a', '-E', 'aggregator=|']
     for f in fields:
         cmd += ['-e', f]
-    p = subprocess.run(cmd, capture_output=True, text=True, errors='replace')
+    with open(pcap, 'rb') as fh:
+        p = subprocess.run(cmd, stdin=fh, capture_output=True)
+    p.stdout = p.stdout.decode('utf-8', 'replace')
+    p.stderr = p.stderr.decode('utf-8', 'replace')
+    if p.returncode != 0 or (p.stderr or '').strip():
+        sys.stderr.write('[tshark] %s -> rc=%s %s\n' % (dfilter, p.returncode, (p.stderr or '').strip()[:300]))
     rows = []
     for line in p.stdout.split('\n'):
         if not line.strip('\t\r\n '):
@@ -60,8 +69,9 @@ def tshark(pcap, dfilter, fields):
 
 
 def tshark_stat(pcap, stat):
-    p = subprocess.run(['tshark', '-r', pcap, '-n', '-q', '-z', stat], capture_output=True, text=True, errors='replace')
-    return p.stdout
+    with open(pcap, 'rb') as fh:
+        p = subprocess.run(['tshark', '-r', '-', '-n', '-q', '-z', stat], stdin=fh, capture_output=True)
+    return p.stdout.decode('utf-8', 'replace')
 
 
 def first(v):
@@ -101,7 +111,7 @@ CONV_RE = re.compile(r'^(\S+):(\d+)\s+<->\s+(\S+):(\d+)\s+(.*)$')
 def conversations(pcap, proto):
     """回 [(a, aport, b, bport, frames, bytes, rel_start)]；tshark 新舊版的位元組欄位寫法不同，兩種都吃。"""
     out = []
-    for line in tshark_stat(pcap, 'conv,' + proto).split('\n'):
+    for line in tshark_stat(pcap, 'conv,' + proto + ',!icmp && !icmpv6').split('\n'):
         m = CONV_RE.match(line.strip())
         if not m:
             continue
@@ -147,13 +157,13 @@ def analyze(pcap):
     common = ['frame.time_epoch', 'ip.src', 'ipv6.src', 'ip.dst', 'ipv6.dst',
               'tcp.srcport', 'tcp.dstport', 'udp.srcport', 'udp.dstport']
 
-    for r in tshark(pcap, 'tcp.flags.syn==1 && tcp.flags.ack==0', common):
+    for r in tshark(pcap, 'tcp.flags.syn==1 && tcp.flags.ack==0' + NOT_ICMP, common):
         if addr(r, 'src') and first(r['tcp.srcport']):
             flow('tcp', addr(r, 'src'), first(r['tcp.srcport']), addr(r, 'dst'), first(r['tcp.dstport']),
                  float(first(r['frame.time_epoch']) or 0))
 
     # 每條 TCP 連線「我方送出的第一包資料」開頭幾個位元組：0x16 0x03 開頭＝TLS 握手；英文字母開頭多半是明文 HTTP
-    for r in tshark(pcap, 'tcp.seq==1 && tcp.len>0 && tcp.flags.syn==0', common + ['tcp.payload']):
+    for r in tshark(pcap, 'tcp.seq==1 && tcp.len>0 && tcp.flags.syn==0' + NOT_ICMP, common + ['tcp.payload']):
         src, dst = addr(r, 'src'), addr(r, 'dst')
         if not src or not first(r['tcp.srcport']):
             continue
@@ -163,7 +173,7 @@ def analyze(pcap):
 
     hello_fields = common + ['tls.handshake.extensions_server_name', 'tls.handshake.extensions.supported_version',
                              'tls.handshake.version', 'tls.handshake.ciphersuite', 'quic.version']
-    for r in tshark(pcap, 'tls.handshake.type==1', hello_fields):
+    for r in tshark(pcap, 'tls.handshake.type==1' + NOT_ICMP, hello_fields):
         proto = 'tcp' if first(r['tcp.srcport']) else 'udp'
         sp, dp = first(r[proto + '.srcport']), first(r[proto + '.dstport'])
         if not sp or not addr(r, 'src'):
@@ -184,7 +194,7 @@ def analyze(pcap):
             offered = [to_int(r['tls.handshake.version'])]
         f['offered'] = sorted(set(offered))
 
-    for r in tshark(pcap, 'tls.handshake.type==2', hello_fields):
+    for r in tshark(pcap, 'tls.handshake.type==2' + NOT_ICMP, hello_fields):
         proto = 'tcp' if first(r['tcp.srcport']) else 'udp'
         sp, dp = first(r[proto + '.srcport']), first(r[proto + '.dstport'])
         if not sp or not addr(r, 'src'):
@@ -197,7 +207,7 @@ def analyze(pcap):
         f['negotiated'] = to_int(r['tls.handshake.extensions.supported_version']) or to_int(r['tls.handshake.version'])
         f['cipher'] = to_int(r['tls.handshake.ciphersuite'])
 
-    for r in tshark(pcap, 'http.request', common + ['http.host', 'http.request.method', 'http.request.uri']):
+    for r in tshark(pcap, 'http.request' + NOT_ICMP, common + ['http.host', 'http.request.method', 'http.request.uri']):
         if not first(r['tcp.srcport']):
             continue
         f = flow('tcp', addr(r, 'src'), first(r['tcp.srcport']), addr(r, 'dst'), first(r['tcp.dstport']),
@@ -234,11 +244,25 @@ def analyze(pcap):
                     ip_names[a.strip()].add(name)
         elif '5353' not in (first(r['udp.dstport']), first(r['udp.srcport'])):
             dns_queries.append((float(first(r['frame.time_epoch']) or 0), name, first(r['dns.qry.type'])))
+    # 模擬器自己跟自己講話（127.0.0.1）不算對外連線
+    flows = {k: f for k, f in flows.items() if not is_loopback(f['rip']) and not is_loopback(f['lip'])}
     return {'flows': flows, 'dns': dns_queries, 'ip_names': ip_names, 't0': t0}
+
+
+NOT_CONNECTED = '沒連上'
+
+
+def is_loopback(a):
+    try:
+        return ipaddress.ip_address(a).is_loopback
+    except ValueError:
+        return False
 
 
 def classify(f):
     """回 (種類, 是否加密)。"""
+    if f['proto'] == 'tcp' and not f['client_hello'] and not f['http'] and not f['first_bytes'] and f['frames'] <= 4:
+        return NOT_CONNECTED, None
     if f['proto'] == 'udp':
         if f['quic'] or (f['rport'] == 443 and f['client_hello']):
             return 'QUIC（UDP 上的 TLS 1.3）', True
@@ -515,17 +539,22 @@ def main():
         groups = rows_for(app_flows, clock_skew, None)
         rows, csv_rows = [], []
         plaintext = []
+        not_connected = collections.Counter()
         for (label, port, kind), g in groups.items():
+            if kind == NOT_CONNECTED:
+                not_connected[re.sub(r'（同一 IP.*$', '', label)] += g['n']
+                continue
             tls = '、'.join('%s×%d' % kv for kv in g['tls'].most_common())
             if g['no_server_hello']:
                 tls += ('；' if tls else '') + '%d 條沒錄到對方回應' % g['no_server_hello']
             cipher = '、'.join(k for k, _ in g['cipher'].most_common())
             phases = '、'.join(PHASE_LABELS.get(p, p) for p in g['phases'])
             is_name = not re.match(r'^[0-9a-f:.]+$', label)
-            cspv = csp_verdict(label, csp) if is_name and g['enc'] else ('' if g['enc'] else '（不是網頁連線）')
+            cspv = csp_verdict(label, csp) if is_name and g['enc'] else ''
+            offered = tls_name(g['offered_min']) if g['offered_min'] else '—'
             decl = declared_verdict(label) if is_name else '（只有 IP、沒有名字）'
             purpose = purposes.get(label, '')
-            rows.append((label, purpose or '—', '%s／%d' % (kind, port), tls or '—', cipher or '—', g['n'], phases, cspv or '—', decl))
+            rows.append((label, purpose or '—', '%s／%d' % (kind, port), tls or '—', cipher or '—', offered, g['n'], phases, cspv or '—', decl))
             csv_rows.append({'host': label, 'purpose': purpose, 'port': port, 'kind': kind, 'tls_versions': tls, 'ciphers': cipher,
                              'connections': g['n'], 'bytes': g['bytes'], 'remote_ips': ' '.join(sorted(g['ips'])),
                              'phases': phases, 'csp_allowlist': cspv, 'declared_item20': decl,
@@ -538,10 +567,15 @@ def main():
         md.append('### 一、App 自己發出的連線（依 App 的 UID 錄到的，%d 條連線）' % len(app_flows))
         md.append('')
         if rows:
-            md.append(md_table(['主機', '用途', '種類／埠', '談定的 TLS 版本', '加密套件', '連線數', '出現在哪一步', '在 App 連線白名單', '在調查表第 20 項'], rows))
+            md.append(md_table(['主機', '用途', '種類／埠', '談定的 TLS 版本', '加密套件', '這端最低肯用', '連線數', '出現在哪一步', '在 App 連線白名單', '在調查表第 20 項'], rows))
         else:
             md.append('（這個 UID 一條連線都沒有錄到）')
         md.append('')
+        if not_connected:
+            md.append('另有 %d 次連線沒連上（只送出連線請求、沒有任何資料往來；模擬器沒有 IPv6 對外路由時，會先試 IPv6、被拒後改走 IPv4）。目的地：%s。'
+                      % (sum(not_connected.values()), '、'.join('%s×%d' % kv for kv in not_connected.most_common(12))))
+            md.append('')
+        out_json['app_not_connected'] = dict(not_connected)
         negotiated = collections.Counter()
         offered_min = None
         for f in app_flows:
@@ -552,7 +586,7 @@ def main():
         low = [v for v in negotiated if v not in ('TLS 1.2', 'TLS 1.3')]
         md.append('**TLS 版本**：' + ('、'.join('%s %d 條' % kv for kv in negotiated.most_common()) or '沒有錄到完成的 TLS 握手')
                   + ('；**有低於 TLS 1.2 的連線：%s**' % '、'.join(low) if low else ('；沒有低於 TLS 1.2 的連線' if negotiated else ''))
-                  + ('。App 這端握手時願意接受的最低版本：%s。' % tls_name(offered_min) if offered_min else '。'))
+                  + '。「這端最低肯用」是握手時這端列出的最低版本（各主機見上表）；實際用哪一版以「談定的」為準。')
         md.append('')
         md.append('**明文連線（App 的 UID）**：' + ('沒有。' if not plaintext else '有，見下表。'))
         if plaintext:
@@ -602,13 +636,22 @@ def main():
         full_shift = clock_skew if args.full_clock == 'guest' else 0
         groups = rows_for(other, full_shift, None)
         rows = []
+        other_nc = 0
         for (label, port, kind), g in groups.items():
+            if kind == NOT_CONNECTED:
+                other_nc += g['n']
+                continue
             pre = any(p in PRE_APP_PHASES for p in g['phases'])
             post = any(p not in PRE_APP_PHASES for p in g['phases'])
             if kind.startswith('區網'):
                 verdict = '區網廣播，不出模擬器'
             elif app and uid_mode != 'none':
-                verdict = '系統或別的程式（App 還沒裝就有）' if pre else '不是 App 的 UID（裝了之後才出現：系統或別的程式）'
+                if pre:
+                    verdict = '系統或別的程式（App 還沒裝就有）'
+                elif set(g['phases']) <= {'signin'}:
+                    verdict = '不是 App 的 UID；只在按「登入」那一步出現（App 把登入頁交給系統瀏覽器開）'
+                else:
+                    verdict = '不是 App 的 UID（裝了之後才出現：系統或別的程式）'
             else:
                 verdict = '系統（App 還沒裝就有）' if pre and not post else ('系統（裝之前就有，之後也有）' if pre else '無法確定是否 App 發出')
             tls = '、'.join('%s×%d' % kv for kv in g['tls'].most_common())
@@ -622,6 +665,9 @@ def main():
             md.append('')
         md.append(md_table(['主機', '種類／埠', 'TLS', '連線數', 'App 裝之前出現', '裝之後出現', '判定'], rows) if rows else '（沒有）')
         md.append('')
+        if other_nc:
+            md.append('另有 %d 次連線沒連上（同上，多為 IPv6 沒有對外路由），不列入表。' % other_nc)
+            md.append('')
         with open(os.path.join(args.out, 'all-connections.csv'), 'w', newline='', encoding='utf-8-sig') as fh:
             w = csv.DictWriter(fh, fieldnames=conn_fields)
             w.writeheader()

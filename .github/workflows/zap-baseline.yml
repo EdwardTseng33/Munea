@@ -113,10 +113,10 @@ jobs:
           set -uo pipefail
           node -e '
             const cfg = require("./firebase.json").hosting;
-            const { target, ...rest } = cfg;
+            const { target, public: _pub, ...rest } = cfg;
             require("fs").writeFileSync("zap-work/superstatic.json", JSON.stringify(rest, null, 2));
           '
-          nohup npx --yes superstatic@9 . --config zap-work/superstatic.json --port "$SITE_PORT" --host 127.0.0.1 > zap-work/superstatic.log 2>&1 &
+          nohup npx --yes superstatic@9 app-site --config zap-work/superstatic.json --port "$SITE_PORT" --host 127.0.0.1 > zap-work/superstatic.log 2>&1 &
           for i in $(seq 1 30); do
             if curl -fsS -o /dev/null "http://127.0.0.1:$SITE_PORT/"; then break; fi
             sleep 2
@@ -162,8 +162,9 @@ jobs:
             : > zap-work/seeds-remote.txt
             case "$host" in
               munea-brain-staging-*)
-                # 管家腦同一台也供應網頁檔；公開、不用登入的 GET 接口只有這兩支
-                printf '%s\n' "https://$host/healthz" "https://$host/version" > zap-work/seeds-remote.txt
+                # 管家腦同一台也供應網頁檔；公開、不用登入的 GET 接口是 /version
+                # （/healthz 這個路徑被 Cloud Run 自己保留，外面打會由 Google 的前端直接回 404，到不了我們的程式，所以不列）
+                printf '%s\n' "https://$host/version" > zap-work/seeds-remote.txt
                 ( cd zap-work/app-web && find . -name '*.html' | sed "s#^\./#https://$host/#" | sort ) >> zap-work/seeds-remote.txt
                 ;;
             esac

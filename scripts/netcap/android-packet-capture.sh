@@ -8,7 +8,8 @@
 #   1. 先不裝 App、放著 N 秒——錄一段「系統自己的連線」當基準（Google 服務、對時、連線檢查）
 #   2. 裝 App、查出它的系統帳號編號（UID），在模擬器裡加規則：凡是這個 UID 開的連線都做記號，
 #      有記號的封包另外抄一份到 app-uid.pcap ——這份就是「確定是 App 發出的」
-#   3. 跑既有的流程腳本（開 App → 聊聊 → 按通話），再把其餘分頁各點一次
+#   3. 跑既有的流程腳本（開 App → 聊聊 → 按通話），再補走：開場介紹卡、聊聊前說明卡、其餘分頁；
+#      未登入那段另外按一次「登入 → 使用 Google 登入」，只開到 Google 的登入頁為止、不輸入帳密
 #   4. 收檔：兩份封包、每一步的時間、截圖、系統的 UID 流量統計
 #
 # 分析在 pcap-host-summary.py，不在這裡。這支只負責「錄」。
@@ -146,33 +147,102 @@ else
 fi
 [ -d flows-shots ] && cp -r flows-shots "$OUT/flows-shots" 2>/dev/null || true
 
-mark call_hold "按下通話後停留 ${CALL_HOLD_SECONDS} 秒（模擬器沒有麥克風，只看它連了誰）"
-sleep "$CALL_HOLD_SECONDS"
-shot "10-after-call-hold"
-gsh uiautomator dump /sdcard/netcap-ui.xml >/dev/null; adb pull /sdcard/netcap-ui.xml "$OUT/shots/10-after-call-hold.xml" >/dev/null 2>&1 || true
-
-# ── 4. 其餘分頁各點一次（找不到就照實記「沒走到」，不硬闖）──────────────────
-tap_tab() {
-  # $1＝代號、$2＝候選字串（中,英）、$3＝點完停幾秒
-  if python3 scripts/android-ui-tap-by-text.py --text "$2" --dump-path "$OUT/shots/$1.xml" --timeout 20 >> "$LOG" 2>&1; then
+# ── 4. 補走：開場介紹卡、聊聊前說明卡、其餘分頁、登入入口 ─────────────────────
+# 既有流程腳本是為「已經看過開場介紹的測試包」寫的。正式設定的包第一次開會先出三頁開場介紹卡、
+# 蓋住整個畫面；聊聊第一次按通話會先出「開始聊之前」說明卡。這裡照使用者會按的順序把它們按掉。
+tap() {
+  # $1＝代號、$2＝候選字串（中,英）、$3＝最多等幾秒。回 0＝點到了
+  python3 scripts/android-ui-tap-by-text.py --text "$2" --dump-path "$OUT/shots/$1.xml" --timeout "$3" >> "$LOG" 2>&1
+}
+visit() {
+  # $1＝代號、$2＝候選字串、$3＝點完停幾秒、$4＝步驟名稱
+  if tap "$1" "$2" 20; then
     sleep "$3"
     shot "$1"
-    step "點「$2」分頁" "點到了，停 $3 秒" "shots/$1.png"
-  else
-    shot "$1-NOTFOUND"
-    step "點「$2」分頁" "畫面上找不到（可能被別的畫面蓋住）——這一頁沒走到" "shots/$1-NOTFOUND.png"
+    step "$4" "點到了，停 $3 秒" "shots/$1.png"
+    return 0
   fi
+  shot "$1-NOTFOUND"
+  step "$4" "畫面上找不到——這一步沒走到" "shots/$1-NOTFOUND.png"
+  return 1
 }
-mark tabs "其餘分頁各點一次：首頁、狀態、家人、設定"
-# 先試著結束通話／收掉蓋在上面的畫面：再按一次通話鈕，找不到就按一次返回
-python3 scripts/android-ui-tap-by-text.py --text "開始或結束通話,Start or end call" --dump-path "$OUT/shots/11-end-call.xml" --timeout 8 >> "$LOG" 2>&1 \
-  || adb shell input keyevent KEYCODE_BACK >/dev/null 2>&1 || true
+
+mark intro "開場介紹卡（有就按完；沒有就略過）"
+INTRO=0
+for i in 1 2 3 4; do
+  if tap "20-intro-next-$i" "下一步,Next" 4; then INTRO=$((INTRO + 1)); sleep 2; else break; fi
+done
+if tap "20-intro-start" "開始使用,Get started" 4; then INTRO=$((INTRO + 1)); sleep 3; fi
+shot "20-after-intro"
+if [ "$INTRO" -gt 0 ]; then
+  step "開場介紹卡" "出現了，按了 $INTRO 下按完" "shots/20-after-intro.png"
+else
+  step "開場介紹卡" "沒有出現（測試包預設略過）" "shots/20-after-intro.png"
+fi
+
+mark call "聊聊 → 按通話 → 說明卡按「我知道了，開始聊」→ 停 ${CALL_HOLD_SECONDS} 秒"
+visit "21-tab-talk" "聊聊,Talk" 3 "點「聊聊」分頁" || true
+if tap "22-call-button" "開始或結束通話,Start or end call" 15; then
+  sleep 3
+  shot "22-after-call-tap"
+  step "按通話鈕" "按到了" "shots/22-after-call-tap.png"
+else
+  shot "22-call-NOTFOUND"
+  step "按通話鈕" "畫面上找不到通話鈕" "shots/22-call-NOTFOUND.png"
+fi
+if tap "23-consent-agree" "我知道了，開始聊,I understand. Start talking" 8; then
+  step "聊聊前說明卡" "出現了，按「我知道了，開始聊」" "-"
+else
+  step "聊聊前說明卡" "沒有出現（或已同意過）" "-"
+fi
+sleep "$CALL_HOLD_SECONDS"
+shot "24-call-hold"
+gsh uiautomator dump /sdcard/netcap-ui.xml >/dev/null; adb pull /sdcard/netcap-ui.xml "$OUT/shots/24-call-hold.xml" >/dev/null 2>&1 || true
+python3 - "$OUT/shots/24-call-hold.xml" >> "$STEPS" 2>/dev/null <<'PY' || true
+import sys, xml.etree.ElementTree as ET
+texts = []
+for n in ET.parse(sys.argv[1]).getroot().iter('node'):
+    t = (n.get('text') or n.get('content-desc') or '').strip()
+    if t and t not in texts and len(t) < 60:
+        texts.append(t)
+print('通話畫面停留後畫面上的字\t' + '｜'.join(texts[:14]).replace('\t', ' ') + '\tshots/24-call-hold.png')
+PY
+
+mark tabs "結束通話、回首頁，其餘分頁各點一次：首頁、狀態、家人、設定"
+tap "25-end-call" "開始或結束通話,Start or end call" 8 || true
+sleep 2
+tap "26-close-chat" "關閉聊聊並返回首頁,Close conversation and return home" 8 || adb shell input keyevent KEYCODE_BACK >/dev/null 2>&1 || true
 sleep 3
-shot "11-after-end-call"
-tap_tab "12-tab-home" "首頁,Home" 12
-tap_tab "13-tab-status" "狀態,Status" 10
-tap_tab "14-tab-family" "家人,Family" 10
-tap_tab "15-tab-settings" "設定,Settings" 10
+shot "26-after-close-chat"
+visit "31-tab-home" "首頁,Home" 12 "點「首頁」分頁" || true
+visit "32-tab-status" "狀態,Status" 10 "點「狀態」分頁" || true
+visit "33-tab-family" "家人,Family" 10 "點「家人」分頁" || true
+visit "34-tab-settings" "設定,Settings" 10 "點「設定」分頁" || true
+
+if [ "$SEGMENT" = "guest" ]; then
+  # 未登入才有「登入」鈕。按下去會交給系統瀏覽器開 Google 的登入頁——只開到登入頁為止，不輸入任何帳號密碼。
+  mark signin "設定頁按「登入」→「使用 Google 登入」（只開到 Google 登入頁，不輸入帳密）"
+  if visit "41-sign-in" "登入,Sign in" 4 "設定頁按「登入」"; then
+    if visit "42-google" "使用 Google 登入,Continue with Google" 15 "按「使用 Google 登入」"; then
+      # 模擬器上的瀏覽器第一次開會先問要不要登入瀏覽器，按掉才會真的去載入登入頁
+      for i in 1 2; do
+        tap "43-browser-first-run-$i" "Use without an account,Accept & continue,No thanks,No, thanks,Got it,不用了,接受並繼續" 6 || break
+        sleep 4
+      done
+      sleep 12
+      shot "44-google-sign-in-page"
+      gsh dumpsys activity activities | grep -E "topResumedActivity|ResumedActivity:" | head -2 > "$OUT/shots/44-foreground.txt"
+      step "系統瀏覽器開 Google 登入頁" "看截圖（前景程式記在 shots/44-foreground.txt）" "shots/44-google-sign-in-page.png"
+    fi
+    adb shell input keyevent KEYCODE_BACK >/dev/null 2>&1 || true
+    sleep 1
+    adb shell input keyevent KEYCODE_BACK >/dev/null 2>&1 || true
+    sleep 1
+    adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
+    sleep 5
+    shot "45-back-in-app"
+  fi
+fi
 
 mark idle_end "停手，放著 20 秒收尾"
 sleep 20
@@ -180,7 +250,9 @@ shot "19-end"
 mark end "錄製結束"
 
 # ── 5. 收檔 ───────────────────────────────────────────────────────────────
-gsh dumpsys netstats --poll detail > "$OUT/netstats-detail.txt" || true
+gsh dumpsys netstats --poll > /dev/null || true
+sleep 2
+gsh dumpsys netstats detail > "$OUT/netstats-detail.txt" || true
 if [ -n "$APP_UID" ]; then
   grep -n -E "uid=$APP_UID( |$)" -A 6 "$OUT/netstats-detail.txt" | head -80 > "$OUT/netstats-app-uid.txt" || true
 fi
