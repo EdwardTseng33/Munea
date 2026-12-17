@@ -54,8 +54,28 @@ fi
 
 adb install -r "$APK" >/dev/null || { say "安裝失敗"; exit 1; }
 adb logcat -c >/dev/null 2>&1 || true
-adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
-sleep 6
+# 2026-12-17 遇過一次：模擬器開機後第一次開 App 的指令落空（畫面停在桌面、沒有 App 的行程），探針根本沒跑到。
+# 所以開完確認 App 的行程真的在，不在就回桌面再開一次，最多三次；三次都不行就把當機紀錄留下來，
+# 才分得出是模擬器沒準備好，還是 App 一開就當掉。
+launch_app() {
+  local try
+  for try in 1 2 3; do
+    adb shell input keyevent KEYCODE_HOME >/dev/null 2>&1 || true
+    sleep 2
+    adb shell am start -W -n "$PKG/.MainActivity" >/dev/null 2>&1 \
+      || adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+    sleep 6
+    if [ -n "$(adb shell pidof "$PKG" 2>/dev/null | tr -d '\r')" ]; then return 0; fi
+    echo "App 沒有開起來（第 ${try} 次）"
+  done
+  return 1
+}
+if ! launch_app; then
+  say "App 開不起來（試了三次），這次沒有測到連線。當機紀錄（空白＝App 沒有當掉，是模擬器沒把它開起來）："
+  adb logcat -d -b crash 2>/dev/null | tail -30 | cut -c1-260 | tee -a "$SUMMARY"
+  adb exec-out screencap -p > "$OUT/screen.png" 2>/dev/null || true
+  exit 1
+fi
 if ! connect_webview; then
   say "接不上 App 的網頁層"
   adb exec-out screencap -p > "$OUT/screen.png" 2>/dev/null || true
