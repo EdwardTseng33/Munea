@@ -222,6 +222,7 @@ def _auth(route: Route) -> str:
 def _criticality(route: Route) -> str:
     critical_brain = {
         "/account-bootstrap", "/account-deletion", "/apple/notifications", "/apple/transaction",
+        "/google/transaction",
         "/auth-status", "/credits/balance", "/credits/consume", "/credits/grant",
         "/entitlements", "/privacy-export", "/subscription-event",
         "/voice/call-memory", "/voice/call-recap", "/voice/health-context",
@@ -262,7 +263,7 @@ def _idempotency(route: Route) -> str:
         if route.path.startswith("/v1/calls/") or route.path.startswith("/v1/internal/calls"):
             return "required-event"
         return "operation-defined"
-    if route.path in {"/account-bootstrap", "/apple/transaction", "/apple/notifications", "/subscription-event"}:
+    if route.path in {"/account-bootstrap", "/apple/transaction", "/google/transaction", "/apple/notifications", "/subscription-event"}:
         return "provider-or-operation-key"
     if route.path.startswith("/credits/"):
         return "required-key"
@@ -293,7 +294,7 @@ def _pii(route: Route) -> str:
     if route.surface == "brain" and path == "/voice/reply-context":
         # Voice's opening context for the verified caller: memories, living profile and their own health facts.
         return "health"
-    if any(token in path for token in ("credits", "subscription", "apple/transaction", "purchases/", "entitlements")):
+    if any(token in path for token in ("credits", "subscription", "apple/transaction", "google/transaction", "purchases/", "entitlements")):
         return "billing"
     if any(token in path for token in ("health", "medication", "wellbeing", "care-schedule", "safety")):
         return "health"
@@ -340,6 +341,7 @@ def _tests(route: Route) -> list[str]:
         "/family/membership": ["engine/test_family_membership.py"],
         "/apple/notifications": ["engine/test_apple_store.py"],
         "/apple/transaction": ["engine/test_apple_store.py", "scripts/test-store-verification.js"],
+        "/google/transaction": ["engine/test_google_play_store.py", "scripts/test-store-verification-android.js"],
         "/auth-status": ["scripts/auth-gate-smoke.ps1"],
         "/credits/balance": ["scripts/test_call_control.py", "engine/test_family_shared_minutes.py"],
         "/purchases/history": ["engine/test_purchase_records.py"],
