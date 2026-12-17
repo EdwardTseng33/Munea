@@ -81,6 +81,23 @@ const STORE_WORDING = { ios: /Apple/, android: /Google Play/ };
     assert.ok(!/payFromConfirmBar|\.purchase\(/.test(handler), `#${button} 不能直接付款，只能開／收確認欄`);
   }
 
+  // 另外兩個會把人帶到購買畫面的入口（通話中分鐘用完的彈窗、免費額度用完的「看看方案」）
+  // 都要走設定頁那兩顆鍵同一條路：向商店要價格、確認欄從乾淨狀態開始。
+  // 直接把畫面打開的話，還沒載過價格的人會卡在「正在載入商品…」，確認欄也可能留著上次的字。
+  assert.ok(
+    /if\(go\) go\.addEventListener\('click',function\(\)\{ m\.remove\(\); var open=document\.getElementById\('topUpBtn'\); if\(open\)\{ open\.click\(\); return; \}/.test(app),
+    '分鐘用完彈窗的「補充」要走 #topUpBtn 那條路',
+  );
+  assert.ok(
+    /e\.target\.closest\('#mm-upsell-go'\)\) return;\s*\n\s*const open = \$\('#managePlanBtn'\); if \(open\) open\.click\(\);\s*\n\s*\}, true\);/.test(app),
+    '免費額度用完的「看看方案」要走 #managePlanBtn 那條路',
+  );
+  for (const [button, mustCall] of [['topUpBtn', "closeConfirmBar('topUp')"], ['managePlanBtn', 'hidePlanConfirm()']]) {
+    const handler = app.match(new RegExp(`\\$\\('#${button}'\\)\\.addEventListener\\('click', \\(\\) => \\{[\\s\\S]*?\\n  \\}\\);`))?.[0] || '';
+    assert.ok(handler.includes(mustCall), `#${button} 開畫面前要先收掉上次的確認欄`);
+    assert.ok(handler.includes('refreshLocalizedStoreProducts()'), `#${button} 開畫面時要向商店要價格`);
+  }
+
   // 兩條確認欄是同一個元件：同一個 class、各有確認鍵（.modal-btn）與取消鍵（.btn-quiet），不另造樣式
   for (const [barId, textId, yesId, noId, containerId] of [
     ['planConfirm', 'planConfirmText', 'planYes', 'planNo', 'planModal'],

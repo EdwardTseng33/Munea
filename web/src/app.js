@@ -8139,7 +8139,9 @@ function __muneaShowPointsPopup(){
   renderPointsPopupCopy(m);
   m.addEventListener('click',function(e){ if(e.target===m||e.target.closest('[data-points-action="dismiss"]')) m.remove(); });
   var go=m.querySelector('[data-points-action="top-up"]');
-  if(go) go.addEventListener('click',function(){ m.remove(); var tm=document.getElementById('topUpModal'); if(tm) tm.classList.add('show'); });
+  // 走設定頁「加買分鐘」那顆鍵同一條路：會向商店要價格、確認欄從乾淨狀態開始。
+  // 直接把單打開的話，這次開 App 還沒載過商店價格的人會卡在「正在載入商品…」按不下去。
+  if(go) go.addEventListener('click',function(){ m.remove(); var open=document.getElementById('topUpBtn'); if(open){ open.click(); return; } var tm=document.getElementById('topUpModal'); if(tm) tm.classList.add('show'); });
 }
 function __muneaShowCallCreditBlocked(){
   if (window.MMPLAN && window.MMPLAN.isFree()) {
@@ -12053,6 +12055,13 @@ function init() {
   if ($('#planChangeBtn')) $('#planChangeBtn').addEventListener('click', () => {
     const open = $('#managePlanBtn'); if (open) open.click();
   });
+  // 免費額度用完那張「看看方案」（index.html 的 MMPLAN.upsell）是直接把付費頁打開，沒有向商店要價格：
+  // 這次開 App 還沒載過價格的人，訂閱鍵會卡在「正在載入商品…」按不下去。這裡先走一次設定頁那顆鍵的開頁動作。
+  // （那段是 index.html 的行內程式，有內容安全雜湊鎖著，所以補在這裡、不去改它。）
+  document.addEventListener('click', (e) => {
+    if (!e.target || typeof e.target.closest !== 'function' || !e.target.closest('#mm-upsell-go')) return;
+    const open = $('#managePlanBtn'); if (open) open.click();
+  }, true);
   if ($('#planClose')) $('#planClose').addEventListener('click', () => {
     hidePlanConfirm();       // 關頁面＝放棄這次變更，別讓它下次開頁還掛在那
     $('#planModal').classList.remove('show');
