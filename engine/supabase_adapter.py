@@ -4533,6 +4533,8 @@ class SupabaseAdapter:
                 "localWalletId": tx.get("walletId"),
                 "walletType": tx.get("walletType"),
                 "feature": tx.get("feature"),
+                # 商店收據上的商品／時間／金額（購買紀錄頁用）；沒有就不寫這格
+                **({"purchase": tx.get("purchase")} if isinstance(tx.get("purchase"), dict) else {}),
             },
         }
 
@@ -4602,6 +4604,7 @@ class SupabaseAdapter:
             "providerTransactionId": row.get("provider_transaction_id"),
             "idempotencyKey": row.get("idempotency_key"),
             "createdAt": row.get("created_at"),
+            **({"purchase": metadata.get("purchase")} if isinstance(metadata.get("purchase"), dict) else {}),
         }
 
     @staticmethod
