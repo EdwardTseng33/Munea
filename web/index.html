@@ -1321,6 +1321,32 @@ setTimeout(function () {
       <button type="button" class="consent-link" id="consentDetail" data-i18n="consent.detail">先看完整隱私說明</button>
     </div>
   </div>
+  <!-- 資料使用同意（資安檢測 L3：4.1.2.1.1／4.1.2.1.2／4.1.2.3.1／4.1.2.3.2）。
+       沿用上面聊聊說明卡的樣式；沒有把手、沒有關閉鍵——只能選同意或不同意。 -->
+  <div class="modal-mask" id="dataConsentSheet">
+    <div class="modal" style="padding-top:20px">
+      <div id="dataConsentAsk">
+        <div class="mr-say"><img class="mr-face" src="avatars/ningning-face.webp" alt="" /><span data-i18n="consent.dataTitle">開始使用前，先跟你說清楚</span></div>
+        <ul class="consent-points">
+          <li><i class="cp-dot"></i><div><b data-i18n="consent.dataPoint1Title">你填的和你說的，只用來陪你、提醒你</b><small data-i18n="consent.dataPoint1Body">包含稱呼、出生年月、縣市、用藥、回診、健康數值、心情和對話重點；不外流、不販售、不做廣告</small></div></li>
+          <li><i class="cp-dot"></i><div><b data-i18n="consent.dataPoint2Title">資料會加密傳到國外的雲端保存</b><small data-i18n="consent.dataPoint2Body">換手機登入也找得到；你隨時能在「我的資料」查看、修改或刪除</small></div></li>
+          <li><i class="cp-dot"></i><div><b data-i18n="consent.dataPoint3Title">一部分會加密存在這支手機</b><small data-i18n="consent.dataPoint3Body">登入狀態、用藥、回診和基本資料，沒有網路時也能提醒你；不會進手機備份</small></div></li>
+          <li><i class="cp-dot"></i><div><b data-i18n="consent.dataPoint4Title">購買紀錄只留商品、時間和金額</b><small data-i18n="consent.dataPoint4Body">付款由手機的應用程式商店處理，沐寧不會經手你的卡號</small></div></li>
+        </ul>
+        <p class="consent-note" data-i18n="consent.dataNote">按「同意」之後才會開始蒐集和儲存。不同意的話，沐寧不會留下你的資料，也就沒辦法使用。</p>
+        <button type="button" class="consent-go" id="dataConsentAgree" data-i18n="consent.dataAgree">同意，開始使用</button>
+        <button type="button" class="consent-link" id="dataConsentDecline" data-i18n="consent.dataDecline">不同意</button>
+        <button type="button" class="consent-link" id="dataConsentDetail" data-i18n="consent.detail">先看完整隱私說明</button>
+      </div>
+      <div id="dataConsentDeclined" hidden>
+        <div class="mr-say"><img class="mr-face" src="avatars/ningning-face.webp" alt="" /><span data-i18n="consent.declinedTitle">你選了不同意</span></div>
+        <p class="consent-note" id="dataConsentDeclinedBody" data-i18n="consent.declinedBody">沐寧不會蒐集、也不會在這支手機存下你的資料，所以現在沒辦法使用。想好了，隨時可以回上一步按同意。</p>
+        <p class="consent-note" id="dataConsentDeclinedSignedIn" data-i18n="consent.declinedBodySignedIn" hidden>這支手機目前登入著帳號，也存有你之前的資料。要清掉的話，請按下面的「登出並清除這支手機的資料」；雲端的資料不會被刪除。</p>
+        <button type="button" class="consent-go" id="dataConsentBack" data-i18n="consent.declinedBack">回上一步</button>
+        <button type="button" class="consent-link" id="dataConsentSignOut" data-i18n="consent.declinedSignOut" hidden>登出並清除這支手機的資料</button>
+      </div>
+    </div>
+  </div>
   <div class="modal-mask" id="versionSheet">
     <div class="modal">
       <div class="modal-grab"></div>
@@ -1514,7 +1540,7 @@ setTimeout(function () {
   <script src="src/voice-audio-clock.js?v=20261126-v1073"></script><!-- 撥號前量聲音引擎時鐘＋分層救援（順序與量測；實際動作在 app.js） -->
   <script src="src/visit-summary-logo.js?v=20260730-brand"></script><!-- 就診摘要 PDF 的品牌標記（base64；離屏 webview 的 baseURL 是 nil，載不到外部檔） -->
   <script src="src/companion-face.js?v=20261028-front1"></script><!-- 扁平插畫寧寧（Rive 檔做好前的過渡版） -->
-  <script type="module" src="src/app.js?v=20261126-v1073"></script>
+  <script type="module" src="src/app.js?v=20261217-consent1-v1073"></script>
 
 <!-- MUNEA-MOOD-ENGINE -->
 <script>
