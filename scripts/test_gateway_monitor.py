@@ -634,6 +634,34 @@ class VoicePatrolTests(unittest.TestCase):
         self.assertTrue(probe.check()["fresh"])
         self.assertEqual(len(calls), 2)
 
+    def test_sends_the_derived_admin_credential_and_never_the_raw_admin_key(self) -> None:
+        """2026-12-17：自我檢查門改認總機管理鑰匙的衍生碼；舊通行碼有就一起帶（語音主機新舊版都接得住）。"""
+        seen: list[dict[str, str]] = []
+
+        def opener(request: object, *, timeout: float):
+            seen.append({name.lower(): value for name, value in request.header_items()})
+            return Response(self.OK_BODY)
+
+        expected = monitor.voice_selftest_auth_value("gateway-admin-secret")
+        self.assertRegex(expected, r"^[0-9a-f]{64}$")
+
+        probe = monitor.VoiceSelftestProbe(
+            "https://voice.test", admin_key="gateway-admin-secret", opener=opener, clock=lambda: 1000.0)
+        self.assertTrue(probe.check()["ok"])
+        self.assertEqual(seen[-1]["x-munea-selftest-auth"], expected)
+        self.assertNotIn("x-munea-selftest-key", seen[-1])  # 沒有舊通行碼就不帶舊標頭
+        self.assertNotIn("gateway-admin-secret", " ".join(seen[-1].values()))
+
+        both = monitor.VoiceSelftestProbe(
+            "https://voice.test", key="thin-door-key", admin_key="gateway-admin-secret",
+            opener=opener, clock=lambda: 1000.0)
+        self.assertTrue(both.check()["ok"])
+        self.assertEqual(seen[-1]["x-munea-selftest-auth"], expected)
+        self.assertEqual(seen[-1]["x-munea-selftest-key"], "thin-door-key")
+
+        with self.assertRaises(monitor.MonitorConfigError):
+            monitor.VoiceSelftestProbe("https://voice.test", key=" ", admin_key=" ")
+
     def test_one_failure_is_silent_and_rechecked_on_the_very_next_cycle(self) -> None:
         now = [1000.0]
         refused = self._http_error(503, b'{"ok":false,"error":"ClientError","detail":"connection refused"}')
@@ -751,6 +779,14 @@ class VoicePatrolTests(unittest.TestCase):
                 watcher, _interval = monitor.build_monitor_from_env()
                 self.assertEqual(watcher.voice_selftest.url, "https://voice.test/selftest/live?mode=light")
                 self.assertEqual(watcher.voice_selftest.interval_seconds, 900.0)
+            # 2026-12-17：只有總機管理鑰匙（沒有舊通行碼）也巡得了
+            env = {**base, "MUNEA_VOICE_SELFTEST_URL": "https://voice.test",
+                   "MUNEA_GATEWAY_ADMIN_KEY": "gateway-admin-secret"}
+            with mock.patch.dict(os.environ, env, clear=True):
+                watcher, _interval = monitor.build_monitor_from_env()
+                self.assertEqual(watcher.voice_selftest.auth,
+                                 monitor.voice_selftest_auth_value("gateway-admin-secret"))
+                self.assertEqual(watcher.voice_selftest.key, "")
 
 
 DEPLETED_DETAIL = (

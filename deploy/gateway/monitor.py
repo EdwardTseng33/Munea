@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import hashlib
+import hmac
 import json
 import math
 import os
@@ -52,6 +54,19 @@ UTILIZATION_THRESHOLD = 0.80
 DEFAULT_VOICE_SELFTEST_INTERVAL_SECONDS = 1800.0
 DEFAULT_VOICE_SELFTEST_TIMEOUT_SECONDS = 30.0
 VOICE_SELFTEST_ALERT_AFTER_FAILURES = 2
+# 2026-12-17：自我檢查門改認「由總機管理鑰匙算出來的衍生碼」（X-Munea-Selftest-Auth）。
+# App 內建的薄門通行碼不該再當伺服器之間的憑證（資安檢測 L3）。原鑰匙本身不送出去。
+# engine/live_voice_server.py 有同一行，兩邊要一致。
+VOICE_SELFTEST_AUTH_CONTEXT = b"munea-voice-selftest-v1"
+
+
+def voice_selftest_auth_value(admin_key: str) -> str:
+    admin_key = str(admin_key or "").strip()
+    if not admin_key:
+        return ""
+    return hmac.new(admin_key.encode("utf-8"), VOICE_SELFTEST_AUTH_CONTEXT, hashlib.sha256).hexdigest()
+
+
 # 2026-12-04：文字線巡邏——真的叫一次 Google 文字模型。
 # 當天中午預付額度用完約半小時，文字模型一律被拒（通話後的重點整理靜靜退回備援），
 # 語音線巡邏那段時間剛好兩次都過，所以完全沒有警報。
@@ -201,9 +216,10 @@ class GatewayClient:
         self.admin_key = admin_key.strip()
         self.timeout_seconds = timeout_seconds
         self.opener = opener
-        # STATUS 125 defense line 2: the same legacy universal key= that
-        # App/probe scripts already use against a worker's own /health
-        # (see scripts/voice_chain_probe.py, web/src/app.js MUNEA_APP_KEY).
+        # STATUS 125 defense line 2: the legacy universal key= that probe
+        # scripts use against a worker's own /health (see
+        # scripts/voice_chain_probe.py). Since 2026-12-17 the App bundle no
+        # longer ships this key; here it comes from the Secret Manager binding.
         # Optional and off by default -- unset means "do not probe worker
         # clocks", not "clocks are fine" (see PollResult.worker_clock_checks).
         self.worker_health_key = worker_health_key.strip()
@@ -366,7 +382,8 @@ class VoiceSelftestProbe:
         self,
         base_url: str,
         *,
-        key: str,
+        key: str = "",
+        admin_key: str = "",
         interval_seconds: float = DEFAULT_VOICE_SELFTEST_INTERVAL_SECONDS,
         timeout_seconds: float = DEFAULT_VOICE_SELFTEST_TIMEOUT_SECONDS,
         opener: Callable[..., object] = urllib.request.urlopen,
@@ -374,10 +391,14 @@ class VoiceSelftestProbe:
     ) -> None:
         if not base_url.strip():
             raise MonitorConfigError(f"{self.URL_ENV} is required for the {self.PATROL_NAME}")
-        if not key.strip():
-            raise MonitorConfigError(f"MUNEA_APP_KEY is required for the {self.PATROL_NAME}")
-        self.url = base_url.rstrip("/") + self.DOOR_PATH
+        # 新憑證＝總機管理鑰匙的衍生碼；舊憑證＝薄門通行碼（語音主機還沒換新版時靠它）。
+        # 兩個都有就兩個都帶，語音主機新舊版都接得住；舊通行碼停用時把 key 那條拿掉。
+        self.auth = voice_selftest_auth_value(admin_key)
         self.key = key.strip()
+        if not self.auth and not self.key:
+            raise MonitorConfigError(
+                f"MUNEA_GATEWAY_ADMIN_KEY (or the legacy MUNEA_APP_KEY) is required for the {self.PATROL_NAME}")
+        self.url = base_url.rstrip("/") + self.DOOR_PATH
         self.interval_seconds = interval_seconds
         self.timeout_seconds = timeout_seconds
         self.opener = opener
@@ -387,15 +408,15 @@ class VoiceSelftestProbe:
         self._failures = 0
 
     def _run(self) -> dict[str, object]:
-        request = urllib.request.Request(
-            self.url,
-            headers={
-                "Accept": "application/json",
-                "User-Agent": "munea-gateway-monitor/1",
-                "X-Munea-Selftest-Key": self.key,
-            },
-            method="GET",
-        )
+        headers = {
+            "Accept": "application/json",
+            "User-Agent": "munea-gateway-monitor/1",
+        }
+        if self.auth:
+            headers["X-Munea-Selftest-Auth"] = self.auth
+        if self.key:
+            headers["X-Munea-Selftest-Key"] = self.key
+        request = urllib.request.Request(self.url, headers=headers, method="GET")
         outcome: dict[str, object] = {"ok": False}
         try:
             try:
@@ -926,6 +947,7 @@ def build_monitor_from_env() -> tuple[GatewayMonitor, float]:
         voice_probe = VoiceSelftestProbe(
             voice_url,
             key=worker_health_key,
+            admin_key=os.environ.get("MUNEA_GATEWAY_ADMIN_KEY", ""),
             interval_seconds=_positive_float(
                 "MUNEA_VOICE_SELFTEST_INTERVAL_SECONDS",
                 os.environ.get(

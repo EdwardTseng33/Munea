@@ -971,8 +971,8 @@ async function muneaAuthHeaders(base = {}, options = {}) {
   }
   // 放在拿完憑證之後：這時同一個登入事件的其他處理都跑過了，建帳號若要做，已經在路上。
   if (options.accountWait !== false && headers.Authorization) await waitForAccountBootstrap(false);
-  // 薄門通行碼：管家腦雲端開門後靠它擋陌生流量（App 自動帶、用戶無感；本機沒設門=帶了也無妨）
-  try { if (typeof MUNEA_APP_KEY === 'string' && MUNEA_APP_KEY) headers['X-Munea-Key'] = MUNEA_APP_KEY; } catch (e) {}
+  // 2026-12-17（資安檢測 L3）：安裝包不再內建共用通行碼，這裡不再自動帶。
+  // 已登入的請求靠上面的登入憑證過雲端大門；沒登入只會打公開接口（BRAIN_GUEST_PATHS）。
   return headers;
 }
 // ── 資料使用同意（資安檢測 L3：4.1.2.1.1 蒐集前同意／4.1.2.1.2 可拒絕蒐集／4.1.2.3.1 儲存前同意／4.1.2.3.2 可拒絕儲存）──
@@ -3244,8 +3244,29 @@ function saveInterests(list) { try { localStorage.setItem('munea.interests', JSO
 // 架構：前端這支 → WebSocket 即時語音橋（engine/live_voice_server.py）。麥克風即時串流上去、聲音即時播回來、可打斷。
 // 連哪裡：localStorage['munea.liveVoiceUrl']，沒設就走正式雲端（台灣機房 · 7/9 Edward 拍板正式上線推進）。
 const LIVE_VOICE_URL_DEFAULT = 'wss://munea-voice-491603544409.asia-east1.run.app';
-// 薄門通行碼：App 自動帶、用戶無感；擋「拿到網址直接來撥」的陌生流量（本機引擎沒開門檢查、帶了也無妨）
-const MUNEA_APP_KEY = 'mnk_03d3a1545a3c5215b924c162c54e83f2ecd059e5';
+// 2026-12-17（資安檢測 L3 · 4.1.2.3.8）：安裝包裡不再有任何寫死的通行碼。
+// 正式通話一律用總機發的短效通話票（CallControl.active.call_token）。
+// 只有內部測舊的雲端臉／開發直連有門的測試機時，才從這台手機的本機設定讀一把開發用鑰匙；
+// 沒設就是空字串＝什麼都不帶。
+// 只收安全字元（英數、底線、連字號）；其他一律當作沒有——不讓手機本機設定裡的任意字串進到請求網址。
+function devAvatarKey() {
+  try {
+    const k = String(localStorage.getItem('munea.devAvatarKey') || '').trim();
+    return /^[A-Za-z0-9_-]{8,128}$/.test(k) ? k : '';
+  } catch (e) { return ''; }
+}
+// 臉主機只認首頁連線白名單裡的那幾種（與 index.html 的 connect-src 一致）＋本機開發；其他主機回空字串＝不連。
+const AVATAR_HOST_SUFFIXES = ['.run.app', '.glows.ai', '.proxy.runpod.net', '.modal.run'];
+function avatarHealthUrl(base) {
+  let u;
+  try { u = new URL(String(base || '')); } catch (e) { return ''; }
+  const host = u.hostname.toLowerCase();
+  const known = u.protocol === 'https:' && AVATAR_HOST_SUFFIXES.some(suffix => host.endsWith(suffix));
+  const local = u.protocol === 'http:' && (host === 'localhost' || host === '127.0.0.1');
+  if (!known && !local) return '';
+  const k = devAvatarKey();
+  return u.origin + u.pathname.replace(/\/$/, '') + '/health' + (k ? ('?key=' + encodeURIComponent(k)) : '');
+}
 const CALL_CONTROL_URL_DEFAULT = 'https://munea-call-control-fiu65jd4da-de.a.run.app';
 let _clientReleaseInfoPromise = null;
 async function clientReleaseInfo() {
@@ -3295,9 +3316,7 @@ const CallControl = {
       if (!token) throw new Error('authentication_required');
       return { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
     }
-    const headers = await muneaAuthHeaders({ 'Content-Type': 'application/json' });
-    delete headers['X-Munea-Key'];
-    return headers;
+    return muneaAuthHeaders({ 'Content-Type': 'application/json' });
   },
   async _fetch(endpoint, options = {}) {
     const send = async forceRefresh => fetch(endpoint, {
@@ -3501,7 +3520,8 @@ function preDialConnWarm(reason) {
     let n = 0;
     try {
       const a = getAvatarUrl();
-      if (a) { n++; fetch(a.replace(/\/$/, '') + '/health?key=' + encodeURIComponent(MUNEA_APP_KEY), { mode: 'cors', cache: 'no-store' }).catch(() => {}); }
+      const h = a ? avatarHealthUrl(a) : '';
+      if (h) { n++; fetch(h, { mode: 'cors', cache: 'no-store' }).catch(() => {}); }
     } catch (e) {}
     try {
       const v = getLiveVoiceUrl();
@@ -3735,7 +3755,8 @@ const Avatar = {
     this._waking = true; this.warm = false;
     const gen = ++this._wakeGen;
     const onChat = () => { const c = document.getElementById('chat'); return c && c.classList.contains('active'); };
-    const ping = () => fetch(u + '/health?key=' + encodeURIComponent(MUNEA_APP_KEY), { mode: 'cors' })
+    const healthUrl = avatarHealthUrl(u);   // 不在白名單的主機回空字串 → 不連、當作沒醒
+    const ping = () => (healthUrl ? fetch(healthUrl, { mode: 'cors' }) : Promise.resolve(null))
       .then(r => (r && r.ok) ? r.json() : null).catch(() => null);
     const poll = tries => {
       if (gen !== this._wakeGen) return;                 // 換角色/重進頁 → 舊輪作廢
@@ -3888,8 +3909,10 @@ const Avatar = {
         }
       } catch (e) {}
       const _leaseToken = CallControl.active && CallControl.active.call_token;
-      const _avatarAuth = _leaseToken ? ('token=' + encodeURIComponent(_leaseToken)) : ('key=' + encodeURIComponent(MUNEA_APP_KEY));
-      voiceCallMark('avatar_offer_requested', 'pass', { endpoint: u, authMode: _leaseToken ? 'call_token' : 'app_key' });
+      // 優先用這通的短效通話票；沒有票才看本機有沒有開發用鑰匙（devAvatarKey），都沒有就不帶。
+      const _devKey = _leaseToken ? '' : devAvatarKey();
+      const _avatarAuth = _leaseToken ? ('token=' + encodeURIComponent(_leaseToken)) : (_devKey ? ('key=' + encodeURIComponent(_devKey)) : '');
+      voiceCallMark('avatar_offer_requested', 'pass', { endpoint: u, authMode: _leaseToken ? 'call_token' : (_devKey ? 'dev_key' : 'none') });
       const r = await fetch(u + '/offer?' + _avatarAuth + _cq, { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ sdp: this.pc.localDescription.sdp, type: this.pc.localDescription.type }) });
       const a = await r.json();
@@ -5251,11 +5274,15 @@ const LiveVoice = {
       url += '&day_call=' + Math.max(0, this._openingDayCall || 0);
     } catch (e) {}
     // Production uses a short-lived token bound to this call's Voice+Avatar lease.
+    // 2026-12-17（資安檢測 L3）：以前沒有票就改帶內建通行碼，現在安裝包裡沒有那把碼了——
+    // 沒拿到通話票就不連（回 false，走跟「沒有語音網址」同一條既有的失敗路）。
+    // 唯一例外是開發直連（開發包＋bypassCallControl，連的是本機引擎）：不帶票，本機有設開發用鑰匙才帶。
     const _callToken = CallControl.active && CallControl.active.call_token;
-    url += (url.indexOf('?') >= 0 ? '&' : '?') + (_callToken
-      ? ('token=' + encodeURIComponent(_callToken))
-      : ('key=' + encodeURIComponent(MUNEA_APP_KEY)));
-    voiceCallMark('voice_socket_connecting', 'pass', { endpoint: url, authMode: _callToken ? 'call_token' : 'app_key' });
+    if (!_callToken && !usesDevelopmentDirectCall()) { voiceCallFail('voice_socket_connecting', 'call_token_missing'); return false; }
+    const _devVoiceKey = _callToken ? '' : devAvatarKey();
+    if (_callToken) url += (url.indexOf('?') >= 0 ? '&' : '?') + 'token=' + encodeURIComponent(_callToken);
+    else if (_devVoiceKey) url += (url.indexOf('?') >= 0 ? '&' : '?') + 'key=' + encodeURIComponent(_devVoiceKey);
+    voiceCallMark('voice_socket_connecting', 'pass', { endpoint: url, authMode: _callToken ? 'call_token' : (_devVoiceKey ? 'dev_key' : 'none') });
     this.on = true;
     this.ready = false;   // 伺服器真的接上腦（Gemini session 開好）才會回 ready
     // 這裡是「連線剛建立、還沒接通」的初始值——此時本來就還不該送聲音。
@@ -6653,6 +6680,7 @@ const ACCOUNT_SCOPE_KEEP_KEYS = new Set([
   'munea.avatarRelay',
   'munea.avatarUrl',
   'munea.remoteFace',
+  'munea.devAvatarKey',
   'munea.brainUrl',
   'munea.liveVoiceUrl',
   'munea.developmentFixtures.v1',

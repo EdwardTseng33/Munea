@@ -31,10 +31,12 @@ with mock.patch("google.genai.Client", return_value=_DummyClient()):
     import live_voice_server as v
 
 
-def _request(path, key=None, upgrade=None):
+def _request(path, key=None, upgrade=None, auth=None):
     headers = {}
     if key is not None:
         headers["X-Munea-Selftest-Key"] = key
+    if auth is not None:
+        headers["X-Munea-Selftest-Auth"] = auth
     if upgrade:
         headers["Upgrade"] = upgrade
     return SimpleNamespace(path=path, headers=headers)
@@ -101,6 +103,72 @@ class SelftestGateTests(unittest.TestCase):
             with mock.patch.dict(os.environ, {"MUNEA_APP_KEY": ""}):
                 return await v.process_request_with_selftest(None, _request("/selftest/live", key=""))
         self.assertEqual(asyncio.run(go()).status_code, 404)
+
+    # 2026-12-17：自我檢查門改認「總機管理鑰匙的衍生碼」；薄門通行碼只剩相容舊呼叫端。
+    def _call_with_env(self, request, env):
+        calls = []
+
+        async def runner(mode):
+            calls.append(mode)
+            return {"ok": True, "mode": mode}
+
+        async def go():
+            with mock.patch.object(v, "run_live_selftest", runner), \
+                    mock.patch.dict(os.environ, {"MUNEA_APP_KEY": "", "MUNEA_GATEWAY_ADMIN_KEY": "", **env}):
+                return await v.process_request_with_selftest(None, request)
+
+        return asyncio.run(go()), calls
+
+    def test_derived_admin_credential_opens_the_door_without_any_app_key(self):
+        env = {"MUNEA_GATEWAY_ADMIN_KEY": "gateway-admin-secret"}
+        good = v.selftest_auth_value("gateway-admin-secret")
+        self.assertRegex(good, r"^[0-9a-f]{64}$")
+        self.assertNotIn("gateway-admin-secret", good)  # 送出去的不是原鑰匙
+        response, calls = self._call_with_env(_request("/selftest/live", auth=good), env)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(calls, ["full"])
+
+        v._selftest_cache.clear()
+        for bad in ("", "wrong", "gateway-admin-secret", v.selftest_auth_value("another-secret")):
+            response, calls = self._call_with_env(_request("/selftest/live", auth=bad), env)
+            self.assertEqual(response.status_code, 404)
+            self.assertEqual(calls, [])
+
+    def test_derived_credential_is_closed_when_the_admin_key_is_not_configured(self):
+        self.assertEqual(v.selftest_auth_value(""), "")
+        self.assertEqual(v.selftest_auth_value(None), "")
+        response, calls = self._call_with_env(_request("/selftest/live", auth=v.selftest_auth_value("x")), {})
+        self.assertEqual(response.status_code, 404)
+        response, calls = self._call_with_env(_request("/selftest/live", auth=""), {})
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(calls, [])
+
+    def test_legacy_app_key_still_works_next_to_the_new_credential(self):
+        env = {"MUNEA_GATEWAY_ADMIN_KEY": "gateway-admin-secret", "MUNEA_APP_KEY": "right-key"}
+        response, calls = self._call_with_env(_request("/selftest/live", key="right-key"), env)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(calls, ["full"])
+        v._selftest_cache.clear()
+        # 巡邏主機兩個標頭一起帶：新的不對、舊的對 → 仍然過（語音主機先上新版、巡邏還沒換鑰匙時）
+        response, _ = self._call_with_env(_request("/selftest/live", key="right-key", auth="stale"), env)
+        self.assertEqual(response.status_code, 200)
+
+    def test_monitor_derives_the_same_credential(self):
+        import importlib.util
+        import sys
+        gateway_dir = Path(__file__).resolve().parents[1] / "deploy" / "gateway"
+        sys.path.insert(0, str(gateway_dir))
+        try:
+            spec = importlib.util.spec_from_file_location("gateway_monitor_for_selftest", gateway_dir / "monitor.py")
+            monitor = importlib.util.module_from_spec(spec)
+            sys.modules[spec.name] = monitor
+            spec.loader.exec_module(monitor)
+        finally:
+            sys.path.remove(str(gateway_dir))
+            sys.modules.pop("gateway_monitor_for_selftest", None)
+        self.assertEqual(monitor.VOICE_SELFTEST_AUTH_CONTEXT, v.SELFTEST_AUTH_CONTEXT)
+        self.assertEqual(monitor.voice_selftest_auth_value("gateway-admin-secret"),
+                         v.selftest_auth_value("gateway-admin-secret"))
 
     def test_pass_is_200_and_fail_is_503(self):
         response, calls = self._call(_request("/selftest/live", key="right-key"))
