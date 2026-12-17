@@ -975,3 +975,4 @@ require('./test-app-store-localizations.js');
 require('./test-in-app-purchase-localizations.js');
 require('./test-i18n-release-readiness.js');
 require('./test-l3-app-hardening.js');
+require('./test-l3-system-log-guard.js');

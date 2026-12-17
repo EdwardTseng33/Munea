@@ -215,6 +215,7 @@ class FakeSupabase:
         self.revoked_sessions = set()
         self.requests = []          # (方法, 路徑, 查詢, 內容) 方便測試檢查
         self.auth_lookups = 0
+        self.auth_outage = False    # True＝登入服務掛了（回 503），用來驗伺服器是不是「驗不了就不放行」
         self.httpd = None
         self.url = ""
 
@@ -245,6 +246,8 @@ class FakeSupabase:
     def _auth_user(self, bearer):
         with self.lock:
             self.auth_lookups += 1
+            if self.auth_outage:
+                return 503, {"code": 503, "msg": "auth service unavailable"}
             entry = self.tokens.get(bearer)
             if not entry:
                 return 401, {"code": 401, "error_code": "bad_jwt", "msg": "invalid JWT"}
