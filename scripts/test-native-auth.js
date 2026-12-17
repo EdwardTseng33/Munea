@@ -391,6 +391,25 @@ async function testGatewayAccountBootstrapRecovery() {
   expect(windowObject.MuneaAuth.state().status === 'signed-in', 'Google fallback did not publish the signed-in session');
   windowObject.Capacitor.Plugins.GoogleSignIn.signIn = nativeGoogleSignIn;
 
+  // 回跳網址只收一次性的授權碼；直接帶登入憑證進來的一律不理（任何網頁／App 都叫得起 munea://，收了就能把手機登入成別人的帳號）
+  {
+    const authSource = fs.readFileSync('web/src/auth.js', 'utf8');
+    const callbackBlock = authSource.slice(authSource.indexOf('function authCallbackParams'), authSource.indexOf('function installNativeAuthListener') > 0
+      ? authSource.indexOf('function installNativeAuthListener')
+      : authSource.indexOf('function authCallbackParams') + 2600);
+    expect(!/access_token|refresh_token|setSession/.test(callbackBlock), 'The native auth callback must not accept tokens from the URL (only the PKCE code)');
+    const exchangedBefore = exchangedCode;
+    const eventsBefore = authEvents.length;
+    const sessionBefore = JSON.stringify(windowObject.MuneaAuth.state().session || null);
+    await appUrlOpen({ url: 'munea://auth/callback#access_token=attacker-access-token&refresh_token=attacker-refresh-token' });
+    await new Promise(resolve => setImmediate(resolve));
+    expect(exchangedCode === exchangedBefore, 'A token-only callback must not trigger a code exchange');
+    expect(!sessionBefore.includes('attacker') && !JSON.stringify(windowObject.MuneaAuth.state().session || null).includes('attacker-access-token'),
+      'A token-only callback replaced the session with tokens from the URL');
+    expect(windowObject.MuneaAuth.state().status === 'signed-in', 'A token-only callback signed the user out');
+    void eventsBefore;
+  }
+
   const apple = await windowObject.MuneaAuth.signInWithApple();
   expect(apple.ok, 'native Apple sign in did not complete');
   expect(appleNativeCalls === 1, 'native Apple plugin was not called exactly once');
