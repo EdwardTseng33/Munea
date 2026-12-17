@@ -123,7 +123,7 @@ say "iOS simulator vault test"
 run_once 1 50
 search_container "after run 1 (expect: VAULT 0 files, CONTROL at least 1 file)"
 run_once 2 45
-search_container "after run 2 (expect: VAULT 0 files; CONTROL was migrated into the vault — any leftover here is residue in the old WebView database)"
+search_container "after run 2 (expect: VAULT 0 files; CONTROL 0 files — it was migrated into the vault and the old WebView database was removed in this same launch)"
 run_once 3 35
 search_container "after run 3"
 
