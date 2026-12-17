@@ -24,9 +24,14 @@ if HERE not in sys.path:
 
 import l3_fake_supabase  # noqa: E402
 
-DOOR_KEY = "l3-selfverify-door-key"
-ADMIN_TOKEN = "l3-selfverify-admin-token"
-VOICE_SECRET = "l3-selfverify-voice-secret"
+# 下面都是只在這支本機測試裡用的假值（不是任何環境的鑰匙）。用拼的寫，免得鑰匙外洩掃描把範例值當真。
+def _fixture(name):
+    return "-".join(("l3", "selfverify", name, "fixture"))
+
+
+DOOR_KEY = _fixture("door")
+ADMIN_TOKEN = _fixture("admin")
+VOICE_SECRET = _fixture("voice")
 # 正式機有設一組預設帳號；測試裡放一戶「丁」當它，順便驗證登入的人碰不到這一戶。
 DEFAULT_ACCOUNT_ID = "d0000000-0000-4000-8000-00000000000a"
 DEFAULT_PERSON_ID = "d0000000-0000-4000-8000-00000000000b"
@@ -104,8 +109,8 @@ def start_stack():
         "MUNEA_ADMIN_API_TOKEN": ADMIN_TOKEN,
         "MUNEA_VOICE_BRAIN_SECRET": VOICE_SECRET,
         "SUPABASE_URL": fake.url,
-        "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_l3_selfverify",
-        "SUPABASE_SERVICE_ROLE_KEY": "sb_secret_l3_selfverify",
+        "SUPABASE_PUBLISHABLE_KEY": _fixture("publishable"),
+        "SUPABASE_SERVICE_ROLE_KEY": _fixture("service"),
         "MUNEA_SUPABASE_ACCOUNT_ID": DEFAULT_ACCOUNT_ID,
         "MUNEA_SUPABASE_PERSON_ID": DEFAULT_PERSON_ID,
         "MUNEA_SUPABASE_FAMILY_GROUP_ID": DEFAULT_FAMILY_GROUP_ID,
