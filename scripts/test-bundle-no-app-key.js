@@ -135,8 +135,8 @@ assert(/if \(!_callToken && !usesDevelopmentDirectCall\(\)\) \{ voiceCallFail\('
 assert(/const _avatarAuth = _leaseToken \? \('token=' \+ encodeURIComponent\(_leaseToken\)\)/.test(app),
   '雲端臉 /offer 要優先用短效通話票');
 // 擬真人臉整套只關不拆：三段結構要還在（預熱、喚醒、/offer）。
-assert(/fetch\(avatarHealthUrl\(a\), \{ mode: 'cors', cache: 'no-store' \}\)/.test(app), '撥號前暖身的雲端臉預熱被拆掉了（只能換鑰匙來源，結構要留）');
-assert(/const ping = \(\) => fetch\(avatarHealthUrl\(u\), \{ mode: 'cors' \}\)/.test(app), 'Avatar.wake 的雲端臉喚醒被拆掉了（只能換鑰匙來源，結構要留）');
+assert(/const h = a \? avatarHealthUrl\(a\) : '';\s*if \(h\) \{ n\+\+; fetch\(h, \{ mode: 'cors', cache: 'no-store' \}\)/.test(app), '撥號前暖身的雲端臉預熱被拆掉了（只能換鑰匙來源，結構要留）');
+assert(/const healthUrl = avatarHealthUrl\(u\);/.test(app) && /const ping = \(\) => \(healthUrl \? fetch\(healthUrl, \{ mode: 'cors' \}\) : Promise\.resolve\(null\)\)/.test(app), 'Avatar.wake 的雲端臉喚醒被拆掉了（只能換鑰匙來源，結構要留）');
 assert(/fetch\(u \+ '\/offer\?' \+ _avatarAuth \+ _cq/.test(app), '雲端臉 /offer 被拆掉了（只能換鑰匙來源，結構要留）');
 
 console.log(`PASS 安裝包不含寫死的通行碼：掃了 ${bundled.length} 個會進安裝包的網頁檔、${nativeFiles.length} 個原生檔、${outside.length} 個不進安裝包的工具頁`);
