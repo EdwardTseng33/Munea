@@ -550,17 +550,20 @@ def main():
             cipher = '、'.join(k for k, _ in g['cipher'].most_common())
             phases = '、'.join(PHASE_LABELS.get(p, p) for p in g['phases'])
             is_name = not re.match(r'^[0-9a-f:.]+$', label)
-            cspv = csp_verdict(label, csp) if is_name and g['enc'] else ''
+            base = re.sub(r'（同一 IP.*$', '', label)   # 沒有名字資訊、依 IP 反推時，標籤後面帶了說明
+            cspv = csp_verdict(base, csp) if is_name and g['enc'] is not False else ''
             offered = tls_name(g['offered_min']) if g['offered_min'] else '—'
-            decl = declared_verdict(label) if is_name else '（只有 IP、沒有名字）'
-            purpose = purposes.get(label, '')
+            decl = declared_verdict(base) if is_name else '（只有 IP、沒有名字）'
+            purpose = purposes.get(base, '')
+            if base != label:
+                purpose = (purpose + '；' if purpose else '') + '握手裡沒有名字，依 IP 反推'
             rows.append((label, purpose or '—', '%s／%d' % (kind, port), tls or '—', cipher or '—', offered, g['n'], phases, cspv or '—', decl))
             csv_rows.append({'host': label, 'purpose': purpose, 'port': port, 'kind': kind, 'tls_versions': tls, 'ciphers': cipher,
                              'connections': g['n'], 'bytes': g['bytes'], 'remote_ips': ' '.join(sorted(g['ips'])),
                              'phases': phases, 'csp_allowlist': cspv, 'declared_item20': decl,
                              'client_min_tls_offered': tls_name(g['offered_min']) if g['offered_min'] else ''})
             if is_name:
-                app_hosts_seen.add(label)
+                app_hosts_seen.add(base)
             if g['enc'] is False and not kind.startswith('區網'):
                 plaintext.append((label, port, kind, g['n']))
             out_json['app_hosts'].append(csv_rows[-1])

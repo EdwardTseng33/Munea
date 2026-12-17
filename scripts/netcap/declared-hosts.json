@@ -53,7 +53,7 @@
     "fonts.gstatic.com": "Google 字型檔",
     "api.open-meteo.com": "首頁天氣",
     "geocoding-api.open-meteo.com": "縣市名稱轉座標（天氣用）",
-    "content-autofill.googleapis.com": "App 的程式沒有這個網址；推定是系統 WebView 元件（Chromium）的表單自動填入查詢",
-    "firebaselogging.googleapis.com": "App 的程式沒有這個網址；推定是系統 WebView／Google 元件的使用統計回報"
+    "content-autofill.googleapis.com": "系統 WebView 元件（Chromium）的表單自動填入查詢；安裝檔裡沒有這個網址",
+    "firebaselogging.googleapis.com": "Google 元件的運作紀錄回報（安裝檔內含 Google datatransport 元件，隨 Google Play 付款元件帶入）"
   }
 }

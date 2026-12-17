@@ -9,7 +9,7 @@
 #   2. 裝 App、查出它的系統帳號編號（UID），在模擬器裡加規則：凡是這個 UID 開的連線都做記號，
 #      有記號的封包另外抄一份到 app-uid.pcap ——這份就是「確定是 App 發出的」
 #   3. 跑既有的流程腳本（開 App → 聊聊 → 按通話），再補走：開場介紹卡、聊聊前說明卡、其餘分頁；
-#      未登入那段另外按一次「登入 → 使用 Google 登入」，只開到 Google 的登入頁為止、不輸入帳密
+#      未登入那段按通話會跳登入卡，按一次「使用 Google 登入」，只開到 Google 的登入頁為止、不輸入帳密
 #   4. 收檔：兩份封包、每一步的時間、截圖、系統的 UID 流量統計
 #
 # 分析在 pcap-host-summary.py，不在這裡。這支只負責「錄」。
@@ -208,9 +208,36 @@ for n in ET.parse(sys.argv[1]).getroot().iter('node'):
 print('通話畫面停留後畫面上的字\t' + '｜'.join(texts[:14]).replace('\t', ' ') + '\tshots/24-call-hold.png')
 PY
 
+if [ "$SEGMENT" = "guest" ]; then
+  # 未登入按通話，App 會跳「登入 Munea」卡。按「使用 Google 登入」會交給系統瀏覽器開 Google 的登入頁
+  # ——只開到登入頁為止，不輸入任何帳號密碼。
+  mark signin "登入卡按「使用 Google 登入」（只開到 Google 登入頁，不輸入帳密）"
+  if visit "41-google" "使用 Google 登入,Continue with Google" 5 "登入卡按「使用 Google 登入」"; then
+    # 模擬器上的瀏覽器第一次開會先問要不要登入瀏覽器，按掉才會真的去載入登入頁
+    for i in 1 2; do
+      tap "43-browser-first-run-$i" "Use without an account,Accept & continue,No thanks,No, thanks,Got it,不用了,接受並繼續" 6 || break
+      sleep 4
+    done
+    sleep 12
+    shot "44-google-sign-in-page"
+    gsh dumpsys activity activities | grep -E "topResumedActivity|ResumedActivity:" | head -2 > "$OUT/shots/44-foreground.txt"
+    gsh uiautomator dump /sdcard/netcap-ui.xml >/dev/null; adb pull /sdcard/netcap-ui.xml "$OUT/shots/44-google-sign-in-page.xml" >/dev/null 2>&1 || true
+    step "系統瀏覽器開 Google 登入頁" "看截圖（前景程式記在 shots/44-foreground.txt）" "shots/44-google-sign-in-page.png"
+    adb shell input keyevent KEYCODE_BACK >/dev/null 2>&1 || true
+    sleep 2
+    adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
+    sleep 5
+    shot "45-back-in-app"
+  fi
+  tap "46-close-sign-in-card" "關閉,Close" 6 || true
+  sleep 2
+fi
+
 mark tabs "結束通話、回首頁，其餘分頁各點一次：首頁、狀態、家人、設定"
-tap "25-end-call" "開始或結束通話,Start or end call" 8 || true
-sleep 2
+if [ "$SEGMENT" != "guest" ]; then
+  tap "25-end-call" "開始或結束通話,Start or end call" 8 || true
+  sleep 2
+fi
 tap "26-close-chat" "關閉聊聊並返回首頁,Close conversation and return home" 8 || adb shell input keyevent KEYCODE_BACK >/dev/null 2>&1 || true
 sleep 3
 shot "26-after-close-chat"
@@ -218,31 +245,6 @@ visit "31-tab-home" "首頁,Home" 12 "點「首頁」分頁" || true
 visit "32-tab-status" "狀態,Status" 10 "點「狀態」分頁" || true
 visit "33-tab-family" "家人,Family" 10 "點「家人」分頁" || true
 visit "34-tab-settings" "設定,Settings" 10 "點「設定」分頁" || true
-
-if [ "$SEGMENT" = "guest" ]; then
-  # 未登入才有「登入」鈕。按下去會交給系統瀏覽器開 Google 的登入頁——只開到登入頁為止，不輸入任何帳號密碼。
-  mark signin "設定頁按「登入」→「使用 Google 登入」（只開到 Google 登入頁，不輸入帳密）"
-  if visit "41-sign-in" "登入,Sign in" 4 "設定頁按「登入」"; then
-    if visit "42-google" "使用 Google 登入,Continue with Google" 15 "按「使用 Google 登入」"; then
-      # 模擬器上的瀏覽器第一次開會先問要不要登入瀏覽器，按掉才會真的去載入登入頁
-      for i in 1 2; do
-        tap "43-browser-first-run-$i" "Use without an account,Accept & continue,No thanks,No, thanks,Got it,不用了,接受並繼續" 6 || break
-        sleep 4
-      done
-      sleep 12
-      shot "44-google-sign-in-page"
-      gsh dumpsys activity activities | grep -E "topResumedActivity|ResumedActivity:" | head -2 > "$OUT/shots/44-foreground.txt"
-      step "系統瀏覽器開 Google 登入頁" "看截圖（前景程式記在 shots/44-foreground.txt）" "shots/44-google-sign-in-page.png"
-    fi
-    adb shell input keyevent KEYCODE_BACK >/dev/null 2>&1 || true
-    sleep 1
-    adb shell input keyevent KEYCODE_BACK >/dev/null 2>&1 || true
-    sleep 1
-    adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
-    sleep 5
-    shot "45-back-in-app"
-  fi
-fi
 
 mark idle_end "停手，放著 20 秒收尾"
 sleep 20

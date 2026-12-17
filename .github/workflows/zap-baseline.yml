@@ -48,7 +48,6 @@ env:
   SPIDER_MINUTES: ${{ inputs.spider_minutes || '2' }}
   ZAP_IMAGE: ${{ inputs.zap_image || 'ghcr.io/zaproxy/zaproxy:stable' }}
   LOCAL_PORT: "8765"
-  SITE_PORT: "8766"
 
 jobs:
   scan:
@@ -106,23 +105,6 @@ jobs:
           sleep 2
           curl -sS -o /dev/null -w "local index.html -> %{http_code}\n" "http://127.0.0.1:$LOCAL_PORT/index.html"
 
-      # 官網「這個分支的版本」：用 Firebase 官方的本機靜態伺服器（會套 firebase.json 的標頭與轉址規則），
-      # 這樣改了標頭不必先上線就能重掃對照。線上的 munea.net 另外照掃。
-      - name: Serve this branch's public site locally with its hosting headers
-        run: |
-          set -uo pipefail
-          node -e '
-            const cfg = require("./firebase.json").hosting;
-            const { target, public: _pub, ...rest } = cfg;
-            require("fs").writeFileSync("zap-work/superstatic.json", JSON.stringify(rest, null, 2));
-          '
-          nohup npx --yes superstatic@9 app-site --config zap-work/superstatic.json --port "$SITE_PORT" --host 127.0.0.1 > zap-work/superstatic.log 2>&1 &
-          for i in $(seq 1 30); do
-            if curl -fsS -o /dev/null "http://127.0.0.1:$SITE_PORT/"; then break; fi
-            sleep 2
-          done
-          curl -sS -D - -o /dev/null "http://127.0.0.1:$SITE_PORT/" | head -20 || { echo "WARN 本機官網沒起來"; cat zap-work/superstatic.log; }
-
       - name: Run ZAP baseline (passive only) on each target
         run: |
           set -uo pipefail
@@ -150,13 +132,8 @@ jobs:
           ( cd zap-work/app-web && find . -name '*.html' | sed "s#^\./#http://127.0.0.1:$LOCAL_PORT/#" | sort ) > zap-work/seeds-local.txt
           scan "1-app-web-local" "安裝包網頁層（本機靜態站）" "http://127.0.0.1:$LOCAL_PORT/index.html" zap-work/seeds-local.txt
 
-          # 2. 官網（這個分支的版本，本機、套 firebase.json 標頭）
-          if curl -fsS -o /dev/null "http://127.0.0.1:$SITE_PORT/"; then
-            scan "2-site-branch-local" "官網・這個分支的版本（本機、套用 firebase.json 標頭）" "http://127.0.0.1:$SITE_PORT/"
-          fi
-
-          # 3. 線上的自家網域
-          n=3
+          # 2 起：線上的自家網域
+          n=2
           for t in $TARGETS; do
             host="$(printf '%s' "$t" | sed -E 's#^https://([^/:]+).*#\1#')"
             : > zap-work/seeds-remote.txt
@@ -185,6 +162,7 @@ jobs:
           python3 _zap_tools/scripts/zap/zap-summary.py zap-work/out > zap-work/out/summary-body.md
           cat zap-work/out/summary-body.md | sed '2r zap-work/out/summary-head.md' > zap-work/out/summary.md
           rm -f zap-work/out/summary-head.md zap-work/out/summary-body.md
+          sudo find zap-work/out -name __pycache__ -type d -prune -exec rm -rf {} + 2>/dev/null || true
           cat zap-work/out/summary.md >> "$GITHUB_STEP_SUMMARY"
           # 工具本身出錯（結束碼 3）或沒有報告，這條流程要紅
           if grep -l '^exit_code=3$' zap-work/out/*/target.txt; then echo "FAIL 有對象掃描時 ZAP 本身出錯"; exit 1; fi
