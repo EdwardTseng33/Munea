@@ -6,7 +6,7 @@ Android 打包時用 android/app/build.gradle 的 ignoreAssetsPattern 把後台�
 規則寫法（Android 打包工具的）：用冒號分隔；`<dir>名字` 只比資料夾、`<file>名字` 只比檔案；
 開頭的 `!` 只是「不要印警告」；名字裡的 `*` 是萬用字元；比的是檔名本身、不分大小寫。
 
-用法：python3 scripts/zap/build-app-web-copy.py <輸出資料夾>
+用法（在程式庫根目錄）：python3 scripts/zap/build-app-web-copy.py <輸出資料夾>
 """
 import fnmatch
 import os
@@ -14,7 +14,8 @@ import re
 import shutil
 import sys
 
-ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')
+# 在要掃的那個版本的程式庫根目錄執行（工具本身可能放在別的資料夾）
+ROOT = os.getcwd()
 GRADLE = os.path.join(ROOT, 'android', 'app', 'build.gradle')
 WEB = os.path.join(ROOT, 'web')
 
