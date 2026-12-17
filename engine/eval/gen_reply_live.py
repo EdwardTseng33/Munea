@@ -102,15 +102,16 @@ async def run_call(case, person_id, replies):
     # 31 照舊走開發者鑰匙。考卷考的必須是「同一顆引擎」，不能自己另開一條。
     client = lv._make_client(api_key)
     async with client.aio.live.connect(model=lv.MODEL, config=cfg) as session:
-        for line in case["turns"]:
-            sent_at = time.monotonic()
-            await session.send_client_content(
-                turns=types.Content(role="user", parts=[types.Part(text=line)]),
-                turn_complete=True)
-            parts, first_audio_ms, tool_calls = [], None, []
+        import live_lookup as _lookup
+        _server_lookup = lv.server_lookup_enabled()
+        _prev_lookup = None   # (上次問題, 上次結果, 時間)
+
+        async def _read_turn(tool_calls, on_first_output=None):
+            """收一輪到 turn_complete。回傳 (字幕, 第一聲到達的時間點或 None)。"""
+            parts, first_at, fired = [], None, False
             async for msg in session.receive():
-                if msg.data and first_audio_ms is None:
-                    first_audio_ms = int((time.monotonic() - sent_at) * 1000)
+                if msg.data and first_at is None:
+                    first_at = time.monotonic()
                 if msg.tool_call and msg.tool_call.function_calls:
                     # 正式機開著即時查詢／設提醒時，她這輪可能會伸手要工具。考卷不接真工具
                     # （會把外部查詢的快慢混進成績），但一定要回一句，不然她會一直等、整通卡死。
@@ -132,7 +133,15 @@ async def run_call(case, person_id, replies):
                     continue
                 content = msg.server_content
                 if not content:
+                    if msg.data and on_first_output and not fired:
+                        fired = True
+                        await on_first_output()
                     continue
+                if on_first_output and not fired and (
+                    msg.data or (content.output_transcription and content.output_transcription.text)
+                ):
+                    fired = True
+                    await on_first_output()
                 if content.output_transcription and content.output_transcription.text:
                     # 2026-08-18：考卷要看到的，必須跟長輩真正看到的一樣。
                     # 正式線的字幕出口會先過 localization.display_text（簡體轉台灣繁體、
@@ -143,9 +152,64 @@ async def run_call(case, person_id, replies):
                         content.output_transcription.text, _caption_locale))
                 if content.turn_complete:
                     break
+            return "".join(parts).strip(), first_at
+
+        for line in case["turns"]:
+            sent_at = time.monotonic()
+            tool_calls = []
+            # 2026-12-04 系統代查：跟正式線同一套判斷——這句要查，就先讓她只說「我查一下」、
+            # 伺服器查好再塞給她講。考卷不走這條，新聞／店家題考到的就是「沒有查詢能力的她」。
+            category = None
+            if _server_lookup:
+                recent = bool(_prev_lookup and time.monotonic() - _prev_lookup[2] < 180)
+                category = _lookup.detect_lookup_intent(line, _caption_locale, recent_lookup=recent)
+            await session.send_client_content(
+                turns=types.Content(role="user", parts=[types.Part(text=line)]),
+                turn_complete=True)
+            if not category:
+                reply, first_at = await _read_turn(tool_calls)
+            else:
+                previous = (
+                    (_prev_lookup[0], _prev_lookup[1])
+                    if (_prev_lookup and category in (
+                        _lookup.CUE_CATEGORY_FOLLOWUP, _lookup.CUE_CATEGORY_DEEPER)) else None
+                )
+                query = _lookup.server_query(
+                    line, category, lv._today_label(_caption_locale), previous, _caption_locale)
+                lookup_task = asyncio.ensure_future(lv.search_current_information(
+                    client, query,
+                    "".join(str((fixture.get("person_profile") or {}).get(k) or "")
+                            for k in ("county", "district")) or None,
+                    locale=_caption_locale, models=lv._server_lookup_models()))
+
+                async def _send_hold_cue():
+                    await session.send_client_content(
+                        turns=types.Content(role="user", parts=[types.Part(
+                            text=_lookup.hold_cue(_caption_locale))]),
+                        turn_complete=True)
+
+                # 原本那段（被打斷、正式線不播）丟掉；接著是「我查一下」那一輪。
+                await _read_turn(tool_calls, on_first_output=_send_hold_cue)
+                filler, first_at = await _read_turn(tool_calls)
+                try:
+                    result = await lookup_task
+                    injection = _lookup.result_injection(result["text"], _caption_locale)
+                    _prev_lookup = (
+                        previous[0] if (previous and category == _lookup.CUE_CATEGORY_FOLLOWUP) else line,
+                        result["text"], time.monotonic())
+                    tool_calls.append({"name": "server_lookup", "result": "ok",
+                                       "sources": result["sources"]})
+                except Exception as exc:
+                    injection = _lookup.failure_injection(_caption_locale)
+                    tool_calls.append({"name": "server_lookup", "result": type(exc).__name__})
+                await session.send_client_content(
+                    turns=types.Content(role="user", parts=[types.Part(text=injection)]),
+                    turn_complete=True)
+                answer, _ = await _read_turn(tool_calls)
+                reply = (filler + answer).strip()
             replies.append({
-                "reply": "".join(parts).strip(),
-                "firstAudioMs": first_audio_ms,
+                "reply": reply,
+                "firstAudioMs": int((first_at - sent_at) * 1000) if first_at else None,
                 "replyDoneMs": int((time.monotonic() - sent_at) * 1000),
                 "toolCalls": tool_calls,
             })

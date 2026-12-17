@@ -396,6 +396,9 @@
       "requiredKeys": [
         "purchase.topUpTitle",
         "purchase.buyCredits",
+        "purchase.confirmTitle",
+        "purchase.confirmBody",
+        "purchase.receiptTitle",
         "purchase.restore",
         "credits.exhaustedTitle",
         "credits.exhaustedBody",
@@ -406,12 +409,15 @@
     {
       "state": "reader:subscription",
       "keyPrefixes": [
+        "purchaseHistory.",
         "subscription."
       ],
       "requiredKeys": [
         "subscription.title",
         "subscription.currentPlanCta",
         "subscription.confirmFacts",
+        "subscription.confirmRenewMonthly",
+        "subscription.confirmRenewYearly",
         "subscription.monthlyCreditsNote",
         "subscription.freeCreditsLeft",
         "subscription.freePlanNote",

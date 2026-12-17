@@ -242,10 +242,14 @@ const Face = {
   iceServers(forceRelay){
     const list = [
       { urls: 'stun:stun.l.google.com:19302' },
-      { urls: ['turn:34.81.102.52:3478?transport=udp','turn:34.81.102.52:3478?transport=tcp'], username:'muneaturn', credential:'munea-turn-a7k2q' },
-      { urls: ['turn:openrelay.metered.ca:80','turn:openrelay.metered.ca:443','turn:openrelay.metered.ca:443?transport=tcp'], username:'openrelayproject', credential:'openrelayproject' },
     ];
-    return forceRelay ? list.slice(1) : list;
+    // 2026-12-02（資安檢測 F1）：中繼站帳密不寫在頁面裡。要測中繼就先在這台瀏覽器設
+    // localStorage munea.turnUser / munea.turnCredential（開發用測試頁，不進 App 包）。
+    try {
+      const u = localStorage.getItem('munea.turnUser'), c = localStorage.getItem('munea.turnCredential');
+      if (u && c) list.push({ urls: ['turn:34.81.102.52:3478?transport=udp','turn:34.81.102.52:3478?transport=tcp'], username: u, credential: c });
+    } catch (e) {}
+    return forceRelay && list.length > 1 ? list.slice(1) : list;
   },
   async waitConnected(pc, timeoutMs){
     if (pc.connectionState === 'connected') return true;

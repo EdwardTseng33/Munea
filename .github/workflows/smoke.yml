@@ -79,6 +79,28 @@ jobs:
             "[error] Guardian crisis safety gate failed and blocks this run." >> $env:GITHUB_STEP_SUMMARY
           }
 
+      # 2026-12-02：送測前加固的守門（帳密不進程式、登入套件內容沒被動、外來文字先跳脫、
+      # 語系值不碰資料夾外的檔、回應都帶安全標頭、介面檢查都有掛進上線前測試）。
+      # 這幾支原本只在本機的上線前測試才跑；放進每張合併單的自動檢查，改壞當下就擋。
+      - name: Run hardening guards
+        id: hardening-guards
+        shell: bash
+        env:
+          GEMINI_API_KEY: smoke-test-key
+          MUNEA_SKIP_ENV_LOCAL: "1"
+          PYTHONIOENCODING: "utf-8"
+          PYTHONUTF8: "1"
+        run: |
+          set -euo pipefail
+          node scripts/test-app-no-embedded-credentials.js
+          node scripts/test-auth-sdk-vendored.js
+          node scripts/test-family-names-escaped.js
+          node scripts/test-app-html-escaping.js
+          node scripts/test-app-csp.js
+          node scripts/test-launch-covers-ui-contracts.js
+          python engine/test_admin_security_headers.py
+          python engine/test_locale_path_safety.py
+
       - name: Run static smoke
         id: static-smoke
         env:
@@ -185,11 +207,67 @@ jobs:
             "[error] Auth gate smoke failed and blocks this run." >> $env:GITHUB_STEP_SUMMARY
           }
 
+  # 2026-12-08：「上線前整套測試」（npm run test:launch，約 150 條）以前只在本機、有人記得才跑，
+  # 沒有任何自動流程在跑——測試全綠不代表合併單沒改壞。這裡接進每張合併單。
+  # 單獨一個工作：跑得久（本機約 6 分鐘），不拖慢上面兩個；跟本機同樣用 Windows。
+  launch-tests:
+    name: Windows launch test suite
+    runs-on: windows-latest
+    timeout-minutes: 30
+
+    steps:
+      # Windows 雲端機器預設會把換行換成 CRLF，幾支比對原始碼字串的測試就對不上（本機都是 LF）。
+      - name: Keep LF line endings
+        run: git config --global core.autocrlf false
+
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          # 部署把關的測試要看前一版（HEAD~1），只抓最新一筆會讓它紅。
+          fetch-depth: 50
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Install Python dependencies
+        shell: bash
+        run: |
+          python -m pip install -r engine/requirements.txt
+          python -m pip install -r deploy/gateway/requirements.txt
+          python -m pip install numpy aiohttp pglast httpx
+
+      - name: Run launch test suite
+        shell: bash
+        env:
+          GEMINI_API_KEY: smoke-test-key
+          MUNEA_SKIP_ENV_LOCAL: "1"
+          # 同一組測試會臨時造一筆存檔當替身，雲端機器沒有設定作者會造不出來。
+          GIT_AUTHOR_NAME: "ci"
+          GIT_AUTHOR_EMAIL: "ci@example.invalid"
+          GIT_COMMITTER_NAME: "ci"
+          GIT_COMMITTER_EMAIL: "ci@example.invalid"
+          PYTHONIOENCODING: "utf-8"
+          PYTHONUTF8: "1"
+        run: npm run test:launch
+
   notify-main-failure:
     name: Notify Slack when main checks need attention
     needs:
       - smoke-no-api
       - auth-gate
+      - launch-tests
     if: >-
       ${{
         always() &&
@@ -200,7 +278,8 @@ jobs:
           needs['smoke-no-api'].outputs['supabase-doctor-outcome'] != 'success' ||
           needs['smoke-no-api'].outputs['release-consistency-outcome'] != 'success' ||
           needs['smoke-no-api'].outputs['guardian-crisis-outcome'] != 'success' ||
-          needs['auth-gate'].outputs['auth-gate-outcome'] != 'success'
+          needs['auth-gate'].outputs['auth-gate-outcome'] != 'success' ||
+          needs['launch-tests'].result == 'failure'
         )
       }}
     runs-on: ubuntu-latest
@@ -215,6 +294,7 @@ jobs:
           RELEASE_CONSISTENCY: ${{ needs['smoke-no-api'].outputs['release-consistency-outcome'] }}
           GUARDIAN_CRISIS: ${{ needs['smoke-no-api'].outputs['guardian-crisis-outcome'] }}
           AUTH_GATE: ${{ needs['auth-gate'].outputs['auth-gate-outcome'] }}
+          LAUNCH_TESTS: ${{ needs['launch-tests'].result }}
           RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           python - <<'PY'
@@ -233,6 +313,7 @@ jobs:
               f"Release consistency: {os.environ['RELEASE_CONSISTENCY']}",
               f"Guardian crisis gate: {os.environ['GUARDIAN_CRISIS']}",
               f"Auth gate: {os.environ['AUTH_GATE']}",
+              f"Launch tests: {os.environ['LAUNCH_TESTS']}",
               f"查看結果: {os.environ['RUN_URL']}",
           ])
           request = urllib.request.Request(

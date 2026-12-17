@@ -50,8 +50,11 @@ def main():
     check("/admin/retention/run 走管理鑰匙門", "/admin/retention/run" in server.ADMIN_POST_PATHS)
     check("/admin/retention/run 不需會員登入證", server.auth_required_for_path("/admin/retention/run") is False)
     src = open(os.path.join(root, "server.py"), encoding="utf-8").read()
-    idx = src.rindex('"/admin/retention/run"')
-    check("處理端有驗管理鑰匙", "admin_authorized(self.headers)" in src[idx:idx + 400])
+    # 2026-12-02 起後台入口登記在 ADMIN_POST_ROUTES 表，do_POST 查表命中就統一先驗管理鑰匙
+    gate = src.index("admin_route = ADMIN_POST_ROUTES.get(self.path)")
+    check("處理端有驗管理鑰匙（登記在後台路由表、入口統一驗）",
+          "/admin/retention/run" in server.ADMIN_POST_ROUTES
+          and "admin_authorized(self.headers)" in src[gate:gate + 300])
 
     # 2) + 3) 參數護欄（用假 adapter 收參數、不碰真雲端）
     fake = FakeAdapter()

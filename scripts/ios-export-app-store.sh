@@ -59,7 +59,17 @@ for relative_path in \
   "src/admin.css" \
   "org.html" \
   "src/org.js" \
-  "src/org.css"   "flashhead"; do
+  "src/org.css" \
+  "flashhead" \
+  "selftest.html" \
+  "live-voice-test.html" \
+  "demo-face-local.html" \
+  "org-portal.html" \
+  "src/admin-i18n.js" \
+  "src/i18n/admin-en.json" \
+  "src/i18n/admin-ja.json" \
+  "src/i18n/admin-es.json" \
+  "demo-assets"; do
   if [ -e "$APP_PATH/public/$relative_path" ]; then
     echo "FAIL exported IPA contains non-App web tooling: $relative_path"
     exit 1

@@ -16,7 +16,7 @@
       { id: "growth", label: "成長與黏著" },
     ]},
     { group: "營收", items: [
-      { id: "subscription", label: "訂閱與點數" },
+      { id: "subscription", label: "訂閱與分鐘" },
     ]},
     { group: "企業客戶", items: [
       { id: "enterpriseClients", label: "客戶列表", badge: "entOverdue" },
@@ -85,6 +85,7 @@
     moodTrend: ["/admin/mood-trend", { days: 30, limit: 50 }],
     bondDepth: ["/admin/bond-depth", { days: 30, limit: 50, stuckDays: 14 }],
     growth: ["/admin/growth-metrics", { days: 30 }],
+    voiceDiagnostics: ["/admin/voice-diagnostics", { days: 7, limit: 20 }],
   };
 
   // ══ 每一頁要吃哪幾份資料（2026-10-26 登入提速）══
@@ -93,7 +94,7 @@
   // 現在：登入只抓「現在這一頁要的」＋側欄紅點要的（通常 3–5 支），其它頁進場才抓（ensurePageData）。
   // EP_LIST 本身不動（scripts/admin-smoke.ps1 跟它有 1:1 契約測試）。
   const PAGE_DATA = {
-    overview: ["northStar", "usage", "subscriptionMetrics"],
+    overview: ["northStar", "usage", "subscriptionMetrics", "voiceDiagnostics"],
     users: ["accounts", "safety"],
     safety: ["safety"],
     medication: ["medication", "accounts"],
@@ -191,17 +192,17 @@
   function fmtDate(v){ if(!v)return "–"; const d=new Date(v); if(isNaN(d))return String(v); try{ return new Intl.DateTimeFormat(ADMIN_FORMAT_LOCALE,{timeZone:ADMIN_FORMAT_TIME_ZONE,year:"numeric",month:"numeric",day:"numeric"}).format(d);}catch(e){return String(v);} }
   function zh(map,v,f){ if(v==null||v==="")return f||"–"; return map[String(v).toLowerCase()]||String(v); }
   const RISK_LABEL_BY_LOCALE = {
-    "zh-TW": { crisis:"🔴 危機", critical:"🔴 危機", high:"🔴 高風險", medium:"🟡 中風險", moderate:"🟡 中風險", low:"🟢 低風險", none:"低" },
-    en: { crisis:"🔴 Crisis", critical:"🔴 Crisis", high:"🔴 High risk", medium:"🟡 Medium risk", moderate:"🟡 Medium risk", low:"🟢 Low risk", none:"Low" },
-    ja: { crisis:"🔴 危機", critical:"🔴 危機", high:"🔴 高リスク", medium:"🟡 中リスク", moderate:"🟡 中リスク", low:"🟢 低リスク", none:"低" },
-    es: { crisis:"🔴 Crisis", critical:"🔴 Crisis", high:"🔴 Riesgo alto", medium:"🟡 Riesgo medio", moderate:"🟡 Riesgo medio", low:"🟢 Riesgo bajo", none:"Bajo" },
+    "zh-TW": { crisis:"危機", critical:"危機", high:"高風險", medium:"中風險", moderate:"中風險", low:"低風險", none:"低" },
+    en: { crisis:"Crisis", critical:"Crisis", high:"High risk", medium:"Medium risk", moderate:"Medium risk", low:"Low risk", none:"Low" },
+    ja: { crisis:"危機", critical:"危機", high:"高リスク", medium:"中リスク", moderate:"中リスク", low:"低リスク", none:"低" },
+    es: { crisis:"Crisis", critical:"Crisis", high:"Riesgo alto", medium:"Riesgo medio", moderate:"Riesgo medio", low:"Riesgo bajo", none:"Bajo" },
   };
   const RISK_ZH = RISK_LABEL_BY_LOCALE[ADMIN_FORMAT_LOCALE] || RISK_LABEL_BY_LOCALE["zh-TW"];
   const FB_ZH = { bug:"問題回報", idea:"功能許願", praise:"稱讚", nps:"打分數", survey:"問卷" };
   const FB_TONE = { bug:"warn", idea:"gold", praise:"ok", nps:"mute", survey:"mute" };
   const PV_ZH = { account_deletion:"刪除帳號", deletion:"刪除帳號", export:"資料副本", data_export:"資料副本", correction:"資料更正" };
   const ST_ZH = { pending:"待處理", open:"待處理", received:"已收到", processing:"處理中", done:"已完成", completed:"已完成", closed:"已結案" };
-  const CREDIT_ZH = { subscription_monthly_allowance:"每月贈點", credit_grant:"發放點數", credit_consume:"使用點數", free_signup_voice_avatar_trial:"新用戶體驗贈點", apple_purchase:"加購點數", apple_purchase_refunded:"加購退款", apple_refund_reversed:"退款回沖", call_consume:"通話扣點" };
+  const CREDIT_ZH = { subscription_monthly_allowance:"每月方案分鐘", credit_grant:"後台發放分鐘", credit_consume:"使用分鐘", free_signup_voice_avatar_trial:"註冊送的分鐘", apple_purchase:"加買分鐘", apple_purchase_refunded:"加購退款", apple_refund_reversed:"退款回沖", call_consume:"通話用掉" };
   const LOCALE_LABEL = { "zh-TW":"\u7e41\u9ad4\u4e2d\u6587", en:"English", ja:"日本語", es:"Español" };
   const MARKET_TEXT_BY_LOCALE = {
     "zh-TW": { chat:"聊天", tableHeader:"地區／語言", country:"國家／地區", appLanguage:"App 操作語言", conversationLanguage:"陪伴聊天語言", timeZone:"時區", policyRegions:"安全／法律區域", dataRegion:"資料區域" },
@@ -413,6 +414,27 @@
     renderEntImportPanel(); // body-level面板，每次 renderPage 都同步一次狀態（開／關／內容）
   }
 
+  // 通話健康（2026-12-02）：後端 /admin/voice-diagnostics 早就有，後台一直沒接。
+  // 只看「撥了幾通、接通幾成、最常卡在哪一步」，不含聲音、字幕或任何對話內容。含內部測試通話（診斷資料不分測試帳號）。
+  function voiceHealthCard(){
+    const vd=D().voiceDiagnostics||{}, vt=vd.totals||{}, days=vd.windowDays||7;
+    if(!vd.count) return card("通話健康", `近 ${days} 天`, emptyBox("這段時間還沒有通話紀錄。"));
+    // 不在這裡再放一個「接通率」：上面那張是近 30 天、不含測試帳號，兩個數字並排只會讓人困惑。這裡只講「失敗幾通、卡在哪」。
+    const failed=vd.successRate==null?null:Math.round(vd.count*(1-vd.successRate));
+    const fails=Object.entries(vt.byFailedStage||{}).slice(0,3);
+    const avgSec=vt.averageTotalMs==null?null:Math.round(vt.averageTotalMs/1000);
+    const last=(vd.recent||[]).find((t)=>t.firstFailedStage);
+    return card("通話健康", `近 ${days} 天 · 含內部測試通話 · 卡住的步驟是技術代碼，給工程看`, `
+      <div class="vh-wrap">
+        <div class="vh-stats">
+          <div><div class="kpi-sub">撥出</div><div class="kpi-value">${n(vd.count)}<span class="unit">通</span></div></div>
+          <div><div class="kpi-sub">失敗</div><div class="kpi-value${failed?" vh-bad":""}">${failed==null?"–":n(failed)}<span class="unit">通</span></div></div>
+          <div><div class="kpi-sub">平均一通</div><div class="kpi-value">${avgSec==null?"–":n(avgSec)}<span class="unit">秒</span></div></div>
+        </div>
+        <div class="vh-side">${fails.length?`<div class="kpi-sub vh-h">最常卡在</div><div class="vh-fails">${fails.map(([k,v])=>`<div class="vh-fail"><code>${esc(k)}</code><b class="num">${n(v)} 通</b></div>`).join("")}</div>${last?`<div class="kpi-sub vh-last">最近一次：${esc(fmtTime(last.eventTime))}${last.appVersion?" · App "+esc(last.appVersion):""}</div>`:""}`:`<div class="kpi-sub vh-h">這段時間沒有失敗的通話。</div>`}</div>
+      </div>`);
+  }
+
   function renderOverview(){
     const ns=northStar(), u=usage(), sm=subM(), dl=daily(), ec=ecount();
     const win=u.windowDays||30;
@@ -433,6 +455,7 @@
     html+=card("家人互動", "家庭圈傳話、查看", `<div class="kpi-value">${n(ns.familyInteractions)}</div><div class="kpi-sub">近 ${win} 天次數</div>`);
     html+=card("互動總數", "所有互動加總", `<div class="kpi-value">${n((u.totals||{}).events)}</div><div class="kpi-sub">近 ${win} 天</div>`);
     html+=`</div>`;
+    html+=voiceHealthCard();
     const labels=dl.map((d)=>shortDate(d.date));
     pending.push(()=>columnChart($("ov-mean"), labels, [{name:"有意義互動",color:cc.teal,values:dl.map((d)=>Math.round(d.meaningfulEvents||0))}]));
     pending.push(()=>lineChart($("ov-min"), labels, [
@@ -584,8 +607,8 @@
     let html=kpiRow([
       { label:"總用戶", star:true, value:n(accts.length), sub:`含家人共 ${people} 人` },
       { label:"付費用戶", value:n(paid), sub:`免費 ${n(planCount.free)} · Plus ${n(planCount.plus)} · Pro ${n(planCount.pro)}`, star:paid>0, info:"三種方案各有多少戶" },
-      { label:"未消耗點數", value:n(ptsLeft), sub:"全平台目前剩餘", info:"所有帳號還沒用掉的點數合計" },
-      { label:"已消耗點數", value:n(Math.round(ptsUsed)), sub:usedUnknown?`累積用掉 · ${n(usedUnknown)} 戶查無紀錄`:"累積用掉 · 1 點約 1 分鐘", info:"從點數流水加總的實際消耗，等於聊聊總分鐘" },
+      { label:"未用完分鐘", value:n(ptsLeft), sub:"全平台目前剩餘", info:"所有帳號還沒用掉的分鐘合計" },
+      { label:"已用掉分鐘", value:n(Math.round(ptsUsed)), sub:usedUnknown?`累積用掉 · ${n(usedUnknown)} 戶查無紀錄`:"累積用掉", info:"從分鐘流水加總的實際消耗，等於聊聊總分鐘" },
     ]);
     if(!accts.length){
       html+=card("用戶與家庭圈名冊", "現在有哪些人／家庭在用沐寧", emptyBox(hiddenTestCount?`目前只有測試帳號（已隱藏 ${hiddenTestCount} 個）——有真實用戶註冊後，這裡就會列出來。`:"還沒有真實用戶——有人註冊後，這裡會列出每一家。"));
@@ -610,7 +633,7 @@
         `<div class="u-cell"><span class="u-av" style="background:${tint[0]};color:${tint[1]}">${esc(initial)}</span><div class="u-meta"><div class="u-nm">${esc(nm)}${a.isTestAccount?' <span class="pill mute">測試</span>':""}</div><div class="u-sub"><span>${esc(sub)}</span><span aria-hidden="true"> · </span>${who}</div></div></div>`,
         accountMarketCell(a),
         planPill(a.plan||"free")+enterpriseNoteHTML(a),
-        `<span class="pts-cell"><b class="num">${n(a.points||0)}</b><span class="muted small">點</span></span>`,
+        `<span class="pts-cell"><b class="num">${n(a.points||0)}</b><span class="muted small">分</span></span>`,
         esc(companionLabel(c)),
         usageCell(u),
         `<span class="muted small">${esc(a.lastSeenAt?fmtTime(a.lastSeenAt):"—")}</span>`,
@@ -618,7 +641,7 @@
       ];
     });
     const hiddenNote=(!showTest&&hiddenTestCount)?` · 已隱藏 ${hiddenTestCount} 個測試帳號`:"";
-    html+=`<div class="card tbl-card roster-card"><div class="card-head"><div><h3>用戶與家庭圈名冊</h3><div class="card-note">共 ${accts.length} 戶 · 點右側看單一用戶${single?"（試營運鎖定一戶）":""}${hiddenNote}</div></div></div>${tools}${tableHTML(["用戶",MARKET_TEXT.tableHeader,"方案","持有點數","陪伴角色","聊聊分鐘","最後上線",""], trows)}</div>`;
+    html+=`<div class="card tbl-card roster-card"><div class="card-head"><div><h3>用戶與家庭圈名冊</h3><div class="card-note">共 ${accts.length} 戶 · 點右側看單一用戶${single?"（試營運鎖定一戶）":""}${hiddenNote}</div></div></div>${tools}${tableHTML(["用戶",MARKET_TEXT.tableHeader,"方案","剩餘分鐘","陪伴角色","聊聊分鐘","最後上線",""], trows)}</div>`;
     return html;
   }
 
@@ -627,6 +650,11 @@
   // 受暴類那一筆的處理步驟：加害人可能就是家人——不照一般步驟聯絡家庭圈（#727 複審）
   const ABUSE_STEPS_HTML='<div class="step-row abuse-steps"><span class="step"><i>1</i>先確認本人安全</span><span class="step"><i>2</i>不要聯絡家人或家庭圈的人</span><span class="step"><i>3</i>必要時協助撥 113 保護專線或轉社工</span><span class="step"><i>4</i>結案回填</span></div>';
 
+  // 守護警示的類別代碼 → 白話（2026-12-02 女巫：self_harm_signal 這種代碼 Edward 看不懂）。沒對到的照原樣顯示。
+  const RISK_CATEGORY_ZH = { self_harm_crisis:"自傷訊號", self_harm_signal:"自傷訊號", self_harm:"自傷訊號", harm_others_crisis:"可能傷人",
+    mental_state_abnormal:"精神狀態異常", medical_emergency_signal:"身體緊急狀況", medical_emergency:"身體緊急狀況",
+    protection_event:"受暴或需要保護", abuse:"受暴或需要保護", fall:"跌倒", low_mood:"情緒低落", lonely:"孤單" };
+  function riskCategoryLabel(c){ if(!c) return "訊號"; return RISK_CATEGORY_ZH[String(c).toLowerCase()]||String(c); }
   function renderSafety(){
     const s=D().safety||{}, t=s.totals||{}, rec=s.recent||[];
     const total=t.byRiskLevel?Object.values(t.byRiskLevel).reduce((a,b)=>a+b,0):rec.length;
@@ -645,7 +673,7 @@
     } else {
       html+=card("安全警訊清單", "標紅為高風險，需 30 分內確認", `<div class="rows">${rec.slice(0,20).map((e)=>{
         const tone=String(e.riskLevel).match(/high|crisis|crit/i)?"bad":String(e.riskLevel).match(/med|mod/i)?"warn":"mute";
-        return `<div class="row-item ${tone==="bad"?"tint-bad":tone==="warn"?"tint-warn":""}"><div class="ri-body"><div class="ri-title">${esc(zh(RISK_ZH,e.riskLevel,"待查看"))} <span class="pill ${tone}">${esc((e.categories&&e.categories[0])||"訊號")}</span>${e.abuseConfirmed?'<span class="pill bad">AI 判過受暴</span>':(e.protectionMentioned?'<span class="pill bad">提到受暴</span>':"")}</div><div class="ri-desc">${esc(e.summary||"聊天中偵測到需關注訊號，請真人確認。")}</div><div class="ri-meta">${esc(e.personId||"用戶")} · ${esc(fmtTime(e.eventTime))}</div>${isAbuseEvent(e)?ABUSE_STEPS_HTML:""}</div></div>`;
+        return `<div class="row-item ${tone==="bad"?"tint-bad":tone==="warn"?"tint-warn":""}"><div class="ri-body"><div class="ri-title"><span class="risk-dot ${tone}" aria-hidden="true"></span>${esc(zh(RISK_ZH,e.riskLevel,"待查看"))} <span class="pill ${tone}">${esc(riskCategoryLabel(e.categories&&e.categories[0]))}</span>${e.abuseConfirmed?'<span class="pill bad">AI 判過受暴</span>':(e.protectionMentioned?'<span class="pill bad">提到受暴</span>':"")}</div><div class="ri-desc">${esc(e.summary||"聊天中偵測到需關注訊號，請真人確認。")}</div><div class="ri-meta">${esc(e.personId||"用戶")} · ${esc(fmtTime(e.eventTime))}</div>${isAbuseEvent(e)?ABUSE_STEPS_HTML:""}</div></div>`;
       }).join("")}</div>`);
     }
     const abuseListed=rec.slice(0,20).some(isAbuseEvent);
@@ -822,7 +850,7 @@
         extra: st.rate==null?"":`<div class="meter" role="img" aria-label="黏著度 ${pct(st.rate)}"><span class="meter-fill" style="width:${Math.min(100,Math.round(st.rate*100))}%"></span></div><div class="meter-cap"><span>0 天</span><span>${pct(st.rate)}</span><span>${win} 天</span></div>` },
       { label:"30 天留存", value:d30.rate==null?"–":pct(d30.rate), sub:d30.cohort?`${n(d30.retained)}／${n(d30.cohort)} 人`:"還沒有人滿 30 天", info:"第一次有意義互動那天算第 0 天，看第 30 天『當天』還有沒有互動——不是 30 天內任何一天都算。" },
       { label:"啟用率", value:activationRate==null?"–":pct(activationRate), sub:"註冊到真的聊上第一次", info:"註冊帳號後，有多少比例後來真的有過一次有意義互動——不看有沒有付費。" },
-      { label:"免費→付費轉換率", value:sm.freeToPaidConversion==null?"–":pct(sm.freeToPaidConversion), sub:"沿用「訂閱與點數」頁的數字" },
+      { label:"免費→付費轉換率", value:sm.freeToPaidConversion==null?"–":pct(sm.freeToPaidConversion), sub:"沿用「訂閱與分鐘」頁的數字" },
     ]);
     html+=principle(g.principle||"黏著度看近期回來的頻率，留存看第 N 天當天還有沒有回來，啟用漏斗看註冊到付費一路的轉換。");
 
@@ -843,22 +871,33 @@
       pending.push(()=>retentionChart($("gr-retention"), retPts));
     }
 
-    const funnelMax=funnel.length?Math.max(1,...funnel.map((s)=>s.count||0)):1;
-    html+=card("啟用漏斗", "註冊 → 撥出第一通 → 第一次聊上 → 付費 · 看全部歷史，不受上面「近 N 天」限制", funnel.length?`<div class="bars-list">${funnel.map((s)=>{
-      const w=funnelMax?Math.round((s.count||0)/funnelMax*100):0;
+    html+=card("啟用漏斗", "註冊 → 撥出第一通 → 第一次聊上 → 付費 · 看全部歷史，不受上面「近 N 天」限制", funnel.length?funnelBars(funnel):emptyBox("還沒有帳號註冊——開始開放使用後這裡會出現。"));
+    // 新規則漏斗（2026-12-02）：11/26 起註冊只送一次 5 分鐘，用完要訂閱或加買——
+    // 這條線直接回答「送的 5 分鐘有沒有把人帶到付費」。後端讀不到時回 null，不畫假 0。
+    const ff=g.freeMinutesFunnel;
+    if(ff&&Array.isArray(ff.steps)){
+      const got=(ff.steps.find((s)=>s.step==="received")||{}).count||0;
+      const extra=ff.paidWithoutUsingUp?`<p class="card-foot muted small">另有 ${n(ff.paidWithoutUsingUp)} 戶還沒用完送的分鐘就先付費，沒算進最後一關。</p>`:"";
+      html+=card("新規則漏斗", "拿到送的 5 分鐘 → 開始用 → 用完 → 付費 · 只算 11/26 新規則上線後註冊的帳號", got?funnelBars(ff.steps)+extra:emptyBox("新規則上線後還沒有人拿到送的 5 分鐘——有人註冊後這裡就會出現。"));
+    }
+    return html;
+  }
+  // 漏斗長條：0 戶不畫成空灰條（看起來像壞掉），改用虛線軌道＋「尚未開始」講清楚是還沒發生
+  function funnelBars(steps){
+    const max=steps.length?Math.max(1,...steps.map((s)=>s.count||0)):1;
+    return `<div class="bars-list">${steps.map((s)=>{
+      const w=Math.round((s.count||0)/max*100);
       const zero=!(s.count||0);
-      // 0 戶不畫成空灰條（看起來像壞掉），改用虛線軌道＋「尚未開始」講清楚是還沒發生
       const rateTxt=zero?`<span class="bl-sub">尚未開始</span>`:(s.rate==null?"":`<span class="bl-sub">相對上一關 ${pct(s.rate)}</span>`);
       return `<div class="bl"><div class="bl-top"><span class="bl-name">${esc(s.label)}</span><span class="bl-val${zero?" is-zero":""}">${n(s.count)} 戶${rateTxt}</span></div><div class="track${zero?" is-empty":""}">${zero?"":`<div class="fill" style="width:${w}%"></div>`}</div></div>`;
-    }).join("")}</div>`:emptyBox("還沒有帳號註冊——開始開放使用後這裡會出現。"));
-    return html;
+    }).join("")}</div>`;
   }
 
   function renderSubscription(){
     const sm=subM(), win=sm.windowDays||30;
     let html=kpiRow([
       { label:"新增訂閱", value:n(sm.newSubscriptions), sub:`近 ${win} 天付費訂閱新增`, star:true },
-      { label:"點數加購", value:n(sm.pointsPurchases), unit:sm.pointsPurchases?" 筆":"", sub:`共 ${n(sm.pointsTotal)} 點` },
+      { label:"加買分鐘", value:n(sm.pointsPurchases), unit:sm.pointsPurchases?" 筆":"", sub:`共 ${n(sm.pointsTotal)} 分鐘` },
       { label:"新註冊", value:n(sm.registrations), sub:`近 ${win} 天開通帳號` },
       { label:"免費→付費轉換率", value:sm.freeToPaidConversion==null?"–":(sm.freeToPaidConversion*100).toFixed(1)+"%", sub:"付費數 ÷ 註冊數 · 目標 ≥8%" },
     ]);
@@ -870,33 +909,37 @@
     const ptsTotal=cAccts.reduce((s,a)=>s+Number(a.points||0),0);
     const ptsAvg=cAccts.length?Math.round(ptsTotal/cAccts.length):null;
     html+=kpiRow([
-      { label:"全平台持有點數", value:n(ptsTotal), sub:`${n(cAccts.length)} 戶合計`, star:true },
-      { label:"平均每戶點數", value:ptsAvg==null?"–":n(ptsAvg), sub:"點／戶" },
-      { label:"近 30 天加購", value:n(sm.pointsPurchases), unit:sm.pointsPurchases?" 筆":"", sub:`共 ${n(sm.pointsTotal)} 點` },
+      { label:"全平台剩餘分鐘", value:n(ptsTotal), sub:`${n(cAccts.length)} 戶合計`, star:true },
+      { label:"平均每戶剩餘分鐘", value:ptsAvg==null?"–":n(ptsAvg), sub:"分鐘／戶" },
+      // 原本這格「近 30 天加購」跟上排「加買分鐘」是同一個數字（2026-12-02 女巫），改放現在有幾戶在付月費
+      { label:"有效訂閱", value:n(Object.values(sm.activeSubscribersByPlan||{}).reduce((t,v)=>t+Number(v||0),0)), unit:" 戶", sub:`估每月 ${sm.mrr==null?"–":fmtMoney(sm.mrr)}` },
     ]);
     const cw=creditsSummary(), ws=cw.walletSummary||{}, ctx=cw.recentTransactions||[];
-    html+=card("點數組成與最近異動", "贈點與加購的餘額、最近的發放與消耗", (ws.total!=null||ctx.length)?`
+    html+=card("分鐘組成與最近異動", "方案內含與加買的餘額、最近的發放與使用", (ws.total!=null||ctx.length)?`
       <div style="display:flex;gap:26px;flex-wrap:wrap${ctx.length?";margin-bottom:14px":""}">
-        <div><div class="kpi-sub">每月贈點餘額</div><div class="kpi-value">${n(ws.includedMonthly)}</div></div>
+        <div><div class="kpi-sub">方案內含分鐘餘額</div><div class="kpi-value">${n(ws.includedMonthly)}</div></div>
         <div><div class="kpi-sub">加購餘額</div><div class="kpi-value">${n(ws.purchased)}</div></div>
         <div><div class="kpi-sub">合計</div><div class="kpi-value">${n(ws.total)}</div></div>
       </div>
       ${ctx.length?`<div class="rows">${ctx.slice(0,10).map((t)=>{
         const amt=Number(t.amount||0), up=amt>=0;
-        return `<div class="row-item"><div class="ri-body"><div class="ri-title">${esc(zh(CREDIT_ZH,t.reason||t.transactionType||t.type,"點數異動"))} <span class="pill ${up?"ok":"mute"}">${up?"+":""}${n(amt)} 點</span></div><div class="ri-meta">${esc(fmtTime(t.createdAt||t.occurredAt||t.time))}</div></div></div>`;
-      }).join("")}</div>`:""}`:emptyBox("還沒有點數異動紀錄——有人開始用點數後就會出現。"));
-    // MRR / 流失：誠實標「待接 Apple」，不擺假數字
-    const p=sm.pending||{};
-    html+=card("每月經常性收入 ／ 退訂率", "App 還沒正式上架，所以還沒有真實付費訂閱", `
+        return `<div class="row-item"><div class="ri-body"><div class="ri-title">${esc(zh(CREDIT_ZH,t.reason||t.transactionType||t.type,"分鐘異動"))} <span class="pill ${up?"ok":"mute"}">${up?"+":""}${n(amt)} 分鐘</span></div><div class="ri-meta">${esc(fmtTime(t.createdAt||t.occurredAt||t.time))}</div></div></div>`;
+      }).join("")}</div>`:""}`:emptyBox("還沒有分鐘異動紀錄——有人開始聊天後就會出現。"));
+    // MRR / 流失（2026-12-02 改）：App 11/21 已上架。後端早就用「每個帳號最新一筆訂閱紀錄 × 方案月費」算好 mrr，
+    // 以前前端一律寫「等上架」沒接。現在接上：標明是牌價估算（沒扣蘋果抽成、沒算年繳折扣），退訂率仍誠實標未接。
+    const p=sm.pending||{}, abp=sm.activeSubscribersByPlan||{};
+    const activeSubs=Object.values(abp).reduce((t,v)=>t+Number(v||0),0);
+    const planBits=Object.keys(abp).length?Object.keys(abp).map((k)=>`${esc(k==='plus'?'Plus':k==='pro'?'Pro':k)} ${n(abp[k])} 戶`).join(' · '):'目前沒有有效訂閱';
+    html+=card("每月經常性收入 ／ 退訂率", "用自家訂閱紀錄算的牌價估算，實收以 App Store Connect 為準", `
       <div style="display:flex;gap:24px;flex-wrap:wrap">
-        <div><div class="kpi-sub">每月訂閱收入</div><div class="pending-val">尚未開始<span class="pill mute">等上架</span></div></div>
-        <div><div class="kpi-sub">退訂率</div><div class="pending-val">尚未開始<span class="pill mute">等上架</span></div></div>
+        <div><div class="kpi-sub">每月訂閱收入（估）</div><div class="kpi-value">${sm.mrr==null?"–":fmtMoney(sm.mrr)}</div><div class="kpi-sub">有效訂閱 ${n(activeSubs)} 戶 · ${planBits}</div></div>
+        <div><div class="kpi-sub">退訂率</div><div class="pending-val">還沒接上<span class="pill mute">缺退訂紀錄</span></div></div>
       </div>
-      <div class="kpi-sub" style="margin-top:12px">${esc(p.mrr||"App 上架、開始有人付費之後，這兩個數字就會自動長出來（用自家的訂閱紀錄算，不必另外接蘋果後台）。")}${p.churnRate?"　"+esc(p.churnRate):""}</div>`);
-    html+=card("方案表現", "月費 · 贈點 · 家庭圈上限（固定資訊）", tableHTML(["方案","內容","月費"],[
-      ["<b>免費體驗</b>","綁定送 5 分鐘 · 提醒與心情先用起來","<span class='num'>NT$0</span>"],
-      ["<b>Plus 家庭</b>","每月贈 100 點 · 家庭圈最多 4 人","<span class='num'>NT$599/月</span>"],
-      ["<b>Pro 大家庭</b>","每月贈 200 點 · 家庭圈最多 12 人","<span class='num'>NT$1,199/月</span>"],
+      <div class="kpi-sub" style="margin-top:12px">月費照牌價算（Plus NT$599、Pro NT$1,199），沒扣蘋果抽成、年繳也照月費算。${p.churnRate?"退訂率："+esc(p.churnRate):""}</div>`);
+    html+=card("方案表現", "月費 · 每月分鐘 · 家庭圈上限（固定資訊）", tableHTML(["方案","內容","月費"],[
+      ["<b>免費</b>","註冊送一次 5 分鐘 · 提醒與心情免費用","<span class='num'>NT$0</span>"],
+      ["<b>Plus 家庭</b>","每月 100 分鐘 · 家庭圈最多 4 人","<span class='num'>NT$599/月</span>"],
+      ["<b>Pro 大家庭</b>","每月 200 分鐘 · 家庭圈最多 12 人","<span class='num'>NT$1,199/月</span>"],
     ]));
     html+=assumeCardHTML();
     return html;
@@ -991,7 +1034,7 @@
         ${stat("聊聊分鐘", life==null?"—":String(Math.round(life)), life==null?"":"分",
                life==null?"<span class='acct-dim'>沒有紀錄</span>":`本月 ${n(Math.round(month||0))} 分`,
                (life==null||Math.round(life)===0)?"is-zero":"")}
-        ${stat("持有點數", n(a.points||0), "點", "1 點約 1 分鐘")}
+        ${stat("剩餘分鐘", n(a.points||0), "分", "")}
         ${stat("方案", planTxt, "", planSourceTxt(a), a.plan==="pro"||a.plan==="plus"?"is-paid":"")}
       </div>
       ${rows("使用狀況", [
@@ -1014,7 +1057,7 @@
         [MARKET_TEXT.policyRegions, `${ctx.safetyRegion} / ${ctx.legalRegion}`, ctx.dataRegion],
       ])}
       <p class="acct-privacy">為保護隱私，健康與聊天內容需經該用戶授權才在此顯示。</p>
-      <div class="modal-actions"><button type="button" class="btn-ghost btn-sm" data-open-action="grant">＋ 發點數</button><button type="button" class="btn-ghost btn-sm" data-open-action="plan">✎ 改方案</button><button type="button" class="btn-ghost btn-sm" data-open-action="extend">⏱ 延長天數</button><button type="button" class="btn-ghost btn-sm" data-open-action="testflag">${a.isTestAccount?"✓ 取消測試標記":"🧪 標記為測試帳號"}</button>${a.isTestAccount?'<button type="button" class="btn-ghost btn-sm danger" data-open-action="delete">🗑 永久刪除</button>':""}</div>
+      <div class="modal-actions"><button type="button" class="btn-ghost btn-sm" data-open-action="grant">＋ 發分鐘</button><button type="button" class="btn-ghost btn-sm" data-open-action="plan">✎ 改方案</button><button type="button" class="btn-ghost btn-sm" data-open-action="extend">⏱ 延長天數</button><button type="button" class="btn-ghost btn-sm" data-open-action="testflag">${a.isTestAccount?"✓ 取消測試標記":"🧪 標記為測試帳號"}</button>${a.isTestAccount?'<button type="button" class="btn-ghost btn-sm danger" data-open-action="delete">🗑 永久刪除</button>':""}</div>
       <div id="acctActionPanel"></div>`;
     const previous=document.activeElement,layout=document.querySelector(".layout");
     let mo=$("acctModal"); if(!mo){ mo=document.createElement("div"); mo.id="acctModal"; mo.className="modal-overlay"; document.body.appendChild(mo); }
@@ -1187,6 +1230,33 @@
       });
       html+=`<div class="card tbl-card"><div class="card-head"><div><h3>企業客戶列表</h3><div class="card-note">共 ${clients.length} 家 · 逾期未付以紅色標示</div></div>${addBtn}</div>${tableHTML(["公司","合約期間","席次(已啟用／上限)","狀態","本月預估","累計欠款",""], rows, rowClasses)}</div>`;
       html+=`<div id="entClientActionNote"></div>`;
+      html+=entCodesOverviewCard(clients, (c.data||{}).codesOverview);
+    }
+    return html;
+  }
+  // 開通碼總覽（2026-12-02）：全平台一眼看出「碼發出去了、有沒有人真的打開」。
+  // 只顯示公司、據點、時間、碼的末兩碼——長輩姓名電話與完整開通碼不上這張卡。
+  function entCodesOverviewCard(clients, ov){
+    const withCodes=clients.filter((x)=>Number((x.codes||{}).issued||0)>0);
+    const t=(ov&&ov.totals)||{issued:0,redeemed:0,unused:0,released:0};
+    if(!withCodes.length) return card("開通碼總覽","每家機構的開通碼發了幾組、幾組有人開通",emptyBox("還沒有發過開通碼——在機構明細頁按「產生開通碼」後，這裡會統計用了幾組。"));
+    const live=Number(t.issued||0)-Number(t.released||0);
+    const rate=live>0?Number(t.redeemed||0)/live:null;
+    let html="";
+    const rows=withCodes.map((x)=>{
+      const k=x.codes||{};
+      return [
+        `<b>${esc(x.name||"–")}</b>`,
+        `<b class="num">${n(k.issued||0)}</b>`,
+        `<b class="num">${n(k.redeemed||0)}</b>`,
+        `<span class="num${Number(k.unused||0)?" warn-text":""}">${n(k.unused||0)}</span>`,
+        k.lastRedeemedAt?`<span class="small">${esc(fmtTime(k.lastRedeemedAt))}</span>`:`<span class="muted small">還沒有人開通</span>`,
+      ];
+    });
+    html+=`<div class="card tbl-card"><div class="card-head"><div><h3>開通碼總覽</h3><div class="card-note">${esc(`已發 ${n(t.issued||0)} 組 · 已開通 ${n(t.redeemed||0)} 組${rate==null?"":`（${pct(rate)}）`} · 還沒人用 ${n(t.unused||0)} 組 · 已收回 ${n(t.released||0)} 組`)}</div><div class="card-note">只算開通碼發的席次，Email 邀請的不算</div></div></div>${tableHTML(["機構","已發","已開通","還沒人用","最近一次開通"], rows)}</div>`;
+    const recent=(ov&&ov.recentRedemptions)||[];
+    if(recent.length){
+      html+=card("最近開通","全平台最近幾次有人輸入開通碼",`<div class="rows">${recent.map((r)=>`<div class="row-item"><div class="ri-body"><div class="ri-title">${esc(r.clientName||"–")}${r.siteLabel?` <span class="muted small">· ${esc(r.siteLabel)}</span>`:""}</div><div class="ri-meta">${esc(fmtTime(r.redeemedAt))}${r.codeTail?` · 碼尾 ${esc(r.codeTail)}`:""}</div></div></div>`).join("")}</div>`);
     }
     return html;
   }
@@ -1825,8 +1895,8 @@
     const nm=acctPersonName(a,"用戶");
     if(mode==="grant"){
       panel.innerHTML=`<div class="modal-subpanel">
-        <div class="modal-subtitle">發點數給「${esc(nm)}」</div>
-        <label class="field"><span>點數（1～2000）</span><input type="number" id="grantAmount" min="1" max="2000" step="1" placeholder="例如 100"></label>
+        <div class="modal-subtitle">發分鐘給「${esc(nm)}」</div>
+        <label class="field"><span>分鐘（1～2000）</span><input type="number" id="grantAmount" min="1" max="2000" step="1" placeholder="例如 100"></label>
         <label class="field"><span>原因（會記錄在稽核紀錄，選填）</span><input type="text" id="grantReason" placeholder="例如：客服補償／測試用" maxlength="120"></label>
         <div class="modal-subactions"><button type="button" class="btn-ghost btn-sm" data-cancel-action>取消</button><button type="button" class="btn-sm" id="grantSubmitBtn">確認發送</button></div>
         <div class="modal-subhint" id="acctActionHint" role="status" aria-live="polite"></div>
@@ -1864,7 +1934,7 @@
       const willMark=!a.isTestAccount;
       panel.innerHTML=`<div class="modal-subpanel">
         <div class="modal-subtitle">${willMark?"標記":"取消標記"}「${esc(nm)}」為測試帳號</div>
-        <div class="kpi-sub" style="margin-bottom:10px">標記後這個帳號預設會從用戶名冊與營運數據（北極星、活躍人數、訂閱指標等）中隱藏／排除，不影響帳號本身的方案、點數或聊天資料，也可以隨時取消標記。</div>
+        <div class="kpi-sub" style="margin-bottom:10px">標記後這個帳號預設會從用戶名冊與營運數據（北極星、活躍人數、訂閱指標等）中隱藏／排除，不影響帳號本身的方案、分鐘或聊天資料，也可以隨時取消標記。</div>
         <div class="modal-subactions"><button type="button" class="btn-ghost btn-sm" data-cancel-action>取消</button><button type="button" class="btn-sm" id="testFlagSubmitBtn">${willMark?"確認標記":"確認取消標記"}</button></div>
         <div class="modal-subhint" id="acctActionHint" role="status" aria-live="polite"></div>
       </div>`;
@@ -1875,7 +1945,7 @@
       // 除了勾選標記這道閘，這裡再要求手打「刪除」兩個字——不可逆的動作不給一鍵誤觸。
       panel.innerHTML=`<div class="modal-subpanel">
         <div class="modal-subtitle">永久刪除測試帳號「${esc(nm)}」</div>
-        <div class="kpi-sub" style="margin-bottom:10px">會一併刪掉這個帳號的家庭圈、個人資料、點數錢包、聊天摘要與登入身分，<b>刪掉就回不來</b>。只有已標記為測試的帳號刪得掉；真實用戶要刪帳號請走 App 內的帳號刪除或隱私請求。</div>
+        <div class="kpi-sub" style="margin-bottom:10px">會一併刪掉這個帳號的家庭圈、個人資料、分鐘錢包、聊天摘要與登入身分，<b>刪掉就回不來</b>。只有已標記為測試的帳號刪得掉；真實用戶要刪帳號請走 App 內的帳號刪除或隱私請求。</div>
         <label class="del-confirm"><input type="checkbox" id="deleteConfirmChk"> 我知道刪掉就回不來了</label>
         <div class="modal-subactions"><button type="button" class="btn-ghost btn-sm" data-cancel-action>取消</button><button type="button" class="btn-sm danger" id="deleteSubmitBtn">永久刪除</button></div>
         <div class="modal-subhint" id="acctActionHint" role="status" aria-live="polite"></div>
@@ -1914,16 +1984,16 @@
     const raw=($("grantAmount")?.value||"").trim();
     const amount=Number(raw);
     const reason=($("grantReason")?.value||"").trim();
-    if(!raw||!Number.isFinite(amount)||amount<=0){ if(hint){ hint.textContent="請輸入 1～2000 的點數"; hint.className="modal-subhint err"; } return; }
-    if(amount>2000){ if(hint){ hint.textContent="單次最多發 2000 點，請分批發送"; hint.className="modal-subhint err"; } return; }
-    const msg="要幫「"+nm+"」加 "+amount+" 點嗎？\n原因："+(reason||"（未填）")+"\n\n確定送出後無法收回，請再次確認。";
+    if(!raw||!Number.isFinite(amount)||amount<=0){ if(hint){ hint.textContent="請輸入 1～2000 的分鐘數"; hint.className="modal-subhint err"; } return; }
+    if(amount>2000){ if(hint){ hint.textContent="單次最多發 2000 分鐘，請分批發送"; hint.className="modal-subhint err"; } return; }
+    const msg="要幫「"+nm+"」加 "+amount+" 分鐘嗎？\n原因："+(reason||"（未填）")+"\n\n確定送出後無法收回，請再次確認。";
     if(!window.confirm(msg)) return;
     const btn=$("grantSubmitBtn"); if(btn) btn.disabled=true;
     if(hint){ hint.textContent="送出中…"; hint.className="modal-subhint"; }
     try{
       const res=await postAdmin(state.base,state.token,"/admin/credits/grant",{accountId:a.accountId,amount:amount,reason:reason});
       const total=(res.walletSummary||{}).total;
-      if(hint){ hint.textContent="已發送 "+amount+" 點，最新持有點數："+(total==null?"–":n(total))+" 點"; hint.className="modal-subhint ok"; }
+      if(hint){ hint.textContent="已發送 "+amount+" 分鐘，最新剩餘："+(total==null?"–":n(total))+" 分鐘"; hint.className="modal-subhint ok"; }
       await refreshData();
       const list=(D().accounts||{}).accounts||[];
       const idx=list.findIndex((x)=>x.accountId===a.accountId);
@@ -2035,7 +2105,7 @@
     const nm=acctPersonName(a,"用戶");
     const hint=$("acctActionHint");
     const msg=willMark
-      ? "要把「"+nm+"」標記為測試帳號嗎？標記後預設會從用戶名冊與營運數據中隱藏，不影響帳號本身的方案、點數或聊天資料。"
+      ? "要把「"+nm+"」標記為測試帳號嗎？標記後預設會從用戶名冊與營運數據中隱藏，不影響帳號本身的方案、分鐘或聊天資料。"
       : "要取消「"+nm+"」的測試帳號標記嗎？取消後會恢復顯示在名冊與數據中。";
     if(!window.confirm(msg)) return;
     const btn=$("testFlagSubmitBtn"); if(btn) btn.disabled=true;
@@ -2067,7 +2137,7 @@
   }
 
   // ══════════ 設定頁 ══════════
-  // 訂閱試算（規劃計算機）——原本埋在「連線設定」頁，2026-07-20 併入「訂閱與點數」頁
+  // 訂閱試算（規劃計算機）——原本埋在「連線設定」頁，2026-07-20 併入「訂閱與分鐘」頁
   function assumeCardHTML(){
     const a=loadAssume();
     return `
@@ -2128,7 +2198,7 @@
     if(!res.ok||p.ok===false){ const code=typeof p.error==="string"?p.error:(p.error&&p.error.code); const err=new Error(code||("http_"+res.status)); err.payload=p; throw err; }
     return p;
   }
-  function explainErr(m){ m=String(m||""); if(/invalid_admin_token/.test(m))return "通行碼已失效或不正確"; if(/admin_token_not_configured/.test(m))return "伺服器還沒設通行碼"; if(/invalid_admin_url/.test(m))return "伺服器網址格式不正確"; if(/insecure_admin_url/.test(m))return "遠端伺服器必須使用 HTTPS"; if(/untrusted_admin_host/.test(m))return "這個伺服器不在後台允許清單內"; if(/request_timeout/.test(m))return "伺服器超過 15 秒沒有回應"; if(/invalid_json/.test(m))return "伺服器回應格式異常"; if(/http_40[13]/.test(m))return "被大門擋住（權限／通行碼）"; if(/account_id_required/.test(m))return "沒有選到帳號"; if(/invalid_credit_amount/.test(m))return "點數格式不正確"; if(/amount_exceeds_admin_limit/.test(m))return "單次最多發 2000 點，請分批發送"; if(/account_not_found/.test(m))return "查無此帳號"; if(/invalid_plan/.test(m))return "方案代碼不正確"; if(/plan_not_eligible_for_extension/.test(m))return "免費帳號沒有到期日，請先改方案"; if(/invalid_days/.test(m))return "天數格式不正確"; if(/days_out_of_range/.test(m))return "單次最多延長 365 天，請分批操作"; if(/days_required/.test(m))return "請輸入延長天數"; if(/account_deletion_requires_test_flag/.test(m))return "只有標記為測試的帳號才能從後台刪除"; if(/account_deletion_not_configured/.test(m))return "這台伺服器沒接上資料庫，不能刪帳號"; if(/account_deletion_failed/.test(m))return "刪除沒有成功，請看系統操作紀錄"; if(/Failed to fetch|NetworkError|load failed/i.test(m))return "連不到伺服器"; return "服務暫時異常（"+m.slice(0,80)+"）"; }
+  function explainErr(m){ m=String(m||""); if(/invalid_admin_token/.test(m))return "通行碼已失效或不正確"; if(/admin_token_not_configured/.test(m))return "伺服器還沒設通行碼"; if(/invalid_admin_url/.test(m))return "伺服器網址格式不正確"; if(/insecure_admin_url/.test(m))return "遠端伺服器必須使用 HTTPS"; if(/untrusted_admin_host/.test(m))return "這個伺服器不在後台允許清單內"; if(/request_timeout/.test(m))return "伺服器超過 15 秒沒有回應"; if(/invalid_json/.test(m))return "伺服器回應格式異常"; if(/http_40[13]/.test(m))return "被大門擋住（權限／通行碼）"; if(/account_id_required/.test(m))return "沒有選到帳號"; if(/invalid_credit_amount/.test(m))return "分鐘數格式不正確"; if(/amount_exceeds_admin_limit/.test(m))return "單次最多發 2000 分鐘，請分批發送"; if(/account_not_found/.test(m))return "查無此帳號"; if(/invalid_plan/.test(m))return "方案代碼不正確"; if(/plan_not_eligible_for_extension/.test(m))return "免費帳號沒有到期日，請先改方案"; if(/invalid_days/.test(m))return "天數格式不正確"; if(/days_out_of_range/.test(m))return "單次最多延長 365 天，請分批操作"; if(/days_required/.test(m))return "請輸入延長天數"; if(/account_deletion_requires_test_flag/.test(m))return "只有標記為測試的帳號才能從後台刪除"; if(/account_deletion_not_configured/.test(m))return "這台伺服器沒接上資料庫，不能刪帳號"; if(/account_deletion_failed/.test(m))return "刪除沒有成功，請看系統操作紀錄"; if(/Failed to fetch|NetworkError|load failed/i.test(m))return "連不到伺服器"; return "服務暫時異常（"+m.slice(0,80)+"）"; }
 
   // 抓所有真資料（登入成功、貼通行碼、開頁自動連線 三處共用）
   // 整批重讀時，每支接口該帶什麼參數。名冊要看當下「顯示測試帳號」開著沒有。

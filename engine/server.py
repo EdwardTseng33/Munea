@@ -41,6 +41,8 @@ import org_alerts
 import model_router
 import notify
 import apple_store
+import google_play_store
+import purchase_records
 import credit_allowance
 import notification_service
 import apns_service
@@ -339,6 +341,27 @@ def normalize_companion_profile(data=None):
 
 def utc_now():
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+# 資安檢測 4.1.5.4.1（2026-12-17）：使用者輸入存入前要有長度上限。
+# 有名字的欄位各自在 normalize_* 裡截斷；這裡管「整包照收」的巢狀資料
+# （家庭狀態整包、提醒的 schedule、活動的 payload、各種 metadata）：裡面每個字串截到上限，
+# 數字、布林與結構不動。App 畫面上這些欄位最長 40 字，2000 只是防有人繞過 App 直接塞大字串。
+NESTED_TEXT_MAX = 2000
+NESTED_KEY_MAX = 120
+
+
+def clamp_nested_text(value, limit=NESTED_TEXT_MAX, _depth=0):
+    if isinstance(value, str):
+        return value[:limit]
+    if _depth >= 16:
+        return None
+    if isinstance(value, dict):
+        return {(k[:NESTED_KEY_MAX] if isinstance(k, str) else k): clamp_nested_text(v, limit, _depth + 1)
+                for k, v in value.items()}
+    if isinstance(value, list):
+        return [clamp_nested_text(v, limit, _depth + 1) for v in value]
+    return value
 
 
 def request_id():
@@ -1069,7 +1092,7 @@ def family_state_response(data):
         key = data.get("key")
         if key not in FAMILY_STATE_KEYS:
             return {"ok": False, "error": "key_not_allowed"}
-        value_to_store = data.get("value")
+        value_to_store = clamp_nested_text(data.get("value"))
         if key == "vitals":
             # 健康數據＝每人一份（7/9 Edward「數據真同步」）：跟既有帳「按人合併」、
             # 絕不整包覆蓋——否則兩支手機互相蓋掉對方的數據。進來的格式 {personId: {..當天摘要..}}。
@@ -2014,12 +2037,12 @@ def normalize_family_activity(activity):
         "familyGroupId": activity.get("familyGroupId") or activity.get("family_group_id") or "local-demo-family",
         "ownerPersonId": activity.get("ownerPersonId") or activity.get("owner_person_id") or PRIMARY_CARE_RECIPIENT_ID,
         "type": activity_type if activity_type in FAMILY_ACTIVITY_TYPES else "custom",
-        "title": str(activity.get("title") or "Family activity"),
+        "title": str(activity.get("title") or "Family activity").strip()[:120] or "Family activity",
         "status": status if status in FAMILY_ACTIVITY_STATUSES else "active",
         "startsAt": activity.get("startsAt") or activity.get("starts_at"),
         "endsAt": activity.get("endsAt") or activity.get("ends_at"),
-        "payload": activity.get("payload") or {},
-        "result": activity.get("result") or {},
+        "payload": clamp_nested_text(activity.get("payload") or {}),
+        "result": clamp_nested_text(activity.get("result") or {}),
         "participants": [normalize_family_activity_participant(p) for p in participants],
         "createdAt": activity.get("createdAt") or activity.get("created_at") or utc_now(),
         "updatedAt": activity.get("updatedAt") or activity.get("updated_at") or utc_now(),
@@ -2036,8 +2059,8 @@ def normalize_family_activity_participant(participant):
         "personId": participant.get("personId") or participant.get("person_id") or PRIMARY_CARE_RECIPIENT_ID,
         "role": participant.get("role") or "participant",
         "status": status if status in FAMILY_PARTICIPANT_STATUSES else "invited",
-        "contribution": participant.get("contribution") or {},
-        "response": participant.get("response") or {},
+        "contribution": clamp_nested_text(participant.get("contribution") or {}),
+        "response": clamp_nested_text(participant.get("response") or {}),
         "createdAt": participant.get("createdAt") or participant.get("created_at"),
         "updatedAt": participant.get("updatedAt") or participant.get("updated_at") or utc_now(),
     }
@@ -2125,7 +2148,11 @@ def wellbeing_log_response(data):
     """情緒球手動打卡：寫一筆『自我回報』心情訊號，與聊聊觀察同一本帳（wellbeing_signals）。"""
     data = data or {}
     person_id = data.get("personId") or data.get("person_id") or PRIMARY_CARE_RECIPIENT_ID
-    mood = data.get("mood") or "平靜"
+    mood = str(data.get("mood") or "平靜").strip()[:40] or "平靜"
+    # moodKey 是 0-5 的數字（0＝開心也是合法值），不能轉成字串；只有真的塞字串進來才截
+    mood_key = data.get("moodKey")
+    if isinstance(mood_key, str):
+        mood_key = mood_key[:40]
     try:
         import perception_engine
         d = perception_engine.now_context()["date"]
@@ -2139,8 +2166,8 @@ def wellbeing_log_response(data):
         "signalType": "mood",
         "source": "self-report",
         "mood": mood,
-        "moodKey": data.get("moodKey"),
-        "moodColor": data.get("moodColor") or {},
+        "moodKey": mood_key,
+        "moodColor": clamp_nested_text(data.get("moodColor") or {}, 80),
         "level": data.get("level") if data.get("level") is not None else 3,
         "levelLabel": mood,
         "confidence": 1.0,
@@ -2154,7 +2181,7 @@ def wellbeing_log_response(data):
             "eventName": "mood_logged",
             "personId": person_id,
             "source": "munea-api",
-            "properties": {"mood": mood, "moodKey": data.get("moodKey"), "level": signal.get("level")},
+            "properties": {"mood": mood, "moodKey": mood_key, "level": signal.get("level")},
         })
     except Exception as e:
         log_fallback_exception("emit mood_logged product event", e)
@@ -2306,7 +2333,7 @@ def normalize_routine_reminder(item):
         "title": str(title).strip()[:120] or "Routine reminder",
         "type": reminder_type if reminder_type in ROUTINE_REMINDER_TYPES else "custom",
         "status": status if status in ROUTINE_REMINDER_STATUSES else "active",
-        "schedule": schedule,
+        "schedule": clamp_nested_text(schedule),
         "createdAt": item.get("createdAt") or item.get("created_at") or utc_now(),
         "updatedAt": item.get("updatedAt") or item.get("updated_at") or utc_now(),
         "deletedAt": item.get("deletedAt") or item.get("deleted_at"),
@@ -2448,7 +2475,7 @@ def normalize_medication_dose(item):
         "takenAt": item.get("takenAt") or item.get("taken_at") if status == "taken" else None,
         "source": str(item.get("source") or "munea-app")[:80],
         "timezone": str(item.get("timezone") or "Asia/Taipei")[:80],
-        "metadata": item.get("metadata") if isinstance(item.get("metadata"), dict) else {},
+        "metadata": clamp_nested_text(item.get("metadata")) if isinstance(item.get("metadata"), dict) else {},
         "createdAt": item.get("createdAt") or item.get("created_at") or utc_now(),
         "updatedAt": item.get("updatedAt") or item.get("updated_at") or utc_now(),
     }
@@ -3932,7 +3959,7 @@ def _maybe_refresh_briefing_bg():
     threading.Thread(target=_run, daemon=True).start()
 
 
-def build_reply_context(history, char=DEFAULT_CHAR, data=None):
+def build_reply_context(history, char=DEFAULT_CHAR, data=None, recall_memories=True):
     data = data or {}
     locale = localization.normalize_locale(data.get("locale"))
     text = conversation_text(history)
@@ -3957,7 +3984,12 @@ def build_reply_context(history, char=DEFAULT_CHAR, data=None):
     # 語意召回派不上用場、走關鍵字排序——這時撈 5 條太少（考卷七輪貼身度墊底、評審
     # 理由每次都是「沒有連結使用者的背景資訊」）。開場改撈 10 條給她當聊天素材；
     # 對話中（text 非空）維持語意召回 5 條、不動原本的相關性行為。
-    memories = memory_retrieve_response({"query": text, "limit": (5 if text.strip() else 10)}).get("memories", [])
+    # recall_memories=False：聊後管線（收線代存）用不到召回的記憶，卻要拿整通對話去比對最多 200 條，
+    # 主機剛換版、比對結果還沒暖時一條條排隊要 29 秒（12/04 正式 14:59 那通 context=28.9s）。
+    memories = (
+        memory_retrieve_response({"query": text, "limit": (5 if text.strip() else 10)}).get("memories", [])
+        if recall_memories else []
+    )
     perception = topic_perception_plan_response({"query": text})
     try:
         import perception_engine
@@ -3992,6 +4024,11 @@ def build_reply_context(history, char=DEFAULT_CHAR, data=None):
         "dailyBriefing": briefing,                     # 今日簡報（清晨備好的真天氣/空品/行程/暖聞）
         "userMood": user_mood,                          # 情緒球：使用者當下心情（拿來自然關心）
         "interests": interests,                         # 用戶挑的興趣話題（開場方向＋接話素材）
+        # 這通電話有沒有「上網查」的能力（語音線才會帶；沒帶＝沒有）。
+        # 2026-12-04：下面幾行原本無條件寫「你沒有今天的新聞可以報」「此輪不需要外部即時事實」，
+        # 跟語音線的查詢段（他問新聞就去查）同時出現——實測她照前一句一字不差地回
+        # 「這我就不知道了欸，最近都在看什麼？」。有查詢能力的通話改給不打架的說法。
+        "canLookup": bool(data.get("canLookup")),
         "location": resolved_location[:40],            # 所在地（本人填的優先、否則用她記得的）→ 在地推薦定位
         "locale": locale,
     }
@@ -4126,8 +4163,9 @@ def reply_context_instruction(context):
         "**這一通有查詢能力就真的去查**（查完只講查到的真店名真地點；查不到才老實說沒查到、"
         "不准憑印象掰店名）。挑要講哪一家時，**用你記得的他**去挑，不要給對誰都通用的清單："
         "牙口不好就別推硬的、行動不便就挑近的或有位子坐的、身體有狀況就避開對他不利的"
-        "（例如血糖高就別主打甜點）、他講過喜歡或討厭什麼就順著。**一次講一兩家就好**，"
-        "他有興趣再多講。\n"
+        "（例如血糖高就別主打甜點）、他講過喜歡或討厭什麼就順著。"
+        + ("他要你推薦，就挑最適合他的一兩家；他要的是清單（有哪些、還有沒有），就把查到的講完整。\n"
+           if context.get("canLookup") else "**一次講一兩家就好**，他有興趣再多講。\n") +
         "他問這種問題有時候是想「確認」而不是「發現」——聽起來像在確認（某家店還開不開、"
         "市場今天有沒有開）而你查不到準的，就順著問他「你都去哪一家？」讓他講，"
         "比硬掰一個店名好一百倍。）"
@@ -4145,7 +4183,14 @@ def reply_context_instruction(context):
         "他不想講就算了、別追問，改用他講得出來的範圍回答。"
         "**不要為了問而問**：他沒問到跟地方有關的事，就不要主動問他住哪。）"
     ) if not _loc else ""
+    can_lookup = bool(context.get("canLookup"))
     culture_line = (
+        # 2026-12-04：這通有查詢能力時，不能再說「你沒有今天的新聞可以報」——那會蓋掉
+        # 查詢段的「他問新聞就去查」。保留原意的另一半：沒查過的不准憑印象講。
+        "（聊到影劇/戲劇/歌曲/新聞這類會隨時間變的話題：**他問了就真的去查，只講查到的**；"
+        "**不要憑印象講可能過時或根本不存在的劇名歌名或新聞**（你記得的多半是舊的、甚至是編的）。"
+        "他沒問，就不要自己報新聞。）"
+    ) if can_lookup else (
         # 2026-08-01：閒聊素材預設已停產（見 refresh_daily_briefing），這裡不再指向它；
         # 而且不准講出內部叫法。會變的東西只有兩條路：他問了你去查，或老實說不知道。
         "（聊到影劇/戲劇/歌曲/新聞這類會隨時間變的話題：**你查不到現在在紅什麼**，"
@@ -4173,7 +4218,9 @@ def reply_context_instruction(context):
         culture_line,
         "（智慧鏡頭：可溫柔用台灣諺語、生活智慧、簡單的反思提問陪伴；對方有信仰才順著其信仰語彙。絕不捏造經文、不強加宗教、不說教；危機時安全規則優先於一切。）",
         health_line,
-        "（即時感知需求：\n" + ("\n".join(domain_lines) if domain_lines else "- 此輪不需要外部即時事實。") + "\n）",
+        # 語音整通只組一次說明書：有查詢能力時，「此輪不需要外部即時事實」會被當成整通的規矩。
+        ("" if (can_lookup and not domain_lines) else
+         "（即時感知需求：\n" + ("\n".join(domain_lines) if domain_lines else "- 此輪不需要外部即時事實。") + "\n）"),
         "（醫療紅線，最高優先：不診斷、不開藥、不建議劑量或顆數、不說停藥換藥、不說不用看醫生。被問到藥怎麼吃、吃幾顆、能不能吃、要不要停，一律溫柔回：這要請醫生或藥師決定，並主動提議幫忙記下來回診時問。身體急症徵兆一律提醒聯絡 119。不主動顯示逐字稿；沒有資料來源就說不能確認、不編造。）",
     ])
 
@@ -4263,8 +4310,8 @@ def normalize_family_member(member):
         "id": member_id,
         "role": role if role in FAMILY_MEMBER_ROLES else "family_contact",
         "displayName": str(member.get("displayName") or member.get("display_name") or "Member").strip()[:40] or "Member",
-        "relationship": str(member.get("relationship") or "family"),
-        "permissions": permissions,
+        "relationship": str(member.get("relationship") or "family").strip()[:40] or "family",
+        "permissions": clamp_nested_text(permissions),
         "createdAt": member.get("createdAt") or member.get("created_at"),
         "updatedAt": member.get("updatedAt") or member.get("updated_at") or utc_now(),
     }
@@ -4305,7 +4352,7 @@ def normalize_app_profile_store(data=None):
         },
         "familyGroup": {
             "id": str(family_group.get("id") or "local-demo-family"),
-            "name": str(family_group.get("name") or "Munea Care Circle"),
+            "name": str(family_group.get("name") or "Munea Care Circle").strip()[:40] or "Munea Care Circle",
             "members": members,
         },
         "primaryCareRecipientId": primary_id,
@@ -4964,7 +5011,7 @@ def normalize_product_event(data=None):
         None if explicit_scope else store.get("familyGroup", {}).get("id"))
     event_time = parse_iso_datetime(data.get("eventTime") or data.get("event_time"))
     event_name = str(data.get("eventName") or data.get("event_name") or "unknown_event").strip()[:80] or "unknown_event"
-    properties = data.get("properties") if isinstance(data.get("properties"), dict) else {}
+    properties = clamp_nested_text(data.get("properties")) if isinstance(data.get("properties"), dict) else {}
     return {
         "id": data.get("id") or request_id(),
         "accountId": str(account_id),
@@ -7121,6 +7168,116 @@ def load_admin_growth_subscription_rows(limit=20000):
     return rows
 
 
+def load_admin_free_once_wallet_rows(limit=20000):
+    """後台『新規則漏斗』：每個帳號註冊送的那一次免費分鐘（free-once 錢包）還剩多少。
+    Supabase 全表查；失敗或沒開雲端就退回本機這一戶的帳本（本地 JSON 模式沒有多帳號概念）。"""
+    backend = data_backend()
+    fallback_reason = "primary_disabled" if not backend.enabled() else "primary_unavailable"
+    try:
+        remote_rows = backend.load_admin_free_once_wallets(limit=limit)
+        if remote_rows is not None:
+            record_admin_data_source(
+                "free_once_wallets",
+                "supabase",
+                record_count=len(remote_rows),
+                data_as_of=latest_record_timestamp(remote_rows),
+            )
+            return remote_rows
+    except Exception as e:
+        if backend.enabled() and not is_missing_table_error(e):
+            raise e
+        log_fallback_exception("load admin free-once wallets", e)
+    raw_store = read_json_file(CREDITS_STORE_PATH, {})
+    rows = []
+    if isinstance(raw_store, dict):
+        for wallet in raw_store.get("wallets") or []:
+            if wallet.get("type") == credit_allowance.FREE_WALLET_TYPE and wallet.get("period") == credit_allowance.FREE_ONCE_PERIOD:
+                rows.append({
+                    "accountId": raw_store.get("accountId"),
+                    "balance": wallet.get("balance"),
+                    "grant": (wallet.get("metadata") or {}).get("grant"),
+                    "createdAt": wallet.get("createdAt"),
+                    "updatedAt": wallet.get("updatedAt"),
+                })
+    record_admin_data_source(
+        "free_once_wallets",
+        "json",
+        record_count=len(rows),
+        data_as_of=latest_record_timestamp(rows),
+        authority="fallback",
+        degraded=True,
+        degradation_reason=fallback_reason,
+    )
+    return rows
+
+
+def load_admin_growth_account_ids(limit=20000):
+    """後台『啟用漏斗』的註冊數：帳號表裡有幾個帳號（只取 id）。Supabase 不可用時回 None，
+    呼叫端退回只數註冊事件並老實標註；本機 JSON 模式回本機這一戶。"""
+    backend = data_backend()
+    try:
+        remote_ids = backend.load_admin_account_ids(limit=limit)
+        if remote_ids is not None:
+            record_admin_data_source("accounts", "supabase", record_count=len(remote_ids))
+            return remote_ids
+    except Exception as e:
+        if backend.enabled() and not is_missing_table_error(e):
+            raise e
+        log_fallback_exception("load admin account ids", e)
+    if backend.enabled():
+        return None
+    raw_store = read_json_file(BILLING_STORE_PATH, {})
+    if isinstance(raw_store, dict) and raw_store.get("accountId"):
+        return [raw_store.get("accountId")]
+    return []
+
+
+def free_minutes_funnel(wallet_rows, paid_accounts, excluded_ids=None):
+    """新規則漏斗（2026-11-26 起：註冊送一次 5 分鐘，用完要訂閱或加買）：
+    拿到送的分鐘 → 開始用 → 用完 → 付費。以『拿到送的分鐘』那群帳號為分母一路往下看，
+    每一關的比例都是『相對上一關』。測試帳號排除；11/26 以前的帳號那 5 點放在購買錢包，
+    分不出是送的還是買的，不算進這條線（誠實標在 note）。"""
+    excluded_ids = excluded_ids if excluded_ids is not None else set()
+    default_grant = float(credit_allowance.DEFAULT_FREE_ONCE_MINUTES)
+    received, started, used_up = set(), set(), set()
+    for row in wallet_rows or []:
+        acc = row.get("accountId")
+        if not acc or acc in excluded_ids:
+            continue
+        try:
+            grant = float(row.get("grant")) if row.get("grant") is not None else default_grant
+        except (TypeError, ValueError):
+            grant = default_grant
+        try:
+            balance = float(row.get("balance") or 0)
+        except (TypeError, ValueError):
+            balance = 0.0
+        received.add(acc)
+        if grant > 0 and balance < grant - 1e-9:
+            started.add(acc)
+        if balance <= 1e-9:
+            used_up.add(acc)
+    paid = {acc for acc in received if acc in (paid_accounts or set())}
+    paid_after_used = paid & used_up
+    steps = [
+        ("received", "拿到送的 5 分鐘", len(received)),
+        ("started", "開始用", len(started)),
+        ("usedUp", "5 分鐘用完", len(used_up)),
+        ("paid", "付費", len(paid_after_used)),
+    ]
+    out = []
+    prev = None
+    for step, label, count in steps:
+        out.append({"step": step, "label": label, "count": count,
+                    "rate": round(count / prev, 4) if prev else None})
+        prev = count
+    return {
+        "steps": out,
+        "paidWithoutUsingUp": len(paid - used_up),
+        "note": "從 11/26 新規則上線後註冊的帳號算起；之前的帳號送的 5 點放在購買錢包、分不出來，不算進這條線。",
+    }
+
+
 def admin_growth_metrics(data=None):
     """成長與黏著（PMF 先行指標）：App 還沒上架，營收類必為 0；但留不住人，上架也不會有營收，
     所以先看『有沒有回來』而不是『有沒有付錢』。
@@ -7237,10 +7394,28 @@ def admin_growth_metrics(data=None):
             )
 
     # 啟用漏斗：註冊→撥出第一通→第一次聊上→付費（帳號層級、全部歷史）
+    # 2026-12-02 修：「註冊」原本只數 App 送的 account_bootstrapped 事件（事件常漏送，正式 8 戶只數到 1），
+    # 「付費」讀訂閱帳本卻沒排除測試帳號（數到 2 戶全是測試帳號）→ 出現「註冊 1、付費 2」。
+    # 改成：註冊＝帳號表（加上有註冊事件的帳號）扣掉測試帳號；付費也扣測試帳號，
+    # 帳號表讀得到時只算帳號表裡還在的帳號（刪掉的帳號留下的訂閱紀錄不算）。
+    excluded_ids = analytics_excluded_id_set()
+    try:
+        table_account_ids = load_admin_growth_account_ids()
+    except Exception as e:
+        log_fallback_exception("load admin account ids for growth funnel", e)
+        table_account_ids = None
+    registered_accounts = set(account_first_bootstrap)
+    if table_account_ids is not None:
+        registered_accounts |= set(table_account_ids)
+    else:
+        notes.append("這次讀不到帳號表，『註冊』先只數 App 回傳的註冊紀錄，可能偏少。")
+    registered_accounts -= excluded_ids
     paid_accounts = set()
     for row in sub_rows:
         acc = row.get("accountId")
-        if not acc:
+        if not acc or acc in excluded_ids:
+            continue
+        if table_account_ids is not None and acc not in registered_accounts:
             continue
         status = str(row.get("status") or "").strip().lower()
         plan = str(row.get("activePlan") or "").strip().lower()
@@ -7248,7 +7423,7 @@ def admin_growth_metrics(data=None):
             paid_accounts.add(acc)
 
     funnel_steps = [
-        ("registered", "註冊", len(account_first_bootstrap)),
+        ("registered", "註冊", len(registered_accounts)),
         ("firstCall", "撥出第一通", len(account_first_call)),
         ("firstChat", "第一次真的聊上", len(account_first_meaningful)),
         ("paid", "付費", len(paid_accounts)),
@@ -7265,6 +7440,13 @@ def admin_growth_metrics(data=None):
             "不代表系統壞了——App 還沒上架，這是預期中的狀態。"
         )
 
+    try:
+        free_funnel = free_minutes_funnel(load_admin_free_once_wallet_rows(), paid_accounts, analytics_excluded_id_set())
+    except Exception as e:
+        log_fallback_exception("free minutes funnel", e)
+        free_funnel = None
+        notes.append("新規則漏斗這次讀不到送分鐘的紀錄，先不顯示，不拿 0 充數。")
+
     principle_text = (
         "黏著度＝近 " + str(days) + " 天內，平均每位長輩有幾天發生過『有意義互動』（跟其他頁同一套判準："
         "通話講滿 1 分鐘或說了 3 句以上、完成視訊臉、做到提醒、家人傳話或看家庭看板等任一項）。"
@@ -7280,6 +7462,7 @@ def admin_growth_metrics(data=None):
         "stickiness": stickiness,
         "retention": retention,
         "funnel": funnel,
+        "freeMinutesFunnel": free_funnel,
         "dataRange": {"earliestEventAt": earliest_event_at, "days": data_range_days},
         "notes": notes,
         "principle": principle_text,
@@ -7547,7 +7730,7 @@ ADMIN_READ_CACHE_PATHS = {
     "/admin/accounts", "/admin/north-star", "/admin/usage", "/admin/credits", "/admin/subscription-metrics",
     "/admin/conversation-summaries", "/admin/privacy-requests", "/admin/feedback", "/admin/safety-events",
     "/admin/audit-events", "/admin/medication-adherence", "/admin/family-health", "/admin/mood-trend",
-    "/admin/bond-depth", "/admin/growth-metrics",
+    "/admin/bond-depth", "/admin/growth-metrics", "/admin/voice-diagnostics",
 }
 _ADMIN_READ_CACHE = {}
 _ADMIN_READ_CACHE_LOCK = threading.Lock()
@@ -7934,7 +8117,17 @@ def enterprise_clients_response(data=None):
     """3.6 /admin/enterprise/clients：企業客戶列表。"""
     data = data or {}
     clients = enterprise_seats.clients_overview(query=data.get("query"), status=data.get("status"))
-    return {"ok": True, "clients": clients, "count": len(clients)}
+    totals = {"issued": 0, "redeemed": 0, "unused": 0, "released": 0}
+    for client in clients:
+        for key in totals:
+            totals[key] += int((client.get("codes") or {}).get(key) or 0)
+    try:
+        recent = enterprise_seats.recent_code_redemptions(clients)
+    except Exception as exc:
+        log_fallback_exception("recent enterprise code redemptions", exc)
+        recent = []
+    return {"ok": True, "clients": clients, "count": len(clients),
+            "codesOverview": {"totals": totals, "recentRedemptions": recent}}
 
 
 def enterprise_client_save_response(data=None):
@@ -8724,7 +8917,8 @@ def ensure_current_monthly_allowance(now=None):
         "expiresAt": details["expiresAt"],
         "source": "included_monthly",
         "reason": "subscription_monthly_allowance",
-        "provider": "apple_storekit2",
+        # Google Play 訂閱的每月補發要掛 Google 的名字，其餘維持原樣
+        "provider": google_play_store.PROVIDER if billing.get("provider") == google_play_store.PROVIDER else "apple_storekit2",
         "providerTransactionId": details["originalTransactionId"],
         "idempotencyKey": f"subscription-allowance:{details['originalTransactionId']}:{details['period']}",
     })
@@ -8749,7 +8943,7 @@ def credit_idempotency_response(store, key):
     return None
 
 
-def append_credit_transaction(store, *, transaction_type, wallet, amount, source, reason, idempotency_key, feature=None, provider=None, provider_transaction_id=None, person_id=None):
+def append_credit_transaction(store, *, transaction_type, wallet, amount, source, reason, idempotency_key, feature=None, provider=None, provider_transaction_id=None, person_id=None, purchase=None):
     tx = {
         "id": f"credit_tx_{int(time.time() * 1000)}_{len(store.get('transactions', [])) + 1}",
         "type": transaction_type,
@@ -8768,6 +8962,10 @@ def append_credit_transaction(store, *, transaction_type, wallet, amount, source
     if person_id:
         # 誰用的分鐘：扣圈主錢包時記來電者，圈主才算得出每個人用了幾分鐘。
         tx["personId"] = str(person_id)[:80]
+    purchase = purchase_records.normalize_purchase(purchase)
+    if purchase:
+        # 商店收據上的「買了什麼、何時、付多少」：給使用者自己的購買紀錄頁用（資安檢測交易類）
+        tx["purchase"] = purchase
     store.setdefault("transactions", []).append(tx)
     store.setdefault("ledger", []).append({
         "id": f"credit_ledger_{int(time.time() * 1000)}_{len(store.get('ledger', [])) + 1}",
@@ -9111,9 +9309,42 @@ def credits_grant_response(data):
         idempotency_key=idempotency_key,
         provider=data.get("provider"),
         provider_transaction_id=data.get("providerTransactionId") or data.get("provider_transaction_id"),
+        purchase=data.get("purchase"),
     )
     store = save_credits_store(store)
     return {"ok": True, "transaction": tx, "walletSummary": credit_wallet_summary(store), "credits": store}
+
+
+def purchase_history_response(data=None):
+    """使用者自己的購買紀錄：商品、時間、金額（含訂閱每次續扣）。只讀、只回自己帳號的。"""
+    store = load_credits_store()
+    try:
+        limit = int((data or {}).get("limit") or 50)
+    except (TypeError, ValueError):
+        limit = 50
+    subscription = None
+    try:
+        billing = load_billing_store() or {}
+        sub = billing.get("subscription") or {}
+        if sub.get("status") == "active" and str(billing.get("activePlan") or "free") != "free":
+            # 訂閱＝事先同意商店每期自動扣款（基準 3.8 預授權交易）：讓使用者看得到現在授權的是什麼、到哪一天
+            subscription = {
+                "status": "active",
+                "plan": str(billing.get("activePlan") or "")[:20],
+                "productId": str(sub.get("productId") or "")[:120] or None,
+                "expiresAt": sub.get("expiresAt") or None,
+            }
+    except Exception as exc:  # 讀不到訂閱狀態不該讓整張購買紀錄出不來
+        log_fallback_exception("load billing store for purchase history", exc)
+    return {
+        "ok": True,
+        "subscription": subscription,
+        "purchases": purchase_records.history_from_transactions(
+            store.get("transactions", []),
+            products=apple_store.PRODUCTS,
+            limit=limit,
+        ),
+    }
 
 
 def credits_refund_response(data):
@@ -10004,6 +10235,7 @@ def _activate_apple_subscription(verified):
             "reason": "app_store_server_notification_allowance",
             "provider": "apple_storekit2",
             "providerTransactionId": verified.transactionId or verified.originalTransactionId,
+            "purchase": purchase_records.apple_purchase(verified),
             "idempotencyKey": f"apple-subscription:{verified.transactionId or verified.originalTransactionId}:{allowance['period']}",
         })
     return billing, grant
@@ -10128,6 +10360,78 @@ def apple_notification_response(data):
     return apply_verified_apple_notification(verified)
 
 
+def apply_verified_store_purchase(
+    verified, *, platform, provider, points_source, points_reason, points_idempotency_key,
+    subscription_reason, subscription_idempotency_key, provider_transaction_id=None,
+    subscription_fields=None, purchase=None,
+):
+    """商店驗證過的購買怎麼入帳——Apple 與 Google 共用這一段，規則只寫在這裡。
+
+    點數包：加進「加購」錢包。訂閱：開方案＋權益，再發這一期的每月分鐘。
+    兩家商店只差在標籤（平台、來源、防重複鍵），所以那些由呼叫的人帶進來；
+    「方案給什麼權益、每月幾分鐘」不分商店，一律照 verified 上的商品資料。
+    回 (grant, billing)；點數包的 billing 是 None。
+    """
+    provider_transaction_id = provider_transaction_id or verified.transactionId
+    if verified.kind == "points":
+        grant = credits_grant_response({
+            "amount": verified.points,
+            "walletType": "purchased",
+            "source": points_source,
+            "reason": points_reason,
+            "provider": provider,
+            "providerTransactionId": provider_transaction_id,
+            "idempotencyKey": points_idempotency_key,
+            **({"purchase": purchase} if purchase else {}),
+        })
+        return grant, None
+    if verified.kind != "subscription":
+        return None, None
+    billing = load_billing_store()
+    billing.update({
+        "platform": platform,
+        "provider": provider,
+        "activePlan": verified.plan,
+        "serverVerificationRequired": False,
+    })
+    billing["subscription"] = {
+        **(billing.get("subscription") or {}),
+        "status": "active",
+        "productId": verified.productId,
+        "originalTransactionId": verified.originalTransactionId,
+        "expiresAt": verified.expiresDate,
+        "lastVerifiedAt": utc_now(),
+        **(subscription_fields or {}),
+    }
+    billing["entitlements"] = {
+        **(billing.get("entitlements") or {}),
+        "voiceCompanion": True,
+        "familyDashboard": True,
+        "routineReminders": True,
+        "realtimeAvatar": True,
+        "familyMembersMax": 4 if verified.plan == "plus" else 12,
+        "familyCircleInvite": True,
+        "familyCircleJoin": True,
+        "monthlyCredits": verified.points,
+        "monthlyCreditAnchorAt": verified.originalPurchaseDate or verified.purchaseDate,
+    }
+    billing = save_billing_store(billing)
+    allowance = monthly_allowance_details(billing)
+    grant = credits_grant_response({
+        "amount": verified.points,
+        "walletType": "included_monthly",
+        "period": (allowance or {}).get("period"),
+        "expiresAt": (allowance or {}).get("expiresAt") or verified.expiresDate,
+        "source": "included_monthly",
+        "reason": subscription_reason,
+        "provider": provider,
+        "providerTransactionId": provider_transaction_id,
+        "idempotencyKey": subscription_idempotency_key(allowance),
+        **({"purchase": purchase} if purchase else {}),
+    })
+    return grant, billing
+
+
 def apple_transaction_response(data, auth_gate=None):
     auth_user_id = ((auth_gate or {}).get("auth") or {}).get("authUserId")
     try:
@@ -10153,59 +10457,17 @@ def apple_transaction_response(data, auth_gate=None):
     if claimed_transaction_id and claimed_transaction_id != verified.transactionId:
         return {"ok": False, "verified": False, "error": {"code": "apple_transaction_id_mismatch"}}
 
-    grant = None
-    billing = None
-    if verified.kind == "points":
-        grant = credits_grant_response({
-            "amount": verified.points,
-            "walletType": "purchased",
-            "source": "apple_iap",
-            "reason": "verified_storekit_purchase",
-            "provider": "apple_storekit2",
-            "providerTransactionId": verified.transactionId,
-            "idempotencyKey": f"apple:{verified.transactionId}",
-        })
-    elif verified.kind == "subscription":
-        billing = load_billing_store()
-        billing.update({
-            "platform": "ios",
-            "provider": "apple_storekit2",
-            "activePlan": verified.plan,
-            "serverVerificationRequired": False,
-        })
-        billing["subscription"] = {
-            **(billing.get("subscription") or {}),
-            "status": "active",
-            "productId": verified.productId,
-            "originalTransactionId": verified.originalTransactionId,
-            "expiresAt": verified.expiresDate,
-            "lastVerifiedAt": utc_now(),
-        }
-        billing["entitlements"] = {
-            **(billing.get("entitlements") or {}),
-            "voiceCompanion": True,
-            "familyDashboard": True,
-            "routineReminders": True,
-            "realtimeAvatar": True,
-            "familyMembersMax": 4 if verified.plan == "plus" else 12,
-            "familyCircleInvite": True,
-            "familyCircleJoin": True,
-            "monthlyCredits": verified.points,
-            "monthlyCreditAnchorAt": verified.originalPurchaseDate or verified.purchaseDate,
-        }
-        billing = save_billing_store(billing)
-        allowance = monthly_allowance_details(billing)
-        grant = credits_grant_response({
-            "amount": verified.points,
-            "walletType": "included_monthly",
-            "period": (allowance or {}).get("period"),
-            "expiresAt": (allowance or {}).get("expiresAt") or verified.expiresDate,
-            "source": "included_monthly",
-            "reason": "verified_storekit_subscription_allowance",
-            "provider": "apple_storekit2",
-            "providerTransactionId": verified.transactionId,
-            "idempotencyKey": f"apple-subscription:{verified.transactionId}",
-        })
+    grant, billing = apply_verified_store_purchase(
+        verified,
+        platform="ios",
+        provider="apple_storekit2",
+        points_source="apple_iap",
+        points_reason="verified_storekit_purchase",
+        points_idempotency_key=f"apple:{verified.transactionId}",
+        subscription_reason="verified_storekit_subscription_allowance",
+        subscription_idempotency_key=lambda allowance: f"apple-subscription:{verified.transactionId}",
+        purchase=purchase_records.apple_purchase(verified),
+    )
 
     append_audit_event({
         "eventType": "apple_transaction_verified",
@@ -10226,6 +10488,107 @@ def apple_transaction_response(data, auth_gate=None):
         "originalTransactionId": verified.originalTransactionId,
         "environment": verified.environment,
         "idempotentReplay": bool((grant or {}).get("idempotentReplay")),
+        "walletSummary": (grant or {}).get("walletSummary"),
+        "billing": billing,
+    }
+
+
+# ══════════ Google Play 購買驗證（Android 版內購，2026-12-16） ══════════
+# 點數帳的 source 欄在資料庫有白名單（supabase/sql/006，沒有 Google 專用的值）；寫白名單外的值
+# 會存不進雲端、只落在這台機器的暫存檔。所以點數包沿用白名單裡的 "system"，是哪家商店
+# 看 provider（"google_play"）。之後資料庫白名單加了專用值，改這一行就好。
+GOOGLE_PLAY_POINTS_SOURCE = "system"
+
+
+def google_transaction_response(data, auth_gate=None):
+    """App 送上 Google 購買憑證 → 向 Google 查證 → 用跟 Apple 同一段程式入帳。
+
+    沒設定 Google 憑證、查不到、付款還在處理、不是這個登入帳號買的，一律不入帳並回原因。
+    同一張憑證重送只會回「已入過」，不會多發。
+    """
+    data = data or {}
+    auth_user_id = ((auth_gate or {}).get("auth") or {}).get("authUserId")
+    purchase_token = data.get("purchaseToken") or data.get("purchase_token")
+    product_id = str(data.get("productId") or data.get("product_id") or "")
+
+    def rejected(code, detail=None):
+        append_audit_event({
+            "eventType": "google_transaction_rejected",
+            "targetTable": "credit_transactions",
+            "details": {"reason": code, "actorType": "authenticated_user", **(detail or {})},
+        })
+        return {
+            "ok": False,
+            "verified": False,
+            "retryable": code not in google_play_store.PERMANENT_ERROR_CODES,
+            "error": {"code": code},
+        }
+
+    try:
+        verified = google_play_store.verify_purchase(purchase_token, product_id, auth_user_id)
+    except google_play_store.GooglePlayVerificationError as exc:
+        return rejected(str(exc), getattr(exc, "detail", None))
+
+    detail = {"transactionId": verified.transactionId, "productId": verified.productId}
+    if verified.kind == "points":
+        points_key = f"google:{verified.transactionId}"
+        already_granted = bool(credit_idempotency_response(load_credits_store(), points_key))
+        if verified.consumed and not already_granted:
+            # Google 說這包已經領過、我們帳上卻沒有：不是這個帳號入的帳，不能再發一次
+            return rejected("google_purchase_already_consumed", detail)
+    else:
+        points_key = None
+
+    grant, billing = apply_verified_store_purchase(
+        verified,
+        platform="android",
+        provider=google_play_store.PROVIDER,
+        points_source=GOOGLE_PLAY_POINTS_SOURCE,
+        points_reason="verified_google_play_purchase",
+        points_idempotency_key=points_key,
+        subscription_reason="verified_google_play_subscription_allowance",
+        # 跟每月自動補發（ensure_current_monthly_allowance）用同一把鍵：同一期只發一次，
+        # App 每次開啟重新對帳、或之後查餘額，都不會把用掉的分鐘補回滿的。
+        subscription_idempotency_key=lambda allowance: (
+            f"subscription-allowance:{verified.originalTransactionId}:{(allowance or {}).get('period') or 'current'}"
+        ),
+        provider_transaction_id=verified.orderId or verified.transactionId,
+        subscription_fields={
+            "status": verified.status,
+            "willRenew": bool(verified.willRenew) if verified.willRenew is not None else True,
+            "purchaseDate": verified.purchaseDate,
+            "originalPurchaseDate": verified.originalPurchaseDate,
+        },
+        purchase=google_play_store.purchase_record(verified),
+    )
+    granted = bool((grant or {}).get("ok"))
+    # 帳入了才跟 Google 說「貨給了」（點數包＝消耗、訂閱＝確認）；沒入帳絕不確認，讓 Google 自動退款。
+    store_finished = google_play_store.finish_purchase(verified) if granted else False
+
+    append_audit_event({
+        "eventType": "google_transaction_verified",
+        "targetTable": "credit_transactions" if verified.kind == "points" else "subscription_ledger",
+        "details": {
+            "actorType": "authenticated_user",
+            "transactionId": verified.transactionId,
+            "orderId": verified.orderId,
+            "productId": verified.productId,
+            "environment": verified.environment,
+            "idempotentReplay": bool((grant or {}).get("idempotentReplay")),
+            "storeFinished": store_finished,
+        },
+    })
+    return {
+        "ok": granted,
+        "verified": True,
+        "platform": "android",
+        "productId": verified.productId,
+        "transactionId": verified.transactionId,
+        "originalTransactionId": verified.originalTransactionId,
+        "orderId": verified.orderId,
+        "environment": verified.environment,
+        "idempotentReplay": bool((grant or {}).get("idempotentReplay")),
+        "storeFinished": store_finished,
         "walletSummary": (grant or {}).get("walletSummary"),
         "billing": billing,
     }
@@ -10856,34 +11219,14 @@ def _post_turn_extract(history, person_id, store=True, source_summary_id=None):
     stored_items = []
     superseded = 0
     if store and candidates:
-        # 寫入即對帳：新事實跟既有記憶比對 → 新增 / 已知不動 / 取代過時的（不再無腦堆）
-        existing = load_memory_items(limit=1000)
+        # 用「這個請求實際認到的人」排隊：App 那條不一定帶 personId（會落回預設值），
+        # 拿傳進來的 person_id 當鑰匙，兩條就會各排各的、擋不住。
         try:
-            plan = memory_engine.reconcile(candidates, existing)
+            lock_key = _current_person_id() or person_id
         except Exception:
-            plan = {"add": list(candidates), "supersede": [], "noop": []}
-
-        def _norm(cand):
-            item = model_router.normalize_memory_item(cand, person_id)
-            if cand.get("tier"):
-                item["tier"] = cand["tier"]
-            if source_summary_id:
-                item["sourceConversationSummaryId"] = source_summary_id
-            return item
-
-        to_store, superseded_ids = [], []
-        for cand in plan.get("add", []):
-            to_store.append(_norm(cand))
-        for pair in plan.get("supersede", []):
-            item = _norm(pair["new"])
-            item["supersedesMemoryId"] = pair["oldId"]  # 新的指向它取代的舊記憶
-            to_store.append(item)
-            superseded_ids.append(pair["oldId"])
-        if to_store:
-            stored_items = append_memory_items(to_store)
-        if superseded_ids:
-            _invalidate_memory_items(superseded_ids)  # 舊的下架、不再被召回（保住『不抱過時的你』）
-            superseded = len(superseded_ids)
+            lock_key = person_id
+        with _memory_write_lock(lock_key):
+            stored_items, superseded = _reconcile_and_store(candidates, person_id, source_summary_id)
     return {
         "candidates": candidates,
         "memoryItems": stored_items,
@@ -10896,6 +11239,63 @@ def _post_turn_extract(history, person_id, store=True, source_summary_id=None):
             "supportsUpdateAndSupersede": True,
         },
     }
+
+
+_MEMORY_WRITE_LOCKS = {}
+_MEMORY_WRITE_LOCKS_GUARD = threading.Lock()
+
+
+def _memory_write_lock(person_id):
+    """同一個人的「讀既有記憶→對帳→寫入」一次只跑一條。
+    為什麼：一通電話掛斷時，Voice 收線代存（/voice/call-memory）跟 App 掛斷自己送的
+    /butler/post-turn 幾乎同時到——兩條都先讀「還沒有這些事」再各寫一份，同一件事就存兩條。
+    排隊之後，後到的那條對帳時看得到前一條剛寫的，會判成「已知不動」。
+    萃取（模型呼叫）不在鎖裡，兩條仍可並行；只有最後讀寫那一小段排隊。
+    （多台機器各自一把鎖，擋不住跨機器；同一通的兩個請求通常落在同一台。）"""
+    key = str(person_id or "")
+    with _MEMORY_WRITE_LOCKS_GUARD:
+        lock = _MEMORY_WRITE_LOCKS.get(key)
+        if lock is None:
+            lock = _MEMORY_WRITE_LOCKS[key] = threading.Lock()
+        return lock
+
+
+def _reconcile_and_store(candidates, person_id, source_summary_id=None):
+    stored_items = []
+    superseded = 0
+    try:
+        import memory_engine
+    except Exception:
+        memory_engine = None
+    # 寫入即對帳：新事實跟既有記憶比對 → 新增 / 已知不動 / 取代過時的（不再無腦堆）
+    existing = load_memory_items(limit=1000)
+    try:
+        plan = memory_engine.reconcile(candidates, existing)
+    except Exception:
+        plan = {"add": list(candidates), "supersede": [], "noop": []}
+
+    def _norm(cand):
+        item = model_router.normalize_memory_item(cand, person_id)
+        if cand.get("tier"):
+            item["tier"] = cand["tier"]
+        if source_summary_id:
+            item["sourceConversationSummaryId"] = source_summary_id
+        return item
+
+    to_store, superseded_ids = [], []
+    for cand in plan.get("add", []):
+        to_store.append(_norm(cand))
+    for pair in plan.get("supersede", []):
+        item = _norm(pair["new"])
+        item["supersedesMemoryId"] = pair["oldId"]  # 新的指向它取代的舊記憶
+        to_store.append(item)
+        superseded_ids.append(pair["oldId"])
+    if to_store:
+        stored_items = append_memory_items(to_store)
+    if superseded_ids:
+        _invalidate_memory_items(superseded_ids)  # 舊的下架、不再被召回（保住『不抱過時的你』）
+        superseded = len(superseded_ids)
+    return stored_items, superseded
 
 
 def consolidate_memory(person_id=None):
@@ -10931,11 +11331,36 @@ def consolidate_memory(person_id=None):
             "report": report, "removed": len(removed_ids), "persisted": persisted}
 
 
+POST_TURN_SLOW_LOG_S = float(os.environ.get("MUNEA_POST_TURN_SLOW_LOG_S", "8"))
+
+
+def _log_slow_post_turn(stage_t, source, turns):
+    """聊後管線太慢時記一行各段秒數：context＝撈背景、summary＝摘要、extract＝記憶萃取＋對帳寫入、
+    mood＝心情、state＝關係狀態。只記秒數與來源，不記對話。"""
+    try:
+        total = stage_t["state"] - stage_t["start"]
+        if total < POST_TURN_SLOW_LOG_S:
+            return
+        order = ["start", "context", "summary", "extract", "mood", "state"]
+        parts = " ".join(f"{name}={stage_t[name] - stage_t[prev]:.1f}s"
+                         for prev, name in zip(order, order[1:]))
+        # source 從請求來，不原樣寫進紀錄（防偽造紀錄行）：只認得的兩種，其他一律記 other
+        label = source if source in ("live_voice", "app") else "other"
+        LOGGER.warning("post-turn slow total=%.1fs source=%s turns=%d %s", total, label, int(turns), parts)
+    except Exception as exc:
+        LOGGER.debug("post-turn slow log skipped: %s", type(exc).__name__)
+
+
 def butler_post_turn_response(data):
     data = data or {}
     history = data.get("history") or []
     char = data.get("char") or DEFAULT_CHAR
-    context = build_reply_context(history, char, data)
+    # 各段花多久：12/3、12/4 收線代存兩次都卡 31～32 秒、紀錄裡卻一個字都沒有，
+    # 查不出慢在哪。超過 POST_TURN_SLOW_LOG_S 秒才記一行（只有秒數、不含對話內容）。
+    stage_t = {"start": time.monotonic()}
+    # 聊後只用得到守護腦、話題、人設這幾項；召回記憶只有回話時才用得到（見 build_reply_context 註解）。
+    context = build_reply_context(history, char, data, recall_memories=False)
+    stage_t["context"] = time.monotonic()
     person_id = data.get("personId") or data.get("person_id") or PRIMARY_CARE_RECIPIENT_ID
     conversation_summary = None
     if data.get("storeSummary") is not False:
@@ -10954,6 +11379,7 @@ def butler_post_turn_response(data):
                         "analyticsExcluded": bool(data.get("analyticsExcluded")),
                     },
                 })
+    stage_t["summary"] = time.monotonic()
     extract = _post_turn_extract(
         history,
         person_id,
@@ -10961,6 +11387,7 @@ def butler_post_turn_response(data):
         source_summary_id=(conversation_summary or {}).get("id"),
     )
     stored_memories = extract.get("memoryItems") or []
+    stage_t["extract"] = time.monotonic()
     mood = None
     if data.get("analyzeMood") is not False:
         try:
@@ -10979,8 +11406,11 @@ def butler_post_turn_response(data):
                 "isMedicalInference": False,   # 硬閘：觀察、絕非診斷
                 "createdAt": utc_now(),
             })
+    stage_t["mood"] = time.monotonic()
     relationship_state = relationship_state_from_turn(data, context, stored_memories)
     saved_state = upsert_relationship_state(relationship_state)
+    stage_t["state"] = time.monotonic()
+    _log_slow_post_turn(stage_t, data.get("source") or "app", len(history))
     append_product_event({
         "eventName": "butler_post_turn_completed",
         "properties": {
@@ -11099,6 +11529,12 @@ def _recent_call_recap_line_core(now=None, person_id=None):
         return ""
     latest = None
     latest_ts = None
+    # 同一通電話常有兩筆摘要：Voice 收線交給 Brain 的那筆（有真重點），
+    # 加上 App 掛斷時自己送 /butler/post-turn 的那筆（只有內部英文一行）。兩筆幾乎同時寫，
+    # 誰晚幾百毫秒誰就變「最新」——英文那筆一贏，真重點就被蓋掉、她只知道多久前聊過。
+    # 所以有真重點的優先；整個視窗裡都只有內部那行時，才拿它來算「多久前聊過」。
+    real = None
+    real_ts = None
     for item in items or []:
         if not item.get("summary") or item.get("deletedAt"):
             continue
@@ -11109,8 +11545,15 @@ def _recent_call_recap_line_core(now=None, person_id=None):
             continue
         if latest_ts is None or ts > latest_ts:
             latest, latest_ts = item, ts
+        if (not str(item.get("summary") or "").startswith(INTERNAL_AUDIT_SUMMARY_PREFIX)
+                and (real_ts is None or ts > real_ts)):
+            real, real_ts = item, ts
     if latest is None:
         return ""
+    now_ts_pick = now if now is not None else time.time()
+    if (real is not None and real is not latest and not latest.get("safetyRelevant")
+            and now_ts_pick - real_ts <= VOICE_CALL_RECAP_WINDOW_HOURS * 3600):
+        latest, latest_ts = real, real_ts
     now_ts = now if now is not None else time.time()
     minutes = max(0, int((now_ts - latest_ts) // 60))
     if minutes > VOICE_CALL_RECAP_WINDOW_HOURS * 60:
@@ -11384,6 +11827,36 @@ def voice_health_context_response(data):
             REQUEST_DATA_IDENTITY.reset(scope_token)
 
 
+def voice_reply_context_response(data):
+    """POST /voice/reply-context（內部密語驗證後才會進來）：
+    Voice 開場前向 Brain 要「這位來電者自己的」開場素材——長期記憶、活的側寫（興趣、心情走勢、住哪）、
+    他的身體狀況、今日簡報——組成跟文字線同一份的說明書段落。
+
+    為什麼要有這個窗口（2026-11-18，補助案 A4「記憶接續與情境感知」）：
+    Voice 那台沒有雲端鑰匙、也認不出電話那頭是誰，以前它在自己容器的便條紙裡撈記憶——
+    正式環境撈到的是空的，所以每通電話她都不記得你上週說過的事，只有 12 小時內「上一通」的一句重點接得上。
+    跟健康、上次聊天同一個模子：Brain 認人、Brain 撈、Voice 只拿結果。
+
+    認不出人就回空（就算上一通的身分還黏在執行緒上也不撈）——Voice 會退回原本的路。
+    """
+    data = data or {}
+    scope_token, person = _voice_identity_scope(str(data.get("userId") or "").strip())
+    try:
+        if not person:
+            return {"ok": True, "instruction": "", "memoryCount": 0, "identityResolved": False}
+        payload = {k: data.get(k) for k in ("displayName", "location", "userMood", "interests", "locale", "canLookup")
+                   if data.get(k)}
+        ctx = build_reply_context([], str(data.get("char") or DEFAULT_CHAR), payload)
+        return {"ok": True,
+                "instruction": reply_context_instruction(ctx),
+                "memoryCount": len(ctx.get("memories") or []),
+                "hasHealth": bool((ctx.get("healthContext") or {}).get("hasData")),
+                "identityResolved": True}
+    finally:
+        if scope_token is not None:
+            REQUEST_DATA_IDENTITY.reset(scope_token)
+
+
 def tts_b64(text, char=DEFAULT_CHAR, locale=None):
     """用該角色的聲音（＋動物的演技開場白）把文字唸成語音，回 base64 wav。"""
     # 2026-11-18：2.5／3.1 預覽 TTS 12/18 停用，改 3.8。3.8 會把接在句子前面的語氣說明照念
@@ -11457,7 +11930,9 @@ def voice_session(data):
 EXT = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
        ".css": "text/css; charset=utf-8", ".json": "application/json; charset=utf-8",
        ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
-       ".svg": "image/svg+xml", ".ico": "image/x-icon", ".webp": "image/webp", ".wav": "audio/wav"}
+       ".svg": "image/svg+xml", ".ico": "image/x-icon", ".webp": "image/webp", ".wav": "audio/wav",
+       # 2026-12-02：回應一律帶 nosniff 之後，瀏覽器不再幫忙猜類型，影片、字型、純文字要講清楚
+       ".mp4": "video/mp4", ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8"}
 
 DEFAULT_CORS_ORIGINS = {
     "capacitor://localhost",
@@ -11524,6 +11999,15 @@ def normalized_request_path(path):
     return "/" + posixpath.normpath(clean).lstrip("/")
 
 
+# 2026-12-02（送測前加固）：每一個回應都帶這兩條，不分後台或 App 接口，也不能被個別回應蓋掉。
+#   Strict-Transport-Security＝告訴瀏覽器這個網域之後一律走加密連線；
+#   X-Content-Type-Options＝不准瀏覽器自己猜檔案類型。
+BASELINE_SECURITY_HEADERS = {
+    "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+    "X-Content-Type-Options": "nosniff",
+}
+
+
 def admin_security_headers(path, content_type=""):
     clean_path = normalized_request_path(path)
     if clean_path in ORG_PORTAL_SURFACE:
@@ -11548,6 +12032,216 @@ def admin_security_headers(path, content_type=""):
     return headers
 
 
+# ── 後台 POST 路由表（2026-12-02）──────────────────────────────────────────────
+# 以前 do_POST 是一長串 if/elif，五十條後台路由每條都自己抄一次「先驗管理通行碼」。
+# 現在後台路由全部登記在這張表：do_POST 查表命中就先驗通行碼、沒過一律 403，
+# 處理函式本身不必再驗。新增後台路由＝在這裡加一行＋在 ADMIN_POST_PATHS 加一行
+# （test_admin_routes_require_token 會比對兩邊一致，並真的打每一條確認沒通行碼會被擋）。
+# 每個處理函式收 (h, data)：h 是當下的請求處理器（拿 headers、回應用）。
+# 名字一律在「被呼叫時」才查（lambda 包起來），測試換掉 server.xxx 一樣生效。
+# /admin/login 不在表裡：登入本身就是拿通行碼的地方，不能先要通行碼。
+
+
+def _admin_read(cache_key, build):
+    """後台讀取：走 60 秒快取（admin_cached_read）。"""
+    return lambda h, data: h._json(admin_cached_read(cache_key, data, lambda: build(data)))
+
+
+def _admin_json(build):
+    return lambda h, data: h._json(build(data))
+
+
+def _admin_scheduler(build):
+    """定時任務呼叫的路由：ok=false 要回 500，排程器才會記成失敗、會重試。"""
+    return lambda h, data: h._json_scheduler(build(data))
+
+
+def _admin_audited(build, audit, *, scheduler=False, should_audit=None):
+    """會動資料的後台寫入：成功才寫一筆稽核紀錄。audit(h, data, response) 回傳稽核內容。"""
+    def route(h, data):
+        response = build(h, data)
+        audit_it = should_audit(response) if should_audit else response.get("ok")
+        if audit_it:
+            append_audit_event(audit(h, data, response))
+        (h._json_scheduler if scheduler else h._json)(response)
+    return route
+
+
+def _admin_strict(build, fallback_code, message, status_for=None):
+    """會員維運操作（發分鐘、改方案…）：失敗要回 4xx，前端才會跳錯誤，不能回 200 假裝成功。
+    稽核紀錄由各處理函式自己寫（它們手上有改前改後的值）。"""
+    def route(h, data):
+        response = build(data, h.headers)
+        if response.get("ok"):
+            h._json(response)
+            return
+        error_code = (response.get("error") or {}).get("code")
+        status = status_for(error_code) if status_for else 400
+        h._json_error(status, error_code or fallback_code, message)
+    return route
+
+
+def _enterprise_client_audit(h, data, response):
+    client = response.get("client") or {}
+    return {
+        "eventType": "enterprise_client_created" if response.get("created") else "enterprise_client_updated",
+        "targetTable": "enterprise_clients",
+        "targetId": client.get("id"),
+        "details": {**privileged_actor_context(h.headers), "planTier": client.get("planTier")},
+    }
+
+
+def _summary_audit(event_type, target_table, *, target_client=False, with_period=False):
+    """多數企業寫入的稽核長一樣：誰做的＋處理函式回的 summary。"""
+    def audit(h, data, response):
+        event = {"eventType": event_type, "targetTable": target_table}
+        if target_client:
+            event["targetId"] = data.get("clientId") or data.get("client_id")
+        details = {**privileged_actor_context(h.headers), **(response.get("summary") or {})}
+        if with_period:
+            details["period"] = response.get("period")
+        event["details"] = details
+        return event
+    return audit
+
+
+def _invoice_audit(event_type, include_payment=False):
+    def audit(h, data, response):
+        invoice = response.get("invoice") or {}
+        details = {**privileged_actor_context(h.headers), "invoiceNo": invoice.get("invoiceNo")}
+        if include_payment:
+            details["status"] = invoice.get("status")
+            details["paidAmountTwd"] = invoice.get("paidAmountTwd")
+        return {
+            "eventType": event_type,
+            "targetTable": "enterprise_invoices",
+            "targetId": invoice.get("id"),
+            "details": details,
+        }
+    return audit
+
+
+def _billing_settings_save(h, data):
+    actor_name = str(data.get("updatedBy") or data.get("updated_by") or "admin")[:120]
+    return enterprise_billing_settings_save_response(data, actor=actor_name)
+
+
+def _billing_settings_audit(h, data, response):
+    saved = response.get("settings") or {}
+    return {
+        "eventType": "enterprise_billing_settings_updated",
+        "targetTable": "enterprise_billing_settings",
+        "details": {
+            **privileged_actor_context(h.headers),
+            "updatedBy": saved.get("updatedBy"),
+            "issuerCompanyName": saved.get("issuerCompanyName"),
+            "bankName": saved.get("bankName"),
+            "bankAccountNoMasked": _mask_account_tail(saved.get("bankAccountNo")),
+            "isConfigured": response.get("isConfigured"),
+        },
+    }
+
+
+def _person_id(data):
+    return data.get("personId") or data.get("person_id")
+
+
+ADMIN_POST_ROUTES = {
+    # 讀取（60 秒快取；清單要跟 ADMIN_READ_CACHE_PATHS 一致）
+    "/admin/accounts": _admin_read("munea.admin.accounts.v1", lambda d: admin_accounts_summary(d)),
+    "/admin/north-star": _admin_read("munea.admin.north-star.v1", lambda d: north_star_summary(d)),
+    "/admin/usage": _admin_read("munea.admin.usage.v1", lambda d: admin_usage_summary(d)),
+    "/admin/credits": _admin_read("munea.admin.credits.v1", lambda d: admin_credits_summary(d)),
+    "/admin/subscription-metrics": _admin_read("munea.admin.subscription-metrics.v1", lambda d: admin_subscription_metrics(d)),
+    "/admin/conversation-summaries": _admin_read("munea.admin.conversation-summaries.v1", lambda d: admin_conversation_summaries(d)),
+    "/admin/privacy-requests": _admin_read("munea.admin.privacy-requests.v1", lambda d: admin_privacy_requests_summary(d)),
+    "/admin/feedback": _admin_read("munea.admin.feedback.v1", lambda d: admin_feedback_summary(d)),
+    "/admin/safety-events": _admin_read("munea.admin.safety-events.v1", lambda d: admin_safety_events_summary(d)),
+    "/admin/audit-events": _admin_read("munea.admin.audit-events.v1", lambda d: admin_audit_events_summary(d)),
+    "/admin/medication-adherence": _admin_read("munea.admin.medication-adherence.v1", lambda d: admin_medication_adherence(d)),
+    "/admin/family-health": _admin_read("munea.admin.family-health.v1", lambda d: admin_family_health(d)),
+    "/admin/mood-trend": _admin_read("munea.admin.mood-trend.v1", lambda d: admin_mood_trend(d)),
+    "/admin/bond-depth": _admin_read("munea.admin.bond-depth.v1", lambda d: admin_bond_depth(d)),
+    "/admin/growth-metrics": _admin_read("munea.admin.growth-metrics.v1", lambda d: admin_growth_metrics(d)),
+    "/admin/voice-diagnostics": _admin_read("munea.admin.voice-diagnostics.v1", lambda d: admin_voice_diagnostics_summary(d)),
+
+    # 記憶維護（定時鬧鐘或手動）
+    "/admin/memory-consolidate": _admin_json(lambda d: consolidate_memory(_person_id(d))),
+    "/admin/memory-living-profile": _admin_json(lambda d: refresh_living_profile(_person_id(d))),
+
+    # 定時任務（失敗回 500）
+    "/admin/daily-briefing": _admin_scheduler(lambda d: refresh_daily_briefing(d.get("region"), _person_id(d))),
+    "/admin/worker-clock-patrol": _admin_scheduler(lambda d: worker_clock_patrol_response(d)),
+    "/admin/notifications/drain": _admin_scheduler(lambda d: drain_notification_outbox_response(d)),
+    "/admin/retention/run": _admin_scheduler(lambda d: admin_retention_run(d)),
+
+    # 會員維運（失敗回 4xx）
+    "/admin/credits/grant": _admin_strict(lambda d, hd: admin_grant_credits_response(d, hd),
+                                          "credit_grant_failed", "Credit grant could not be applied"),
+    "/admin/subscription/set-plan": _admin_strict(lambda d, hd: admin_set_plan_response(d, hd),
+                                                  "plan_change_failed", "Plan change could not be applied"),
+    "/admin/subscription/extend-days": _admin_strict(lambda d, hd: admin_extend_subscription_response(d, hd),
+                                                     "subscription_extension_failed", "Subscription extension could not be applied"),
+    "/admin/accounts/set-test-flag": _admin_strict(lambda d, hd: admin_set_test_account_flag_response(d, hd),
+                                                   "test_flag_update_failed", "Test account flag could not be updated"),
+    "/admin/accounts/delete": _admin_strict(
+        lambda d, hd: admin_delete_test_account_response(d, hd),
+        "account_deletion_failed", "Account could not be deleted",
+        status_for=lambda code: 403 if code == "account_deletion_requires_test_flag" else 400),
+
+    # 企業席次（B2B）
+    "/admin/enterprise/clients": _admin_json(lambda d: enterprise_clients_response(d)),
+    "/admin/enterprise/client/detail": _admin_json(lambda d: enterprise_client_detail_response(d)),
+    "/admin/enterprise/client/save": _admin_audited(
+        lambda h, d: enterprise_client_save_response(d), _enterprise_client_audit),
+    "/admin/enterprise/seats/import-preview": _admin_json(lambda d: enterprise_seats_import_preview_response(d)),
+    "/admin/enterprise/seats/import-commit": _admin_audited(
+        lambda h, d: enterprise_seats_import_commit_response(d),
+        _summary_audit("enterprise_seats_imported", "enterprise_seats", target_client=True)),
+    "/admin/enterprise/seats/export": _admin_json(lambda d: enterprise_seats_export_response(d)),
+    "/admin/enterprise/seats/grant": _admin_audited(
+        lambda h, d: enterprise_seats_grant_response(d),
+        _summary_audit("enterprise_seats_grant_attempted", "subscription_ledger")),
+    "/admin/enterprise/seats/create-codes": _admin_audited(
+        lambda h, d: enterprise_seats_create_codes_response(d),
+        _summary_audit("enterprise_seat_codes_created", "enterprise_seats", target_client=True)),
+    # 席次生命週期巡掃：排程打的；真的動了資料才記稽核（乾跑只是出報告）。
+    "/admin/enterprise/seats/sweep": _admin_audited(
+        lambda h, d: enterprise_seats_sweep_response(d),
+        _summary_audit("enterprise_seat_lifecycle_sweep", "enterprise_seats"),
+        scheduler=True, should_audit=lambda resp: resp.get("ok") and not resp.get("dryRun")),
+    "/admin/enterprise/invoices": _admin_json(lambda d: enterprise_invoices_response(d)),
+    "/admin/enterprise/invoice/mark-sent": _admin_audited(
+        lambda h, d: enterprise_invoice_mark_sent_response(d), _invoice_audit("enterprise_invoice_marked_sent")),
+    "/admin/enterprise/invoice/mark-paid": _admin_audited(
+        lambda h, d: enterprise_invoice_mark_paid_response(d),
+        _invoice_audit("enterprise_invoice_marked_paid", include_payment=True)),
+    "/admin/enterprise/monthly-close": _admin_audited(
+        lambda h, d: enterprise_monthly_close_response(d),
+        _summary_audit("enterprise_monthly_close_run", "enterprise_invoices", with_period=True)),
+    "/admin/enterprise/billing-settings": _admin_json(lambda d: enterprise_billing_settings_response(d)),
+    "/admin/enterprise/billing-settings/save": _admin_audited(_billing_settings_save, _billing_settings_audit),
+    "/admin/enterprise/portal/issue-link": _admin_json(lambda d: admin_enterprise_portal_issue_link_response(d)),
+    "/admin/enterprise/staff/invite": _admin_json(
+        lambda d: org_api.admin_org_staff_invite_response(d, actor=str(d.get("actor") or "admin"))),
+    "/admin/enterprise/consent/status": _admin_json(lambda d: org_api.admin_org_consent_status_response(d)),
+    "/admin/enterprise/alerts/export": _admin_json(lambda d: org_alerts.admin_alerts_export_response(d)),
+    # 排程：每一家照護機構的提醒算一次（沒人打開提醒匣也照樣發出）
+    "/admin/enterprise/alerts/refresh": _admin_scheduler(lambda d: org_alerts.admin_alerts_refresh_all_response(d)),
+}
+
+
+def dev_page_capture_allowed():
+    """畫面存檔接口只給本機開發用，而且要主動開才開。
+
+    兩個條件都要成立：明確設了 MUNEA_ENABLE_DEV_PAGE_CAPTURE=1，而且沒有設大門鑰匙
+    MUNEA_APP_KEY（雲端環境一定有設）。2026-12-04 前只看第二個條件，等於「忘了設就開著」。
+    """
+    if os.environ.get("MUNEA_APP_KEY", "").strip():
+        return False
+    return os.environ.get("MUNEA_ENABLE_DEV_PAGE_CAPTURE", "").strip() == "1"
+
+
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -11556,6 +12250,7 @@ class H(BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         response_headers = dict(extra_headers or {})
+        response_headers.update(BASELINE_SECURITY_HEADERS)
         response_headers.update(admin_security_headers(getattr(self, "path", ""), ctype))
         for name, value in response_headers.items():
             self.send_header(name, str(value))
@@ -11673,13 +12368,15 @@ class H(BaseHTTPRequestHandler):
                 self._json_error(403, "app_key_required", "App key required")
                 return
             data = self._read_json_body()
-            # 後台寫入動作（發點數、改方案、刪帳號、月結…）→ 讀接口的 60 秒快取整個作廢，下一眼一定是新的
-            if request_path.startswith("/admin/") and request_path not in ADMIN_READ_CACHE_PATHS and request_path != "/admin/login":
+            # 後台寫入動作（發分鐘、改方案、刪帳號、月結…）→ 讀接口的 60 秒快取整個作廢，下一眼一定是新的。
+            # 只有帶對管理通行碼才清（2026-12-02）：不然拿得到 App 大門鑰匙的人就能一直清快取、讓後台每次都直打資料庫。
+            if (request_path.startswith("/admin/") and request_path not in ADMIN_READ_CACHE_PATHS
+                    and request_path != "/admin/login" and admin_authorized(self.headers)[0]):
                 admin_read_cache_clear()
             # Voice→Brain 內部通道（通話記憶）：Voice 沒有用戶的登入 token，
             # 改用共用內部密語驗證（同家人傳話簽章密語的做法），身分由 call token
             # 的已驗證 user_id 在 Brain 端解析。密語沒設＝通道關閉，一律 403。
-            if request_path in ("/voice/call-memory", "/voice/call-recap", "/voice/health-context",
+            if request_path in ("/voice/call-memory", "/voice/call-recap", "/voice/health-context", "/voice/reply-context",
                                 "/voice/guardian-event", "/voice/health-recommended"):
                 _voice_secret = os.environ.get("MUNEA_VOICE_BRAIN_SECRET", "").strip()
                 _supplied = (self.headers.get("Authorization") or "").replace("Bearer ", "", 1).strip()
@@ -11692,6 +12389,7 @@ class H(BaseHTTPRequestHandler):
                     "/voice/call-recap": voice_call_recap_response,
                     "/voice/health-context": voice_health_context_response,
                     "/voice/health-recommended": voice_health_recommended_response,
+                    "/voice/reply-context": voice_reply_context_response,
                     "/voice/guardian-event": voice_guardian_event_response,
                 }
                 self._json(_voice_internal[request_path](data))
@@ -11731,6 +12429,16 @@ class H(BaseHTTPRequestHandler):
                 allow_missing=(self.path.split("?", 1)[0] == "/account-bootstrap" or request_path.startswith("/org/")),
             )
             authorize_request_data_scope(self.path, data, auth_gate)
+            # 後台路由：查 ADMIN_POST_ROUTES（在 class H 上面）。命中就一定先驗管理通行碼，
+            # 每條路由不用再各自寫一次；沒過一律 403。
+            admin_route = ADMIN_POST_ROUTES.get(self.path)
+            if admin_route is not None:
+                ok, code = admin_authorized(self.headers)
+                if not ok:
+                    self._json_error(403, code, "Admin token is required")
+                else:
+                    admin_route(self, data)
+                return
             char = data.get("char") or DEFAULT_CHAR
             if self.path == "/open":
                 t = eng.open_chat(char) if localization.normalize_locale(data.get("locale")) == "zh-TW" else reply_conv([], char, data)
@@ -11769,24 +12477,6 @@ class H(BaseHTTPRequestHandler):
             elif self.path == "/admin/login":
                 _cip = client_ip_from_headers(self.headers, self.client_address[0] if self.client_address else "")
                 self._json(admin_login_response(data, client_ip=_cip))
-            elif self.path == "/admin/memory-consolidate":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    self._json(consolidate_memory(data.get("personId") or data.get("person_id")))
-            elif self.path == "/admin/memory-living-profile":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    self._json(refresh_living_profile(data.get("personId") or data.get("person_id")))
-            elif self.path == "/admin/enterprise/portal/issue-link":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    self._json(admin_enterprise_portal_issue_link_response(data))
             elif self.path == "/enterprise/portal/summary":
                 # 機構窗口專區：不吃管理鑰匙，吃的是管理員發出去的簽章連結。
                 self._json(org_portal_summary_response(data))
@@ -11818,30 +12508,6 @@ class H(BaseHTTPRequestHandler):
                 self._json(org_api.org_consent_status_response(REQUEST_DATA_IDENTITY.get(), data))
             elif self.path == "/org-consent/set":
                 self._json(org_api.org_consent_set_response(REQUEST_DATA_IDENTITY.get(), data))
-            elif self.path == "/admin/enterprise/staff/invite":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    self._json(org_api.admin_org_staff_invite_response(data, actor=str(data.get("actor") or "admin")))
-            elif self.path == "/admin/enterprise/consent/status":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    self._json(org_api.admin_org_consent_status_response(data))
-            elif self.path == "/admin/enterprise/alerts/export":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    self._json(org_alerts.admin_alerts_export_response(data))
-            elif self.path == "/admin/enterprise/alerts/refresh":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    self._json_scheduler(org_alerts.admin_alerts_refresh_all_response(data))
             elif self.path == "/family/state":
                 self._json(family_state_response(data))
             elif self.path == "/family/membership":
@@ -11884,366 +12550,12 @@ class H(BaseHTTPRequestHandler):
                 self._json(proactive_opening_response(data))
             elif self.path == "/care-schedule":
                 self._json(care_schedule_response(data))
-            elif self.path == "/admin/daily-briefing":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    self._json_scheduler(refresh_daily_briefing(data.get("region"), data.get("personId") or data.get("person_id")))
-            elif self.path == "/admin/worker-clock-patrol":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    self._json_scheduler(worker_clock_patrol_response(data))
             elif self.path == "/guardian/evaluate":
                 self._json(guardian_evaluate_response(data))
             elif self.path == "/perception/topic-plan":
                 self._json(topic_perception_plan_response(data))
             elif self.path == "/perception/snapshot":
                 self._json(perception_snapshot_response(data))
-            elif self.path == "/admin/accounts":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    self._json(admin_cached_read("munea.admin.accounts.v1", data, lambda: admin_accounts_summary(data)))
-            elif self.path == "/admin/north-star":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    self._json(admin_cached_read("munea.admin.north-star.v1", data, lambda: north_star_summary(data)))
-            elif self.path == "/admin/usage":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    self._json(admin_cached_read("munea.admin.usage.v1", data, lambda: admin_usage_summary(data)))
-            elif self.path == "/admin/credits":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    self._json(admin_cached_read("munea.admin.credits.v1", data, lambda: admin_credits_summary(data)))
-            elif self.path == "/admin/subscription-metrics":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    self._json(admin_cached_read("munea.admin.subscription-metrics.v1", data, lambda: admin_subscription_metrics(data)))
-            elif self.path == "/admin/conversation-summaries":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    self._json(admin_cached_read("munea.admin.conversation-summaries.v1", data, lambda: admin_conversation_summaries(data)))
-            elif self.path == "/admin/privacy-requests":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    self._json(admin_cached_read("munea.admin.privacy-requests.v1", data, lambda: admin_privacy_requests_summary(data)))
-            elif self.path == "/admin/feedback":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    self._json(admin_cached_read("munea.admin.feedback.v1", data, lambda: admin_feedback_summary(data)))
-            elif self.path == "/admin/safety-events":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    self._json(admin_cached_read("munea.admin.safety-events.v1", data, lambda: admin_safety_events_summary(data)))
-            elif self.path == "/admin/audit-events":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    self._json(admin_cached_read("munea.admin.audit-events.v1", data, lambda: admin_audit_events_summary(data)))
-            elif self.path == "/admin/medication-adherence":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    self._json(admin_cached_read("munea.admin.medication-adherence.v1", data, lambda: admin_medication_adherence(data)))
-            elif self.path == "/admin/family-health":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    self._json(admin_cached_read("munea.admin.family-health.v1", data, lambda: admin_family_health(data)))
-            elif self.path == "/admin/mood-trend":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    self._json(admin_cached_read("munea.admin.mood-trend.v1", data, lambda: admin_mood_trend(data)))
-            elif self.path == "/admin/bond-depth":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    self._json(admin_cached_read("munea.admin.bond-depth.v1", data, lambda: admin_bond_depth(data)))
-            elif self.path == "/admin/growth-metrics":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    self._json(admin_cached_read("munea.admin.growth-metrics.v1", data, lambda: admin_growth_metrics(data)))
-            elif self.path == "/admin/voice-diagnostics":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    self._json(admin_contract_response("munea.admin.voice-diagnostics.v1", lambda: admin_voice_diagnostics_summary(data)))
-            elif self.path == "/admin/notifications/drain":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    self._json_scheduler(drain_notification_outbox_response(data))
-            elif self.path == "/admin/retention/run":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    self._json_scheduler(admin_retention_run(data))
-            elif self.path == "/admin/enterprise/clients":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    self._json(enterprise_clients_response(data))
-            elif self.path == "/admin/enterprise/client/save":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    response = enterprise_client_save_response(data)
-                    if response.get("ok"):
-                        append_audit_event({
-                            "eventType": "enterprise_client_created" if response.get("created") else "enterprise_client_updated",
-                            "targetTable": "enterprise_clients",
-                            "targetId": (response.get("client") or {}).get("id"),
-                            "details": {
-                                **privileged_actor_context(self.headers),
-                                "planTier": (response.get("client") or {}).get("planTier"),
-                            },
-                        })
-                    self._json(response)
-            elif self.path == "/admin/enterprise/client/detail":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    self._json(enterprise_client_detail_response(data))
-            elif self.path == "/admin/enterprise/seats/import-preview":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    self._json(enterprise_seats_import_preview_response(data))
-            elif self.path == "/admin/enterprise/seats/import-commit":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    response = enterprise_seats_import_commit_response(data)
-                    if response.get("ok"):
-                        append_audit_event({
-                            "eventType": "enterprise_seats_imported",
-                            "targetTable": "enterprise_seats",
-                            "targetId": data.get("clientId") or data.get("client_id"),
-                            "details": {**privileged_actor_context(self.headers), **(response.get("summary") or {})},
-                        })
-                    self._json(response)
-            elif self.path == "/admin/enterprise/seats/export":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    self._json(enterprise_seats_export_response(data))
-            elif self.path == "/admin/enterprise/seats/grant":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    response = enterprise_seats_grant_response(data)
-                    if response.get("ok"):
-                        append_audit_event({
-                            "eventType": "enterprise_seats_grant_attempted",
-                            "targetTable": "subscription_ledger",
-                            "details": {**privileged_actor_context(self.headers), **(response.get("summary") or {})},
-                        })
-                    self._json(response)
-            elif self.path == "/admin/enterprise/seats/create-codes":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    response = enterprise_seats_create_codes_response(data)
-                    if response.get("ok"):
-                        append_audit_event({
-                            "eventType": "enterprise_seat_codes_created",
-                            "targetTable": "enterprise_seats",
-                            "targetId": data.get("clientId") or data.get("client_id"),
-                            "details": {**privileged_actor_context(self.headers), **(response.get("summary") or {})},
-                        })
-                    self._json(response)
-            elif self.path == "/admin/enterprise/invoices":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    self._json(enterprise_invoices_response(data))
-            elif self.path == "/admin/enterprise/invoice/mark-sent":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    response = enterprise_invoice_mark_sent_response(data)
-                    if response.get("ok"):
-                        append_audit_event({
-                            "eventType": "enterprise_invoice_marked_sent",
-                            "targetTable": "enterprise_invoices",
-                            "targetId": (response.get("invoice") or {}).get("id"),
-                            "details": {**privileged_actor_context(self.headers), "invoiceNo": (response.get("invoice") or {}).get("invoiceNo")},
-                        })
-                    self._json(response)
-            elif self.path == "/admin/enterprise/invoice/mark-paid":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    response = enterprise_invoice_mark_paid_response(data)
-                    if response.get("ok"):
-                        append_audit_event({
-                            "eventType": "enterprise_invoice_marked_paid",
-                            "targetTable": "enterprise_invoices",
-                            "targetId": (response.get("invoice") or {}).get("id"),
-                            "details": {
-                                **privileged_actor_context(self.headers),
-                                "invoiceNo": (response.get("invoice") or {}).get("invoiceNo"),
-                                "status": (response.get("invoice") or {}).get("status"),
-                                "paidAmountTwd": (response.get("invoice") or {}).get("paidAmountTwd"),
-                            },
-                        })
-                    self._json(response)
-            elif self.path == "/admin/enterprise/monthly-close":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    response = enterprise_monthly_close_response(data)
-                    if response.get("ok"):
-                        append_audit_event({
-                            "eventType": "enterprise_monthly_close_run",
-                            "targetTable": "enterprise_invoices",
-                            "details": {**privileged_actor_context(self.headers), **(response.get("summary") or {}), "period": response.get("period")},
-                        })
-                    self._json(response)
-            elif self.path == "/admin/enterprise/seats/sweep":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    response = enterprise_seats_sweep_response(data)
-                    # 真的動了資料才記稽核（乾跑只是出報告、不必留痕）。
-                    if response.get("ok") and not response.get("dryRun"):
-                        append_audit_event({
-                            "eventType": "enterprise_seat_lifecycle_sweep",
-                            "targetTable": "enterprise_seats",
-                            "details": {**privileged_actor_context(self.headers), **(response.get("summary") or {})},
-                        })
-                    # Cloud Scheduler 直接打的定時任務（非乾跑的 enterprise seat sweep）之一，
-                    # 失敗要回非 2xx 才會被排程器記成失敗。
-                    self._json_scheduler(response)
-            elif self.path == "/admin/enterprise/billing-settings":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    self._json(enterprise_billing_settings_response(data))
-            elif self.path == "/admin/enterprise/billing-settings/save":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    actor_name = str(data.get("updatedBy") or data.get("updated_by") or "admin")[:120]
-                    response = enterprise_billing_settings_save_response(data, actor=actor_name)
-                    if response.get("ok"):
-                        saved = response.get("settings") or {}
-                        append_audit_event({
-                            "eventType": "enterprise_billing_settings_updated",
-                            "targetTable": "enterprise_billing_settings",
-                            "details": {
-                                **privileged_actor_context(self.headers),
-                                "updatedBy": saved.get("updatedBy"),
-                                "issuerCompanyName": saved.get("issuerCompanyName"),
-                                "bankName": saved.get("bankName"),
-                                "bankAccountNoMasked": _mask_account_tail(saved.get("bankAccountNo")),
-                                "isConfigured": response.get("isConfigured"),
-                            },
-                        })
-                    self._json(response)
-            elif self.path == "/admin/credits/grant":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    response = admin_grant_credits_response(data, self.headers)
-                    if response.get("ok"):
-                        self._json(response)
-                    else:
-                        error = response.get("error") or {}
-                        self._json_error(400, error.get("code") or "credit_grant_failed", "Credit grant could not be applied")
-            elif self.path == "/admin/subscription/set-plan":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    response = admin_set_plan_response(data, self.headers)
-                    if response.get("ok"):
-                        self._json(response)
-                    else:
-                        error = response.get("error") or {}
-                        self._json_error(400, error.get("code") or "plan_change_failed", "Plan change could not be applied")
-            elif self.path == "/admin/subscription/extend-days":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    response = admin_extend_subscription_response(data, self.headers)
-                    if response.get("ok"):
-                        self._json(response)
-                    else:
-                        error = response.get("error") or {}
-                        self._json_error(400, error.get("code") or "subscription_extension_failed", "Subscription extension could not be applied")
-            elif self.path == "/admin/accounts/set-test-flag":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    response = admin_set_test_account_flag_response(data, self.headers)
-                    if response.get("ok"):
-                        self._json(response)
-                    else:
-                        error = response.get("error") or {}
-                        self._json_error(400, error.get("code") or "test_flag_update_failed", "Test account flag could not be updated")
-            elif self.path == "/admin/accounts/delete":
-                ok, code = admin_authorized(self.headers)
-                if not ok:
-                    self._json_error(403, code, "Admin token is required")
-                else:
-                    response = admin_delete_test_account_response(data, self.headers)
-                    if response.get("ok"):
-                        self._json(response)
-                    else:
-                        error = response.get("error") or {}
-                        status = 403 if error.get("code") == "account_deletion_requires_test_flag" else 400
-                        self._json_error(status, error.get("code") or "account_deletion_failed", "Account could not be deleted")
             elif self.path == "/companion-profile":
                 self._json(companion_profile_response(data))
             elif self.path == "/person-profile":
@@ -12294,8 +12606,12 @@ class H(BaseHTTPRequestHandler):
                 self._json(response)
             elif self.path == "/credits/balance":
                 self._json(credits_balance_response(data))
+            elif self.path == "/purchases/history":
+                self._json(purchase_history_response(data))
             elif self.path == "/apple/transaction":
                 self._json(apple_transaction_response(data, auth_gate=auth_gate))
+            elif self.path == "/google/transaction":
+                self._json(google_transaction_response(data, auth_gate=auth_gate))
             elif self.path == "/apple/notifications":
                 response = apple_notification_response(data)
                 if response.get("ok"):
@@ -12347,11 +12663,19 @@ class H(BaseHTTPRequestHandler):
                     })
                 self._json(response)
             elif self.path == "/dev/page-capture":
-                # 本機開發用：把前端傳來的畫面 HTML 原樣存檔（僅綁 127.0.0.1、不對外）
+                # 本機開發用：把前端傳來的畫面 HTML 原樣存檔。
+                # 要明確設 MUNEA_ENABLE_DEV_PAGE_CAPTURE=1 才開；雲端環境（有設大門鑰匙）一律當作沒有這個接口。
+                if not dev_page_capture_allowed():
+                    self._json_error(404, "not_found", "Not found")
+                    return
                 name = "".join(ch for ch in str(data.get("name") or "page") if ch.isalnum() or ch in "-_")[:40]
                 cap_dir = os.path.join(os.path.dirname(HERE), ".design-sync", "captures")
                 os.makedirs(cap_dir, exist_ok=True)
-                with open(os.path.join(cap_dir, name + ".html"), "w", encoding="utf-8") as f:
+                cap_path = os.path.realpath(os.path.join(cap_dir, name + ".html"))
+                if not cap_path.startswith(os.path.realpath(cap_dir) + os.sep):
+                    self._json_error(404, "not_found", "Not found")
+                    return
+                with open(cap_path, "w", encoding="utf-8") as f:
                     f.write(str(data.get("html") or ""))
                 self._json({"ok": True, "name": name})
             elif self.path == "/privacy-export":

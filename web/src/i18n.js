@@ -54,6 +54,16 @@
   let mutationObserver = null;
   let appBindingObserver = null;
 
+  function nativePlatform() {
+    try {
+      const capacitor = window.Capacitor;
+      const name = capacitor && typeof capacitor.getPlatform === 'function' ? capacitor.getPlatform() : '';
+      return name === 'android' || name === 'ios' ? name : null;
+    } catch (error) {
+      return null;
+    }
+  }
+
   function loadScript(globalName, relativePath) {
     if (window[globalName]) return Promise.resolve(window[globalName]);
     return new Promise((resolve, reject) => {
@@ -228,12 +238,21 @@
         loadScript('MuneaDomLocalizer', 'i18n/dom-localizer.js'),
         loadScript('MuneaAppBindingRuntime', 'i18n/app-binding-runtime.js'),
       ]);
-      const catalogs = Object.fromEntries(await Promise.all(
+      const loadedCatalogs = Object.fromEntries(await Promise.all(
         manifest.locales.map(async (entry) => [
           entry.locale,
           await fetchJson(`i18n/${entry.catalog}`),
         ]),
       ));
+      // Android 上「App Store／Apple 帳號／iPhone 設定」這些話要換成 Google Play／手機設定（2026-12-17）。
+      // sourceCatalogs＝原本的句子（畫面上寫死的中文是照這份寫的，用來對回鍵）；catalogs＝這個平台實際要顯示的。
+      const withVariants = typeof catalogRuntimeApi.applyPlatformVariants === 'function';
+      const sourceCatalogs = withVariants
+        ? catalogRuntimeApi.applyPlatformVariants(loadedCatalogs, null)
+        : loadedCatalogs;
+      const catalogs = withVariants
+        ? catalogRuntimeApi.applyPlatformVariants(loadedCatalogs, nativePlatform())
+        : loadedCatalogs;
       const previewLocale = developerPreviewLocale();
       runtime = catalogRuntimeApi.createCatalogRuntime({
         allowDevelopmentLocales: Boolean(previewLocale),
@@ -245,7 +264,7 @@
           } catch (error) {}
         },
       });
-      legacySourceTextIndex = buildLegacySourceTextIndex(catalogs);
+      legacySourceTextIndex = buildLegacySourceTextIndex(sourceCatalogs);
       domLocalizer = domLocalizerApi;
       appBindingRuntime = appBindingRuntimeApi.createAppBindingRuntime({
         catalogRuntime: runtime,

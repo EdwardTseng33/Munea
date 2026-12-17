@@ -220,7 +220,9 @@ def _admin_bearer(authorization: str, x_munea_admin_token: str) -> None:
     if authorization.lower().startswith("bearer "):
         supplied = authorization[7:].strip()
     supplied = supplied or x_munea_admin_token.strip()
-    if not _ADMIN_GATE or supplied != _ADMIN_GATE:
+    if not _ADMIN_GATE or not supplied or not hmac.compare_digest(
+        supplied.encode("utf-8"), _ADMIN_GATE.encode("utf-8")
+    ):
         raise HTTPException(status_code=403, detail="admin token required")
 
 

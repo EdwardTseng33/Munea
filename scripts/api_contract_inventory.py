@@ -109,9 +109,27 @@ def _comparison_paths(function: ast.AST, names: set[str]) -> set[str]:
     return paths
 
 
+def _module_dict_keys(tree: ast.Module, name: str) -> set[str]:
+    for node in tree.body:
+        if not isinstance(node, ast.Assign) or not isinstance(node.value, ast.Dict):
+            continue
+        if not any(isinstance(target, ast.Name) and target.id == name for target in node.targets):
+            continue
+        keys: set[str] = set()
+        for key in node.value.keys:
+            if not (isinstance(key, ast.Constant) and isinstance(key.value, str)):
+                raise ValueError(f"{name} keys must be literal paths")
+            keys.add(_canonical_path(key.value))
+        return keys
+    raise ValueError(f"module-level dict not found: {name}")
+
+
 def extract_brain_routes(root: Path) -> set[Route]:
     tree = ast.parse(_read(root, SOURCE_PATHS["brain"]), filename=SOURCE_PATHS["brain"])
     post_paths = _comparison_paths(_function(tree, "do_POST"), {"self.path", "request_path"})
+    # 2026-12-02: admin routes moved out of the do_POST if/elif chain into the module-level
+    # ADMIN_POST_ROUTES table (do_POST looks the path up there and checks the admin token once).
+    post_paths |= _module_dict_keys(tree, "ADMIN_POST_ROUTES")
     get_paths = _comparison_paths(_function(tree, "do_GET"), {"path"})
     routes = {Route("brain", "POST", path) for path in post_paths}
     # GET surfaces the brain really serves as API (everything else under do_GET is static files).
@@ -204,10 +222,11 @@ def _auth(route: Route) -> str:
 def _criticality(route: Route) -> str:
     critical_brain = {
         "/account-bootstrap", "/account-deletion", "/apple/notifications", "/apple/transaction",
+        "/google/transaction",
         "/auth-status", "/credits/balance", "/credits/consume", "/credits/grant",
         "/entitlements", "/privacy-export", "/subscription-event",
         "/voice/call-memory", "/voice/call-recap", "/voice/health-context",
-        "/voice/health-recommended", "/voice/guardian-event",
+        "/voice/health-recommended", "/voice/reply-context", "/voice/guardian-event",
     }
     if route.surface == "gateway" and route.path.startswith(("/v1/calls", "/v1/internal/calls", "/v1/internal/reap")):
         return "critical"
@@ -244,7 +263,7 @@ def _idempotency(route: Route) -> str:
         if route.path.startswith("/v1/calls/") or route.path.startswith("/v1/internal/calls"):
             return "required-event"
         return "operation-defined"
-    if route.path in {"/account-bootstrap", "/apple/transaction", "/apple/notifications", "/subscription-event"}:
+    if route.path in {"/account-bootstrap", "/apple/transaction", "/google/transaction", "/apple/notifications", "/subscription-event"}:
         return "provider-or-operation-key"
     if route.path.startswith("/credits/"):
         return "required-key"
@@ -272,7 +291,10 @@ def _pii(route: Route) -> str:
     if route.surface == "brain" and path in {"/org/elders", "/org/elder/care-week", "/org/alerts", "/org/alert/mark"}:
         # Consented elders only; org_api.assert_no_forbidden strips sentences, summaries and identifiers.
         return "health"
-    if any(token in path for token in ("credits", "subscription", "apple/transaction", "entitlements")):
+    if route.surface == "brain" and path == "/voice/reply-context":
+        # Voice's opening context for the verified caller: memories, living profile and their own health facts.
+        return "health"
+    if any(token in path for token in ("credits", "subscription", "apple/transaction", "google/transaction", "purchases/", "entitlements")):
         return "billing"
     if any(token in path for token in ("health", "medication", "wellbeing", "care-schedule", "safety")):
         return "health"
@@ -319,8 +341,10 @@ def _tests(route: Route) -> list[str]:
         "/family/membership": ["engine/test_family_membership.py"],
         "/apple/notifications": ["engine/test_apple_store.py"],
         "/apple/transaction": ["engine/test_apple_store.py", "scripts/test-store-verification.js"],
+        "/google/transaction": ["engine/test_google_play_store.py", "scripts/test-store-verification-android.js"],
         "/auth-status": ["scripts/auth-gate-smoke.ps1"],
         "/credits/balance": ["scripts/test_call_control.py", "engine/test_family_shared_minutes.py"],
+        "/purchases/history": ["engine/test_purchase_records.py"],
         "/credits/consume": ["scripts/test_call_control_sql.py", "engine/test_family_shared_minutes.py"],
         "/credits/grant": ["scripts/test_call_control_sql.py"],
         "/enterprise/portal/report": ["engine/test_org_portal_monthly.py"],
@@ -347,6 +371,7 @@ def _tests(route: Route) -> list[str]:
         "/voice/health-context": ["engine/test_voice_health_context.py", "scripts/test_voice_chain_probe.py"],
         "/voice/guardian-event": ["engine/test_voice_guardian_brain_route.py", "engine/test_safety_contacts_notify.py"],
         "/voice/health-recommended": ["engine/test_health_followup.py"],
+        "/voice/reply-context": ["engine/test_voice_reply_context.py"],
     }
     return mapping.get(path, [])
 

@@ -966,7 +966,7 @@ html[lang="es"] #connect .cn-row .cn-btn {
   color: #fff; font-family: var(--display); font-weight: 700; font-size: 18px;
   text-shadow: 0 1px 7px rgba(0,0,0,.5); }
 .face-name .dot { width: 9px; height: 9px; border-radius: 50%; background: #4ED6C4; box-shadow: 0 0 0 0 rgba(78,214,196,.6); animation: live 1.9s infinite; }
-.face-name.off .dot { background: #9aa4a0; animation: none; box-shadow: none; }
+.face-name.off .dot { background: #4ED6C4; animation: none; box-shadow: none; }
 
 .avatar-diagnostics { position: absolute; right: 18px; top: 52px; z-index: 6;
   max-width: calc(100% - 160px); padding: 7px 11px; border-radius: 999px;
@@ -3338,6 +3338,9 @@ html:lang(ja) {
 #planCard .pc-bar { height: 8px; border-radius: 999px; background: var(--mint-2); overflow: hidden; }
 #planCard .pc-bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--btn-green), var(--teal)); transition: width .6s cubic-bezier(.22,.8,.3,1); }
 @media (prefers-reduced-motion: reduce) { #planCard .pc-bar i { transition: none; } }
+/* 加買的分鐘：量條下面一行小字，沒有加買就不出現（2026-12-04） */
+#planCard .pc-extra { margin-top: 8px; font-size: 15px; font-weight: 600; color: var(--ink-2); line-height: 1.4; }
+#planCard .pc-extra[hidden] { display: none; }
 #planCard:not([data-mode="legacy"]) .plan-actions { margin: 2px 0 0; }
 #planCard[data-mode="free"] #managePlanBtn, #planCard[data-mode="plan"] #topUpBtn {
   flex: 1 1 auto; width: 100%; min-height: 56px; border: none; border-radius: 16px; background: var(--btn-green); color: #fff;
@@ -3375,9 +3378,8 @@ html:lang(en) .call-end-card .ce-next, html:lang(es) .call-end-card .ce-next { w
 .auth-primary { min-height: 48px; width: auto; padding: 0 18px; white-space: nowrap; }
 .auth-secondary { min-height: 48px; }
 .plan-link { min-height: 48px; }
-/* 底部導覽：12px → 14px（五顆並排，再大英文會擠） */
-html:lang(zh) .tab-btn > span, html:lang(ja) .tab-btn > span { font-size: 14px; }
-html:lang(en) .tab-btn > span { font-size: 13.5px; }
+/* 底部導覽：維持原設計 12px（英文 11.5px）。2026-12-04 Edward：11/20 放大到 14px 之後
+   「icon 位置不對、文字變很大、重心都不對」——膠囊導覽列是定案的樣子，字級例外、不跟著放大。 */
 /* 聊聊控制鈕的字（字幕／麥克風）：11px → 13px（60px 的圓再大「麥克風」會貼邊）；英文版本來就只顯示圖示 */
 .ctl-btn { font-size: 13px; }
 /* 首頁 */
@@ -3569,3 +3571,70 @@ html:lang(en) #planModal .ppk-ln span, html:lang(es) #planModal .ppk-ln span { d
 #planCard .pc-big:not(:empty) { animation: mnFadeIn .28s ease-out both; }
 @keyframes mnFadeIn { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { #planCard .pc-big:not(:empty) { animation: none; } }
+
+/* ── 2026-12-09 細節收尾（女巫基準評分點出的小毛病，逐項有截圖對照）── */
+/* 家人頁「本週摘要 ›」：它是 <button>，沒清掉瀏覽器預設外框所以包著一圈灰框；字色也太淡（青綠壓米色約 2.9:1）。 */
+.sec-head .more { border: none; background: none; padding: 6px 2px; min-height: 44px; display: inline-flex; align-items: center; gap: 2px; font-family: var(--sans); color: var(--teal-dd); cursor: pointer; }
+/* 就診摘要：天數分段條原本離標題列只有 4px，貼太近。 */
+#rptPeriodTabs { margin-top: 12px; }
+/* 就診摘要「這次沒連上」：原本用系統表情符號，改成跟全站同一款線條圖示。 */
+.vs-pend .ic { width: 18px; height: 18px; flex-shrink: 0; stroke: var(--muted); }
+/* 付費頁：訂閱鈕上方有一層淡出（讓捲動的內容滑進去時不突兀），靜止時剛好蓋到條款最後一行，「政策」兩字看起來變淡。多留一段距離讓它不被蓋到。 */
+#planModal .sub-legal { margin-bottom: 22px; }
+/* 用藥時間的 −／＋：原本 34px，長輩不好按；放到 44px（蘋果與 Google 的最小觸控尺寸）。 */
+.ms-tbtn { width: 44px; height: 44px; font-size: 20px; }
+.ms-time-control { min-height: 44px; }
+/* 斷行：標題與短段落盡量排勻，不要最後一行只掛一兩個字。舊手機不認得這個屬性時維持原樣。 */
+.onb-title, .modal h2, .care-title, .care-txt p, .empty-note, .vs-empty, .fam-empty p { text-wrap: balance; }
+/* 通知中心裡「收到的通知」那一列 */
+.notification-inbox-entry { cursor: pointer; }
+
+/* ── 字體大小「大／特大」：整頁放大以外，另外要顧的地方（2026-12-09）── */
+/* 底部導覽與聊聊控制鍵：不跟著整頁放大，只放大字。 */
+html[data-font-scale="lg"] .tab-btn { font-size: 14px; }
+html[data-font-scale="xl"] .tab-btn { font-size: 15.5px; }
+html[data-font-scale="lg"] .ctl-btn { font-size: 14px; width: 66px; height: 66px; }
+html[data-font-scale="xl"] .ctl-btn { font-size: 15px; width: 72px; height: 72px; }
+html[data-font-scale="lg"] .face-caption { font-size: 115%; }
+html[data-font-scale="xl"] .face-caption { font-size: 128%; }
+/* 特大時版面變窄：首頁留意卡的字不再截成「…」，按鈕換到文字下面；心情圓鈕排不下就換行。 */
+html[data-font-scale="xl"] .care-item { flex-wrap: wrap; }
+html[data-font-scale="xl"] .care-txt { flex: 1 1 0; }
+html[data-font-scale="xl"] .care-txt p, html[data-font-scale="xl"] .care-txt small { -webkit-line-clamp: 4; }
+html[data-font-scale="xl"] .care-btn { margin-left: 0; flex: 1 1 100%; min-height: 44px; }
+html[data-font-scale="xl"] #moodFaces { flex-wrap: wrap; justify-content: flex-start !important; gap: 14px 0; }
+html[data-font-scale="xl"] #status #moodFaces .moodface { width: auto; flex: 0 0 33.33%; }
+.notification-inbox-list { border-top: none; }
+
+/* ───────── 2026-12-09 視覺關卡補修（放大字沒跟上的地方＋特大字破版） ───────── */
+/* 晚一點才建立的子頁與彈窗（通知中心、通知匣…）開機那一次放大套不到，改由最外層的級距帶著放大。
+   已經被程式放大過的同一個元素數值相同，不會重複放大。 */
+html[data-font-scale="lg"] .reader-page, html[data-font-scale="lg"] .modal { zoom: 1.15; }
+html[data-font-scale="xl"] .reader-page, html[data-font-scale="xl"] .modal { zoom: 1.3; }
+/* 底部導覽：字在按鈕裡面那一層，放大要指到那一層。 */
+html[data-font-scale="lg"] .tab-btn span { font-size: 13.5px; }
+html[data-font-scale="xl"] .tab-btn span { font-size: 15px; }
+/* 聊聊：主按鈕與上方名字、時間、剩餘分鐘也放大；特大字時右上兩項改成上下排，才不會跟名字撞在一起。 */
+html[data-font-scale="lg"] .face-bar .call-btn { font-size: 18px; }
+html[data-font-scale="xl"] .face-bar .call-btn { font-size: 20px; min-height: 58px; }
+html[data-font-scale="lg"] .face-name { font-size: 20px; }
+html[data-font-scale="xl"] .face-name { font-size: 21px; }
+html[data-font-scale="lg"] .face-name .fn-status { font-size: 16px; }
+html[data-font-scale="xl"] .face-name .fn-status { font-size: 17px; }
+html[data-font-scale="lg"] .hud-pill { font-size: 17px; }
+html[data-font-scale="xl"] .hud-pill { font-size: 18px; }
+html[data-font-scale="xl"] .face-hud { flex-direction: column; align-items: flex-end; gap: 2px; }
+/* 特大字：個人卡改上下排，名字不從英文單字中間斷、信箱看得完整。 */
+html[data-font-scale="xl"] #settings .auth-card-main { flex-direction: column; align-items: flex-start; }
+html[data-font-scale="xl"] #settings .auth-id { flex-direction: row; align-items: center; gap: 12px; }
+html[data-font-scale="xl"] #settings .auth-title { overflow-wrap: break-word; }
+html[data-font-scale="xl"] #settings .auth-email { white-space: normal; overflow-wrap: anywhere; max-width: none; }
+/* 特大字：家人頁兩顆活動按鈕改上下排（「家庭記錄簿」原本被擠成兩行、最後一個字落單）。 */
+html[data-font-scale="xl"] .chal-actions { grid-template-columns: minmax(0,1fr); }
+/* 特大字：付費頁價格不頂到方案卡的邊。 */
+html[data-font-scale="xl"] #planModal .ppk .ppk-price, html[data-font-scale="xl"] #planModal .ppk.sel .ppk-price, html[data-font-scale="xl"] #planModal .ppk.sel.pro .ppk-price { font-size: 17px; }
+html[data-font-scale="xl"] #planModal .ppk .ppk-price small { font-size: 13px; }
+/* 兩行的短說明排勻，最後一行不只掛一個字。 */
+.vs-pend, .quest-card .qc-num { text-wrap: balance; }
+/* 家人狀態那行：心情標籤後面的那句話整句一起換行，不從中間拆開（大字時會拆成「數／據更新於 今天」）。 */
+.health-row .hr-state .hr-when { display: inline-block; }

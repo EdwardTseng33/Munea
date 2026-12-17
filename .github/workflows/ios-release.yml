@@ -206,6 +206,10 @@ jobs:
             --body "由 iOS release 工作流自動開立：把版號/Build 回寫進 package.json/package-lock.json/web/src/version.js/Xcode 專案。合併前請確認 check-release-consistency 綠燈。" \
             || echo "PR already exists for this branch or nothing to open; continuing."
 
+      - name: Snapshot development certificates before archive
+        # 2026-12-02 帳號開發證書累積到 12 張上限、打包失敗。先記下打包前有哪些，打包後只撤這次新申請的。
+        run: node scripts/appstore/asc-ci-dev-certs.mjs snapshot "$RUNNER_TEMP/dev-certs-before.json"
+
       - name: Archive (uses existing scripts/ios-archive.sh validation)
         run: npm run ios:archive
 
@@ -268,6 +272,11 @@ jobs:
             --build "${{ inputs.build }}" \
             --whats-new-dir "${{ inputs.whats_new_dir }}" \
             ${{ inputs.submit == 'true' && '--submit' || '' }}
+
+      - name: Revoke the development certificate this run created
+        if: always()
+        continue-on-error: true
+        run: node scripts/appstore/asc-ci-dev-certs.mjs revoke-new "$RUNNER_TEMP/dev-certs-before.json"
 
       - name: Clean up API key material
         if: always()

@@ -19,3 +19,8 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# 本機資料加密儲存：網頁層靠名字呼叫這幾個方法，開啟程式碼壓縮時不能被改名或拿掉（2026-12-16）
+-keepclassmembers class net.munea.app.SecureStorePlugin$Vault {
+    @android.webkit.JavascriptInterface <methods>;
+}

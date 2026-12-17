@@ -77,7 +77,6 @@ function world({ connected = true, dialing = false, preflight = false, serverCon
     },
     LiveVoice: {
       stop() { log.liveVoiceStops += 1; },
-      saveMemory() {},
       _resumeAudio() { log.resumes += 1; },
     },
     FaceWave: { stop() {} },
