@@ -39,6 +39,7 @@ on:
         description: "App 裝上去之前先錄幾秒系統基準"
         required: false
         default: "90"
+  # 流程檔還沒進 main 之前，手動觸發用不了；把要測的版本推到這個名字開頭的分支就會跑，跑完刪掉分支
   push:
     branches:
       - "test/l3-netcap-cap*"

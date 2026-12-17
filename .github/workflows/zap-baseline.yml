@@ -32,6 +32,7 @@ on:
         description: "ZAP 官方容器"
         required: false
         default: "ghcr.io/zaproxy/zaproxy:stable"
+  # 流程檔還沒進 main 之前，手動觸發用不了；把要測的版本推到這個名字開頭的分支就會跑，跑完刪掉分支
   push:
     branches:
       - "test/l3-netcap-zap*"
