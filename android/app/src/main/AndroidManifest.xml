@@ -73,4 +73,9 @@
          ③ Android 14 起新裝的 App 預設不給這個權限，Google Play 也只建議鬧鐘／行事曆類核心功能用。
          排程時每則都帶 isExactNotification:false（web/src/notify-android.js）。 -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" tools:node="remove" />
+
+    <!-- 2026-12-16：Google Play 付款（訂閱與加購分鐘）。付款視窗由 Google Play 開、款項由 Google 收，
+         App 只拿到購買憑證再交給伺服器查證（android/.../StorePlugin.java）。
+         Google 的付款程式庫本身也宣告了這個權限，這裡再寫一次是讓看這份檔的人知道 App 有內購。 -->
+    <uses-permission android:name="com.android.vending.BILLING" />
 </manifest>

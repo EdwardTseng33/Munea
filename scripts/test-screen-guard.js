@@ -20,6 +20,7 @@ const js = read('web/src/screen-guard.js');
 const html = read('web/index.html');
 
 check(/registerPlugin\(ScreenGuardPlugin\.class\)/.test(main), 'MainActivity 沒登記 ScreenGuardPlugin');
+check(/clearFlags\(WindowManager\.LayoutParams\.FLAG_SECURE\)/.test(main) ? /isPageSecure\(\)/.test(main) : true, 'MainActivity 回到前景會把敏感頁的 FLAG_SECURE 一起清掉（要先看 ScreenGuardPlugin.isPageSecure()）');
 check(main.indexOf('registerPlugin(ScreenGuardPlugin.class)') < main.indexOf('super.onCreate'), 'ScreenGuardPlugin 要在 super.onCreate 之前登記');
 check(/@CapacitorPlugin\(name = "MuneaScreenGuard"\)/.test(plugin), '外掛名稱要是 MuneaScreenGuard');
 check(/addFlags\(WindowManager\.LayoutParams\.FLAG_SECURE\)/.test(plugin) && /clearFlags\(WindowManager\.LayoutParams\.FLAG_SECURE\)/.test(plugin), '外掛要能設與拿掉 FLAG_SECURE');
