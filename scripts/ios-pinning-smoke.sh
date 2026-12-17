@@ -98,7 +98,7 @@ fi
 python3 - "$OUT/probe-lines.txt" "$EXPECT" <<'PY' | tee -a "$SUMMARY"
 import json, sys
 expect = sys.argv[2]
-rows, env = [], {}
+rows, env, challenges = [], {}, []
 for line in open(sys.argv[1], encoding="utf-8", errors="replace"):
     _, tag, payload = line.strip().split(" ", 2)
     try:
@@ -107,6 +107,8 @@ for line in open(sys.argv[1], encoding="utf-8", errors="replace"):
         continue
     if tag == "row":
         rows.append(obj)
+    elif tag == "challenge":
+        challenges.append(obj)
     elif tag == "env":
         env = obj
 print("網頁來源：%s" % env.get("origin"))
@@ -135,6 +137,16 @@ control_ok = all(r["connected"] for r in rows if not r["pinned"] and not r.get("
 print("有綁定的主機——原生連線：%s｜網頁層 fetch：%s｜網頁層 WebSocket：%s" % (
     verdict(group("native-http")), verdict(group("webview-fetch")), verdict(group("webview-websocket"))))
 print("沒綁定的對照組：%s" % ("連得上" if control_ok else "有連不上的（模擬器網路可能有問題，這次結果要打折）"))
+if challenges:
+    seen = {}
+    for item in challenges:
+        key = (item.get("host"), item.get("method"), item.get("cancelled"))
+        seen[key] = seen.get(key, 0) + 1
+    print("系統把憑證檢查交給 App 決定的次數（觀察外掛收到的）：")
+    for (host, method, cancelled), count in sorted(seen.items(), key=lambda kv: str(kv[0])):
+        print("  %s  %s  %d 次%s" % (host, method, count, "（外掛回：拒絕）" if cancelled else ""))
+else:
+    print("系統把憑證檢查交給 App 決定的次數（觀察外掛收到的）：0")
 if expect == "connect":
     failed = [r for r in rows if not r["connected"] and not r.get("skipped")]
     if failed:

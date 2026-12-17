@@ -32,17 +32,26 @@ concurrency:
 
 jobs:
   android:
-    name: Android 模擬器（${{ matrix.variant }}）
+    name: Android ${{ matrix.api }} 模擬器（${{ matrix.variant }}）
     runs-on: ubuntu-latest
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
+        # api 34＝其他模擬器流程在用的版本（Android 14）；36＝App 的目標版本（Android 16）
         include:
           - variant: real
             expect: connect
+            api: 34
           - variant: bogus
             expect: blocked
+            api: 34
+          - variant: real
+            expect: connect
+            api: 36
+          - variant: bogus
+            expect: blocked
+            api: 36
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -92,7 +101,7 @@ jobs:
       - name: Run the pinning probe in the emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: ${{ matrix.api }}
           target: google_apis
           arch: x86_64
           profile: pixel_6
@@ -105,7 +114,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: cert-pinning-android-${{ matrix.variant }}-${{ github.run_number }}
+          name: cert-pinning-android-api${{ matrix.api }}-${{ matrix.variant }}-${{ github.run_number }}
           path: android-pinning/
           if-no-files-found: warn
           retention-days: 30
@@ -119,9 +128,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # 正確名單寫進 Info.plist（NSPinnedDomains）
           - variant: real
             expect: connect
+          # 故意放錯的名單寫進 Info.plist
           - variant: bogus
+            expect: blocked
+          # Info.plist 不寫名單；改由「App 自己決定要不要信這張憑證」的掛點，對有綁定的網域一律拒絕
+          - variant: delegate-cancel
             expect: blocked
     steps:
       - name: Checkout
@@ -140,15 +154,37 @@ jobs:
       - name: npm ci
         run: npm ci
 
-      # 不管正式分支有沒有把綁定寫進 Info.plist，這裡都寫進去再測（--with-ios）。
+      # 不管正式分支有沒有把綁定寫進 Info.plist，real／bogus 這兩版都寫進去再測（--with-ios）。
       - name: Write the pin list into Info.plist (${{ matrix.variant }})
         run: |
-          if [ "${{ matrix.variant }}" = "bogus" ]; then
-            node scripts/cert-pinning.js --write --with-ios --bogus
-          else
-            node scripts/cert-pinning.js --write --with-ios
-          fi
+          case "${{ matrix.variant }}" in
+            real) node scripts/cert-pinning.js --write --with-ios ;;
+            bogus) node scripts/cert-pinning.js --write --with-ios --bogus ;;
+            *) echo "this variant leaves Info.plist as checked in" ;;
+          esac
           git diff --stat
+
+      # 只在這條流程的模擬器包裡：加一個「記錄系統有沒有把憑證檢查交給 App」的觀察外掛。
+      # delegate-cancel 那一版把它改成對有綁定的網域一律拒絕。
+      - name: Add the challenge observer (simulator build only)
+        run: |
+          set -euo pipefail
+          FILE=ios/App/App/MuneaViewController.swift
+          cat scripts/ios-pinning-challenge-observer.swift >> "$FILE"
+          python3 - "$FILE" "${{ matrix.variant }}" <<'PY'
+          import sys
+          path, variant = sys.argv[1], sys.argv[2]
+          text = open(path, encoding="utf-8").read()
+          anchor = "bridge?.registerPluginInstance(KeepAwakePlugin())"
+          assert text.count(anchor) == 1, "register anchor not found"
+          text = text.replace(anchor, anchor + "\n        bridge?.registerPluginInstance(MuneaPinObserverPlugin())")
+          if variant == "delegate-cancel":
+              flag = "private let muneaPinObserverCancels = false"
+              assert text.count(flag) == 1, "flag not found"
+              text = text.replace(flag, "private let muneaPinObserverCancels = true")
+          open(path, "w", encoding="utf-8").write(text)
+          PY
+          grep -n "MuneaPinObserverPlugin())\|muneaPinObserverCancels = " "$FILE"
 
       - name: Build simulator App (release source + pinning probe)
         run: |
