@@ -72,6 +72,10 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <!-- 螢幕覆蓋攻擊防護（資安檢測 4.1.5.1.3 · 2026-12-17）：Android 12 起可以請系統在沐寧顯示時
+         藏起其他 App 的浮動視窗。這是一般權限，安裝時自動給，不會問使用者，也讀不到任何資料。 -->
+    <uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS" />
+
     <!-- 精準鬧鐘（SCHEDULE_EXACT_ALARM）外掛預設會帶進來，這裡刻意拿掉：
          ① 沒有它，提醒走「省電模式也會叫醒手機、但系統可以晚幾分鐘」的鬧鐘，吃藥／看診提醒夠用；
          ② 有它而沒被允許時，外掛會把使用者帶去「鬧鐘與提醒」系統設定頁，長輩會卡住；
