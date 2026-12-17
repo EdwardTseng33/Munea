@@ -71,7 +71,10 @@ function makeWorld({ signedIn = true, answers = [] } = {}) {
   const clock = { t: 1796356000000 };
   class FakeDate extends Date { static now() { return clock.t; } }
   const timers = [];
-  const store = new Map([['munea.plan', 'free'], ['munea.brainUrl', BRAIN]]);
+  // 這些情境都是「已經按過資料使用同意」的人（沒同意前 App 一律不送請求，見 test-l3-data-consent.js）
+  const consentVersion = /const DATA_CONSENT_VERSION = '([^']+)'/.exec(require('fs').readFileSync(require('path').join(__dirname, '../web/src/app.js'), 'utf8'))[1];
+  const store = new Map([['munea.plan', 'free'], ['munea.brainUrl', BRAIN],
+    ['munea.consent.data.v1', JSON.stringify({ version: consentVersion, agreedAt: '2026-12-17T00:00:00.000Z' })]]);
   const localStorage = {
     getItem: k => (store.has(k) ? store.get(k) : null),
     setItem: (k, v) => { store.set(k, String(v)); },

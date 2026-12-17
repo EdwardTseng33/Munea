@@ -343,6 +343,27 @@ def utc_now():
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
 
+# 資安檢測 4.1.5.4.1（2026-12-17）：使用者輸入存入前要有長度上限。
+# 有名字的欄位各自在 normalize_* 裡截斷；這裡管「整包照收」的巢狀資料
+# （家庭狀態整包、提醒的 schedule、活動的 payload、各種 metadata）：裡面每個字串截到上限，
+# 數字、布林與結構不動。App 畫面上這些欄位最長 40 字，2000 只是防有人繞過 App 直接塞大字串。
+NESTED_TEXT_MAX = 2000
+NESTED_KEY_MAX = 120
+
+
+def clamp_nested_text(value, limit=NESTED_TEXT_MAX, _depth=0):
+    if isinstance(value, str):
+        return value[:limit]
+    if _depth >= 16:
+        return None
+    if isinstance(value, dict):
+        return {(k[:NESTED_KEY_MAX] if isinstance(k, str) else k): clamp_nested_text(v, limit, _depth + 1)
+                for k, v in value.items()}
+    if isinstance(value, list):
+        return [clamp_nested_text(v, limit, _depth + 1) for v in value]
+    return value
+
+
 def request_id():
     return "req_" + str(int(time.time() * 1000))
 
@@ -1153,7 +1174,7 @@ def family_state_response(data):
         key = data.get("key")
         if key not in FAMILY_STATE_KEYS:
             return {"ok": False, "error": "key_not_allowed"}
-        value_to_store = data.get("value")
+        value_to_store = clamp_nested_text(data.get("value"))
         if key == "vitals":
             # 健康數據＝每人一份（7/9 Edward「數據真同步」）：跟既有帳「按人合併」、
             # 絕不整包覆蓋——否則兩支手機互相蓋掉對方的數據。進來的格式 {personId: {..當天摘要..}}。
@@ -2098,12 +2119,12 @@ def normalize_family_activity(activity):
         "familyGroupId": activity.get("familyGroupId") or activity.get("family_group_id") or "local-demo-family",
         "ownerPersonId": activity.get("ownerPersonId") or activity.get("owner_person_id") or PRIMARY_CARE_RECIPIENT_ID,
         "type": activity_type if activity_type in FAMILY_ACTIVITY_TYPES else "custom",
-        "title": str(activity.get("title") or "Family activity"),
+        "title": str(activity.get("title") or "Family activity").strip()[:120] or "Family activity",
         "status": status if status in FAMILY_ACTIVITY_STATUSES else "active",
         "startsAt": activity.get("startsAt") or activity.get("starts_at"),
         "endsAt": activity.get("endsAt") or activity.get("ends_at"),
-        "payload": activity.get("payload") or {},
-        "result": activity.get("result") or {},
+        "payload": clamp_nested_text(activity.get("payload") or {}),
+        "result": clamp_nested_text(activity.get("result") or {}),
         "participants": [normalize_family_activity_participant(p) for p in participants],
         "createdAt": activity.get("createdAt") or activity.get("created_at") or utc_now(),
         "updatedAt": activity.get("updatedAt") or activity.get("updated_at") or utc_now(),
@@ -2120,8 +2141,8 @@ def normalize_family_activity_participant(participant):
         "personId": participant.get("personId") or participant.get("person_id") or PRIMARY_CARE_RECIPIENT_ID,
         "role": participant.get("role") or "participant",
         "status": status if status in FAMILY_PARTICIPANT_STATUSES else "invited",
-        "contribution": participant.get("contribution") or {},
-        "response": participant.get("response") or {},
+        "contribution": clamp_nested_text(participant.get("contribution") or {}),
+        "response": clamp_nested_text(participant.get("response") or {}),
         "createdAt": participant.get("createdAt") or participant.get("created_at"),
         "updatedAt": participant.get("updatedAt") or participant.get("updated_at") or utc_now(),
     }
@@ -2209,7 +2230,11 @@ def wellbeing_log_response(data):
     """情緒球手動打卡：寫一筆『自我回報』心情訊號，與聊聊觀察同一本帳（wellbeing_signals）。"""
     data = data or {}
     person_id = data.get("personId") or data.get("person_id") or PRIMARY_CARE_RECIPIENT_ID
-    mood = data.get("mood") or "平靜"
+    mood = str(data.get("mood") or "平靜").strip()[:40] or "平靜"
+    # moodKey 是 0-5 的數字（0＝開心也是合法值），不能轉成字串；只有真的塞字串進來才截
+    mood_key = data.get("moodKey")
+    if isinstance(mood_key, str):
+        mood_key = mood_key[:40]
     try:
         import perception_engine
         d = perception_engine.now_context()["date"]
@@ -2223,8 +2248,8 @@ def wellbeing_log_response(data):
         "signalType": "mood",
         "source": "self-report",
         "mood": mood,
-        "moodKey": data.get("moodKey"),
-        "moodColor": data.get("moodColor") or {},
+        "moodKey": mood_key,
+        "moodColor": clamp_nested_text(data.get("moodColor") or {}, 80),
         "level": data.get("level") if data.get("level") is not None else 3,
         "levelLabel": mood,
         "confidence": 1.0,
@@ -2238,7 +2263,7 @@ def wellbeing_log_response(data):
             "eventName": "mood_logged",
             "personId": person_id,
             "source": "munea-api",
-            "properties": {"mood": mood, "moodKey": data.get("moodKey"), "level": signal.get("level")},
+            "properties": {"mood": mood, "moodKey": mood_key, "level": signal.get("level")},
         })
     except Exception as e:
         log_fallback_exception("emit mood_logged product event", e)
@@ -2390,7 +2415,7 @@ def normalize_routine_reminder(item):
         "title": str(title).strip()[:120] or "Routine reminder",
         "type": reminder_type if reminder_type in ROUTINE_REMINDER_TYPES else "custom",
         "status": status if status in ROUTINE_REMINDER_STATUSES else "active",
-        "schedule": schedule,
+        "schedule": clamp_nested_text(schedule),
         "createdAt": item.get("createdAt") or item.get("created_at") or utc_now(),
         "updatedAt": item.get("updatedAt") or item.get("updated_at") or utc_now(),
         "deletedAt": item.get("deletedAt") or item.get("deleted_at"),
@@ -2532,7 +2557,7 @@ def normalize_medication_dose(item):
         "takenAt": item.get("takenAt") or item.get("taken_at") if status == "taken" else None,
         "source": str(item.get("source") or "munea-app")[:80],
         "timezone": str(item.get("timezone") or "Asia/Taipei")[:80],
-        "metadata": item.get("metadata") if isinstance(item.get("metadata"), dict) else {},
+        "metadata": clamp_nested_text(item.get("metadata")) if isinstance(item.get("metadata"), dict) else {},
         "createdAt": item.get("createdAt") or item.get("created_at") or utc_now(),
         "updatedAt": item.get("updatedAt") or item.get("updated_at") or utc_now(),
     }
@@ -4367,8 +4392,8 @@ def normalize_family_member(member):
         "id": member_id,
         "role": role if role in FAMILY_MEMBER_ROLES else "family_contact",
         "displayName": str(member.get("displayName") or member.get("display_name") or "Member").strip()[:40] or "Member",
-        "relationship": str(member.get("relationship") or "family"),
-        "permissions": permissions,
+        "relationship": str(member.get("relationship") or "family").strip()[:40] or "family",
+        "permissions": clamp_nested_text(permissions),
         "createdAt": member.get("createdAt") or member.get("created_at"),
         "updatedAt": member.get("updatedAt") or member.get("updated_at") or utc_now(),
     }
@@ -4409,7 +4434,7 @@ def normalize_app_profile_store(data=None):
         },
         "familyGroup": {
             "id": str(family_group.get("id") or "local-demo-family"),
-            "name": str(family_group.get("name") or "Munea Care Circle"),
+            "name": str(family_group.get("name") or "Munea Care Circle").strip()[:40] or "Munea Care Circle",
             "members": members,
         },
         "primaryCareRecipientId": primary_id,
@@ -5068,7 +5093,7 @@ def normalize_product_event(data=None):
         None if explicit_scope else store.get("familyGroup", {}).get("id"))
     event_time = parse_iso_datetime(data.get("eventTime") or data.get("event_time"))
     event_name = str(data.get("eventName") or data.get("event_name") or "unknown_event").strip()[:80] or "unknown_event"
-    properties = data.get("properties") if isinstance(data.get("properties"), dict) else {}
+    properties = clamp_nested_text(data.get("properties")) if isinstance(data.get("properties"), dict) else {}
     return {
         "id": data.get("id") or request_id(),
         "accountId": str(account_id),

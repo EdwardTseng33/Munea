@@ -975,11 +975,29 @@ async function muneaAuthHeaders(base = {}, options = {}) {
   // 已登入的請求靠上面的登入憑證過雲端大門；沒登入只會打公開接口（BRAIN_GUEST_PATHS）。
   return headers;
 }
+// ── 資料使用同意（資安檢測 L3：4.1.2.1.1 蒐集前同意／4.1.2.1.2 可拒絕蒐集／4.1.2.3.1 儲存前同意／4.1.2.3.2 可拒絕儲存）──
+// 沒按過「同意」之前：同意畫面蓋住整個 App（不能登入、不能填資料），使用事件也不往雲端送。
+// 內容有實質變動時把版本往上加，所有人會重新被問一次。
+const DATA_CONSENT_KEY = 'munea.consent.data.v1';
+const DATA_CONSENT_VERSION = '2026-12-17';
+function readDataConsent() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(DATA_CONSENT_KEY) || 'null');
+    return parsed && parsed.version === DATA_CONSENT_VERSION && parsed.agreedAt ? parsed : null;
+  } catch (e) { return null; }
+}
+function hasDataConsent() {
+  return !!readDataConsent();
+}
+let dataConsentBlockedRequests = 0;
 // 雲端語音腦（正式／測試機）除了 /auth-status、/account-bootstrap 一律要登入（engine/server.py PUBLIC_POST_PATHS）。
 // 沒有登入憑證還照送＝一定被擋：2026-11-28 正式線一位還沒登入的用戶 13 分鐘被擋 40 多次（心情、家人、提醒、事件…）。
 // 拿完憑證才判斷（getAccessToken 會自己等登入狀態還原），已登入的人不會被誤擋；本機開發（相對路徑）不擋。
 const BRAIN_GUEST_PATHS = new Set(['/auth-status', '/account-bootstrap']);
 function brainRequestWouldBeRejected(path, headers) {
+  // 還沒按過資料使用同意：任何請求都不送（含已登入的舊使用者）（4.1.2.1.2 拒絕後真的沒蒐集）。
+  // 記下「有東西被擋過」，同意後已登入的人重新載入一次，把剛才沒拿到的資料補回來。
+  if (!hasDataConsent()) { dataConsentBlockedRequests += 1; return true; }
   if (headers && headers.Authorization) return false;
   if (BRAIN_GUEST_PATHS.has(path)) return false;
   return /^https:\/\//.test(brainURL(path));
@@ -3021,6 +3039,7 @@ function analyticsContext(extra = {}) {
 }
 function trackProductEvent(eventName, properties = {}) {
   if (!eventName || isStaticPreview()) return Promise.resolve(null);
+  if (!hasDataConsent()) return Promise.resolve(null);   // 還沒同意就不蒐集（4.1.2.1.2）
   const safeProperties = analyticsContext(properties);
   delete safeProperties.text;
   delete safeProperties.transcript;
@@ -6298,7 +6317,7 @@ function showView(id) {
   // 關卡從「門口」移到「開始通話」那一刻（見 connectCall 開頭與 #callToggle）。
   // 7/9 拍板 A 的原意沒有被放寬——免費 5 分鐘一樣要綁帳號才給，只是不再攔在門口。
   const t = $('#toast'); if (t) t.classList.remove('show');
-  $$('.modal-mask.show').forEach(m => m.classList.remove('show'));
+  $$('.modal-mask.show').forEach(m => { if (m.id !== 'dataConsentSheet') m.classList.remove('show'); });   // 同意畫面不能被換頁順手關掉
   // 回到首頁就去看有沒有家人帶話——長輩不會為了看訊息特地去按什麼，話要自己送到他眼前
   if (id === 'home') { try { syncHomeFamilyRelay(); } catch (e) {} }
   // 2026-11-05 Edward 拍板 C：語音機器沒人用會睡（醒來要 3–6 秒）。進聊聊頁就先輕拍一下，
@@ -6653,6 +6672,7 @@ const ACCOUNT_SCOPE_KEEP_KEYS = new Set([
   'munea.developmentFixtures.v1',
   'munea.onboardingCompleted.v1',
   'munea.onboardingIntroSeen.v1',
+  'munea.consent.data.v1',
   'munea.companionRetiredNotice.v1',
   'munea.reviewCoolOff',
   'munea.wxCache',
@@ -8180,7 +8200,9 @@ function __muneaShowPointsPopup(){
   renderPointsPopupCopy(m);
   m.addEventListener('click',function(e){ if(e.target===m||e.target.closest('[data-points-action="dismiss"]')) m.remove(); });
   var go=m.querySelector('[data-points-action="top-up"]');
-  if(go) go.addEventListener('click',function(){ m.remove(); var tm=document.getElementById('topUpModal'); if(tm) tm.classList.add('show'); });
+  // 走設定頁「加買分鐘」那顆鍵同一條路：會向商店要價格、確認欄從乾淨狀態開始。
+  // 直接把單打開的話，這次開 App 還沒載過商店價格的人會卡在「正在載入商品…」按不下去。
+  if(go) go.addEventListener('click',function(){ m.remove(); var open=document.getElementById('topUpBtn'); if(open){ open.click(); return; } var tm=document.getElementById('topUpModal'); if(tm) tm.classList.add('show'); });
 }
 function __muneaShowCallCreditBlocked(){
   if (window.MMPLAN && window.MMPLAN.isFree()) {
@@ -9698,7 +9720,7 @@ async function openInAppReader(kind, options) {
   const titleKey = kind === 'terms' ? 'reader.termsTitle' : 'reader.privacyTitle';
   const titleFallback = kind === 'terms' ? muneaT('auth.termsLinkTerms', '使用條款') : muneaT('auth.termsLinkPrivacy', '隱私權政策');
   $('#readerTitle').textContent = muneaT(titleKey, titleFallback);
-  reader.dataset.returnToConsent = options && options.returnToConsent ? '1' : '';
+  reader.dataset.returnToConsent = options && options.returnToConsent ? (options.returnToConsent === 'data' ? 'data' : '1') : '';
   setReaderStatus(body, muneaT('reader.loading', '內容載入中…'));
   reader.classList.add('show');
   reader.setAttribute('aria-hidden', 'false');
@@ -9723,7 +9745,8 @@ async function openInAppReader(kind, options) {
 function closeInAppReader() {
   const reader = $('#readerPage');
   if (!reader) return;
-  const returnToConsent = reader.dataset.returnToConsent === '1';
+  const returnTo = reader.dataset.returnToConsent;
+  const returnToConsent = returnTo === '1';
   reader.dataset.returnToConsent = '';
   reader.classList.remove('show');
   reader.setAttribute('aria-hidden', 'true');
@@ -9731,6 +9754,7 @@ function closeInAppReader() {
     const sheet = $('#consentSheet');
     if (sheet) sheet.classList.add('show');
   }
+  if (returnTo === 'data') showDataConsentIfNeeded();
 }
 
 // ── 購買紀錄（資安檢測 L3：4.1.3.2.2 交易記錄／4.1.3.2.3 預授權交易記錄）──
@@ -9897,6 +9921,66 @@ function setupCriticalConsentControls() {
   }
 }
 document.addEventListener('DOMContentLoaded', setupCriticalConsentControls);
+
+// 資料使用同意畫面：第一次開 App（開場三頁之後）或條款版本更新後的下一次開啟會出現。
+// 「不同意」＝停在這一頁、什麼都不蒐集也不存；已登入的人另外給「登出並清除這支手機的資料」。
+function showDataConsentIfNeeded() {
+  const sheet = $('#dataConsentSheet');
+  if (!sheet || isStaticPreview() || hasDataConsent()) return false;
+  const ask = $('#dataConsentAsk');
+  const declined = $('#dataConsentDeclined');
+  if (ask) ask.hidden = false;
+  if (declined) declined.hidden = true;
+  sheet.classList.add('show');
+  return true;
+}
+function setupDataConsentControls() {
+  const sheet = $('#dataConsentSheet');
+  if (!sheet || sheet.dataset.controlsBound === '1') return;
+  sheet.dataset.controlsBound = '1';
+  const ask = $('#dataConsentAsk');
+  const declined = $('#dataConsentDeclined');
+  const signedInNote = $('#dataConsentDeclinedSignedIn');
+  const signOutBtn = $('#dataConsentSignOut');
+  const isSignedIn = () => { try { return authState().status === 'signed-in'; } catch (e) { return false; } };
+  const agree = $('#dataConsentAgree');
+  if (agree) agree.addEventListener('click', () => {
+    storageSet(DATA_CONSENT_KEY, JSON.stringify({ version: DATA_CONSENT_VERSION, agreedAt: new Date().toISOString() }));
+    sheet.classList.remove('show');
+    try { trackProductEvent('data_consent_given', { consentVersion: DATA_CONSENT_VERSION }); } catch (e) {}
+    // 舊使用者（已登入）在同意前被擋掉的讀取要補回來；新使用者還是訪客，沒有東西要補，不重載。
+    if (dataConsentBlockedRequests > 0 && isSignedIn()) window.setTimeout(() => window.location.reload(), 300);
+  });
+  const decline = $('#dataConsentDecline');
+  if (decline) decline.addEventListener('click', () => {
+    const signedIn = isSignedIn();
+    if (signedInNote) signedInNote.hidden = !signedIn;
+    if (signOutBtn) signOutBtn.hidden = !signedIn;
+    if (ask) ask.hidden = true;
+    if (declined) declined.hidden = false;
+  });
+  const back = $('#dataConsentBack');
+  if (back) back.addEventListener('click', () => {
+    if (declined) declined.hidden = true;
+    if (ask) ask.hidden = false;
+  });
+  if (signOutBtn) signOutBtn.addEventListener('click', async () => {
+    signOutBtn.disabled = true;
+    try { await signOutAuth(); } catch (e) {}
+    try { clearAccountScopedLocalData(); } catch (e) {}
+    signOutBtn.disabled = false;
+    if (signedInNote) signedInNote.hidden = true;
+    signOutBtn.hidden = true;
+    toast(muneaT('consent.declinedCleared', '已登出，這支手機上的資料清掉了。'));
+  });
+  const detail = $('#dataConsentDetail');
+  if (detail) detail.addEventListener('click', e => {
+    e.preventDefault();
+    sheet.classList.remove('show');
+    openInAppReader('privacy', { returnToConsent: 'data' });
+  });
+}
+document.addEventListener('DOMContentLoaded', setupDataConsentControls);
 
 function init() {
   // 體驗捷徑：網址帶 ?voiceUrl= / ?avatarUrl= → 寫進本機設定後生效（一鍵體驗 bat 用）
@@ -11195,13 +11279,14 @@ function init() {
   initHealthDashboard();
   
   if ($('#topUpBtn')) $('#topUpBtn').addEventListener('click', () => {
+    closeConfirmBar('topUp');   // 每次打開都從乾淨狀態開始，不留上次按到一半的確認欄
     $('#topUpModal').classList.add('show');
     try { if (window.__muneaRenderTopUpLeft) window.__muneaRenderTopUpLeft(); } catch (e) {}
     void refreshLocalizedStoreProducts();
   });
-  if ($('#topUpClose')) $('#topUpClose').addEventListener('click', () => $('#topUpModal').classList.remove('show'));
+  if ($('#topUpClose')) $('#topUpClose').addEventListener('click', () => closeTopUpModal());
   if ($('#topUpModal')) $('#topUpModal').addEventListener('click', e => {
-    if (e.target === $('#topUpModal')) { $('#topUpModal').classList.remove('show'); return; }
+    if (e.target === $('#topUpModal')) { closeTopUpModal(); return; }
     const card = e.target.closest('.tu-card');
     if (card) {
       document.querySelectorAll('#topUpModal .tu-card').forEach(x => x.classList.remove('on'));
@@ -11213,23 +11298,15 @@ function init() {
     const selCard = document.querySelector('#topUpModal .tu-card.on');
     const p = selCard ? +selCard.dataset.p : 0;
     if (!p) { toast(muneaT('purchase.selectPack', 'Choose a credit pack')); return; }
-    // App 裡走真蘋果付款；點數入帳由 __muneaApplyPurchase 統一做
+    // App 裡：這顆鍵只開確認欄（商品、金額、交易方式）；按欄上的確認才叫商店付款視窗（資安檢測 L3）。
+    // 點數入帳由 __muneaApplyPurchase 統一做。
     if (window.MuneaStore && window.MuneaStore.available()) {
-      const authNow = window.MuneaAuth && typeof window.MuneaAuth.state === 'function' ? window.MuneaAuth.state() : {};
-      if (!authNow.authUserId) {
-        toast(muneaT('purchase.signInRequiredBody', 'Sign in to buy, restore, and use credits across your devices.'), 4200);
-        if (typeof openAuthSheet === 'function') openAuthSheet();
-        return;
-      }
-      const b = $('#tuBuyBtn');
-      const purchaseFlow = muneaPurchaseFlow();
-      setBtnBusy(b, purchaseFlow
-        ? purchaseFlow.connectingMessage()
-        : muneaT('purchase.connectingStore', 'Connecting to the App Store…'));
-      const r = await window.MuneaStore.purchase(window.MuneaStore.ptsId(p));
-      clearBtnBusy(b);
-      if (r.ok) $('#topUpModal').classList.remove('show');
-      else if (r.reason !== 'cancelled') toast(planPurchaseFailMessage(r.reason), 5200);
+      requestCreditPurchase(p, 'topUp');
+      return;
+    }
+    // 安裝版沒有付款層就老實說買不了，不在本機自己加點數（跟付費頁那顆同一條規則）
+    if (!devShortcutsAllowed()) {
+      toast(muneaT('purchase.storeUnavailable', 'The App Store is unavailable right now. Please try again later.'), 4200);
       return;
     }
     try { localStorage.setItem('munea.ptsBought', String((POINTS.bought || 0) + p)); } catch (e2) {}
@@ -11245,6 +11322,10 @@ function init() {
   const SUB_PRICE = { plus: { month: 599, year: 5750 }, pro: { month: 1199, year: 11500 } };
   const PT_PRICE = { 100: 790, 300: 2190, 600: 4190, 1000: 6490 };            // 加購一律貴過訂閱 6 元/分（訂閱含功能價值、點數是純加分鐘）
   let _subPlan = 'plus', _subCyc = 'month', _planPick = null;   // 免費帳號預設選 Plus（2026-11-20 設計稿）
+  // 確認欄的狀態（訂閱與分鐘包共用同一個元件；說明在下面「確認欄」那一段）
+  let _packPick = null;      // 分鐘包確認欄開著時＝等一下要買的那一包 { credits, where }
+  let _receiptAt = null;     // 「付款完成」通知開在哪一條欄上（'plan'／'topUp'）
+  let _payInFlight = null;   // 商店付款視窗開著的那一筆 { productId, applied }
   let _storeProductsPromise = null;
   let _storeProductsState = 'idle';
   function hasNativeStore() {
@@ -11331,6 +11412,8 @@ function init() {
         : muneaT('purchase.selectPack', 'Choose a credit pack');
       button.disabled = !credits;
     });
+    // 確認欄開著時改選另一包、或商店價格剛載回來 → 欄上的字跟著重畫
+    syncCreditConfirm();
   }
   async function refreshLocalizedStoreProducts() {
     if (!hasNativeStore() || typeof window.MuneaStore.getProducts !== 'function') {
@@ -11713,6 +11796,7 @@ function init() {
   // 分段 tab（訂閱方案 / 點數購買）
   document.querySelectorAll('.sseg-btn').forEach(b => b.addEventListener('click', () => {
     if (b.dataset.pane === 'points' && circlePlan() === 'free') return;   // 雙保險：免費點不到點數購買
+    hidePlanConfirm();   // 訂閱與分鐘包共用同一條確認欄：換分頁＝放棄剛剛那一筆，不把它帶到另一頁
     showSubPane(b.dataset.pane);
   }));
   // 月/年繳
@@ -11733,21 +11817,43 @@ function init() {
   // ===== 確認欄：畫面寫什麼＝就扣什麼（唯一真相＝_subPlan／_subCyc）=====
   // 舊寫法在開欄當下把方案抄進 _planPick 就不再更新：欄開著時改選方案或月/年繳，
   // 欄位文字與實際扣款會對不上（選 Plus 卻扣 Pro、寫月費卻扣年費）。一律重畫、不留舊值。
+  //
+  // 資安檢測 L3（交易資源控管）——訂閱與分鐘包共用這一個確認欄元件（.plan-confirm-bar）：
+  //   4.1.3.1.1 交易前主動通知：按「訂閱／買」只開欄，欄上寫商品名稱、金額（商店回傳的當地價格）、交易方式。
+  //   4.1.3.1.2 可拒絕：欄上有「取消」，按了只收欄。唯一會叫出商店付款視窗的是 payFromConfirmBar（欄上的確認鍵）。
+  //   4.1.3.2.3(3) 預授權宣告：訂閱另外寫扣款週期、每期金額、會自動續訂。
+  //   4.1.3.1.3 付款完成通知：買成功後同一條欄改寫「付款完成」＋商品、金額、時間，旁邊的鍵通到購買紀錄。
+  // 訂閱頁用 #planConfirm、加買分鐘那張單用 #topUpConfirm；host＝欄開著時要墊高的那塊內容。
+  const CONFIRM_BARS = {
+    plan: { bar: '#planConfirm', text: '#planConfirmText', yes: '#planYes', no: '#planNo', host: '#planModal .sub-body' },
+    topUp: { bar: '#topUpConfirm', text: '#topUpConfirmText', yes: '#topUpYes', no: '#topUpNo', host: '#topUpModal .tu-sheet' },
+  };
+  // 欄裡的字沿用原本的三段：標題（商品＋金額）／內容／小字（扣款週期、交易方式），不另造樣式
+  function confirmBarHtml(view) {
+    const lines = [view.title, view.facts].filter(Boolean).map(muneaEscapeHtml);
+    const small = [view.renewal, view.body].filter(Boolean).map(muneaEscapeHtml);
+    return lines.join('<br>') + '<br><small>' + small.join('<br>') + '</small>';
+  }
   function planConfirmHtml(plan, cyc) {
     const rendererCopy = muneaRendererCopy();
     const values = {
+      billingPeriod: cyc,
       credits: PLAN_POINTS[plan],
       members: CIRCLE_LIMITS[plan],
       plan,
       price: fmtPrice(plan, cyc),
     };
+    const periodPrice = values.price === '—' ? values.price : values.price + muneaT(
+      cyc === 'year' ? 'subscription.perYearShort' : 'subscription.perMonthShort',
+      cyc === 'year' ? '/year' : '/month',
+    );
     const localized = rendererCopy
       ? rendererCopy.planConfirmation(values)
       : {
         action: muneaT('subscription.confirmAction', 'Confirm with Apple'),
         body: muneaT(
           'subscription.confirmBody',
-          'Apple will process your payment. The subscription renews automatically and can be managed in the App Store.',
+          'Apple will handle the payment. You can manage or cancel anytime in the App Store.',
         ),
         cancel: muneaT('subscription.cancel', 'Cancel'),
         facts: muneaT(
@@ -11755,20 +11861,101 @@ function init() {
           '{credits} credits each month · Up to {members} care circle members',
           values,
         ),
+        renewal: muneaT(
+          cyc === 'year' ? 'subscription.confirmRenewYearly' : 'subscription.confirmRenewMonthly',
+          cyc === 'year' ? 'Renews automatically every year at {price}.' : 'Renews automatically every month at {price}.',
+          { price: values.price },
+        ),
         title: muneaT(
           'subscription.confirmTitle',
           'Confirm {plan} · {price}',
           {
             plan: muneaT(`subscription.plan${plan === 'pro' ? 'Pro' : 'Plus'}`, circlePlanLabel(plan)),
-            price: values.price,
+            price: periodPrice,
           },
         ),
       };
     const yes = $('#planYes'); if (yes) yes.textContent = localized.action;
     const no = $('#planNo'); if (no) no.textContent = localized.cancel;
-    return muneaEscapeHtml(localized.title)
-      + '<br>' + muneaEscapeHtml(localized.facts)
-      + '<br><small>' + muneaEscapeHtml(localized.body) + '</small>';
+    return confirmBarHtml(localized);
+  }
+  // 分鐘包的確認欄。金額只用商店回傳的當地價格：安裝版拿不到就回 null＝不開欄、不讓買（不退回寫死的台幣）。
+  function creditConfirmView(credits) {
+    if (hasNativeStore() && !creditProduct(credits)) return null;
+    const rendererCopy = muneaRendererCopy();
+    // 分鐘數的寫法跟購買紀錄同一套（1,000），確認欄、付款完成通知、購買紀錄三處的商品名稱才會一致
+    const values = { credits, creditsLabel: creditsLabelText(credits), price: fmtCreditPrice(credits) };
+    return rendererCopy && typeof rendererCopy.creditConfirmation === 'function'
+      ? rendererCopy.creditConfirmation(values)
+      : {
+        action: muneaT('subscription.confirmAction', 'Confirm with Apple'),
+        body: muneaT('purchase.confirmBody', 'Apple will handle the payment. This is a one-time charge and does not renew.'),
+        cancel: muneaT('subscription.cancel', 'Cancel'),
+        title: muneaT('purchase.confirmTitle', 'Confirm {credits} extra minutes · {price}', {
+          credits: values.creditsLabel,
+          price: values.price,
+        }),
+      };
+  }
+  function creditsLabelText(credits) {
+    return new Intl.NumberFormat(muneaLocale()).format(Math.round(Number(credits) || 0));
+  }
+  function openConfirmBar(where, html, yesText, noText) {
+    const ui = CONFIRM_BARS[where];
+    const bar = ui ? $(ui.bar) : null;
+    const text = ui ? $(ui.text) : null;
+    if (!bar || !text) return false;
+    text.innerHTML = html;
+    const yes = $(ui.yes); if (yes) yes.textContent = yesText;
+    const no = $(ui.no); if (no) no.textContent = noText;
+    bar.style.display = '';
+    // 欄是釘在畫面下方的，內容要墊高，最底下的按鈕與說明才不會被蓋住
+    const body = document.querySelector(ui.host);
+    if (body) body.style.paddingBottom = (bar.offsetHeight + 18) + 'px';
+    return true;
+  }
+  function closeConfirmBar(where) {
+    const ui = CONFIRM_BARS[where];
+    if (!ui) return;
+    if (where === 'plan') _planPick = null;
+    if (_packPick && _packPick.where === where) _packPick = null;
+    if (_receiptAt === where) _receiptAt = null;
+    const bar = $(ui.bar); if (bar) bar.style.display = 'none';
+    const body = document.querySelector(ui.host);
+    if (body) body.style.paddingBottom = '';
+  }
+  function closeTopUpModal() {
+    closeConfirmBar('topUp');   // 關掉這張單＝放棄這次購買，別讓確認欄下次打開還掛在那
+    const modal = $('#topUpModal'); if (modal) modal.classList.remove('show');
+  }
+  function showCreditConfirm(credits, where) {
+    const view = creditConfirmView(credits);
+    if (!view) return false;
+    if (!openConfirmBar(where, confirmBarHtml(view), view.action, view.cancel)) return false;
+    if (where === 'plan') _planPick = null;
+    if (_receiptAt === where) _receiptAt = null;
+    _packPick = { credits, where };
+    return true;
+  }
+  // 分鐘包確認欄開著時改選另一包、或商店價格剛載回來 → 跟著重畫；那一包買不了就收起來
+  function syncCreditConfirm() {
+    if (!_packPick || _payInFlight) return;
+    const where = _packPick.where;
+    const card = document.querySelector((where === 'topUp' ? '#topUpModal' : '#subPoints') + ' .tu-card.on');
+    const credits = card ? Number(card.dataset.p || 0) : 0;
+    if (!credits || !showCreditConfirm(credits, where)) closeConfirmBar(where);
+  }
+  // 「買分鐘」那顆鍵只走到這裡：先確定有登入，再開確認欄；不會直接叫商店付款視窗
+  function requestCreditPurchase(credits, where) {
+    const authNow = window.MuneaAuth && typeof window.MuneaAuth.state === 'function' ? window.MuneaAuth.state() : {};
+    if (!authNow.authUserId) {
+      toast(muneaT('purchase.signInRequiredBody', 'Sign in to buy, restore, and use credits across your devices.'), 4200);
+      if (typeof openAuthSheet === 'function') openAuthSheet();
+      return;
+    }
+    if (!showCreditConfirm(credits, where)) {
+      toast(muneaT('purchase.storeUnavailable', 'The App Store is unavailable right now. Please try again later.'), 4200);
+    }
   }
   function planConfirmOpen() { const b = $('#planConfirm'); return !!b && b.style.display !== 'none'; }
   // 付款失敗要講「為什麼」，不要全部混成一句（同邀請碼 105 號的教訓）
@@ -11780,24 +11967,133 @@ function init() {
   }
   function showPlanConfirm() {
     const bar = $('#planConfirm'); if (!bar) return;
+    // 金額只用商店回傳的當地價格：安裝版拿不到這個方案的價格就不開欄（訂閱鈕這時本來就按不了）
+    if (hasNativeStore() && !subscriptionProduct(_subPlan, _subCyc)) { hidePlanConfirm(); return; }
     _planPick = _subPlan;
+    _packPick = _packPick && _packPick.where === 'plan' ? null : _packPick;
+    if (_receiptAt === 'plan') _receiptAt = null;
     $('#planConfirmText').innerHTML = planConfirmHtml(_subPlan, _subCyc);
     bar.style.display = '';
     // 欄是釘在畫面下方的，內容要墊高，最底下的條款連結與按鈕才不會被蓋住（蘋果要求條款看得到）
     const body = document.querySelector('#planModal .sub-body');
     if (body) body.style.paddingBottom = (bar.offsetHeight + 18) + 'px';
   }
-  function hidePlanConfirm() {
-    _planPick = null;
-    const bar = $('#planConfirm'); if (bar) bar.style.display = 'none';
-    const body = document.querySelector('#planModal .sub-body');
-    if (body) body.style.paddingBottom = '';
-  }
+  function hidePlanConfirm() { closeConfirmBar('plan'); }
   // 欄開著時改選方案／月年繳 → 跟著重畫；選回目前方案就收起來（沒東西好確認）
   function syncPlanConfirm() {
     if (!planConfirmOpen()) return;
+    // 商店付款視窗開著、或「付款完成」通知還在：欄上的字不跟著方案重畫
+    // （方案一生效，下面那行「選回目前方案」會把欄收掉，使用者就看不到付款完成通知）
+    if (_payInFlight || _receiptAt === 'plan') return;
+    // 欄上是分鐘包：由 syncCreditConfirm 負責（renderCreditPurchaseButtons 會叫它）
+    if (_packPick && _packPick.where === 'plan') return;
     if (_subPlan === circlePlan()) { hidePlanConfirm(); return; }
     showPlanConfirm();
+  }
+  // 現在跑在哪個商店上（付款完成通知要寫收款的商店）；問不到平台一律當 iPhone
+  function currentStoreId() {
+    try {
+      const cap = window.Capacitor;
+      return cap && typeof cap.getPlatform === 'function' && cap.getPlatform() === 'android' ? 'google' : 'apple';
+    } catch (e) { return 'apple'; }
+  }
+  // 付款完成通知（4.1.3.1.3 保守做法）：沿用同一條確認欄，寫「付款完成」＋商品、金額、時間、收款的商店；
+  // 主鍵「知道了」收起來，旁邊的鍵通到購買紀錄。order＝剛剛欄上確認的那一筆。
+  function showPurchaseReceipt(where, order) {
+    const rendererCopy = muneaRendererCopy();
+    const view = rendererCopy && typeof rendererCopy.purchaseReceipt === 'function'
+      ? rendererCopy.purchaseReceipt({
+        ...order,
+        store: purchaseStoreName(currentStoreId()),
+        time: purchaseDateText(Date.now()),
+      })
+      : null;
+    const html = view
+      ? muneaEscapeHtml(view.title)
+        + '<br>' + muneaEscapeHtml([view.item, view.price].filter(Boolean).join(' · '))
+        + '<br><small>' + muneaEscapeHtml([view.time, view.store].filter(Boolean).join('・')) + '</small>'
+      : '';
+    if (!view || !openConfirmBar(where, html, view.done, view.history)) {
+      // 欄開不起來就退回原本那一行提示，至少讓人知道買成功了
+      closeConfirmBar(where);
+      toast(order.kind === 'subscription'
+        ? subscriptionSuccessMessage(order.plan)
+        : muneaT('purchase.success', '{credits} credits were added to your account.', {
+          credits: creditsLabelText(order.credits),
+        }), 4200);
+      return false;
+    }
+    if (where === 'plan') _planPick = null;
+    if (_packPick && _packPick.where === where) _packPick = null;
+    _receiptAt = where;
+    return true;
+  }
+  // 使用者剛在確認欄按下去的那一筆入帳了 → 記下來，成功訊息改由「付款完成」通知講（不另跳提示條）。
+  // 背景到帳的（自動續訂、延後付款完成）不是這一筆，照舊跳提示條。
+  function markPaidFromConfirmBar(productId) {
+    if (!_payInFlight || _payInFlight.productId !== productId) return false;
+    _payInFlight.applied = true;
+    return true;
+  }
+  // 唯一會叫出商店付款視窗的地方：只有確認欄上的確認鍵（#planYes／#topUpYes）走得到這裡，
+  // 買的就是欄上寫的那一樣（訂閱看 _planPick／_subCyc，分鐘包看 _packPick）。按「取消」不會經過這裡。
+  async function payFromConfirmBar(where) {
+    const ui = CONFIRM_BARS[where];
+    const pack = _packPick && _packPick.where === where ? _packPick : null;
+    const plan = where === 'plan' && !pack ? _planPick : null;
+    if (!ui || (!pack && !plan) || _payInFlight) return;
+    if (!hasNativeStore()) return;
+    // 未登入不先開商店付款——付完款才發現綁不了帳號，是 2026-07-22 Guideline 2.1(b) 退件級的體驗
+    const authNow = window.MuneaAuth && typeof window.MuneaAuth.state === 'function' ? window.MuneaAuth.state() : {};
+    if (!authNow.authUserId) {
+      closeConfirmBar(where);
+      toast(muneaT('purchase.signInRequiredBody', 'Sign in to buy, restore, and use credits across your devices.'), 4200);
+      if (typeof openAuthSheet === 'function') openAuthSheet();
+      return;
+    }
+    const order = pack
+      ? { kind: 'credits', credits: pack.credits, creditsLabel: creditsLabelText(pack.credits), price: fmtCreditPrice(pack.credits), productId: window.MuneaStore.ptsId(pack.credits) }
+      : { kind: 'subscription', plan, billingPeriod: _subCyc, price: fmtPrice(plan, _subCyc), productId: window.MuneaStore.subId(plan, _subCyc) };
+    const b = $(ui.yes);
+    const purchaseFlow = muneaPurchaseFlow();
+    setBtnBusy(b, purchaseFlow
+      ? purchaseFlow.connectingMessage()
+      : muneaT('purchase.connectingStore', 'Connecting to the App Store…'));
+    const flight = { productId: order.productId, applied: false };
+    _payInFlight = flight;
+    let r;
+    try { r = await window.MuneaStore.purchase(order.productId); }
+    catch (e) { r = { ok: false, reason: 'error' }; }
+    finally { _payInFlight = null; }
+    clearBtnBusy(b, muneaT('subscription.confirmAction', 'Confirm with Apple'));
+    // 生效由 __muneaApplyPurchase 統一做；這裡只負責講結果
+    if (flight.applied) { showPurchaseReceipt(where, order); return; }
+    if (r.ok) {   // 商店交回來的是早就入帳過的那一筆：沒有新的扣款，不跳付款完成通知
+      if (where === 'topUp') closeTopUpModal(); else closeConfirmBar(where);
+      return;
+    }
+    if (r.reason === 'cancelled') { toast(muneaT('purchase.cancelled', 'Purchase cancelled. You were not charged.')); return; }
+    if (r.reason === 'pending') {
+      toast(muneaT('purchase.pending', 'Apple is processing this purchase. Your balance will update automatically.'));
+      closeConfirmBar(where);
+      return;
+    }
+    toast(planPurchaseFailMessage(r.reason), pack ? 5200 : 4200);
+  }
+  // 確認欄上右邊那顆：平常是「取消」（只收欄，不會叫商店）；付款完成通知上是「購買紀錄」
+  function dismissConfirmBar(where) {
+    const wasReceipt = _receiptAt === where;
+    if (where === 'topUp' && wasReceipt) closeTopUpModal(); else closeConfirmBar(where);
+    if (!wasReceipt) return;
+    // 購買紀錄是另一張全螢幕頁；先把付費頁收掉，回來時直接看到設定頁上更新後的方案與分鐘
+    if (where === 'plan') { const page = $('#planModal'); if (page) page.classList.remove('show'); }
+    openPurchaseHistory();
+  }
+  // 確認欄上左邊那顆主鍵：付款完成通知上是「知道了」；平常是「向商店確認」
+  function acknowledgeReceipt(where) {
+    if (_receiptAt !== where) return false;
+    if (where === 'topUp') closeTopUpModal(); else closeConfirmBar(where);
+    return true;
   }
   // 訂閱鈕
   if ($('#subCta')) $('#subCta').addEventListener('click', () => {
@@ -11811,32 +12107,11 @@ function init() {
     showPlanConfirm();
   });
   if ($('#planYes')) $('#planYes').addEventListener('click', async () => {
-    if (!_planPick) return;
-    // App 裡走真蘋果付款（StoreKit）；網頁預覽維持示範切換
+    if (acknowledgeReceipt('plan')) return;   // 付款完成通知上的「知道了」
+    if (!_planPick && !(_packPick && _packPick.where === 'plan')) return;
+    // App 裡走真的商店付款（iPhone：StoreKit；Android：Google Play）；網頁預覽維持示範切換
     if (window.MuneaStore && window.MuneaStore.available()) {
-      // 未登入不先開蘋果付款——付完款才發現綁不了帳號，是 2026-07-22 Guideline 2.1(b) 退件級的體驗
-      const authNow = window.MuneaAuth && typeof window.MuneaAuth.state === 'function' ? window.MuneaAuth.state() : {};
-      if (!authNow.authUserId) {
-        hidePlanConfirm();
-        toast(muneaT('purchase.signInRequiredBody', 'Sign in to buy, restore, and use credits across your devices.'), 4200);
-        if (typeof openAuthSheet === 'function') openAuthSheet();
-        return;
-      }
-      const pid = window.MuneaStore.subId(_planPick, _subCyc);
-      const b = $('#planYes');
-      const purchaseFlow = muneaPurchaseFlow();
-      setBtnBusy(b, purchaseFlow
-        ? purchaseFlow.connectingMessage()
-        : muneaT('purchase.connectingStore', 'Connecting to the App Store…'));
-      const r = await window.MuneaStore.purchase(pid);
-      clearBtnBusy(b, muneaT('subscription.confirmAction', 'Confirm with Apple'));
-      if (r.ok) { hidePlanConfirm(); } // 生效與提示由 __muneaApplyPurchase 統一做
-      else if (r.reason === 'cancelled') toast(muneaT('purchase.cancelled', 'Purchase cancelled. You were not charged.'));
-      else if (r.reason === 'pending') {
-        toast(muneaT('purchase.pending', 'Apple is processing this purchase. Your balance will update automatically.'));
-        hidePlanConfirm();
-      }
-      else toast(planPurchaseFailMessage(r.reason), 4200);
+      await payFromConfirmBar('plan');
       return;
     }
     // 安裝版沒有付款層＝不能買，絕不能當成買成功（示範切換只留給網頁預覽與開發包；資安檢測 L3 交易類）
@@ -11846,13 +12121,32 @@ function init() {
       return;
     }
     const picked = _planPick;
-    try { localStorage.setItem('munea.plan', picked); localStorage.removeItem('munea.planNext'); } catch (e2) {}
     hidePlanConfirm();
+    if (!picked) return;   // 網頁預覽的分鐘包不經過確認欄（示範加分鐘在「買」那顆鍵上），這裡只收欄
+    try { localStorage.setItem('munea.plan', picked); localStorage.removeItem('munea.planNext'); } catch (e2) {}
     renderPlanState();
     if (typeof renderFcRoster === 'function') { try { renderFcRoster(); } catch (e3) {} }
     toast(subscriptionSuccessMessage(picked), 4200);
   });
-  if ($('#planNo')) $('#planNo').addEventListener('click', () => hidePlanConfirm());
+  if ($('#planNo')) $('#planNo').addEventListener('click', () => dismissConfirmBar('plan'));
+  // 加買分鐘那張單上的確認欄：同一套規則
+  if ($('#topUpYes')) $('#topUpYes').addEventListener('click', async () => {
+    if (acknowledgeReceipt('topUp')) return;
+    if (!(_packPick && _packPick.where === 'topUp')) return;
+    if (window.MuneaStore && window.MuneaStore.available()) {
+      await payFromConfirmBar('topUp');
+      return;
+    }
+    closeConfirmBar('topUp');
+  });
+  if ($('#topUpNo')) $('#topUpNo').addEventListener('click', () => dismissConfirmBar('topUp'));
+  // 截圖與測試用：網頁預覽沒有商店，直接把分鐘包確認欄與付款完成通知叫出來看畫面（安裝版不開這個口）
+  if (devShortcutsAllowed()) {
+    window.__purchaseConfirmTest = {
+      credits: (credits, where) => showCreditConfirm(credits, where === 'plan' ? 'plan' : 'topUp'),
+      receipt: (where, order) => showPurchaseReceipt(where === 'plan' ? 'plan' : 'topUp', order),
+    };
+  }
   if ($('#planCancelBtn')) $('#planCancelBtn').addEventListener('click', async () => {
     const b = $('#planCancelBtn');
     if (window.MuneaStore && window.MuneaStore.available() && typeof window.MuneaStore.manageSubscriptions === 'function') {
@@ -11884,6 +12178,13 @@ function init() {
   if ($('#planChangeBtn')) $('#planChangeBtn').addEventListener('click', () => {
     const open = $('#managePlanBtn'); if (open) open.click();
   });
+  // 免費額度用完那張「看看方案」（index.html 的 MMPLAN.upsell）是直接把付費頁打開，沒有向商店要價格：
+  // 這次開 App 還沒載過價格的人，訂閱鍵會卡在「正在載入商品…」按不下去。這裡先走一次設定頁那顆鍵的開頁動作。
+  // （那段是 index.html 的行內程式，有內容安全雜湊鎖著，所以補在這裡、不去改它。）
+  document.addEventListener('click', (e) => {
+    if (!e.target || typeof e.target.closest !== 'function' || !e.target.closest('#mm-upsell-go')) return;
+    const open = $('#managePlanBtn'); if (open) open.click();
+  }, true);
   if ($('#planClose')) $('#planClose').addEventListener('click', () => {
     hidePlanConfirm();       // 關頁面＝放棄這次變更，別讓它下次開頁還掛在那
     $('#planModal').classList.remove('show');
@@ -11926,21 +12227,9 @@ function init() {
     const sel = document.querySelector('#subPoints .tu-card.on');
     const p = sel ? +sel.dataset.p : 0;
     if (!p) { toast(muneaT('purchase.selectPack', 'Choose a credit pack')); return; }
+    // App 裡：這顆鍵只開確認欄（跟訂閱同一條 #planConfirm），按欄上的確認才叫商店付款視窗
     if (window.MuneaStore && window.MuneaStore.available()) {
-      const authNow = window.MuneaAuth && typeof window.MuneaAuth.state === 'function' ? window.MuneaAuth.state() : {};
-      if (!authNow.authUserId) {
-        toast(muneaT('purchase.signInRequiredBody', 'Sign in to buy, restore, and use credits across your devices.'), 4200);
-        if (typeof openAuthSheet === 'function') openAuthSheet();
-        return;
-      }
-      const b = $('#tuBuyBtn2');
-      const purchaseFlow = muneaPurchaseFlow();
-      setBtnBusy(b, purchaseFlow
-        ? purchaseFlow.connectingMessage()
-        : muneaT('purchase.connectingStore', 'Connecting to the App Store…'));
-      const r = await window.MuneaStore.purchase(window.MuneaStore.ptsId(p));
-      clearBtnBusy(b);
-      if (!r.ok && r.reason !== 'cancelled') toast(planPurchaseFailMessage(r.reason), 5200);
+      requestCreditPurchase(p, 'plan');
       return;
     }
     // 同上：安裝版沒有付款層就老實說買不了，不在本機自己加點數
@@ -11981,7 +12270,10 @@ function init() {
       renderPlanState();
       if (typeof renderFcRoster === 'function') { try { renderFcRoster(); } catch (e2) {} }
       if (!simulated) void refreshMembershipFromServer();
-      toast(subscriptionSuccessMessage(SUB_PID[pid], purchase && purchase.billing && purchase.billing.subscription), 4200);
+      // 使用者剛在確認欄按的那一筆：成功訊息改由「付款完成」通知講（商品、金額、時間）；背景到帳的照舊跳提示條
+      if (!markPaidFromConfirmBar(pid)) {
+        toast(subscriptionSuccessMessage(SUB_PID[pid], purchase && purchase.billing && purchase.billing.subscription), 4200);
+      }
       return true;
     }
     if (PT_PID[pid]) {
@@ -11994,9 +12286,11 @@ function init() {
       }
       pushWallet(); renderAfterCreditChange();
       if (!simulated) void refreshServerCredits();
-      toast(muneaT('purchase.success', '{credits} credits were added to your account.', {
-        credits: new Intl.NumberFormat(muneaLocale()).format(PT_PID[pid]),
-      }));
+      if (!markPaidFromConfirmBar(pid)) {
+        toast(muneaT('purchase.success', '{credits} credits were added to your account.', {
+          credits: new Intl.NumberFormat(muneaLocale()).format(PT_PID[pid]),
+        }));
+      }
       return true;
     }
     return false;
@@ -14959,6 +15253,7 @@ function openOnboardingIntro() {
     // 三頁全部看完才算看過；中途關掉的話下次重看，不然有人會漏掉整段介紹
     storageSet(ONBOARDING_INTRO_SEEN_KEY, 'true');
     root.hidden = true;
+    showDataConsentIfNeeded();   // 看完介紹、真正開始用之前先問同意
   });
 
   syncControls();
@@ -14981,6 +15276,7 @@ function runBootSplash() {
     // 配套：.boot-splash 的層級要比 .onb 高一階，否則排在後面的開場頁會直接蓋掉
     // 還在淡出的啟動頁，動畫等於沒播。
     if (needIntro) openOnboardingIntro();
+    else showDataConsentIfNeeded();   // 舊使用者（看過介紹、還沒同意過這一版）：啟動頁收掉就問
     splash.classList.add('is-leaving');
     window.setTimeout(() => {
       splash.hidden = true;

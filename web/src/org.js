@@ -359,8 +359,9 @@
     cfg.authOptions = Object.assign({}, cfg.authOptions || {}, { storageKey: AUTH_STORAGE_KEY }, store ? { storage: store } : {});
   }
 
-  // Supabase 套件（auth-js 2.65）登出請求失敗時直接返回、不清本機——下一個人重新整理就用前一個人的身分進去。
+  // Supabase 套件舊版（auth-js 2.65）登出請求失敗時直接返回、不清本機——下一個人重新整理就用前一個人的身分進去。
   // 所以登出不管成不成功，這台電腦上的登入資料一律自己清掉。
+  // 2026-12-17 換到 2.120.1 後套件自己會先清本機再送請求；這段照留，當第二道保險。
   function forgetLocalLogin() {
     [sessionStore(), localStore()].forEach(function (store) {
       if (!store) return;
@@ -398,7 +399,7 @@
       if (!this.loaded) {
         await loadScript('src/auth-config.js');
         pinAuthConfig();
-        await loadScript('src/vendor/supabase-js-2.45.4/supabase.js');   // 登入套件放本站，不從外部網站載入（2026-12-02）
+        await loadScript('src/vendor/supabase-js-2.120.1/supabase.js');   // 登入套件放本站，不從外部網站載入（2026-12-02）
         await loadScript('src/auth.js');
         this.loaded = true;
       }

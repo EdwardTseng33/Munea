@@ -242,5 +242,49 @@ class SupabaseAdminMedicationCrossAccountTests(unittest.TestCase):
         self.assertEqual(names, {PERSON: "陳奶奶"})
 
 
+class MedicationInputLengthLimitTests(unittest.TestCase):
+    """資安檢測 4.1.5.4.1（2026-12-17）：用藥相關的自由文字，超長的不會被原樣存進去。"""
+
+    LONG = "藥" * 5000
+
+    def test_dose_text_fields_and_metadata_are_limited(self):
+        dose = server.normalize_medication_dose({
+            "doseKey": self.LONG, "medicationName": self.LONG, "slot": self.LONG,
+            "source": self.LONG, "timezone": self.LONG, "metadata": {"note": self.LONG, "count": 2},
+        })
+        self.assertEqual(len(dose["doseKey"]), 240)
+        self.assertEqual(len(dose["medicationName"]), 160)
+        self.assertEqual(len(dose["slot"]), 80)
+        self.assertEqual(len(dose["source"]), 80)
+        self.assertEqual(len(dose["timezone"]), 80)
+        self.assertEqual(len(dose["metadata"]["note"]), server.NESTED_TEXT_MAX)
+        self.assertEqual(dose["metadata"]["count"], 2)
+
+    def test_reminder_title_and_schedule_text_are_limited(self):
+        reminder = server.normalize_routine_reminder({
+            "title": self.LONG, "type": "medication",
+            "schedule": {"dosage": self.LONG, "times": ["08:00", self.LONG], "photo": "data:image/jpeg;base64,AAAA"},
+            "note": self.LONG,
+        })
+        self.assertEqual(len(reminder["title"]), 120)
+        self.assertEqual(len(reminder["schedule"]["dosage"]), server.NESTED_TEXT_MAX)
+        self.assertEqual(reminder["schedule"]["times"][0], "08:00")
+        self.assertEqual(len(reminder["schedule"]["times"][1]), server.NESTED_TEXT_MAX)
+        self.assertEqual(len(reminder["schedule"]["note"]), server.NESTED_TEXT_MAX)
+        self.assertNotIn("photo", reminder["schedule"])   # 照片照舊不進雲端
+
+    def test_care_schedule_add_limits_label(self):
+        captured = {}
+
+        def fake_save(reminder):
+            captured.update(server.normalize_routine_reminder(reminder))
+            return captured, "json"
+
+        with patch.object(server, "save_routine_reminder", side_effect=fake_save):
+            server.care_schedule_response({"action": "add", "label": self.LONG, "schedule": {"note": self.LONG}})
+        self.assertEqual(len(captured["title"]), 80)
+        self.assertEqual(len(captured["schedule"]["note"]), server.NESTED_TEXT_MAX)
+
+
 if __name__ == "__main__":
     unittest.main()

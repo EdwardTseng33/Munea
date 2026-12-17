@@ -91,6 +91,9 @@ async function runMoodTrend(token) {
     console,
     window: { MuneaAuth: { async getAccessToken() { return token; } } },
     brainURL: p => 'https://brain.example' + p,
+    // 情境是「已經按過資料使用同意」的人（沒同意前 App 一律不送請求，見 test-l3-data-consent.js）
+    localStorage: { getItem: key => (key === 'munea.consent.data.v1'
+      ? JSON.stringify({ version: /const DATA_CONSENT_VERSION = '([^']+)'/.exec(app)[1], agreedAt: '2026-12-17T00:00:00.000Z' }) : null) },
     cacheMyMoodToday() {},
     fetch: async (url, options) => {
       calls.push({ url, options });
@@ -127,7 +130,9 @@ async function checkMoodTrend() {
 function notifySandbox(token) {
   const calls = [];
   const listeners = {};
-  const storage = new Map();
+  // 情境是「已經按過資料使用同意」的人（沒同意前 App 一律不送請求，見 test-l3-data-consent.js）
+  const consentVersion = /const DATA_CONSENT_VERSION = '([^']+)'/.exec(require('fs').readFileSync(require('path').join(__dirname, '../web/src/app.js'), 'utf8'))[1];
+  const storage = new Map([['munea.consent.data.v1', JSON.stringify({ version: consentVersion, agreedAt: '2026-12-17T00:00:00.000Z' })]]);
   const documentStub = {
     readyState: 'loading',
     visibilityState: 'visible',
