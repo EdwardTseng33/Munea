@@ -777,9 +777,9 @@ setTimeout(function () {
       </div>
       <div id="eventFields" style="display:none">
         <div class="field-label" data-i18n="activity.eventWhatLabel">要揪什麼</div>
-        <input class="chal-input" id="eventName" placeholder="例：阿嬤生日聚餐" data-i18n-placeholder="activity.eventNamePlaceholder" />
+        <input class="chal-input" id="eventName" maxlength="40" placeholder="例：阿嬤生日聚餐" data-i18n-placeholder="activity.eventNamePlaceholder" />
         <div class="field-label" data-i18n="activity.eventPlaceLabel">在哪裡</div>
-        <input class="chal-input" id="eventPlace" placeholder="例：老王海鮮餐廳、阿嬤家" data-i18n-placeholder="activity.eventPlacePlaceholder" />
+        <input class="chal-input" id="eventPlace" maxlength="60" placeholder="例：老王海鮮餐廳、阿嬤家" data-i18n-placeholder="activity.eventPlacePlaceholder" />
         <div class="field-label" data-i18n="activity.whenPickLabel">哪一天・幾點（點一下直接選）</div>
         <div class="dt-row">
           <input class="chal-input" type="date" id="evDate" aria-label="聚會日期" data-i18n-aria-label="activity.eventDate" />
@@ -1357,7 +1357,7 @@ setTimeout(function () {
       <p class="modal-sub"><span data-i18n="medication.reminderSetupHint">設定好，到時間會用系統通知提醒你；開啟 App 後可確認是否已服用。</span><br><span class="cname" data-i18n="companion.nening.name">寧寧</span><span data-i18n="medication.reminderDisclaimer">只協助提醒，不是藥師，藥怎麼吃請聽醫生的。</span></p>
       <div id="medSlots"></div>
       <div class="field-label sect-new" data-i18n="medicationManager.addMedicine">新增一種藥</div>
-      <input class="chal-input" id="medName" placeholder="藥名照藥袋抄（例：脈優）" data-i18n-placeholder="medication.namePlaceholder" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" />
+      <input class="chal-input" id="medName" maxlength="40" placeholder="藥名照藥袋抄（例：脈優）" data-i18n-placeholder="medication.namePlaceholder" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" />
       <div class="med-photo-row">
         <span class="med-photo-box" id="medPhotoBox"><svg class="ic" viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></span>
         <div class="med-photo-side">

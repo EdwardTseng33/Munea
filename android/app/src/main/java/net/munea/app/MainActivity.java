@@ -2,11 +2,15 @@ package net.munea.app;
 
 import android.os.Build;
 import android.os.Bundle;
+import android.view.MotionEvent;
 import android.view.WindowManager;
 
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
+    // 別的 App 蓋在沐寧上面騙點擊的防護（2026-12-17 資安檢測 4.1.5.1.3）
+    private final OverlayGuard overlayGuard = new OverlayGuard();
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
         // App 自帶的原生小外掛要在橋建立前登記（2026-11-08 通話中螢幕不睡）
@@ -23,6 +27,13 @@ public class MainActivity extends BridgeActivity {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             setRecentsScreenshotEnabled(false);
         }
+        overlayGuard.protect(this);
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent event) {
+        overlayGuard.onTouch(this, event);
+        return super.dispatchTouchEvent(event);
     }
 
     @Override
