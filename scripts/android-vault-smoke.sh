@@ -137,13 +137,19 @@ else
   say "第 2 次開 App 接不上網頁層"
 fi
 stop_app
-search_data "第 2 次之後（預期：保險箱標記 0 個檔；對照標記若還搜得到，是舊 WebView 資料庫裡還沒被覆寫的殘留）"
+search_data "第 2 次之後（預期：保險箱標記 0 個檔；對照標記可能還搜得到——WebView 舊資料庫檔的殘留，要到下一次開 App、WebView 起來之前才刪）"
 
 say ""
 say "---- 第 3 次開 App ----"
 if start_app; then
   say "狀態（預期 migrated 0）：$(js "$STATE_EXPR")"
   say "保險箱標記讀得回來：$(js "localStorage.getItem('munea.simVaultMarker') === '$VAULT_MARK-用藥與健康'")"
+fi
+stop_app
+search_data "第 3 次之後（預期：兩個標記都是 0 個檔——WebView 舊資料庫資料夾已在這次開啟前整個刪掉）"
+
+# 收尾：把測試標記從加密儲存拿掉
+if start_app; then
   js "(localStorage.removeItem('munea.simVaultMarker'), localStorage.removeItem('munea.simControl'), true)" >/dev/null || true
 fi
 stop_app

@@ -30,6 +30,7 @@
           set: function (key, value) { android.set(key, value); },
           remove: function (key) { android.remove(key); },
           clear: function () { android.clear(); },
+          purgeLegacy: function () { if (typeof android.purgeLegacy === 'function') android.purgeLegacy(); },
         };
       }
     } catch (e) {}
@@ -44,6 +45,7 @@
           set: function (key, value) { handler.postMessage({ op: 'set', key: key, value: value }); },
           remove: function (key) { handler.postMessage({ op: 'remove', key: key }); },
           clear: function () { handler.postMessage({ op: 'clear' }); },
+          purgeLegacy: function () { handler.postMessage({ op: 'purgeLegacy' }); },
         };
       }
     } catch (e2) {}
@@ -160,6 +162,9 @@
         }
       });
       original.clear.call(real);
+      // 清掉只是把資料標成刪除，WebView 的舊資料庫檔裡還讀得到殘留；
+      // 請原生殼把那個舊資料庫檔整個移除（iOS 當下就做、Android 在下一次開 App、WebView 還沒起來時做）。
+      if (oldKeys.length) { try { native.purgeLegacy(); } catch (e8) {} }
     } catch (e5) {}
   }
 
