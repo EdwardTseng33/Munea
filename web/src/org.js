@@ -30,9 +30,8 @@
     settingsSave: '/org/settings/save',
   });
   const REPORT_PATH = '/enterprise/portal/report';
-  // 公開薄門碼：跟 App 同一把（web/src/app.js 的 MUNEA_APP_KEY），擋陌生流量用，不是登入憑證。
-  // 部署端可以在載入本檔前設 window.MUNEA_ORG_APP_KEY 換掉。
-  const PUBLIC_APP_KEY = 'mnk_03d3a1545a3c5215b924c162c54e83f2ecd059e5'; // gitleaks:allow
+  // 2026-12-17（資安檢測 L3）：寫死的薄門通行碼已從這個檔拿掉。機構專區每個請求都帶登入憑證，
+  // 雲端大門認那個。部署端仍可在載入本檔前設 window.MUNEA_ORG_APP_KEY（沒設就是不帶）。
   const LOGO = 'icons/munea-logo.png';
   const REMARK_MAX = 200;
   const TIMEOUT_MS = 15000;
@@ -277,7 +276,7 @@
   }
 
   // ───────────────────────── 接口 ─────────────────────────
-  function appKey() { return String(W.MUNEA_ORG_APP_KEY || PUBLIC_APP_KEY); }
+  function appKey() { return String(W.MUNEA_ORG_APP_KEY || '').trim(); }
 
   async function call(path, body) {
     try {
@@ -299,7 +298,7 @@
         method: 'POST',
         cache: 'no-store',
         credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token, 'X-Munea-Key': appKey() },
+        headers: Object.assign({ 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, appKey() ? { 'X-Munea-Key': appKey() } : {}),
         body: JSON.stringify(body),
         signal: ctl ? ctl.signal : undefined,
       });

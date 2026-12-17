@@ -110,7 +110,8 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 0));
     assert.ok(request.url.endsWith('/google/transaction'), 'Android 要打 Google 驗證接口');
     assert.deepStrictEqual(request.body, { platform: 'android', purchaseToken: 'token-points-1', productId: POINTS, orderId: 'GPA.0000-0000-0000-00001' });
     assert.strictEqual(request.headers.Authorization, 'Bearer test-access-token');
-    assert.ok(request.headers['X-Munea-Key']);
+    // 2026-12-17（資安檢測 L3）：安裝包不再內建通行碼，交易驗證只帶登入證。
+    assert.ok(!Object.keys(request.headers).some(name => /munea-key/i.test(name)), '交易驗證不該再帶通行碼標頭');
     assert.deepStrictEqual(JSON.parse(JSON.stringify(w.finishes[0])), { transactionId: 'token-points-1', purchaseToken: 'token-points-1', productId: POINTS });
     assert.strictEqual(w.applied.length, 1);
     assert.deepStrictEqual(JSON.parse(JSON.stringify(w.applied[0].purchase.walletSummary)), { purchased: 100 });
