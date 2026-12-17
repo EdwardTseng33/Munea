@@ -27,6 +27,7 @@ on:
       - "scripts/android-flow-smoke.sh"
       - "scripts/android-reminder-smoke.sh"
       - "scripts/android-webview-eval.mjs"
+      - "scripts/android-vault-smoke.sh"
       - "scripts/enable-ios-development-profile.mjs"
       - "capacitor.config.json"
       - "package.json"
@@ -162,6 +163,13 @@ jobs:
       - name: Install Pillow (launcher icon check)
         run: python3 -m pip install --quiet pillow
 
+      # 2026-12-16（資安檢測 4.1.2.3.6）：本機資料加密儲存實跑要從網頁層執行 JS（scripts/android-webview-eval.mjs），
+      # 那支用到 Node 22 內建的 WebSocket；不需要裝任何套件。
+      - name: Set up Node.js (vault smoke)
+        uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+
       - name: Launch emulator, install APK, screenshot
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -190,6 +198,8 @@ jobs:
             # 官方圖示後，這是第一次有人在模擬器上親眼看那顆。找不到「Munea」那格、或那格的顏色
             # 不是橘水滴＋青綠漣漪（例如又變回範本藍），這步就紅；截圖與判定都放 launcher-icon/。
             python3 scripts/android-launcher-icon-check.py --out-dir launcher-icon
+            # 2026-12-16（資安檢測 4.1.2.3.6）：存進去的資料在 App 私有資料夾裡搜不搜得到明碼。結果在 android-vault/summary.txt 與本頁摘要。
+            OUT=android-vault bash scripts/android-vault-smoke.sh
 
       - name: Upload launch screenshot artifact
         if: always()
@@ -201,6 +211,7 @@ jobs:
             launch.png
             launch-20s.png
             launcher-icon/
+            android-vault/
           if-no-files-found: warn
           retention-days: 14
 
