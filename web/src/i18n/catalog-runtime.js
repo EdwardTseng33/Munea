@@ -221,7 +221,36 @@
     });
   }
 
+  // 同一句話在不同平台要講不同的事（例：iPhone 說「App Store」、Android 說「Google Play」）。
+  // 語言檔裡寫成「原本的鍵@平台」（例：purchase.pending@android）；載入時依平台蓋掉原本那句，
+  // 再把所有帶 @ 的鍵拿掉，之後的程式只看得到一般的鍵。platform 給 null＝只拿掉、不蓋。（2026-12-17）
+  const PLATFORM_VARIANT = /^(.+)@([a-z]+)$/;
+
+  function applyPlatformVariants(catalogs, platform) {
+    const target = typeof platform === 'string' ? platform.trim().toLowerCase() : '';
+    const result = {};
+    for (const [locale, catalog] of Object.entries(catalogs || {})) {
+      if (!catalog || typeof catalog !== 'object') {
+        result[locale] = catalog;
+        continue;
+      }
+      const base = {};
+      const overrides = {};
+      for (const [key, value] of Object.entries(catalog)) {
+        const variant = PLATFORM_VARIANT.exec(key);
+        if (!variant) base[key] = value;
+        else if (target && variant[2] === target && typeof value === 'string') overrides[variant[1]] = value;
+      }
+      for (const [key, value] of Object.entries(overrides)) {
+        if (Object.prototype.hasOwnProperty.call(base, key)) base[key] = value;
+      }
+      result[locale] = base;
+    }
+    return result;
+  }
+
   return Object.freeze({
+    applyPlatformVariants,
     createCatalogRuntime,
     devicePreferredLanguages,
     normalizeLocaleTag,

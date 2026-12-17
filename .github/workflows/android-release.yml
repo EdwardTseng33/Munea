@@ -1,0 +1,217 @@
+name: Android Release (signed)
+
+# 2026-12-15：資安檢測送測（補助案 D4）要的是「正式簽章」的安裝檔，不是 debug 版。
+# 這條流程只做一件事：用保險箱裡的上傳金鑰簽出 release APK 與 AAB，並當場驗三件事——
+#   1. 簽章憑證指紋就是我們那一把（不是 debug 金鑰、也不是別把）
+#   2. 安裝檔不是可偵錯版
+#   3. 版號＝package.json、後台頁與測試頁沒有被打包進去
+# 金鑰只在「手動觸發」或本程式庫自己的分支上才拿得到；外部 fork 的 PR 不會觸發這條流程。
+# 不上架、不送商店——上架是另一件事，要 Edward 親口說。
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - "claude/android-release-*"
+    paths:
+      - "android/**"
+      - ".github/workflows/android-release.yml"
+
+concurrency:
+  group: android-release-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # 上傳金鑰憑證的 SHA-256 指紋（公開資訊，不是秘密）。金鑰若重建，這裡要跟著改。
+  EXPECTED_CERT_SHA256: "11acdc8178b74387d659cd8c761efa4ae1ade37f06c0ae5351e2c8884feb9281"
+
+jobs:
+  release:
+    name: 建置正式簽章 APK／AAB 並驗簽
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Sync Capacitor Android project
+        run: npx cap sync android
+
+      - name: Make gradlew executable
+        run: chmod +x android/gradlew
+
+      - name: Restore signing key from secrets
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "FAIL 保險箱裡沒有 ANDROID_KEYSTORE_BASE64（外部 fork 拿不到是正常的）"
+            exit 1
+          fi
+          umask 077
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/munea-upload.p12"
+          echo "MUNEA_ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/munea-upload.p12" >> "$GITHUB_ENV"
+
+      # 流水號＝1000＋這條流程的編號：只會變大，也跟 debug 流程的編號（三百多）錯開。
+      - name: Build signed release APK and AAB
+        working-directory: android
+        env:
+          MUNEA_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          MUNEA_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: ./gradlew assembleRelease bundleRelease --no-daemon -PmuneaVersionCode=$((1000 + ${{ github.run_number }}))
+
+      - name: Remove signing key from runner
+        if: always()
+        run: rm -f "$RUNNER_TEMP/munea-upload.p12"
+
+      - name: Check APK version matches package.json
+        run: |
+          node -e '
+            const meta = require("./android/app/build/outputs/apk/release/output-metadata.json");
+            const want = require("./package.json").version;
+            const el = meta.elements[0];
+            const code = String(1000 + Number(process.env.RUN_NUMBER));
+            if (el.versionName !== want) { console.error("FAIL versionName", el.versionName, "!=", want); process.exit(1); }
+            if (String(el.versionCode) !== code) { console.error("FAIL versionCode", el.versionCode, "!=", code); process.exit(1); }
+            console.log("PASS APK version", el.versionName, "(" + el.versionCode + ")");
+          '
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
+
+      - name: Check signature is our upload key and APK is not debuggable
+        run: |
+          APK=android/app/build/outputs/apk/release/app-release.apk
+          test -f "$APK" || { echo "FAIL 沒有產出已簽章的 app-release.apk（只有 unsigned＝金鑰沒帶進去）"; ls android/app/build/outputs/apk/release; exit 1; }
+          BT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          CERTS="$("$BT/apksigner" verify --verbose --print-certs "$APK")"
+          echo "$CERTS" | grep -E "Verified using|certificate SHA-256|certificate DN"
+          # apksigner 的行首依簽章版本不同（"Signer #1 …"、"V2 Signer: …"），所以只認後半段；
+          # 每一個簽章者的指紋都要是我們那一把，而且至少要有一個。
+          GOT="$(echo "$CERTS" | sed -n 's/^.*certificate SHA-256 digest: //p' | tr 'A-F' 'a-f' | sort -u)"
+          if [ "$GOT" != "$EXPECTED_CERT_SHA256" ]; then
+            echo "FAIL 簽章憑證不是我們的上傳金鑰：$GOT"
+            exit 1
+          fi
+          if echo "$CERTS" | grep -qi "CN=Android Debug"; then
+            echo "FAIL 用到了 debug 金鑰"
+            exit 1
+          fi
+          BADGING="$("$BT/aapt2" dump badging "$APK")"
+          if echo "$BADGING" | grep -q "application-debuggable"; then
+            echo "FAIL 安裝檔是可偵錯版"
+            exit 1
+          fi
+          echo "$BADGING" | grep -E "^package:|^sdkVersion|^targetSdkVersion" 
+          echo "PASS 已用上傳金鑰簽章、不是可偵錯版"
+
+      - name: Check APK excludes admin, organisation and test pages
+        run: |
+          APK=android/app/build/outputs/apk/release/app-release.apk
+          LISTING="$(unzip -l "$APK")"
+          if ! grep -q 'assets/public/index.html' <<<"$LISTING"; then
+            echo "FAIL APK is missing assets/public/index.html"
+            exit 1
+          fi
+          if grep -E 'assets/public/(flashhead/|flashhead-live-test\.html)' <<<"$LISTING"; then
+            echo "FAIL APK still contains legacy FlashHead real-person assets"
+            exit 1
+          fi
+          if grep -E 'assets/public/(admin\.html|org\.html|org-portal\.html|selftest\.html|live-voice-test\.html|demo-face-local\.html|demo-assets/|src/(admin|org)[.-])' <<<"$LISTING"; then
+            echo "FAIL APK contains admin / organisation / test pages that are not part of the App"
+            exit 1
+          fi
+          echo "PASS APK excludes web/flashhead/, test pages, admin and organisation pages"
+
+      - name: Record file hashes (for the test lab submission form)
+        run: |
+          cd android/app/build/outputs
+          sha256sum apk/release/app-release.apk bundle/release/app-release.aab | tee "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload signed APK and AAB
+        uses: actions/upload-artifact@v4
+        with:
+          name: munea-android-release-${{ github.run_number }}
+          path: |
+            android/app/build/outputs/apk/release/app-release.apk
+            android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 14
+
+  emulator-smoke:
+    name: 正式簽章檔裝上模擬器、畫面出得來
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Download signed APK
+        uses: actions/download-artifact@v4
+        with:
+          name: munea-android-release-${{ github.run_number }}
+          path: ./apk-download
+
+      - name: Enable KVM group perms
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      # 正式簽章檔的內建瀏覽器不開偵錯，不能像 debug 流程那樣從外面讀網頁內容；
+      # 這裡只驗「裝得上、開得起來、行程還活著、畫面上看得到 App 自己的字」。
+      - name: Install signed APK on emulator and check first screen
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          force-avd-creation: false
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: |
+            APK="$(find ./apk-download -name app-release.apk | head -1)"; test -n "$APK"; adb install -r "$APK"
+            adb shell monkey -p net.munea.app -c android.intent.category.LAUNCHER 1
+            sleep 8
+            python3 scripts/android-ui-tap-by-text.py --dismiss-anr-only --dump-path release-pre-shot.xml || true
+            python3 scripts/android-ui-tap-by-text.py --text "聊聊,Talk" --dump-path release-first-screen.xml --timeout 120
+            adb exec-out screencap -p > release-first-screen.png
+            adb shell pidof net.munea.app
+            if adb shell dumpsys package net.munea.app | grep -q "DEBUGGABLE"; then echo "FAIL 裝上去的是可偵錯版"; exit 1; fi
+            echo "PASS 正式簽章檔裝得上、畫面出得來、不是可偵錯版"
+
+      - name: Upload first-screen evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: munea-android-release-screens-${{ github.run_number }}
+          path: |
+            release-first-screen.png
+            release-first-screen.xml
+            release-pre-shot.xml
+          if-no-files-found: warn
+          retention-days: 14
