@@ -956,6 +956,7 @@ require('./test-app-binding-runtime.js');
 require('./test-topics-sheet-skip.js');
 require('./test-app-i18n-binding-manifest.js');
 require('./test-app-surface-manifest.js');
+require('./test-app-hardening.js');
 require('./test-app-surface-copy-manifest.js');
 require('./test-app-full-surface-i18n-browser-precheck.js');
 require('./test-i18n-native-review-worklist.js');
