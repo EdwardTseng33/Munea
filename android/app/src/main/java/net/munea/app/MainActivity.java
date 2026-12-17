@@ -23,6 +23,8 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(SecureStorePlugin.class);
         // 舊版留在 WebView 的明碼殘留：要在 WebView 建立之前刪（2026-12-17）
         SecureStorePlugin.purgeLegacyStoreIfPending(this);
+        // 健康、用藥、個資、購買這些頁不給截圖（2026-12-17 資安檢測 4.1.2.3.9）
+        registerPlugin(ScreenGuardPlugin.class);
         super.onCreate(savedInstanceState);
         // App 切換畫面的縮圖不帶出健康、用藥這些內容（2026-12-16 資安檢測 4.1.2.3.9 基準 2）。
         // Android 13 起系統有專用開關：只關「切換畫面的自動截圖」，使用者自己截圖不受影響。
@@ -51,7 +53,8 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onResume() {
         super.onResume();
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+        // 敏感頁開著時（ScreenGuardPlugin 設的）不能拿掉，否則回到前景就又能截圖了（2026-12-17）
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU && !ScreenGuardPlugin.isPageSecure()) {
             getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
         }
     }
