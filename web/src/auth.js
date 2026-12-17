@@ -92,14 +92,14 @@
       const parsed = new URL(rawUrl);
       const query = parsed.searchParams;
       const hash = new URLSearchParams((parsed.hash || '').replace(/^#/, ''));
+      // 只收授權碼（PKCE）。網址裡帶的登入憑證一律不收：munea:// 這個回跳網址任何網頁或 App 都叫得起來，
+      // 收了等於誰都能把這支手機登入成他的帳號、之後長輩的資料就上傳到對方那裡（2026-12-16 資安預檢）。
       return {
         code: query.get('code') || hash.get('code') || '',
-        accessToken: query.get('access_token') || hash.get('access_token') || '',
-        refreshToken: query.get('refresh_token') || hash.get('refresh_token') || '',
         error: query.get('error_description') || hash.get('error_description') || query.get('error') || hash.get('error') || '',
       };
     } catch (e) {
-      return { code: '', accessToken: '', refreshToken: '', error: 'invalid_callback_url' };
+      return { code: '', error: 'invalid_callback_url' };
     }
   }
 
@@ -114,17 +114,14 @@
       setState('guest', null, 'OAUTH_ERROR');
       return false;
     }
+    // 沒帶授權碼的回跳（例如別的 App 亂叫這個網址）當作沒發生：不登入、也不把已登入的人踢成訪客
+    if (!params.code) return false;
     const supabaseClient = await ensureClient();
     if (!supabaseClient) return false;
     try {
       let result = null;
       if (params.code && typeof supabaseClient.auth.exchangeCodeForSession === 'function') {
         result = await supabaseClient.auth.exchangeCodeForSession(params.code);
-      } else if (params.accessToken && params.refreshToken && typeof supabaseClient.auth.setSession === 'function') {
-        result = await supabaseClient.auth.setSession({
-          access_token: params.accessToken,
-          refresh_token: params.refreshToken,
-        });
       }
       const nextSession = result && result.data ? result.data.session : null;
       if (!result || result.error || !nextSession) {

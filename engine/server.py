@@ -42,6 +42,7 @@ import model_router
 import notify
 import apple_store
 import google_play_store
+import purchase_records
 import credit_allowance
 import notification_service
 import apns_service
@@ -8917,7 +8918,7 @@ def credit_idempotency_response(store, key):
     return None
 
 
-def append_credit_transaction(store, *, transaction_type, wallet, amount, source, reason, idempotency_key, feature=None, provider=None, provider_transaction_id=None, person_id=None):
+def append_credit_transaction(store, *, transaction_type, wallet, amount, source, reason, idempotency_key, feature=None, provider=None, provider_transaction_id=None, person_id=None, purchase=None):
     tx = {
         "id": f"credit_tx_{int(time.time() * 1000)}_{len(store.get('transactions', [])) + 1}",
         "type": transaction_type,
@@ -8936,6 +8937,10 @@ def append_credit_transaction(store, *, transaction_type, wallet, amount, source
     if person_id:
         # 誰用的分鐘：扣圈主錢包時記來電者，圈主才算得出每個人用了幾分鐘。
         tx["personId"] = str(person_id)[:80]
+    purchase = purchase_records.normalize_purchase(purchase)
+    if purchase:
+        # 商店收據上的「買了什麼、何時、付多少」：給使用者自己的購買紀錄頁用（資安檢測交易類）
+        tx["purchase"] = purchase
     store.setdefault("transactions", []).append(tx)
     store.setdefault("ledger", []).append({
         "id": f"credit_ledger_{int(time.time() * 1000)}_{len(store.get('ledger', [])) + 1}",
@@ -9279,9 +9284,42 @@ def credits_grant_response(data):
         idempotency_key=idempotency_key,
         provider=data.get("provider"),
         provider_transaction_id=data.get("providerTransactionId") or data.get("provider_transaction_id"),
+        purchase=data.get("purchase"),
     )
     store = save_credits_store(store)
     return {"ok": True, "transaction": tx, "walletSummary": credit_wallet_summary(store), "credits": store}
+
+
+def purchase_history_response(data=None):
+    """使用者自己的購買紀錄：商品、時間、金額（含訂閱每次續扣）。只讀、只回自己帳號的。"""
+    store = load_credits_store()
+    try:
+        limit = int((data or {}).get("limit") or 50)
+    except (TypeError, ValueError):
+        limit = 50
+    subscription = None
+    try:
+        billing = load_billing_store() or {}
+        sub = billing.get("subscription") or {}
+        if sub.get("status") == "active" and str(billing.get("activePlan") or "free") != "free":
+            # 訂閱＝事先同意商店每期自動扣款（基準 3.8 預授權交易）：讓使用者看得到現在授權的是什麼、到哪一天
+            subscription = {
+                "status": "active",
+                "plan": str(billing.get("activePlan") or "")[:20],
+                "productId": str(sub.get("productId") or "")[:120] or None,
+                "expiresAt": sub.get("expiresAt") or None,
+            }
+    except Exception as exc:  # 讀不到訂閱狀態不該讓整張購買紀錄出不來
+        log_fallback_exception("load billing store for purchase history", exc)
+    return {
+        "ok": True,
+        "subscription": subscription,
+        "purchases": purchase_records.history_from_transactions(
+            store.get("transactions", []),
+            products=apple_store.PRODUCTS,
+            limit=limit,
+        ),
+    }
 
 
 def credits_refund_response(data):
@@ -10172,6 +10210,7 @@ def _activate_apple_subscription(verified):
             "reason": "app_store_server_notification_allowance",
             "provider": "apple_storekit2",
             "providerTransactionId": verified.transactionId or verified.originalTransactionId,
+            "purchase": purchase_records.apple_purchase(verified),
             "idempotencyKey": f"apple-subscription:{verified.transactionId or verified.originalTransactionId}:{allowance['period']}",
         })
     return billing, grant
@@ -10402,6 +10441,7 @@ def apple_transaction_response(data, auth_gate=None):
         points_idempotency_key=f"apple:{verified.transactionId}",
         subscription_reason="verified_storekit_subscription_allowance",
         subscription_idempotency_key=lambda allowance: f"apple-subscription:{verified.transactionId}",
+        purchase=purchase_records.apple_purchase(verified),
     )
 
     append_audit_event({
@@ -12541,6 +12581,8 @@ class H(BaseHTTPRequestHandler):
                 self._json(response)
             elif self.path == "/credits/balance":
                 self._json(credits_balance_response(data))
+            elif self.path == "/purchases/history":
+                self._json(purchase_history_response(data))
             elif self.path == "/apple/transaction":
                 self._json(apple_transaction_response(data, auth_gate=auth_gate))
             elif self.path == "/google/transaction":

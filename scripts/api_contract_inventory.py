@@ -294,7 +294,7 @@ def _pii(route: Route) -> str:
     if route.surface == "brain" and path == "/voice/reply-context":
         # Voice's opening context for the verified caller: memories, living profile and their own health facts.
         return "health"
-    if any(token in path for token in ("credits", "subscription", "apple/transaction", "google/transaction", "entitlements")):
+    if any(token in path for token in ("credits", "subscription", "apple/transaction", "google/transaction", "purchases/", "entitlements")):
         return "billing"
     if any(token in path for token in ("health", "medication", "wellbeing", "care-schedule", "safety")):
         return "health"
@@ -344,6 +344,7 @@ def _tests(route: Route) -> list[str]:
         "/google/transaction": ["engine/test_google_play_store.py", "scripts/test-store-verification-android.js"],
         "/auth-status": ["scripts/auth-gate-smoke.ps1"],
         "/credits/balance": ["scripts/test_call_control.py", "engine/test_family_shared_minutes.py"],
+        "/purchases/history": ["engine/test_purchase_records.py"],
         "/credits/consume": ["scripts/test_call_control_sql.py", "engine/test_family_shared_minutes.py"],
         "/credits/grant": ["scripts/test_call_control_sql.py"],
         "/enterprise/portal/report": ["engine/test_org_portal_monthly.py"],
