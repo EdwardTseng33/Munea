@@ -1,0 +1,196 @@
+name: Cert pinning check
+
+# 2026-12-17 資安檢測（行動應用 App 基本資安檢測基準 V4.0，4.1.4.2.2 憑證綁定）。
+# 每個平台各出兩顆安裝包，在模擬器裡從 App 的網頁層實際連一次：
+#   real ＝正確名單           → 自家主機、Supabase 都要連得上（連不上＝名單會把 App 鎖死，紅）
+#   bogus＝故意放錯名單       → 有綁定的主機要被擋、沒綁定的對照組（首頁天氣）仍連得上
+# 兩顆都只在這條流程裡用，不送商店、不用任何鑰匙。名單正本與產生器：scripts/cert-pinning.js。
+# 什麼時候跑：改到名單或這套工具的合併單、手動、以及 test/l3-pinning-** 實驗分支。
+# iOS 那一半是「查明事實」（NSPinnedDomains 對網頁層有沒有效），結論記在
+# docs/資安檢測-憑證綁定-2026-12-17.md；只有手動或實驗分支才跑（雲端 Mac 比較慢）。
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - "test/l3-pinning-**"
+  pull_request:
+    paths:
+      - "scripts/cert-pinning.js"
+      - "android/app/src/main/res/xml/network_security_config.xml"
+      - "scripts/android-pinning-smoke.sh"
+      - "scripts/android-webview-net-probe.mjs"
+      - "scripts/pinning-probe-page.js"
+      - ".github/workflows/cert-pinning-check.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cert-pinning-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    name: Android 模擬器（${{ matrix.variant }}）
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: real
+            expect: connect
+          - variant: bogus
+            expect: blocked
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Confirm the live certificate chains are inside the pin list
+        run: node scripts/cert-pinning.js --check-live
+
+      - name: Swap in deliberately wrong pins (bogus variant only)
+        if: matrix.variant == 'bogus'
+        run: |
+          node scripts/cert-pinning.js --write --bogus
+          git diff --stat
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Sync Capacitor Android project
+        run: npx cap sync android
+
+      - name: Build debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon -PmuneaVersionCode=${{ github.run_number }}
+
+      - name: Enable KVM group perms
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run the pinning probe in the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          force-avd-creation: false
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: OUT=android-pinning bash scripts/android-pinning-smoke.sh android/app/build/outputs/apk/debug/app-debug.apk ${{ matrix.expect }}
+
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cert-pinning-android-${{ matrix.variant }}-${{ github.run_number }}
+          path: android-pinning/
+          if-no-files-found: warn
+          retention-days: 30
+
+  ios:
+    name: iPhone 模擬器（${{ matrix.variant }}）
+    if: github.event_name != 'pull_request'
+    runs-on: macos-15
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: real
+            expect: connect
+          - variant: bogus
+            expect: blocked
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Select Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+
+      - name: npm ci
+        run: npm ci
+
+      # 不管正式分支有沒有把綁定寫進 Info.plist，這裡都寫進去再測（--with-ios）。
+      - name: Write the pin list into Info.plist (${{ matrix.variant }})
+        run: |
+          if [ "${{ matrix.variant }}" = "bogus" ]; then
+            node scripts/cert-pinning.js --write --with-ios --bogus
+          else
+            node scripts/cert-pinning.js --write --with-ios
+          fi
+          git diff --stat
+
+      - name: Build simulator App (release source + pinning probe)
+        run: |
+          set -euo pipefail
+          npx cap sync ios
+          cat scripts/pinning-probe-page.js scripts/ios-pinning-probe-runner.js >> ios/App/App/public/src/auth-config.js
+          grep -c "MUNEA iOS SIMULATOR PINNING PROBE RUNNER" ios/App/App/public/src/auth-config.js
+          BUILD_ROOT="$RUNNER_TEMP/munea-sim"
+          mkdir -p "$BUILD_ROOT"
+          if ! xcodebuild \
+            -project ios/App/App.xcodeproj \
+            -scheme App \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination "generic/platform=iOS Simulator" \
+            -derivedDataPath "$BUILD_ROOT/dd" \
+            -clonedSourcePackagesDirPath "$BUILD_ROOT/spm" \
+            CODE_SIGN_IDENTITY=- \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=YES \
+            DEVELOPMENT_TEAM= \
+            PROVISIONING_PROFILE_SPECIFIER= \
+            CODE_SIGN_STYLE=Manual \
+            build > "$BUILD_ROOT/build.log" 2>&1; then
+            grep -n -E "error:" "$BUILD_ROOT/build.log" | head -60 || true
+            tail -60 "$BUILD_ROOT/build.log"
+            exit 1
+          fi
+          APP="$BUILD_ROOT/dd/Build/Products/Debug-iphonesimulator/App.app"
+          test -d "$APP"
+          echo "APP_PATH=$APP" >> "$GITHUB_ENV"
+
+      - name: Run the pinning probe in the simulator
+        env:
+          OUT: ios-pinning
+        run: bash scripts/ios-pinning-smoke.sh ${{ matrix.expect }}
+
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cert-pinning-ios-${{ matrix.variant }}-${{ github.run_number }}
+          path: ios-pinning/
+          if-no-files-found: warn
+          retention-days: 30

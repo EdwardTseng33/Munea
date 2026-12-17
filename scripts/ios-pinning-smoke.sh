@@ -1,0 +1,161 @@
+#!/usr/bin/env bash
+# CI 專用（2026-12-17 資安檢測 4.1.4.2.2）：在雲端 Mac 的 iPhone 模擬器上實測
+# 「Info.plist 的 NSPinnedDomains 對 App 的網頁層（WKWebView）有沒有效」。不會進任何送審的安裝包。
+#
+# 用法：APP_PATH=<App.app> bash scripts/ios-pinning-smoke.sh <connect|blocked>
+#   connect：正確名單——全部要連得上（連不上就讓工作變紅：代表名單會把 App 鎖死）。
+#   blocked：故意放錯名單——看每一條路是被擋還是照樣連上。這一關是「查明事實」，不讓工作變紅：
+#            原生連線被擋＝設定有寫對；網頁層 fetch／WebSocket 被擋＝網頁層吃這個設定，照樣連上＝不吃。
+set -uo pipefail
+
+EXPECT="${1:?connect or blocked}"
+OUT="${OUT:-ios-pinning}"
+APP_PATH="${APP_PATH:?APP_PATH is required}"
+BUNDLE="net.munea.app"
+mkdir -p "$OUT"
+SUMMARY="$OUT/summary.txt"
+: > "$SUMMARY"
+say() { echo "$*" | tee -a "$SUMMARY"; }
+
+PICK="$(xcrun simctl list devices available -j | python3 -c '
+import json, sys
+d = json.load(sys.stdin)["devices"]
+best = None
+for runtime, devs in d.items():
+    if "iOS" not in runtime:
+        continue
+    ver = tuple(int(x) for x in runtime.split("iOS-")[-1].split("-") if x.isdigit())
+    for dev in devs:
+        name = dev.get("name", "")
+        if not name.startswith("iPhone") or not dev.get("isAvailable", True):
+            continue
+        plain = all(tag not in name for tag in ("Pro", "Plus", "SE", "Air", "mini"))
+        score = (ver, 1 if plain else 0, name)
+        if best is None or score > best[0]:
+            best = (score, dev["udid"], name, runtime)
+print("%s|%s|%s" % (best[1], best[2], best[3].split(".")[-1]) if best else "")
+')"
+UDID="${PICK%%|*}"
+if [ -z "$UDID" ]; then echo "no iPhone simulator available"; xcrun simctl list devices available; exit 1; fi
+
+say "iPhone 模擬器：憑證綁定實測（預期：$EXPECT）"
+say "模擬器：$(echo "$PICK" | cut -d'|' -f2)，系統：$(echo "$PICK" | cut -d'|' -f3)"
+say "Xcode：$(xcodebuild -version | tr '\n' ' ')"
+
+say "安裝包 Info.plist 裡的綁定設定："
+python3 - "$APP_PATH/Info.plist" <<'PY' | tee -a "$SUMMARY"
+import plistlib, sys
+with open(sys.argv[1], "rb") as handle:
+    info = plistlib.load(handle)
+pinned = (info.get("NSAppTransportSecurity") or {}).get("NSPinnedDomains") or {}
+if not pinned:
+    print("  （沒有 NSPinnedDomains）")
+for domain, rule in pinned.items():
+    ids = rule.get("NSPinnedCAIdentities") or []
+    first = ids[0].get("SPKI-SHA256-BASE64") if ids else ""
+    print("  %s：含子網域=%s，%d 個釘，第一個 %s" % (domain, rule.get("NSIncludesSubdomains"), len(ids), first))
+PY
+
+xcrun simctl boot "$UDID" || true
+xcrun simctl bootstatus "$UDID" -b || true
+open -a Simulator --args -CurrentDeviceUDID "$UDID" >/dev/null 2>&1 || true
+sleep 5
+xcrun simctl install "$UDID" "$APP_PATH" || { say "install failed"; exit 1; }
+
+# perl alarm＝每台 Mac 都有的逾時：模擬器指令卡住就切掉。
+sc() { perl -e 'alarm shift; exec @ARGV' "$1" xcrun simctl "${@:2}"; }
+
+CONSOLE="$OUT/app-console.txt"
+: > "$CONSOLE"
+python3 -c '
+import pty, sys
+pty.spawn(["xcrun", "simctl", "launch", "--console-pty", sys.argv[1], sys.argv[2],
+           "-AppleLanguages", "(zh-Hant-TW)", "-AppleLocale", "zh_TW"])
+' "$UDID" "$BUNDLE" >> "$CONSOLE" 2>&1 < /dev/null &
+LAUNCH_PID=$!
+# 最多等 5 分鐘：十條連線、每條最長 20 秒。印出 done 就提早收。
+for _ in $(seq 1 60); do
+  if grep -a -E -q 'MUNEA_PIN (done|error)' "$CONSOLE"; then break; fi
+  sleep 5
+done
+sc 45 io "$UDID" screenshot "$OUT/screen.png" >/dev/null 2>&1 || echo "screenshot failed"
+sc 60 terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || echo "terminate failed"
+sleep 4
+kill "$LAUNCH_PID" >/dev/null 2>&1 || true
+
+# 系統紀錄裡跟憑證有關的幾行（當佐證；有沒有、長什麼樣依系統版本而定）
+sc 90 spawn "$UDID" log show --last 6m --style compact \
+  --predicate '(process == "App" OR process == "com.apple.WebKit.Networking") AND (eventMessage CONTAINS[c] "pinn" OR eventMessage CONTAINS[c] "ATS failed" OR eventMessage CONTAINS[c] "trust evaluation" OR eventMessage CONTAINS[c] "-1200" OR eventMessage CONTAINS[c] "-9802")' \
+  2>/dev/null | tail -40 | cut -c1-300 > "$OUT/system-log.txt" || true
+
+grep -a -o 'MUNEA_PIN [a-z]* {.*}' "$CONSOLE" > "$OUT/probe-lines.txt" || true
+if ! grep -q 'MUNEA_PIN row' "$OUT/probe-lines.txt"; then
+  say "App 沒有回報任何連線結果（主控台最後幾行如下）"
+  tail -20 "$CONSOLE" | cut -c1-300 | tee -a "$SUMMARY"
+  exit 1
+fi
+
+python3 - "$OUT/probe-lines.txt" "$EXPECT" <<'PY' | tee -a "$SUMMARY"
+import json, sys
+expect = sys.argv[2]
+rows, env = [], {}
+for line in open(sys.argv[1], encoding="utf-8", errors="replace"):
+    _, tag, payload = line.strip().split(" ", 2)
+    try:
+        obj = json.loads(payload)
+    except Exception:
+        continue
+    if tag == "row":
+        rows.append(obj)
+    elif tag == "env":
+        env = obj
+print("網頁來源：%s" % env.get("origin"))
+print("瀏覽器核心：%s" % env.get("userAgent"))
+print("")
+print("%-18s %-18s %-8s %-6s %s" % ("哪一條路", "連到哪", "有綁定", "結果", "細節"))
+for row in rows:
+    state = "略過" if row.get("skipped") else ("連上" if row["connected"] else "被擋")
+    print("%-18s %-18s %-8s %-6s %s（%s，%d ms）" % (row["layer"], row["id"], "是" if row["pinned"] else "否（對照）", state, row["detail"], row["host"], row["ms"]))
+print("")
+
+def group(layer, pinned=True):
+    return [r for r in rows if r["layer"] == layer and r["pinned"] == pinned and not r.get("skipped")]
+
+def verdict(items):
+    if not items:
+        return "沒有跑到"
+    blocked = sum(1 for r in items if not r["connected"])
+    if blocked == len(items):
+        return "全部被擋"
+    if blocked == 0:
+        return "全部連上"
+    return "%d 條被擋、%d 條連上" % (blocked, len(items) - blocked)
+
+control_ok = all(r["connected"] for r in rows if not r["pinned"] and not r.get("skipped"))
+print("有綁定的主機——原生連線：%s｜網頁層 fetch：%s｜網頁層 WebSocket：%s" % (
+    verdict(group("native-http")), verdict(group("webview-fetch")), verdict(group("webview-websocket"))))
+print("沒綁定的對照組：%s" % ("連得上" if control_ok else "有連不上的（模擬器網路可能有問題，這次結果要打折）"))
+if expect == "connect":
+    failed = [r for r in rows if not r["connected"] and not r.get("skipped")]
+    if failed:
+        print("結論：不符預期——正確名單卻有連不上的")
+        sys.exit(1)
+    print("結論：符合預期（正確名單：全部連得上）")
+else:
+    print("結論（故意放錯名單）：原生連線被擋＝設定有寫對；網頁層那兩條被擋＝吃這個設定，連上＝不吃。")
+PY
+VERDICT=${PIPESTATUS[0]}
+
+if [ -s "$OUT/system-log.txt" ]; then
+  say ""
+  say "系統紀錄節錄："
+  tail -12 "$OUT/system-log.txt" | tee -a "$SUMMARY"
+fi
+
+{
+  echo "### iPhone 模擬器：憑證綁定實測（預期：$EXPECT）"
+  echo '```'
+  cat "$SUMMARY"
+  echo '```'
+} >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+exit "$VERDICT"
