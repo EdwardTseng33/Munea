@@ -394,8 +394,15 @@ def process_request(connection, request):
 # 通話設定開一條真的 Live 連線，請她說一個字，等到第一包聲音才算過。
 #   - 上線前關卡（canary-verify）打一次：整份設定＝「真的電話接不接得通」。
 #   - 每日巡邏打 ?mode=light：不帶說明書、幾乎不花錢，抓「鑰匙失效／額度用完／模型下架／工具包被拒」。
-# 只認薄門鑰匙（標頭 X-Munea-Selftest-Key）；沒帶或不對一律回 404，不讓陌生人拿它燒通話費。
+# 誰能叫它（2026-12-17 改 · 資安檢測 L3：App 內建的通行碼不能再當伺服器之間的憑證）：
+#   1. 標頭 X-Munea-Selftest-Auth＝由總機管理鑰匙（MUNEA_GATEWAY_ADMIN_KEY，只存在雲端密碼庫，
+#      語音主機與巡邏主機本來就各有一份）算出來的衍生碼。原鑰匙本身不上線路。
+#   2. 相容舊呼叫端：標頭 X-Munea-Selftest-Key＝薄門通行碼 MUNEA_APP_KEY。
+#      巡邏主機（deploy/gateway/monitor.py）與上線關卡（canary-verify.sh）都改帶第 1 種之後、
+#      而且舊通行碼停用那一版，就把這條拿掉。
+# 沒帶或不對一律回 404，不讓陌生人拿它燒通話費。
 # 同一台主機 60 秒內重複打只回上次結果（cached），不會重複開線。
+SELFTEST_AUTH_CONTEXT = b"munea-voice-selftest-v1"   # deploy/gateway/monitor.py 有同一行，兩邊要一致
 SELFTEST_MIN_GAP_S = 60.0
 SELFTEST_TIMEOUT_S = 15.0
 _selftest_cache = {}          # mode -> (monotonic 時刻, 結果)
@@ -403,8 +410,22 @@ _selftest_lock = None         # asyncio.Lock，第一次用到才建（要在事
 _SELFTEST_SECRET_RE = re.compile(r"(key|token|secret)=[^&\s\"']+", re.IGNORECASE)
 
 
+def selftest_auth_value(admin_key):
+    """由總機管理鑰匙算出自我檢查專用的衍生碼（鑰匙是空的就回空字串）。"""
+    admin_key = str(admin_key or "").strip()
+    if not admin_key:
+        return ""
+    return hmac.new(admin_key.encode("utf-8"), SELFTEST_AUTH_CONTEXT, hashlib.sha256).hexdigest()
+
+
 def _selftest_authorized(request, environ=None):
     env = os.environ if environ is None else environ
+    expected_auth = selftest_auth_value(env.get("MUNEA_GATEWAY_ADMIN_KEY"))
+    supplied_auth = str(request.headers.get("X-Munea-Selftest-Auth", "") or "").strip()
+    if expected_auth and supplied_auth and hmac.compare_digest(
+            supplied_auth.encode("utf-8"), expected_auth.encode("utf-8")):
+        return True
+    # 相容舊呼叫端（見上面說明第 2 點）；舊通行碼停用時一起拿掉。
     expected = str(env.get("MUNEA_APP_KEY") or "").strip()
     supplied = str(request.headers.get("X-Munea-Selftest-Key", "") or "").strip()
     if not expected or not supplied:

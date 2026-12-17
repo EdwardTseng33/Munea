@@ -83,8 +83,8 @@ for (const tool of ['brainURL', 'authHeaders: muneaAuthHeaders', 'isLoggedIn', '
   'refreshPlan: () => refreshMembershipFromServer()']) {
   assert.ok(bridgeMatch[1].includes(tool), `借給 seat-code.js 的工具少了 ${tool}`);
 }
-// app.js 是模組，一般程式看不到它最上層的常數；通行碼只能走借來的 authHeaders。
-assert.ok(!/\bMUNEA_APP_KEY\b/.test(source), 'seat-code.js 不可以自己去拿 MUNEA_APP_KEY（拿不到，通行碼會整個沒帶）');
+// 2026-12-17（資安檢測 L3）：安裝包不再有通行碼；這支只用 app.js 借來的 authHeaders（登入證）。
+assert.ok(!/\bMUNEA_APP_KEY\b|X-Munea-Key/.test(source), 'seat-code.js 不可以自己帶通行碼（安裝包裡已經沒有這把碼）');
 
 // ---------- B1. 看懂伺服器回應 ----------
 assert.equal(SeatCode.REDEEM_PATH, '/enterprise/redeem-code');
@@ -254,7 +254,7 @@ function createApp({ loggedIn = true, locale = 'zh-TW' } = {}) {
     },
     __muneaSeatCodeBridge: {
       brainURL: (pathname) => `https://brain.example${pathname}`,
-      authHeaders: async (base) => ({ ...base, Authorization: 'Bearer token-for-test', 'X-Munea-Key': 'key-for-test' }),
+      authHeaders: async (base) => ({ ...base, Authorization: 'Bearer token-for-test' }),
       isLoggedIn: () => loggedIn,
       requireLogin(reason, feature) { calls.requireLogin.push({ reason, feature }); return loggedIn; },
       track(name, properties) { calls.track.push({ name, properties }); },
@@ -323,7 +323,7 @@ async function behaviour() {
     assert.equal(url, 'https://brain.example/enterprise/redeem-code', '要打 /enterprise/redeem-code（網址由 app.js 的 brainURL 組）');
     assert.equal(options.method, 'POST');
     assert.equal(options.headers.Authorization, 'Bearer token-for-test', '要帶登入證（app.js 的 muneaAuthHeaders）');
-    assert.equal(options.headers['X-Munea-Key'], 'key-for-test', '要帶通行碼');
+    assert.ok(!Object.keys(options.headers).some(name => /munea-key/i.test(name)), '不該自己多帶通行碼標頭');
     assert.equal(options.headers['Content-Type'], 'application/json');
     assert.deepEqual(JSON.parse(options.body), { code: CODE }, '請求內容只有 code，不帶 accountId 之類的身分');
 

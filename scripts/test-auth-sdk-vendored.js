@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // 守門（2026-12-02）：登入套件跟著 App 一起打包，不在執行時從外部網站下載。
-//   1) 放在 web/src/vendor/ 的檔案跟官方套件庫 2.45.4 的內容一模一樣（雜湊寫死在這裡，換版要一起換）
+//   1) 放在 web/src/vendor/ 的檔案跟官方套件庫 2.120.1 的內容一模一樣（雜湊寫死在這裡，換版要一起換）
+//      2026-12-17 由 2.45.4 換到 2.120.1（資安檢測 4.1.5.3.1）：官方新版只發一個檔，舊版那個 591 小檔沒有了。
+//      auth.js 用到的每個登入函式，換版後都要還在（下面逐個檢查）。
 //   2) App 首頁與機構頁都在 auth.js 之前先載入它
 //   3) 網頁資料夾與設定產生工具裡不再出現外部程式來源；auth.js 不載入外部網址
 //   4) package.json 有登記同一個版本（每月套件弱點掃描才看得到它）
@@ -15,12 +17,14 @@ const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 const failures = [];
 const expect = (condition, message) => { if (!condition) failures.push(message); };
 
-const VERSION = '2.45.4';
+const VERSION = '2.120.1';
 const DIR = `web/src/vendor/supabase-js-${VERSION}`;
 const PINNED = {
-  'supabase.js': '8596965fe918e656600a1b568d3a168f5c0d3d22a600886bb6f44a6555db01e7',
-  '591.supabase.js': '9c305b77dab63dd79eb96efab9069366fb2255bd8731d6b862287558d2560406',
+  'supabase.js': 'cd6b2c20154d569a06b18f3e73493db0e2d59b2ae44dd8317a046a8613ca5246',
 };
+// auth.js 實際呼叫的登入函式；換版後少一個，登入就會壞在那一步
+const AUTH_METHODS_USED = ['signInWithOAuth', 'exchangeCodeForSession', 'signInWithIdToken', 'signInWithPassword',
+  'getSession', 'getUser', 'refreshSession', 'updateUser', 'onAuthStateChange', 'signOut'];
 
 // 1) 內容沒被動過
 for (const [name, want] of Object.entries(PINNED)) {
@@ -29,6 +33,9 @@ for (const [name, want] of Object.entries(PINNED)) {
   expect(got === want, `${DIR}/${name} 跟官方 ${VERSION} 的內容不一樣（或檔案不見了）`);
 }
 expect(fs.existsSync(path.join(root, DIR, 'LICENSE')), `${DIR}/LICENSE 不見了（第三方套件要帶授權條款）`);
+// 舊版資料夾不留在 App 裡（留著等於把有已知弱點的舊檔一起打包出去）
+const vendorDirs = fs.readdirSync(path.join(root, 'web/src/vendor')).filter((name) => /^supabase-js-/.test(name));
+expect(vendorDirs.length === 1 && vendorDirs[0] === `supabase-js-${VERSION}`, `web/src/vendor 應該只有 supabase-js-${VERSION}，現在是：${vendorDirs.join(', ')}`);
 
 // 套件真的載得起來、給得出 createClient
 try {
@@ -38,6 +45,16 @@ try {
   sandbox.document = { currentScript: { tagName: 'SCRIPT', src: 'https://localhost/src/vendor/x/supabase.js' } };
   vm.runInNewContext(read(`${DIR}/supabase.js`), sandbox, { timeout: 5000 });
   expect(sandbox.supabase && typeof sandbox.supabase.createClient === 'function', '打包的登入套件載入後沒有 supabase.createClient');
+  // 真的建一個（不連網、不存檔、不啟動背景更新），確認 auth.js 用到的函式都在
+  sandbox.WebSocket = function WebSocket() { throw new Error('test: realtime is not used'); };   // 2.120.1 建立時要環境有 WebSocket（手機與瀏覽器都有）
+  const memory = {};
+  const client = sandbox.supabase.createClient('https://example.invalid', 'public-anon-key-placeholder', {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, flowType: 'pkce',
+      storage: { getItem: (k) => (k in memory ? memory[k] : null), setItem: (k, v) => { memory[k] = String(v); }, removeItem: (k) => { delete memory[k]; } } },
+  });
+  for (const name of AUTH_METHODS_USED) {
+    expect(client && client.auth && typeof client.auth[name] === 'function', `打包的登入套件少了 auth.${name}（auth.js 會用到）`);
+  }
 } catch (error) {
   failures.push('打包的登入套件載入時出錯：' + error.message);
 }

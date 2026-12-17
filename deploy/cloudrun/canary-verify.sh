@@ -182,9 +182,26 @@ if [ "$WHAT" = "voice" ]; then
     if [ -z "$SELFTEST_KEY" ] && [ -f deploy/.munea-app-key ]; then
       SELFTEST_KEY="$(tr -d '\r\n' < deploy/.munea-app-key)"
     fi
-    [ -n "$SELFTEST_KEY" ] || { echo "⛔ 找不到 MUNEA_APP_KEY 或 deploy/.munea-app-key——沒辦法做「真的接一次 Google」"; exit 1; }
-    SELFTEST_OUT="$(curl -sS --max-time 40 -w '\n%{http_code}' -H "X-Munea-Selftest-Key: $SELFTEST_KEY" "$CANARY_URL/selftest/live" || true)"
-    unset SELFTEST_KEY
+    # 2026-12-17：自我檢查門也認「總機管理鑰匙的衍生碼」（X-Munea-Selftest-Auth，算法同
+    # engine/live_voice_server.py 的 selftest_auth_value；原鑰匙不送出去）。操作的人環境裡有
+    # MUNEA_GATEWAY_ADMIN_KEY 就一起帶；舊通行碼停用之後只剩這一條。
+    SELFTEST_AUTH=""
+    if [ -n "${MUNEA_GATEWAY_ADMIN_KEY:-}" ]; then
+      SELFTEST_AUTH="$(MUNEA_GATEWAY_ADMIN_KEY="$MUNEA_GATEWAY_ADMIN_KEY" "${PYTHON[@]}" -c '
+import hashlib, hmac, os
+key = os.environ["MUNEA_GATEWAY_ADMIN_KEY"].strip().encode("utf-8")
+print(hmac.new(key, b"munea-voice-selftest-v1", hashlib.sha256).hexdigest() if key else "")
+' | tr -d '\r\n')"
+    fi
+    if [ -z "$SELFTEST_KEY" ] && [ -z "$SELFTEST_AUTH" ]; then
+      echo "⛔ 找不到 MUNEA_APP_KEY、deploy/.munea-app-key 或 MUNEA_GATEWAY_ADMIN_KEY——沒辦法做「真的接一次 Google」"
+      exit 1
+    fi
+    SELFTEST_HEADERS=()
+    if [ -n "$SELFTEST_AUTH" ]; then SELFTEST_HEADERS+=(-H "X-Munea-Selftest-Auth: $SELFTEST_AUTH"); fi
+    if [ -n "$SELFTEST_KEY" ]; then SELFTEST_HEADERS+=(-H "X-Munea-Selftest-Key: $SELFTEST_KEY"); fi
+    SELFTEST_OUT="$(curl -sS --max-time 40 -w '\n%{http_code}' "${SELFTEST_HEADERS[@]}" "$CANARY_URL/selftest/live" || true)"
+    unset SELFTEST_KEY SELFTEST_AUTH SELFTEST_HEADERS
     SELFTEST_CODE="$(printf '%s\n' "$SELFTEST_OUT" | tail -n 1)"
     SELFTEST_BODY="$(printf '%s\n' "$SELFTEST_OUT" | sed '$d')"
     unset SELFTEST_OUT

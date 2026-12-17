@@ -4291,7 +4291,7 @@ class SupabaseAdapter:
         if any(key in patch for key in ("displayName", "display_name")):
             person_payload["display_name"] = (patch.get("displayName") or patch.get("display_name") or "Family member")[:80]
         if "relationship" in patch:
-            person_payload["relationship"] = patch.get("relationship") or "family"
+            person_payload["relationship"] = str(patch.get("relationship") or "family").strip()[:40] or "family"
         if "role" in patch:
             membership_payload["role"] = self._normalize_family_member_role(patch.get("role"))
         if "permissions" in patch:
