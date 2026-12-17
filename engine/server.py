@@ -1052,6 +1052,15 @@ def family_state_response(data):
     group = str(data.get("familyGroupId") or data.get("family_group_id") or "shared")
     group_uuid = group if _looks_like_uuid(group) else None
     use_supabase = bool(group_uuid) or group == "shared"
+    # 沒帶圈代號時，引擎本子不能落在「shared」這一格——那一格是所有人共用的，
+    # 甲存的回診清單乙讀得到。已登入的人改記在自己的圈（沒有圈就記在自己的帳號）底下。
+    json_group = group
+    if group == "shared":
+        _identity = REQUEST_DATA_IDENTITY.get() or {}
+        if _identity.get("familyGroupId"):
+            json_group = str(_identity["familyGroupId"])
+        elif _identity.get("accountId"):
+            json_group = "account-" + str(_identity["accountId"])
     # 別的帳號的圈：要有「現在還有效的 family_memberships」才進得來。
     # 7/14 原本用「自己是免費就擋」，但 7/31 起免費也能被邀進別人的圈（用圈主的名額），
     # 那條會把免費爸媽擋在子女的圈外（2026-11-20 改）。要防的情況不變：訂閱過期的人，
@@ -1086,7 +1095,7 @@ def family_state_response(data):
                 except Exception as e:
                     log_fallback_exception("load vitals for merge", e)
             if not current:
-                ent = (_family_state_json_all().get(group) or {}).get("vitals") or {}
+                ent = (_family_state_json_all().get(json_group) or {}).get("vitals") or {}
                 if isinstance(ent.get("value"), dict):
                     current = dict(ent["value"])
             current.update(incoming)
@@ -1108,7 +1117,7 @@ def family_state_response(data):
                     raise e
                 log_cloud_write_fallback("save family state to Supabase", e)
         allstate = _family_state_json_all()
-        g = allstate.setdefault(group, {})
+        g = allstate.setdefault(json_group, {})
         g[key] = {"value": value_to_store, "updatedAt": now_iso() if "now_iso" in globals() else time.strftime("%Y-%m-%dT%H:%M:%S")}
         write_json_file(FAMILY_STATE_STORE_PATH, allstate)
         return {"ok": True, "key": key, "backend": "json"}
@@ -1125,7 +1134,7 @@ def family_state_response(data):
                 raise e
             log_fallback_exception("load family state from Supabase", e)
     allstate = _family_state_json_all()
-    for k, v in (allstate.get(group) or {}).items():
+    for k, v in (allstate.get(json_group) or {}).items():
         if isinstance(v, dict):
             merged[k] = v.get("value")
     return {"ok": True, "state": merged, "backend": backend_name}
