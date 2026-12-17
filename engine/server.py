@@ -449,11 +449,13 @@ PUBLIC_POST_PATHS = {
 #   1. 帶對通行碼——架上舊版 App（1.0.73 以前）照常能用。這條相容路要等舊版退場才拿掉。
 #   2. 帶登入憑證（Authorization: Bearer …）——新版 App 已登入的請求。
 #   3. 帶管理／供應商憑證標頭——後台、定時鬧鐘、金流回呼。
-#   4. 打的是「自己會驗身分」的公開接口（THIN_DOOR_OPEN_PATHS）——沒帶通行碼時要過來源 IP 限流。
+#   4. 打的是「自己會驗身分」的公開接口（THIN_DOOR_OPEN_PATHS）——沒帶通行碼時要過來源 IP 限流；
+#      帶登入憑證的另算一個放寬十倍的額度（機構共用對外 IP 不誤擋，假憑證也不能無限打）。
 # 其餘什麼都沒帶的 POST 照舊 403。/apple/notifications 照舊例外（Apple 帶不了我們的東西，靠它的簽章驗）。
 # 後台登入本身就是「還沒有任何憑證」的那一步，所以也列在這裡；它自己另有猜密碼次數上限。
 THIN_DOOR_OPEN_PATHS = PUBLIC_POST_PATHS | {"/admin/login"}
 THIN_DOOR_OPEN_DEFAULT_LIMIT = 30     # 同一來源 IP 對同一條公開接口、每分鐘上限（沒帶通行碼時才算）
+THIN_DOOR_SIGNED_IN_MULTIPLIER = 10   # 帶登入憑證打公開接口：額度另算、放寬十倍（共用對外 IP 的機構場域）
 
 
 def thin_door_open_limit_per_minute():
@@ -465,12 +467,12 @@ def thin_door_open_limit_per_minute():
     return max(1, value) if value else THIN_DOOR_OPEN_DEFAULT_LIMIT
 
 
-def thin_door_open_rate_limited(client_ip, path, now=None):
+def thin_door_open_rate_limited(client_ip, path, now=None, multiplier=1, tag="door"):
     """公開接口的來源 IP 限流。寫法同 ai_rate_limited（同一個滑動視窗、同一份計數表），
     只是不看 AI 限流開關、上限另計。回 (True, 建議等待秒數) 或 (False, 0)。"""
     now = time.time() if now is None else now
-    limit = thin_door_open_limit_per_minute()
-    bucket = f"door|{client_ip or 'unknown'}|{path}"
+    limit = thin_door_open_limit_per_minute() * max(1, int(multiplier or 1))
+    bucket = f"{tag}|{client_ip or 'unknown'}|{path}"
     with _AI_RATE_LOCK:
         if len(_AI_RATE_HITS) > _AI_RATE_PRUNE_THRESHOLD:
             for key in [k for k, hits in _AI_RATE_HITS.items() if not hits or now - hits[-1] >= AI_RATE_WINDOW]:
@@ -499,14 +501,25 @@ def thin_door_check(request_path, headers, client_ip="", now=None):
     supplied = str(headers.get("X-Munea-Key") or "").strip()
     if supplied and hmac.compare_digest(supplied.encode("utf-8"), door.encode("utf-8")):
         return None
+    has_bearer = bool(extract_bearer_token(headers))
+    has_staff_header = bool(str(headers.get("X-Munea-Admin-Token") or "").strip()
+                            or str(headers.get("X-Munea-Provider-Token") or "").strip())
     if request_path in THIN_DOOR_OPEN_PATHS:
-        limited, retry_after = thin_door_open_rate_limited(client_ip, request_path, now)
+        # 公開接口一律過 IP 限流，分兩個額度：
+        #   什麼都沒帶 → 基本額度（預設每分鐘 30 次）。
+        #   帶登入憑證 → 另算、放寬 THIN_DOOR_SIGNED_IN_MULTIPLIER 倍：機構裡幾十台平板共用一個對外 IP，
+        #   已登入的人打 /account-bootstrap、/auth-status 不該被匿名額度誤擋；但也不能完全不限，
+        #   否則亂帶一張假憑證就能無限打、逼我們一直去問登入服務。
+        # 後台登入那一步本來就沒有登入憑證，帶了也不放寬。
+        signed_in = has_bearer and request_path != "/admin/login"
+        limited, retry_after = thin_door_open_rate_limited(
+            client_ip, request_path, now,
+            multiplier=THIN_DOOR_SIGNED_IN_MULTIPLIER if signed_in else 1,
+            tag="door-auth" if signed_in else "door")
         if limited:
             return 429, "rate_limited", "Too many requests, please slow down", retry_after
         return None
-    if extract_bearer_token(headers):
-        return None
-    if str(headers.get("X-Munea-Admin-Token") or "").strip() or str(headers.get("X-Munea-Provider-Token") or "").strip():
+    if has_bearer or has_staff_header:
         return None
     return 403, "app_key_required", "App key required", 0
 

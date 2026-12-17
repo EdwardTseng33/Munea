@@ -80,8 +80,22 @@ def unit_checks():
     over = door("/auth-status", now=2010.0)
     check("公開接口不帶通行碼：超過上限→429 rate_limited",
           over is not None and over[0] == 429 and over[1] == "rate_limited" and 1 <= over[3] <= 61)
-    over = door("/auth-status", {"Authorization": "Bearer junk"}, now=2011.0)
-    check("亂帶一張登入憑證躲不掉公開接口的限流", over is not None and over[0] == 429)
+    # 帶登入憑證的另算一個放寬的額度：機構共用對外 IP 的已登入使用者不被匿名額度誤擋，假憑證也不能無限打
+    signed = {"Authorization": "Bearer junk"}
+    check("匿名額度用完後，帶登入憑證的仍放行（共用 IP 的機構不誤擋）", door("/auth-status", signed, now=2011.0) is None)
+    wide = limit * server.THIN_DOOR_SIGNED_IN_MULTIPLIER
+    more = [door("/auth-status", signed, now=2011.1 + i * 0.01) for i in range(wide - 1)]
+    check(f"帶登入憑證：放寬額度內 {wide} 次都放行", all(r is None for r in more))
+    over = door("/auth-status", signed, now=2015.0)
+    check("亂帶一張登入憑證也躲不掉限流（超過放寬額度→429）", over is not None and over[0] == 429)
+    server._AI_RATE_HITS.clear()
+    for i in range(limit):
+        door("/admin/login", signed, now=2500.0 + i * 0.1)
+    over = door("/admin/login", signed, now=2510.0)
+    check("後台登入帶了登入憑證也不放寬", over is not None and over[0] == 429)
+    server._AI_RATE_HITS.clear()
+    for i in range(limit):
+        door("/auth-status", now=2000.0 + i * 0.1)
     check("帶對通行碼的公開接口不算在上限裡（舊版 App 不受影響）",
           door("/auth-status", {"X-Munea-Key": DOOR}, now=2012.0) is None)
     check("限流各 IP 各算", door("/auth-status", ip="198.51.100.9", now=2013.0) is None)
