@@ -1803,7 +1803,7 @@ async function aiAddCareQuestion(a) {
   if (openNow.length >= CARE_Q_MAX) {
     return { ok: false, error: 'question_list_full', count: openNow.length, max: CARE_Q_MAX };
   }
-  const item = { id: 'q_' + Date.now().toString(36) + Math.random().toString(16).slice(2, 6), text: raw, createdAt: new Date().toISOString(), askedAt: '' };
+  const item = { id: 'q_' + Date.now().toString(36) + secureRandomHex(2), text: raw, createdAt: new Date().toISOString(), askedAt: '' };
   arr.push(item);
   if (!saveCareQuestions(arr)) return { ok: false, error: 'local_write_failed' };
   const count = openCareQuestions().length;
@@ -2165,7 +2165,7 @@ function addCareQuestionManually() {
   if (arr.some(q => !q.askedAt && String(q.text || '').replace(/\s+/g, '') === norm)) {
     toast(muneaT('visit.questionDuplicate', '這題已經在清單裡了')); return;
   }
-  arr.push({ id: 'q_' + Date.now().toString(36) + Math.random().toString(16).slice(2, 6), text, createdAt: new Date().toISOString(), askedAt: '' });
+  arr.push({ id: 'q_' + Date.now().toString(36) + secureRandomHex(2), text, createdAt: new Date().toISOString(), askedAt: '' });
   if (!saveCareQuestions(arr)) { toast(muneaT('visit.questionSaveFailed', '沒存起來，請再試一次')); return; }
   try { trackProductEvent('care_question_added', { questionCount: openCareQuestions().length, textLength: text.length, via: 'manual' }); } catch (e) {}
   renderVisitSummary(_rptLastSummary);
@@ -2755,8 +2755,35 @@ async function handleVoiceAction(action, args) {
 window.__muneaHandleVoiceAction = handleVoiceAction;
 
 /* ===== VoiceProvider：先立合約，之後可換 Gemini Live / Interactions，不綁死 App 核心 ===== */
+/* 識別碼用的亂數一律走 Web Crypto（作業系統提供的安全亂數），不用 Math.random。
+   資安檢測（行動應用 App 基本資安檢測基準 V4.0，L3）要求亂數來自安全的亂數函式庫；畫面動畫、隨機挑題這類不涉安全的仍用 Math.random。（2026-12-17） */
+function secureRandomHex(bytes = 8) {
+  const n = Math.max(1, bytes | 0);
+  try {
+    const buf = new Uint8Array(n);
+    window.crypto.getRandomValues(buf);
+    return Array.from(buf, (b) => b.toString(16).padStart(2, '0')).join('');
+  } catch (e) {
+    // 理論上走不到：iOS 15 以上的 WKWebView 與 Android WebView 都有 Web Crypto。真的沒有時不讓 App 停住，也不退回 Math.random。
+    secureRandomHex._fallback = (secureRandomHex._fallback || 0) + 1;
+    return (Date.now().toString(16) + secureRandomHex._fallback.toString(16)).padStart(n * 2, '0').slice(-n * 2);
+  }
+}
+/* 0 到 max-1 的安全亂數整數（抽獎、洗牌這類要公平的地方用；拒絕取樣，避免取餘數造成偏差）。 */
+function secureRandomInt(max) {
+  const m = Math.floor(max);
+  if (!(m > 1)) return 0;
+  try {
+    const limit = Math.floor(0x100000000 / m) * m;
+    const buf = new Uint32Array(1);
+    do { window.crypto.getRandomValues(buf); } while (buf[0] >= limit);
+    return buf[0] % m;
+  } catch (e) {
+    return Date.now() % m;
+  }
+}
 function makeSessionId(prefix = 'session') {
-  return `${prefix}_${Date.now()}_${Math.random().toString(16).slice(2, 8)}`;
+  return `${prefix}_${Date.now()}_${secureRandomHex(4)}`;
 }
 function developerConfig() {
   return window.MUNEA_DEV_CONFIG || {};
@@ -3269,7 +3296,7 @@ const CallControl = {
     const generation = ++this.generation;
     this.cancelled = false;
     this._queueSeen = false;
-    const idempotencyKey = (window.crypto && window.crypto.randomUUID) ? window.crypto.randomUUID() : ('call-' + Date.now() + '-' + Math.random());
+    const idempotencyKey = (window.crypto && window.crypto.randomUUID) ? window.crypto.randomUUID() : ('call-' + Date.now() + '-' + secureRandomHex(8));
     let accountRecoveryAttempted = false;
     const clientRelease = await clientReleaseInfo();
     while (!this.cancelled) {
@@ -3342,7 +3369,7 @@ const CallControl = {
       if (isLease) {
         options.body = JSON.stringify({
           lease_version: result.lease_version,
-          event_id: 'app-dispose-' + Date.now() + '-' + Math.random(),
+          event_id: 'app-dispose-' + Date.now() + '-' + secureRandomHex(8),
           reason: reason || 'cancelled',
         });
       }
@@ -3368,7 +3395,7 @@ const CallControl = {
       method: 'POST',
       body: JSON.stringify({
         lease_version: lease.lease_version,
-        event_id: 'app-heartbeat-' + Date.now() + '-' + Math.random(),
+        event_id: 'app-heartbeat-' + Date.now() + '-' + secureRandomHex(8),
         component: 'app',
       }),
     });
@@ -3419,7 +3446,7 @@ const CallControl = {
       if (lease) {
         const response = await this._fetch(this.url() + '/v1/calls/' + encodeURIComponent(lease.call_id) + '/release', {
           method: 'POST', keepalive: true,
-          body: JSON.stringify({ lease_version: lease.lease_version, event_id: 'app-release-' + Date.now() + '-' + Math.random(), reason: reason || 'ended' }),
+          body: JSON.stringify({ lease_version: lease.lease_version, event_id: 'app-release-' + Date.now() + '-' + secureRandomHex(8), reason: reason || 'ended' }),
         });
         return await response.json().catch(() => null);
       } else if (pending) {
@@ -8245,7 +8272,7 @@ let _toastTimer = null;
 function muneaDeviceId() {
   try {
     let d = localStorage.getItem('munea.deviceId');
-    if (!d) { d = 'dev-' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36); localStorage.setItem('munea.deviceId', d); }
+    if (!d) { d = 'dev-' + secureRandomHex(5) + Date.now().toString(36); localStorage.setItem('munea.deviceId', d); }
     return d;
   } catch (e) { return 'dev-anon'; }
 }
@@ -12703,7 +12730,7 @@ function init() {
   function drawWinnersFrom(tickets, prizes) {
     const pool = Object.keys(tickets || {});
     for (let i = pool.length - 1; i > 0; i -= 1) {
-      const j = Math.floor(Math.random() * (i + 1));
+      const j = secureRandomInt(i + 1);
       const t = pool[i]; pool[i] = pool[j]; pool[j] = t;
     }
     const out = [];
@@ -12952,7 +12979,7 @@ function init() {
       const pool = [];
       prizeLeft().forEach(p => { for (let i = 0; i < p.left; i += 1) pool.push(p.name); });
       if (!pool.length) return '';
-      return pool[Math.floor(Math.random() * pool.length)];
+      return pool[secureRandomInt(pool.length)];
     }
     function savePicks() {
       const acts = loadActs(); const t = acts.find(a => a.id === act.id);
