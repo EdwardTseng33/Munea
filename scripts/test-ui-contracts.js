@@ -971,6 +971,7 @@ require('./test-i18n-layout-risk-worklist.js');
 require('./test-i18n-platform-variants.js');
 require('./test-l3-purchase-confirm.js');
 require('./test-legal-localizations.js');
+require('./test-l3-data-consent.js');
 require('./test-marketing-site-localizations.js');
 require('./test-app-store-localizations.js');
 require('./test-in-app-purchase-localizations.js');

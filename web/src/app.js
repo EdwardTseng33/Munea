@@ -975,11 +975,29 @@ async function muneaAuthHeaders(base = {}, options = {}) {
   try { if (typeof MUNEA_APP_KEY === 'string' && MUNEA_APP_KEY) headers['X-Munea-Key'] = MUNEA_APP_KEY; } catch (e) {}
   return headers;
 }
+// ── 資料使用同意（資安檢測 L3：4.1.2.1.1 蒐集前同意／4.1.2.1.2 可拒絕蒐集／4.1.2.3.1 儲存前同意／4.1.2.3.2 可拒絕儲存）──
+// 沒按過「同意」之前：同意畫面蓋住整個 App（不能登入、不能填資料），使用事件也不往雲端送。
+// 內容有實質變動時把版本往上加，所有人會重新被問一次。
+const DATA_CONSENT_KEY = 'munea.consent.data.v1';
+const DATA_CONSENT_VERSION = '2026-12-17';
+function readDataConsent() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(DATA_CONSENT_KEY) || 'null');
+    return parsed && parsed.version === DATA_CONSENT_VERSION && parsed.agreedAt ? parsed : null;
+  } catch (e) { return null; }
+}
+function hasDataConsent() {
+  return !!readDataConsent();
+}
+let dataConsentBlockedRequests = 0;
 // 雲端語音腦（正式／測試機）除了 /auth-status、/account-bootstrap 一律要登入（engine/server.py PUBLIC_POST_PATHS）。
 // 沒有登入憑證還照送＝一定被擋：2026-11-28 正式線一位還沒登入的用戶 13 分鐘被擋 40 多次（心情、家人、提醒、事件…）。
 // 拿完憑證才判斷（getAccessToken 會自己等登入狀態還原），已登入的人不會被誤擋；本機開發（相對路徑）不擋。
 const BRAIN_GUEST_PATHS = new Set(['/auth-status', '/account-bootstrap']);
 function brainRequestWouldBeRejected(path, headers) {
+  // 還沒按過資料使用同意：任何請求都不送（含已登入的舊使用者）（4.1.2.1.2 拒絕後真的沒蒐集）。
+  // 記下「有東西被擋過」，同意後已登入的人重新載入一次，把剛才沒拿到的資料補回來。
+  if (!hasDataConsent()) { dataConsentBlockedRequests += 1; return true; }
   if (headers && headers.Authorization) return false;
   if (BRAIN_GUEST_PATHS.has(path)) return false;
   return /^https:\/\//.test(brainURL(path));
@@ -3021,6 +3039,7 @@ function analyticsContext(extra = {}) {
 }
 function trackProductEvent(eventName, properties = {}) {
   if (!eventName || isStaticPreview()) return Promise.resolve(null);
+  if (!hasDataConsent()) return Promise.resolve(null);   // 還沒同意就不蒐集（4.1.2.1.2）
   const safeProperties = analyticsContext(properties);
   delete safeProperties.text;
   delete safeProperties.transcript;
@@ -6285,7 +6304,7 @@ function showView(id) {
   // 關卡從「門口」移到「開始通話」那一刻（見 connectCall 開頭與 #callToggle）。
   // 7/9 拍板 A 的原意沒有被放寬——免費 5 分鐘一樣要綁帳號才給，只是不再攔在門口。
   const t = $('#toast'); if (t) t.classList.remove('show');
-  $$('.modal-mask.show').forEach(m => m.classList.remove('show'));
+  $$('.modal-mask.show').forEach(m => { if (m.id !== 'dataConsentSheet') m.classList.remove('show'); });   // 同意畫面不能被換頁順手關掉
   // 回到首頁就去看有沒有家人帶話——長輩不會為了看訊息特地去按什麼，話要自己送到他眼前
   if (id === 'home') { try { syncHomeFamilyRelay(); } catch (e) {} }
   // 2026-11-05 Edward 拍板 C：語音機器沒人用會睡（醒來要 3–6 秒）。進聊聊頁就先輕拍一下，
@@ -6639,6 +6658,7 @@ const ACCOUNT_SCOPE_KEEP_KEYS = new Set([
   'munea.developmentFixtures.v1',
   'munea.onboardingCompleted.v1',
   'munea.onboardingIntroSeen.v1',
+  'munea.consent.data.v1',
   'munea.companionRetiredNotice.v1',
   'munea.reviewCoolOff',
   'munea.wxCache',
@@ -9686,7 +9706,7 @@ async function openInAppReader(kind, options) {
   const titleKey = kind === 'terms' ? 'reader.termsTitle' : 'reader.privacyTitle';
   const titleFallback = kind === 'terms' ? muneaT('auth.termsLinkTerms', '使用條款') : muneaT('auth.termsLinkPrivacy', '隱私權政策');
   $('#readerTitle').textContent = muneaT(titleKey, titleFallback);
-  reader.dataset.returnToConsent = options && options.returnToConsent ? '1' : '';
+  reader.dataset.returnToConsent = options && options.returnToConsent ? (options.returnToConsent === 'data' ? 'data' : '1') : '';
   setReaderStatus(body, muneaT('reader.loading', '內容載入中…'));
   reader.classList.add('show');
   reader.setAttribute('aria-hidden', 'false');
@@ -9711,7 +9731,8 @@ async function openInAppReader(kind, options) {
 function closeInAppReader() {
   const reader = $('#readerPage');
   if (!reader) return;
-  const returnToConsent = reader.dataset.returnToConsent === '1';
+  const returnTo = reader.dataset.returnToConsent;
+  const returnToConsent = returnTo === '1';
   reader.dataset.returnToConsent = '';
   reader.classList.remove('show');
   reader.setAttribute('aria-hidden', 'true');
@@ -9719,6 +9740,7 @@ function closeInAppReader() {
     const sheet = $('#consentSheet');
     if (sheet) sheet.classList.add('show');
   }
+  if (returnTo === 'data') showDataConsentIfNeeded();
 }
 
 // ── 購買紀錄（資安檢測 L3：4.1.3.2.2 交易記錄／4.1.3.2.3 預授權交易記錄）──
@@ -9885,6 +9907,66 @@ function setupCriticalConsentControls() {
   }
 }
 document.addEventListener('DOMContentLoaded', setupCriticalConsentControls);
+
+// 資料使用同意畫面：第一次開 App（開場三頁之後）或條款版本更新後的下一次開啟會出現。
+// 「不同意」＝停在這一頁、什麼都不蒐集也不存；已登入的人另外給「登出並清除這支手機的資料」。
+function showDataConsentIfNeeded() {
+  const sheet = $('#dataConsentSheet');
+  if (!sheet || isStaticPreview() || hasDataConsent()) return false;
+  const ask = $('#dataConsentAsk');
+  const declined = $('#dataConsentDeclined');
+  if (ask) ask.hidden = false;
+  if (declined) declined.hidden = true;
+  sheet.classList.add('show');
+  return true;
+}
+function setupDataConsentControls() {
+  const sheet = $('#dataConsentSheet');
+  if (!sheet || sheet.dataset.controlsBound === '1') return;
+  sheet.dataset.controlsBound = '1';
+  const ask = $('#dataConsentAsk');
+  const declined = $('#dataConsentDeclined');
+  const signedInNote = $('#dataConsentDeclinedSignedIn');
+  const signOutBtn = $('#dataConsentSignOut');
+  const isSignedIn = () => { try { return authState().status === 'signed-in'; } catch (e) { return false; } };
+  const agree = $('#dataConsentAgree');
+  if (agree) agree.addEventListener('click', () => {
+    storageSet(DATA_CONSENT_KEY, JSON.stringify({ version: DATA_CONSENT_VERSION, agreedAt: new Date().toISOString() }));
+    sheet.classList.remove('show');
+    try { trackProductEvent('data_consent_given', { consentVersion: DATA_CONSENT_VERSION }); } catch (e) {}
+    // 舊使用者（已登入）在同意前被擋掉的讀取要補回來；新使用者還是訪客，沒有東西要補，不重載。
+    if (dataConsentBlockedRequests > 0 && isSignedIn()) window.setTimeout(() => window.location.reload(), 300);
+  });
+  const decline = $('#dataConsentDecline');
+  if (decline) decline.addEventListener('click', () => {
+    const signedIn = isSignedIn();
+    if (signedInNote) signedInNote.hidden = !signedIn;
+    if (signOutBtn) signOutBtn.hidden = !signedIn;
+    if (ask) ask.hidden = true;
+    if (declined) declined.hidden = false;
+  });
+  const back = $('#dataConsentBack');
+  if (back) back.addEventListener('click', () => {
+    if (declined) declined.hidden = true;
+    if (ask) ask.hidden = false;
+  });
+  if (signOutBtn) signOutBtn.addEventListener('click', async () => {
+    signOutBtn.disabled = true;
+    try { await signOutAuth(); } catch (e) {}
+    try { clearAccountScopedLocalData(); } catch (e) {}
+    signOutBtn.disabled = false;
+    if (signedInNote) signedInNote.hidden = true;
+    signOutBtn.hidden = true;
+    toast(muneaT('consent.declinedCleared', '已登出，這支手機上的資料清掉了。'));
+  });
+  const detail = $('#dataConsentDetail');
+  if (detail) detail.addEventListener('click', e => {
+    e.preventDefault();
+    sheet.classList.remove('show');
+    openInAppReader('privacy', { returnToConsent: 'data' });
+  });
+}
+document.addEventListener('DOMContentLoaded', setupDataConsentControls);
 
 function init() {
   // 體驗捷徑：網址帶 ?voiceUrl= / ?avatarUrl= → 寫進本機設定後生效（一鍵體驗 bat 用）
@@ -15157,6 +15239,7 @@ function openOnboardingIntro() {
     // 三頁全部看完才算看過；中途關掉的話下次重看，不然有人會漏掉整段介紹
     storageSet(ONBOARDING_INTRO_SEEN_KEY, 'true');
     root.hidden = true;
+    showDataConsentIfNeeded();   // 看完介紹、真正開始用之前先問同意
   });
 
   syncControls();
@@ -15179,6 +15262,7 @@ function runBootSplash() {
     // 配套：.boot-splash 的層級要比 .onb 高一階，否則排在後面的開場頁會直接蓋掉
     // 還在淡出的啟動頁，動畫等於沒播。
     if (needIntro) openOnboardingIntro();
+    else showDataConsentIfNeeded();   // 舊使用者（看過介紹、還沒同意過這一版）：啟動頁收掉就問
     splash.classList.add('is-leaving');
     window.setTimeout(() => {
       splash.hidden = true;
