@@ -256,5 +256,24 @@ class GooglePlayHistoryTest(unittest.TestCase):
         self.assertEqual(rows[0]["store"], "apple")
 
 
+class StoreGrantCarriesPurchaseDataTest(unittest.TestCase):
+    """Apple 與 Google 共用同一段入帳程式；兩邊都要把購買資料（商品、金額、時間）帶進帳本，
+    購買紀錄頁才列得出來。少帶的那一家，使用者會看到付了錢卻沒有紀錄。"""
+
+    def test_both_store_paths_pass_purchase_data_into_the_shared_grant(self):
+        import os
+        import re
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "server.py"), encoding="utf-8") as handle:
+            source = handle.read()
+        calls = re.findall(r"apply_verified_store_purchase\((.*?)\n    \)", source, re.S)
+        self.assertEqual(len(calls), 2, "expected exactly the Apple and Google call sites")
+        joined = "\n".join(calls)
+        self.assertIn("purchase=purchase_records.apple_purchase(verified)", joined)
+        self.assertIn("purchase=google_play_store.purchase_record(verified)", joined)
+        shared = source.split("def apply_verified_store_purchase(", 1)[1].split("\ndef ", 1)[0]
+        self.assertEqual(shared.count('**({"purchase": purchase} if purchase else {})'), 2,
+                         "both the points grant and the subscription grant must record the purchase")
+
+
 if __name__ == "__main__":
     unittest.main()
