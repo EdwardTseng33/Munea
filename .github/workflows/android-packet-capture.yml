@@ -1,0 +1,280 @@
+name: Android Packet Capture (封包實錄)
+
+# 2026-12-17：資安檢測（補助案 D4，《行動應用 App 基本資安檢測基準 V4.0》L3）要的證據——
+#   4.1.4.2.4「封包流向要跟調查表宣告的一致」、4.1.2.4.1「傳輸只用 TLS 1.2 以上」。
+# 這條流程把 Android 安裝檔裝上雲端模擬器、走一遍主要畫面，同時把**整台模擬器**的封包錄下來，
+# 再用 tshark 整理成「這支 App 實際連了哪些主機、用哪一版 TLS、有沒有明文」的表。
+#
+# 兩段各錄一次、各出一張表：
+#   guest＝未登入。優先用正式簽章檔（從「Android Release (signed)」那條流程的產物拿；這裡不碰簽章金鑰），
+#          拿不到才自己打一顆 debug 檔，並在摘要寫明。連的是正式主機。
+#   login＝登入後。沿用 android-build.yml「flows-smoke」那顆測試包（本機合成的假登入、不用任何帳密，
+#          管家腦與語音指向測試機）。所以這段看到的是測試機的主機名，不是正式機。
+#
+# 怎麼分「App 的連線」和「模擬器系統自己的連線」：App 裝上去之前先錄一段基準；裝好後在模擬器裡依
+# App 的系統帳號編號（UID）做記號，另錄一份只含那個 UID 的封包。細節在 scripts/netcap/。
+#
+# 重跑（合併進 main 之後）：gh workflow run android-packet-capture.yml --ref <分支> [-f ref=<存檔編號>]
+# 不上線、不改任何雲端設定；對外只有 App 本來就會發的連線。
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "要錄哪個版本：分支、標籤或存檔編號（留空＝觸發這條流程的分支）"
+        required: false
+        default: ""
+      apk_kind:
+        description: "未登入那段用哪種安裝檔（auto＝有同版簽章檔就用，沒有才用 debug）"
+        type: choice
+        options: [auto, release, debug]
+        default: auto
+      release_run_id:
+        description: "指定用哪一次 Android Release (signed) 的簽章檔（留空＝自動找 App 原始檔相同的那次）"
+        required: false
+        default: ""
+      baseline_seconds:
+        description: "App 裝上去之前先錄幾秒系統基準"
+        required: false
+        default: "90"
+  push:
+    branches:
+      - "test/l3-netcap-cap*"
+
+concurrency:
+  group: android-packet-capture-${{ github.ref }}-${{ inputs.ref }}
+  cancel-in-progress: true
+
+# 只讀程式碼＋讀別條流程的產物（拿簽章檔用）
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  capture:
+    name: 封包實錄（${{ matrix.segment_name }}）
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - segment: guest
+            segment_name: 未登入・正式設定
+          - segment: login
+            segment_name: 登入後・測試包指向測試機
+
+    steps:
+      - name: Checkout the version to capture
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+
+      # 錄製與分析工具用「這條流程自己的版本」，這樣指定舊的存檔編號也跑得動
+      - name: Checkout capture tools
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          path: _netcap_tools
+          sparse-checkout: |
+            scripts/netcap
+
+      - name: Find the install file to use
+        id: apk
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SEGMENT: ${{ matrix.segment }}
+          APK_KIND: ${{ inputs.apk_kind || 'auto' }}
+          RELEASE_RUN_ID: ${{ inputs.release_run_id }}
+        run: |
+          set -uo pipefail
+          SHA="$(git rev-parse HEAD)"
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          mkdir -p netcap-out
+          KIND="debug"; NOTE=""; RUN_ID=""; RUN_SHA=""
+          if [ "$SEGMENT" = "login" ]; then
+            KIND="devprofile"
+            NOTE="debug 簽章的測試包（android:dev-profile:direct）：本機合成假登入，沒有呼叫真的登入服務、沒有用任何帳密；管家腦與語音指向測試機"
+          elif [ "$APK_KIND" != "debug" ]; then
+            RUN_ID="$RELEASE_RUN_ID"
+            if [ -n "$RUN_ID" ]; then
+              RUN_SHA="$(gh run view "$RUN_ID" --repo "$GITHUB_REPOSITORY" --json headSha --jq .headSha)"
+            else
+              # 找一次簽章打包，它那個版本的 App 原始檔（android、web 與打包設定）跟現在這版完全相同，而且簽章檔產物還在。
+              # 不要求整條流程綠燈：簽章與驗簽在第一個工作，後面的模擬器開機檢查紅了，簽章檔本身還是那一顆。
+              for row in $(gh run list --repo "$GITHUB_REPOSITORY" --workflow android-release.yml --status completed --limit 30 --json databaseId,headSha --jq '.[] | "\(.databaseId):\(.headSha)"'); do
+                id="${row%%:*}"; sha="${row##*:}"
+                if [ "$sha" != "$SHA" ]; then
+                  git fetch --quiet --depth 1 origin "$sha" 2>/dev/null || continue
+                  git diff --quiet "$sha" HEAD -- android web capacitor.config.json package.json package-lock.json || continue
+                fi
+                gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/artifacts" --jq '.artifacts[] | select(.expired == false) | .name' 2>/dev/null | grep -Eq '^munea-android-release-[0-9]+$' || continue
+                RUN_ID="$id"; RUN_SHA="$sha"; break
+              done
+            fi
+            if [ -n "$RUN_ID" ]; then
+              gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --pattern 'munea-android-release-[0-9]*' --dir apk-signed || true
+              SIGNED="$(find apk-signed -name app-release.apk 2>/dev/null | head -1)"
+              if [ -n "$SIGNED" ]; then
+                KIND="release"
+                SAME="App 原始檔與本次版本完全相同"
+                if [ "$RUN_SHA" != "$SHA" ]; then
+                  git fetch --quiet --depth 1 origin "$RUN_SHA" 2>/dev/null || true
+                  git diff --quiet "$RUN_SHA" HEAD -- android web capacitor.config.json package.json package-lock.json || SAME="⚠ App 原始檔與本次版本不同"
+                fi
+                NOTE="正式簽章檔，來自 Android Release (signed) 第 $RUN_ID 次執行（存檔編號 ${RUN_SHA:0:8}；$SAME）"
+                echo "path=$SIGNED" >> "$GITHUB_OUTPUT"
+              fi
+            fi
+            if [ "$KIND" != "release" ]; then
+              if [ "$APK_KIND" = "release" ]; then
+                echo "FAIL 指定要正式簽章檔，但找不到可用的簽章打包產物（先對這個分支跑一次 android-release.yml）"
+                exit 1
+              fi
+              NOTE="debug 簽章檔（找不到同版的正式簽章檔）；網頁內容與正式設定相同，差別只在簽章與可偵錯"
+            fi
+          else
+            NOTE="debug 簽章檔（指定用 debug）；網頁內容與正式設定相同，差別只在簽章與可偵錯"
+          fi
+          echo "kind=$KIND" >> "$GITHUB_OUTPUT"
+          echo "note=$NOTE" >> "$GITHUB_OUTPUT"
+          echo "安裝檔：$KIND｜$NOTE"
+
+      - name: Set up Node.js
+        if: steps.apk.outputs.kind != 'release'
+        uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install Node dependencies
+        if: steps.apk.outputs.kind != 'release'
+        run: npm ci
+
+      - name: Set up JDK 21
+        if: steps.apk.outputs.kind != 'release'
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle
+        if: steps.apk.outputs.kind != 'release'
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Sync Capacitor Android project
+        if: steps.apk.outputs.kind != 'release'
+        run: npx cap sync android
+
+      # 跟 android-build.yml 的 flows-smoke 同一個步驟：只改打包出來的那份設定檔，不動 web/
+      - name: Apply direct development test profile (no secrets required)
+        if: steps.apk.outputs.kind == 'devprofile'
+        run: npm run android:dev-profile:direct
+
+      - name: Build debug APK
+        if: steps.apk.outputs.kind != 'release'
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon -PmuneaVersionCode=${{ github.run_number }}
+
+      - name: Record what exactly is being installed
+        id: facts
+        env:
+          SIGNED_PATH: ${{ steps.apk.outputs.path }}
+        run: |
+          set -uo pipefail
+          APK="${SIGNED_PATH:-android/app/build/outputs/apk/debug/app-debug.apk}"
+          test -f "$APK" || { echo "FAIL 找不到安裝檔 $APK"; exit 1; }
+          mkdir -p netcap-out netcap-apk
+          cp "$APK" netcap-apk/under-test.apk
+          BT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          {
+            echo "sha256=$(sha256sum netcap-apk/under-test.apk | cut -d' ' -f1)"
+            "$BT/aapt2" dump badging netcap-apk/under-test.apk | grep -E "^package:|^sdkVersion|^targetSdkVersion|application-debuggable" | sed 's/^/badging: /'
+            "$BT/apksigner" verify --print-certs netcap-apk/under-test.apk | grep -E "certificate (DN|SHA-256)" | sed 's/^/signer: /'
+          } | tee netcap-out/apk-facts.txt
+          VER="$(sed -n "s/.*versionName='\([^']*\)'.*/\1/p" netcap-out/apk-facts.txt | head -1)"
+          CODE="$(sed -n "s/.*versionCode='\([^']*\)'.*/\1/p" netcap-out/apk-facts.txt | head -1)"
+          echo "version=$VER ($CODE)" >> "$GITHUB_OUTPUT"
+          echo "apk_sha256=$(sha256sum netcap-apk/under-test.apk | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      - name: Install tshark
+        run: |
+          sudo DEBIAN_FRONTEND=noninteractive apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq tshark
+          tshark --version | head -1 | tee netcap-out/tshark-version.txt
+
+      - name: Enable KVM group perms
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      # 模擬器的 -tcpdump 把整台模擬器進出的封包寫成 pcap 檔（模擬器自己錄，App 無從得知）
+      - name: Boot emulator with packet capture and walk through the App
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          NETCAP_APK: netcap-apk/under-test.apk
+          NETCAP_OUT: netcap-out
+          NETCAP_BASELINE_SECONDS: ${{ inputs.baseline_seconds || '90' }}
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          force-avd-creation: false
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -tcpdump ${{ github.workspace }}/netcap-out/emulator-all.pcap
+          disable-animations: true
+          script: bash _netcap_tools/scripts/netcap/android-packet-capture.sh ${{ matrix.segment }}
+
+      - name: Summarise the capture with tshark
+        if: always()
+        env:
+          SEGMENT_NAME: ${{ matrix.segment_name }}
+          APK_NOTE: ${{ steps.apk.outputs.note }}
+          APK_VERSION: ${{ steps.facts.outputs.version }}
+          APK_SHA256: ${{ steps.facts.outputs.apk_sha256 }}
+          TARGET_SHA: ${{ steps.apk.outputs.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -uo pipefail
+          ls -l netcap-out || true
+          FULL=netcap-out/emulator-all.pcap; CLOCK=host; FULL_NOTE="模擬器 -tcpdump 錄的整台封包"
+          if [ ! -s "$FULL" ] || [ "$(stat -c %s "$FULL")" -lt 2000 ]; then
+            FULL=netcap-out/guest-all.pcap; CLOCK=guest; FULL_NOTE="⚠ 模擬器 -tcpdump 沒錄到內容，改用模擬器內 tcpdump -i any 錄的那份"
+          fi
+          if [ ! -s "$FULL" ]; then
+            echo "FAIL 兩份整台封包檔都沒有內容" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          python3 _netcap_tools/scripts/netcap/pcap-host-summary.py \
+            --full "$FULL" --full-clock "$CLOCK" --app netcap-out/app-uid.pcap \
+            --marks netcap-out/marks.tsv --device netcap-out/device.txt --netstats netcap-out/netstats-detail.txt \
+            --csp-index web/index.html --declared _netcap_tools/scripts/netcap/declared-hosts.json \
+            --meta "段落=$SEGMENT_NAME" \
+            --meta "錄的版本（存檔編號）=$TARGET_SHA" \
+            --meta "安裝檔=$APK_NOTE" \
+            --meta "安裝檔版號=$APK_VERSION；SHA-256 $APK_SHA256" \
+            --meta "整台封包來源=$FULL_NOTE" \
+            --meta "分析工具=$(cat netcap-out/tshark-version.txt 2>/dev/null)" \
+            --meta "雲端執行=$RUN_URL" \
+            --out netcap-out/report > netcap-out/report-stdout.md
+          cat netcap-out/report/summary.md >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo ""
+            echo "### 走過的步驟與結果"
+            echo ""
+            echo "| 步驟 | 結果 | 截圖 |"
+            echo "|---|---|---|"
+            awk -F'\t' '{print "| " $1 " | " $2 " | " $3 " |"}' netcap-out/steps.tsv 2>/dev/null
+          } | tee -a netcap-out/report/summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload capture evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: munea-netcap-${{ matrix.segment }}-${{ github.run_number }}
+          path: netcap-out/
+          if-no-files-found: warn
+          retention-days: 30
