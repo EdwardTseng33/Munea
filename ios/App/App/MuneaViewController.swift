@@ -90,6 +90,12 @@ final class MuneaVault: NSObject, WKScriptMessageHandler {
             items.removeAll()
             let folder = directory
             ioQueue.async { MuneaVault.removeItemFiles(in: folder) }
+        case "purgeLegacy":
+            // 舊版留在 WebView 本機儲存區的明碼已搬進加密儲存；把 WebView 那個舊資料庫檔整個移除，不留殘留。
+            // 只移除「本機儲存」這一類，登入用的 Cookie 等其他資料不動。
+            webView?.configuration.websiteDataStore.removeData(
+                ofTypes: [WKWebsiteDataTypeLocalStorage], modifiedSince: Date.distantPast, completionHandler: {})
+            return
         default:
             return
         }

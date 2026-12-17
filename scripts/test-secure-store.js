@@ -45,6 +45,7 @@ function makeAndroidNative(files, calls) {
     set: (key, value) => { files[key] = value; calls.push(`set ${key}`); },
     remove: (key) => { delete files[key]; calls.push(`remove ${key}`); },
     clear: () => { Object.keys(files).forEach((key) => delete files[key]); calls.push('clear'); },
+    purgeLegacy: () => { calls.push('purgeLegacy'); },
   };
 }
 
@@ -70,6 +71,8 @@ function makeAndroidNative(files, calls) {
   assert.notEqual(store, real.instance, 'App code must get the in-memory stand-in, not the WebView store');
   assert.equal(real.map.size, 0, 'Plaintext left in the WebView store must be cleared after migration');
   assert.equal(win.MuneaSecureStore.migrated, 1, 'Only keys the vault does not already hold are migrated');
+  assert.equal(calls.filter((call) => call === 'purgeLegacy').length, 1,
+    'After old plaintext is moved, native must be asked once to remove the old WebView database (cleared rows still leave residue on disk)');
   assert.equal(files['sb-ref-auth-token'], '{"access_token":"x"}', 'The login session must move into the vault');
   assert.equal(store.getItem('munea.meds'), '[{"name":"加密裡的版本"}]', 'A value already in the vault wins over stale plaintext');
   assert.equal(store.getItem('munea.plan'), 'plus');
@@ -119,6 +122,24 @@ function makeAndroidNative(files, calls) {
   assert.deepEqual(JSON.parse(JSON.stringify(sent)), [
     { op: 'set', key: 'munea.visits', value: '[]' },
     { op: 'remove', key: 'munea.personProfile' },
+  ], 'A fresh install has no old plaintext, so no purge is requested');
+}
+
+// ── A3b. iOS：舊版留下的明碼搬走後，請原生殼移除 WebView 的舊資料庫檔 ─────
+{
+  const real = makeRealStorage({ 'munea.meds': '[]' });
+  const sent = [];
+  const win = boot({
+    Storage: real.Storage,
+    localStorage: real.instance,
+    __muneaVaultBoot: { v: 1, ok: true, items: {} },
+    webkit: { messageHandlers: { muneaVault: { postMessage: (message) => sent.push(message) } } },
+  });
+  assert.equal(win.MuneaSecureStore.migrated, 1);
+  assert.equal(real.map.size, 0);
+  assert.deepEqual(JSON.parse(JSON.stringify(sent)), [
+    { op: 'set', key: 'munea.meds', value: '[]' },
+    { op: 'purgeLegacy' },
   ]);
 }
 
@@ -175,6 +196,12 @@ function makeAndroidNative(files, calls) {
     assert.ok(android.includes(needle), `Android vault lost ${needle}`);
   }
   assert.ok(!/\bLog\.[deivw]\(|printStackTrace|System\.out/.test(android), 'Android vault must not log');
+  const mainActivity = read('android/app/src/main/java/net/munea/app/MainActivity.java');
+  assert.ok(mainActivity.indexOf('SecureStorePlugin.purgeLegacyStoreIfPending(this);') > 0
+    && mainActivity.indexOf('SecureStorePlugin.purgeLegacyStoreIfPending(this);') < mainActivity.indexOf('super.onCreate(savedInstanceState);'),
+    'The old WebView database must be removed before the WebView is created');
+  assert.ok(android.includes('"Default/Local Storage"') && android.includes('purgeChecked'),
+    'Android purge must target the WebView local-storage folder and run once per process');
   assert.ok(read('android/app/src/main/java/net/munea/app/MainActivity.java').includes('registerPlugin(SecureStorePlugin.class);'),
     'MainActivity must register the vault before the WebView loads');
   assert.ok(read('android/app/proguard-rules.pro').includes('net.munea.app.SecureStorePlugin$Vault'),
@@ -186,6 +213,8 @@ function makeAndroidNative(files, calls) {
     assert.ok(ios.includes(needle), `iOS vault lost ${needle}`);
   }
   assert.ok(!/\bNSLog\(|\bprint\(|os_log|CAPLog/.test(ios), 'iOS vault must not log');
+  assert.ok(/case "purgeLegacy":[\s\S]{0,400}ofTypes: \[WKWebsiteDataTypeLocalStorage\]/.test(ios),
+    'iOS purge must remove only the WebView local-storage data type');
 }
 
 console.log('Secure store PASS: browser untouched, Android/iOS routing, plaintext migration, degraded mode stays in memory, native AES-256-GCM wiring');

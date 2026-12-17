@@ -53,6 +53,40 @@ public class SecureStorePlugin extends Plugin {
         getBridge().getWebView().addJavascriptInterface(vault, "MuneaVaultNative");
     }
 
+    private static final String PURGE_FLAG = "purge-legacy";
+    private static boolean purgeChecked = false;
+
+    /**
+     * 舊版留在 WebView 本機儲存區的明碼，搬進加密儲存後還會殘留在 WebView 的舊資料庫檔裡。
+     * 網頁層搬完會留一個記號；下一次開 App、WebView 還沒建立之前，在這裡把那個舊資料庫資料夾整個刪掉。
+     * 一定要在 WebView 建立之前呼叫（MainActivity.onCreate 的 super 之前），
+     * 而且同一個程序只做一次——WebView 起來之後不能動它正在用的檔。
+     */
+    static synchronized void purgeLegacyStoreIfPending(Context context) {
+        if (purgeChecked) return;
+        purgeChecked = true;
+        try {
+            Context app = context.getApplicationContext();
+            File flag = new File(new File(app.getNoBackupFilesDir(), Vault.DIR_NAME), PURGE_FLAG);
+            if (!flag.exists()) return;
+            File legacy = new File(app.getDir("webview", Context.MODE_PRIVATE), "Default/Local Storage");
+            deleteTree(legacy);
+            if (!legacy.exists()) {
+                //noinspection ResultOfMethodCallIgnored
+                flag.delete();
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private static void deleteTree(File target) {
+        File[] children = target.listFiles();
+        if (children != null) {
+            for (File child : children) deleteTree(child);
+        }
+        //noinspection ResultOfMethodCallIgnored
+        target.delete();
+    }
+
     static final class Vault {
         private static final String KEYSTORE = "AndroidKeyStore";
         private static final String WRAP_ALIAS = "munea.vault.wrap.v1";
@@ -143,6 +177,16 @@ public class SecureStorePlugin extends Plugin {
         @JavascriptInterface
         public synchronized void clear() {
             wipeItems();
+        }
+
+        /** 網頁層把舊版明碼搬進來之後叫一次：留記號，下一次開 App 時刪掉 WebView 的舊資料庫檔。 */
+        @JavascriptInterface
+        public synchronized void purgeLegacy() {
+            try {
+                if (!prepare()) return;
+                //noinspection ResultOfMethodCallIgnored
+                new File(dir, PURGE_FLAG).createNewFile();
+            } catch (Exception ignored) {}
         }
 
         // ── 金鑰 ──────────────────────────────────────────────
