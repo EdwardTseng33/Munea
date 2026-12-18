@@ -728,7 +728,33 @@ function setCallHint(text, busy) {
   const cap = $('#chatCaption');
   if (cap) { cap.textContent = text; cap.classList.toggle('cap-busy', !!busy); }
 }
+// 名字下面那行小字（.fn-status）是聊聊頁唯一看得到的通話狀態（#chatCaption 已被 CSS 藏起來）。
+// 2026-12-18 Edward「前面講話幾乎都沒有回應」：撥號中這行還寫「隨時可以聊」，長輩以為已經在聽就開口講；
+// 接通前講的話現在會保留下來，但畫面也要說實話——還沒接通寫「正在連線…」，接通後（能講話那一刻）才寫「我在聽，你說吧」。
+const FACE_STATUS_PREPARING = new Set(['connecting', 'firstWarmup', 'openingWarmup', 'developerConnecting', 'reconnecting']);
+const FACE_STATUS_CONNECTED_KEYS = Object.freeze({
+  connected: 'voice.runtime.listening',
+  ready: 'voice.runtime.listening',
+  developerReady: 'voice.runtime.listening',
+  listening: 'voice.runtime.listening',
+  heard: 'voice.runtime.heard',
+  thinking: 'voice.runtime.thinking',
+  speaking: 'voice.call.speaking',
+});
+function setFaceStatus(state) {
+  try {
+    const st = document.querySelector('.face-name .fn-status');
+    if (!st) return;
+    if (!callConnected) {
+      if (callDialing && FACE_STATUS_PREPARING.has(state)) st.textContent = muneaT('voice.connecting', '');
+      return;
+    }
+    const key = FACE_STATUS_CONNECTED_KEYS[state];
+    if (key) st.textContent = muneaT(key, '');
+  } catch (e) {}
+}
 function setLocalizedCallHint(state, busy = false) {
+  setFaceStatus(state);
   const rendererCopy = muneaRendererCopy();
   const fallbackKeys = {
     connected: 'voice.call.connected',
@@ -774,6 +800,7 @@ function voiceRuntimeCopy(state) {
   return muneaT(VOICE_RUNTIME_KEYS[state] || VOICE_RUNTIME_KEYS.reconnecting, '');
 }
 function setLocalizedRuntimeHint(state, busy = false) {
+  setFaceStatus(state);
   setCallHint(voiceRuntimeCopy(state), busy);
 }
 function setLocalizedRuntimeCaption(state) {
@@ -5948,6 +5975,10 @@ function setCallDialing(on) {
   try { CallKeepAwake.sync(); } catch (e) { console.warn('[keepAwake]', e); }
   const b = $('#callToggle'); if (!b) return;
   b.classList.toggle('dialing', on);
+  if (on && !callConnected) {
+    const fs = document.querySelector('.face-name .fn-status');
+    if (fs) fs.textContent = muneaT('voice.connecting', '');
+  }
   const lbl = $('#callToggleLabel');
   if (lbl) {
     if (on) {
