@@ -3634,6 +3634,27 @@ html[data-font-scale="xl"] .chal-actions { grid-template-columns: minmax(0,1fr);
 /* 特大字：付費頁價格不頂到方案卡的邊。 */
 html[data-font-scale="xl"] #planModal .ppk .ppk-price, html[data-font-scale="xl"] #planModal .ppk.sel .ppk-price, html[data-font-scale="xl"] #planModal .ppk.sel.pro .ppk-price { font-size: 17px; }
 html[data-font-scale="xl"] #planModal .ppk .ppk-price small { font-size: 13px; }
+/* ───────── 2026-12-15 窄螢幕＋放大字破版（320 寬＝小手機，或 4.7 吋 iPhone 開「放大顯示」——正是長輩會開的） ─────────
+   只補「放大字時被擠壞」的地方；標準字級與一般寬度的畫面完全不變。 */
+/* 聊聊控制列：三顆鍵加起來比螢幕寬，兩顆圓鍵被擠成橢圓、「麥克風」斷成兩行。
+   圓鍵不准被擠扁、中日文的字不准斷；窄螢幕把鍵與鍵的間距和左右留白收小，還放不下才把圓鍵縮一級。 */
+html[data-font-scale] .face-bar .ctl-btn { flex-shrink: 0; }
+html[data-font-scale]:lang(zh) .face-bar .ctl-btn span, html[data-font-scale]:lang(ja) .face-bar .ctl-btn span { white-space: nowrap; }
+@media (max-width: 379px) {
+  html[data-font-scale] .face-bar { gap: 10px; padding-left: 12px; padding-right: 12px; }
+}
+@media (max-width: 339px) {
+  html[data-font-scale="xl"] .face-bar .ctl-btn { width: 64px; height: 64px; }
+  /* 登入窗：「使用 Google 登入」的「入」被擠到第二行。右邊不需要留跟圖示一樣寬的空白，讓字有地方站。 */
+  html[data-font-scale="xl"] .auth-provider { padding: 0 12px 0 46px; }
+}
+/* 首頁問候：放大後三行放不下，句子被截成「來陪你說說話的——…」。放大字時多給幾行，讓她把話講完。 */
+html[data-font-scale="lg"] .butler-card:not(.has-relay) .bc-msg-t { -webkit-line-clamp: 4; max-height: none; }
+html[data-font-scale="xl"] .butler-card:not(.has-relay) .bc-msg-t { -webkit-line-clamp: 6; max-height: none; }
+/* 引導頁：矮螢幕上插圖＋標題＋三行說明比畫面高，最後一行壓到下面的頁碼小點。矮螢幕把插圖收小一點。 */
+@media (max-height: 620px) {
+  .onb-art { max-width: 228px; }
+}
 /* 兩行的短說明排勻，最後一行不只掛一個字。 */
 .vs-pend, .quest-card .qc-num { text-wrap: balance; }
 /* 家人狀態那行：心情標籤後面的那句話整句一起換行，不從中間拆開（大字時會拆成「數／據更新於 今天」）。 */
