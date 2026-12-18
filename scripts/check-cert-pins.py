@@ -54,7 +54,7 @@ def load():
 def android_xml(hosts, pins):
     lines = [
         '<?xml version="1.0" encoding="utf-8"?>',
-        '<!-- 由 scripts/check-cert-pins.py --write 產生；要改請改 deploy/cert-pins/pins.json。',
+        '<!-- 由 scripts/check-cert-pins.py 加 write 參數產生；要改請改 deploy/cert-pins/pins.json。',
         '     資安檢測 L3 4.1.4.2.2 憑證綁定：自家主機的憑證鏈裡一定要有下列其中一把根憑證機構公鑰，',
         '     否則連線直接失敗（就算手機裝了別人的憑證也一樣）。沒列的網域（Google 登入、字型等）照系統預設。',
         '     不設到期日：設了到期日，過期後綁定自動失效，等於留了一條繞過的路。 -->',
@@ -163,6 +163,13 @@ def static_check(hosts, pins, write):
                 print('已更新', os.path.relpath(path, ROOT))
             else:
                 problems.append(os.path.relpath(path, ROOT) + ' 跟 pins.json 不一致（跑 --write）')
+    # XML 註解裡不能出現連續兩個減號，Android 打包會直接失敗（2026-12-18 第一版就踩到）
+    import xml.etree.ElementTree as ET
+    for path in (ANDROID_XML, ANDROID_MANIFEST):
+        try:
+            ET.parse(path)
+        except ET.ParseError as e:
+            problems.append('%s 不是合法的 XML：%s' % (os.path.relpath(path, ROOT), e))
     manifest = read(ANDROID_MANIFEST)
     if 'android:networkSecurityConfig="@xml/network_security_config"' not in manifest:
         problems.append('AndroidManifest.xml 沒有掛上 network_security_config')

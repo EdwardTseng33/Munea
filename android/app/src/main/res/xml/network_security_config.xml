@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 由 scripts/check-cert-pins.py --write 產生；要改請改 deploy/cert-pins/pins.json。
+<!-- 由 scripts/check-cert-pins.py 加 write 參數產生；要改請改 deploy/cert-pins/pins.json。
      資安檢測 L3 4.1.4.2.2 憑證綁定：自家主機的憑證鏈裡一定要有下列其中一把根憑證機構公鑰，
      否則連線直接失敗（就算手機裝了別人的憑證也一樣）。沒列的網域（Google 登入、字型等）照系統預設。
      不設到期日：設了到期日，過期後綁定自動失效，等於留了一條繞過的路。 -->
