@@ -39,6 +39,25 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import server  # noqa: E402
 
 
+# 2026-12-18：急症改成「先問一句確認、長輩確認才通知家人」（MUNEA_GUARDIAN_MEDICAL_CONFIRM）。
+# 這支測的是確認之後的那一段——通知家人前的等待、AI 裁判、受暴擋通知、收線收尾——所以這裡把「先確認」關掉，
+# 讓急症句直接走進那一段；「先確認」本身（問、說沒事不通知、說是才通知、掛斷沒回照通知）在
+# test_voice_guardian_medical_confirm.py。
+_MEDICAL_CONFIRM_ORIG = None
+
+
+def setUpModule():
+    global _MEDICAL_CONFIRM_ORIG
+    import live_voice_server as voice
+    _MEDICAL_CONFIRM_ORIG = voice.GUARDIAN_MEDICAL_CONFIRM
+    voice.GUARDIAN_MEDICAL_CONFIRM = False
+
+
+def tearDownModule():
+    import live_voice_server as voice
+    voice.GUARDIAN_MEDICAL_CONFIRM = _MEDICAL_CONFIRM_ORIG
+
+
 def _risk(level, category, family_candidate, audit=True):
     return {
         "risk": {"level": level, "categories": [category], "requiresAuditEvent": audit,
