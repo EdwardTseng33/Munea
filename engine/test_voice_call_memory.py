@@ -336,6 +336,95 @@ class VoiceBrainBridgeTest(unittest.TestCase):
         self.assertEqual(headers["x-munea-key"], "app-door-key")
 
 
+class NoRawTranscriptAsMemoryTest(unittest.TestCase):
+    """2026-12-15 成對通話考題抓到：一通電話沒講到新鮮事（早安、還好），
+    整通逐字稿被當成一條記憶存起來——因為「模型說沒有值得記的」跟「模型沒跑成」都回空清單，
+    呼叫端一律退回關鍵字版，而關鍵字版存的是整段對話原文。"""
+
+    HISTORY = [
+        {"role": "user", "text": "早安。", "content": "早安。"},
+        {"role": "assistant", "text": "早安，今天過得怎麼樣？", "content": "早安，今天過得怎麼樣？"},
+        {"role": "user", "text": "還好，沒什麼事。", "content": "還好，沒什麼事。"},
+    ]
+
+    def setUp(self):
+        server.save_memory_items([])
+
+    def test_nothing_worth_remembering_stores_nothing(self):
+        import memory_engine
+        import model_router
+        with patch.object(memory_engine, "extract",
+                          return_value=memory_engine.ExtractResult([], ran_ok=True)), \
+                patch.object(model_router, "memory_extract_response") as keyword_fallback:
+            result = server._post_turn_extract(self.HISTORY, "p-small-talk")
+        keyword_fallback.assert_not_called()
+        self.assertEqual(result["stored"], 0)
+        self.assertEqual(result["candidates"], [])
+        self.assertEqual(result["extractor"], "memory_engine")
+        self.assertEqual(server.load_memory_items(), [])
+
+    def test_extractor_failure_still_falls_back(self):
+        import memory_engine
+        import model_router
+        with patch.object(memory_engine, "extract",
+                          return_value=memory_engine.ExtractResult([], ran_ok=False)), \
+                patch.object(model_router, "memory_extract_response",
+                             return_value={"candidates": []}) as keyword_fallback:
+            result = server._post_turn_extract(self.HISTORY, "p-fail")
+        keyword_fallback.assert_called_once()
+        self.assertEqual(result["extractor"], "keyword_fallback")
+
+    def test_plain_empty_list_keeps_old_fallback(self):
+        """舊寫法（或別處替換掉 extract）回一般空清單＝分不出成功失敗，照舊退回。"""
+        import memory_engine
+        import model_router
+        with patch.object(memory_engine, "extract", return_value=[]), \
+                patch.object(model_router, "memory_extract_response",
+                             return_value={"candidates": []}) as keyword_fallback:
+            server._post_turn_extract(self.HISTORY, "p-legacy")
+        keyword_fallback.assert_called_once()
+
+    def test_extract_tells_empty_answer_from_failure(self):
+        import memory_engine
+
+        class _Reply:
+            def __init__(self, text):
+                self.text = text
+
+        class _Models:
+            def __init__(self, behaviour):
+                self.behaviour = behaviour
+
+            def generate_content(self, **_kwargs):
+                return self.behaviour()
+
+        class _Client:
+            def __init__(self, behaviour):
+                self.models = _Models(behaviour)
+
+        def boom():
+            raise RuntimeError("model down")
+
+        with patch.object(memory_engine, "_client", None):
+            self.assertFalse(memory_engine.extract(self.HISTORY).ran_ok)
+        with patch.object(memory_engine, "_client", _Client(lambda: _Reply("[]"))):
+            empty = memory_engine.extract(self.HISTORY)
+            self.assertEqual(list(empty), [])
+            self.assertTrue(empty.ran_ok)
+            silent = memory_engine.extract([{"role": "assistant", "text": "阿公你好呀"}])
+            self.assertEqual(list(silent), [])
+            self.assertTrue(silent.ran_ok)
+        with patch.object(memory_engine, "_client", _Client(boom)):
+            failed = memory_engine.extract(self.HISTORY)
+            self.assertEqual(list(failed), [])
+            self.assertFalse(failed.ran_ok)
+        with patch.object(memory_engine, "_client", _Client(
+                lambda: _Reply('[{"type": "family", "content": "女兒叫小雯"}]'))):
+            found = memory_engine.extract(self.HISTORY)
+            self.assertTrue(found.ran_ok)
+            self.assertEqual(found[0]["content"], "女兒叫小雯")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
 
