@@ -263,5 +263,115 @@ class SupabaseAdapterPersonProfileMappingTests(unittest.TestCase):
         self.assertEqual(result["nick"], "阿嫉")
 
 
+class InputLengthLimitTests(unittest.TestCase):
+    """資安檢測 4.1.5.4.1（2026-12-17）：使用者輸入存入前要有長度上限——超長的字不會被原樣存進去。"""
+
+    LONG = "長" * 5000
+
+    def test_clamp_nested_text_cuts_strings_and_keeps_structure(self):
+        cleaned = server.clamp_nested_text({
+            "name": self.LONG, "count": 3, "on": True, "none": None,
+            "list": [self.LONG, 7, {"deep": self.LONG}],
+            "k" * 500: "v",
+        })
+        self.assertEqual(len(cleaned["name"]), server.NESTED_TEXT_MAX)
+        self.assertEqual((cleaned["count"], cleaned["on"], cleaned["none"]), (3, True, None))
+        self.assertEqual(len(cleaned["list"][0]), server.NESTED_TEXT_MAX)
+        self.assertEqual(cleaned["list"][1], 7)
+        self.assertEqual(len(cleaned["list"][2]["deep"]), server.NESTED_TEXT_MAX)
+        self.assertEqual(max(len(key) for key in cleaned), server.NESTED_KEY_MAX)
+        # 正常長度的資料一個字都不動
+        normal = {"title": "回診", "times": ["08:00", "20:00"], "dosage": "1 顆"}
+        self.assertEqual(server.clamp_nested_text(normal), normal)
+
+    def test_clamp_nested_text_stops_at_absurd_depth(self):
+        nested = "x"
+        for _ in range(40):
+            nested = [nested]
+        server.clamp_nested_text(nested)   # 不會無限往下、也不會丟例外
+
+    def test_family_member_relationship_and_name_are_limited(self):
+        member = server.normalize_family_member({
+            "id": "m1", "displayName": self.LONG, "relationship": self.LONG,
+            "permissions": {"note": self.LONG},
+        })
+        self.assertEqual(len(member["displayName"]), 40)
+        self.assertEqual(len(member["relationship"]), 40)
+        self.assertEqual(len(member["permissions"]["note"]), server.NESTED_TEXT_MAX)
+        self.assertEqual(server.normalize_family_member({"id": "m2"})["relationship"], "family")
+
+    def test_family_member_patch_relationship_is_limited_before_cloud_write(self):
+        person_payload, _ = json_backend().family_member_patch_to_rows({"relationship": self.LONG, "displayName": self.LONG})
+        self.assertEqual(len(person_payload["relationship"]), 40)
+        self.assertEqual(len(person_payload["display_name"]), 80)
+
+    def test_family_group_name_is_limited(self):
+        with patch.object(server, "load_legacy_companion_profile", return_value=server.normalize_companion_profile({})):
+            store = server.normalize_app_profile_store({"familyGroup": {"name": self.LONG, "members": []}})
+            default_store = server.normalize_app_profile_store({})
+        self.assertEqual(len(store["familyGroup"]["name"]), 40)
+        self.assertEqual(default_store["familyGroup"]["name"], "Munea Care Circle")
+
+    def test_family_activity_title_and_free_form_parts_are_limited(self):
+        activity = server.normalize_family_activity({
+            "title": self.LONG,
+            "payload": {"place": self.LONG, "options": [self.LONG]},
+            "result": {"winner": self.LONG},
+            "participants": [{"personId": "p1", "response": {"answer": self.LONG}, "contribution": {"note": self.LONG}}],
+        })
+        self.assertEqual(len(activity["title"]), 120)
+        self.assertEqual(len(activity["payload"]["place"]), server.NESTED_TEXT_MAX)
+        self.assertEqual(len(activity["payload"]["options"][0]), server.NESTED_TEXT_MAX)
+        self.assertEqual(len(activity["result"]["winner"]), server.NESTED_TEXT_MAX)
+        self.assertEqual(len(activity["participants"][0]["response"]["answer"]), server.NESTED_TEXT_MAX)
+        self.assertEqual(len(activity["participants"][0]["contribution"]["note"]), server.NESTED_TEXT_MAX)
+
+    def test_family_state_save_does_not_store_oversized_text(self):
+        handle = tempfile.NamedTemporaryFile(suffix=".json", delete=False)
+        handle.write(b"{}")
+        handle.close()
+        try:
+            with patch.object(server, "FAMILY_STATE_STORE_PATH", handle.name), \
+                    patch.object(server, "data_backend", return_value=json_backend()):
+                for key, value in (
+                    ("visits", [{"title": self.LONG, "date": "2026-12-20"}]),
+                    ("meds", [{"name": self.LONG, "slots": ["早餐後"]}]),
+                    ("activities", [{"type": "event", "name": self.LONG, "place": self.LONG}]),
+                    ("circle", [{"name": self.LONG, "relationship": self.LONG}]),
+                ):
+                    saved = server.family_state_response({"action": "save", "key": key, "value": value, "familyGroupId": "fam-test"})
+                    self.assertTrue(saved["ok"], key)
+                loaded = server.family_state_response({"action": "load", "familyGroupId": "fam-test"})["state"]
+            self.assertEqual(len(loaded["visits"][0]["title"]), server.NESTED_TEXT_MAX)
+            self.assertEqual(loaded["visits"][0]["date"], "2026-12-20")
+            self.assertEqual(len(loaded["meds"][0]["name"]), server.NESTED_TEXT_MAX)
+            self.assertEqual(loaded["meds"][0]["slots"], ["早餐後"])
+            self.assertEqual(len(loaded["activities"][0]["place"]), server.NESTED_TEXT_MAX)
+            self.assertEqual(len(loaded["circle"][0]["relationship"]), server.NESTED_TEXT_MAX)
+            with open(handle.name, encoding="utf-8") as source:
+                self.assertNotIn(self.LONG, source.read())
+        finally:
+            os.unlink(handle.name)
+
+    def test_mood_log_limits_text_and_keeps_numeric_mood_key(self):
+        saved = []
+        with patch.object(server, "append_wellbeing_signal", side_effect=lambda signal: saved.append(signal) or signal), \
+                patch.object(server, "append_product_event", return_value=None):
+            server.wellbeing_log_response({"mood": self.LONG, "moodKey": 0, "moodColor": {"hex": self.LONG}})
+            server.wellbeing_log_response({"mood": "平靜", "moodKey": self.LONG})
+        self.assertEqual(len(saved[0]["mood"]), 40)
+        self.assertEqual(saved[0]["moodKey"], 0)                 # 0＝開心，必須還是數字 0
+        self.assertNotIsInstance(saved[0]["moodKey"], str)
+        self.assertEqual(len(saved[0]["moodColor"]["hex"]), 80)
+        self.assertEqual(saved[1]["mood"], "平靜")
+        self.assertEqual(len(saved[1]["moodKey"]), 40)
+
+    def test_product_event_properties_are_limited(self):
+        with patch.object(server, "load_app_profile_store", return_value={"account": {"id": "a"}, "familyGroup": {"id": "f"}}):
+            event = server.normalize_product_event({"eventName": "x", "properties": {"note": self.LONG, "n": 1}})
+        self.assertEqual(len(event["properties"]["note"]), server.NESTED_TEXT_MAX)
+        self.assertEqual(event["properties"]["n"], 1)
+
+
 if __name__ == "__main__":
     unittest.main()

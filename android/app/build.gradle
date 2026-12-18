@@ -7,6 +7,12 @@ def muneaPackage = new groovy.json.JsonSlurper().parse(file("../../package.json"
 def muneaVersionName = String.valueOf(muneaPackage.version)
 def muneaVersionCode = Integer.parseInt(String.valueOf(project.findProperty("muneaVersionCode") ?: "1"))
 
+// 正式簽章（2026-12-15，資安檢測 J1）：金鑰檔不進版控，只在雲端打包流程（.github/workflows/android-release.yml）
+// 從保險箱還原到暫存資料夾，路徑與密碼由環境變數帶進來。沒帶＝本機或 debug 流程，release 就維持不簽章，
+// 不會誤用 debug 金鑰簽出一個看起來像正式版的包。
+def muneaKeystorePath = System.getenv("MUNEA_ANDROID_KEYSTORE_PATH")
+def muneaHasReleaseKey = muneaKeystorePath && new File(muneaKeystorePath).exists()
+
 android {
     namespace = "net.munea.app"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -26,8 +32,22 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~:<dir>flashhead:flashhead-live-test.html:admin.html:admin.js:admin.css:admin-*:org.html:org.js:org.css:org-portal.html:selftest.html:live-voice-test.html:demo-face-local.html:<dir>demo-assets'
         }
     }
+    signingConfigs {
+        if (muneaHasReleaseKey) {
+            release {
+                storeFile new File(muneaKeystorePath)
+                storeType "pkcs12"
+                storePassword System.getenv("MUNEA_ANDROID_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("MUNEA_ANDROID_KEY_ALIAS")
+                keyPassword System.getenv("MUNEA_ANDROID_KEYSTORE_PASSWORD")
+            }
+        }
+    }
     buildTypes {
         release {
+            if (muneaHasReleaseKey) {
+                signingConfig signingConfigs.release
+            }
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
@@ -46,6 +66,8 @@ dependencies {
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation project(':capacitor-android')
+    // Google Play 付款（StorePlugin.java）。2026-12-16 當下最新版；只用 8.0 起就穩定的介面。
+    implementation "com.android.billingclient:billing:9.2.1"
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"

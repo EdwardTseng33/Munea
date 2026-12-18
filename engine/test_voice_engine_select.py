@@ -47,6 +47,11 @@ class VoiceEngineSelectTests(unittest.TestCase):
         self.assertEqual(_resolve("38", "gemini-3.8-live-extended-thinking"),
                          ("38", "gemini-3.8-live-extended-thinking"))
 
+    def test_4_selects_gemini_4_live(self):
+        # 2026-12-15：gemini-4-live 是 3.8 的接替者（同價、同一條 Live 線）。
+        for value in ("4", "40", "live4", "g4", " 4 "):
+            self.assertEqual(_resolve(value), ("4", "gemini-4-live"), value)
+
     def test_typo_falls_back_to_31(self):
         self.assertEqual(_resolve("3,8"), ("31", "gemini-3.1-flash-live-preview"))
         self.assertEqual(_resolve("gemini38"), ("31", "gemini-3.1-flash-live-preview"))
@@ -81,6 +86,10 @@ class VoiceEngineThinkingGuardTests(unittest.TestCase):
     def test_38_never_sends_thinking_level(self):
         self.assertFalse(self._thinking("38"))
 
+    def test_4_never_sends_thinking_level(self):
+        # 官方遷移做法：從 3.8 換到 4 不送 thinking_level，回合收尾與工具行為才跟 3.8 一樣。
+        self.assertFalse(self._thinking("4"))
+
     def test_31_still_sends_when_asked(self):
         self.assertTrue(self._thinking("31"))
 
@@ -114,6 +123,12 @@ class VoiceEngineToolBehaviorTests(unittest.TestCase):
         self.assertEqual(blocking, total)
         self.assertEqual(shared_touched, 0)
 
+    def test_4_marks_every_function_blocking(self):
+        total, blocking, shared_touched = self._counts("4")
+        self.assertGreater(total, 0)
+        self.assertEqual(blocking, total)
+        self.assertEqual(shared_touched, 0)
+
     def test_31_sends_no_behavior_field(self):
         total, blocking, shared_touched = self._counts("31")
         self.assertGreater(total, 0)
@@ -142,8 +157,40 @@ class VoiceEngineGreetTailTests(unittest.TestCase):
     def test_38_drops_language_rules_from_every_greeting(self):
         self.assertEqual(self._tails("38"), "''|''")
 
+    def test_4_drops_language_rules_from_every_greeting(self):
+        self.assertEqual(self._tails("4"), "''|''")
+
     def test_31_keeps_language_rules_in_greeting(self):
         self.assertEqual(self._tails("31"), "'LANG-RULES'|'LANG-RULES'")
+
+
+class VoiceEnginePacingAddendumTests(unittest.TestCase):
+    """2026-12-15 同日 79 題對照：4 的回話中位 73 字（3.8 是 45 字）、14/172 句超過 120 字。
+    只有 4＋繁中說明書多一段「一輪只做一件事」；3.8、3.1 與其他語系的說明書一個字都不能變。"""
+
+    CODE = "; ".join((
+        "import live_voice_server as v",
+        "si = v.system_instruction()",
+        "print(int('[這一通的話量——再講一次]' in si), int(bool(v.engine_pacing_addendum('zh-TW'))),"
+        " int(bool(v.engine_pacing_addendum('ja'))), int(bool(v.engine_pacing_addendum('en'))),"
+        " int('不能省' in v.engine_pacing_addendum('zh-TW') and '危急' in v.engine_pacing_addendum('zh-TW')))",
+    ))
+
+    def _flags(self, engine):
+        env = dict(os.environ, GEMINI_API_KEY="test", PYTHONIOENCODING="utf-8", MUNEA_VOICE_ENGINE=engine)
+        env.pop("MUNEA_VOICE_PROMPT_STYLE", None)
+        out = subprocess.run([sys.executable, "-c", self.CODE], cwd=HERE, env=env,
+                             capture_output=True, text=True, encoding="utf-8", timeout=120)
+        self.assertEqual(out.returncode, 0, out.stderr[-400:])
+        return out.stdout.strip().splitlines()[-1]
+
+    def test_4_gets_pacing_section_in_traditional_chinese_only(self):
+        # 說明書裡有、繁中有、日文沒有、英文沒有；安全與轉介那兩句保留條款都在。
+        self.assertEqual(self._flags("4"), "1 1 0 0 1")
+
+    def test_38_and_31_prompts_unchanged(self):
+        self.assertEqual(self._flags("38"), "0 0 0 0 0")
+        self.assertEqual(self._flags("31"), "0 0 0 0 0")
 
 
 if __name__ == "__main__":

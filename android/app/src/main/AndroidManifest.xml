@@ -2,8 +2,13 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- 2026-12-15（資安檢測 B4）：登入憑證、健康與用藥資料存在 App 本機儲存區，不能被系統備份帶走。
+         allowBackup=false 關掉雲端備份與 adb 備份；Android 12 以上換手機的「裝置對裝置轉移」另由
+         dataExtractionRules 管，兩種都整包排除。換手機後重新登入，資料從雲端帳號同步回來。 -->
     <application
-        android:allowBackup="true"
+        android:allowBackup="false"
+        android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
@@ -67,10 +72,19 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <!-- 螢幕覆蓋攻擊防護（資安檢測 4.1.5.1.3 · 2026-12-17）：Android 12 起可以請系統在沐寧顯示時
+         藏起其他 App 的浮動視窗。這是一般權限，安裝時自動給，不會問使用者，也讀不到任何資料。 -->
+    <uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS" />
+
     <!-- 精準鬧鐘（SCHEDULE_EXACT_ALARM）外掛預設會帶進來，這裡刻意拿掉：
          ① 沒有它，提醒走「省電模式也會叫醒手機、但系統可以晚幾分鐘」的鬧鐘，吃藥／看診提醒夠用；
          ② 有它而沒被允許時，外掛會把使用者帶去「鬧鐘與提醒」系統設定頁，長輩會卡住；
          ③ Android 14 起新裝的 App 預設不給這個權限，Google Play 也只建議鬧鐘／行事曆類核心功能用。
          排程時每則都帶 isExactNotification:false（web/src/notify-android.js）。 -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" tools:node="remove" />
+
+    <!-- 2026-12-16：Google Play 付款（訂閱與加購分鐘）。付款視窗由 Google Play 開、款項由 Google 收，
+         App 只拿到購買憑證再交給伺服器查證（android/.../StorePlugin.java）。
+         Google 的付款程式庫本身也宣告了這個權限，這裡再寫一次是讓看這份檔的人知道 App 有內購。 -->
+    <uses-permission android:name="com.android.vending.BILLING" />
 </manifest>

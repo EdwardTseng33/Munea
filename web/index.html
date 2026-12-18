@@ -3,6 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self' capacitor:; script-src 'self' capacitor: 'sha256-8mLbqHU5nYmtG/tfpVzFGN63uQcM6wC24FzcBMVviAY=' 'sha256-5n8Y1Q8BMnHWvxquNM719ncr+vSsRAgb6gguNvxSsy0=' 'sha256-UelAgQUphd0Wyl59+AA6U672K+VevIZ8OR8orRgXUdc=' 'sha256-HQ8f7iVgIS30jj6z86uKd91pI1T3EUYTX9ZuYxwjWTk=' 'sha256-kptfUyJNuo3LRXGBDxW4GHRjLhz+AkUmyoxw1FADAHU=' 'sha256-MdE0zw2DWa9CiQgiqShVMoKbP066mjet/jYniRSZ/Cc='; style-src 'self' capacitor: 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' capacitor: data: https://fonts.gstatic.com; img-src 'self' capacitor: data: blob: https:; media-src 'self' capacitor: data: blob: https:; connect-src 'self' capacitor: data: blob: https://*.run.app wss://*.run.app https://*.supabase.co wss://*.supabase.co https://api.open-meteo.com https://geocoding-api.open-meteo.com https://*.glows.ai:* wss://*.glows.ai:* https://*.proxy.runpod.net wss://*.proxy.runpod.net https://*.modal.run wss://*.modal.run http://127.0.0.1:* ws://127.0.0.1:* http://localhost:* ws://localhost:*; worker-src 'self' capacitor: blob:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'" />
+  <!-- 手機端本機資料加密儲存（資安檢測 4.1.2.3.6）：一定要是整頁第一支程式，才接得住後面每一次 localStorage 讀寫 -->
+  <script src="src/secure-store.js?v=20261216-vault1"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#3AA8A0" />
   <title data-i18n="app.title">Munea 沐寧</title>
@@ -535,6 +537,8 @@ setTimeout(function () {
           <button class="plan-link" id="planChangeBtn" type="button" data-i18n="settings.changePlan">換方案</button>
           <button class="plan-link" id="planCancelBtn" type="button" data-i18n="purchase.manageSubscription" data-i18n-live>管理訂閱</button>
           <button class="plan-link" id="restoreBtn" type="button" data-i18n="purchase.restore" data-i18n-live>恢復購買</button>
+          <!-- 購買紀錄（資安檢測 L3：交易記錄要查得到商品、時間、金額；訂閱每期扣款也在裡面） -->
+          <button class="plan-link" id="purchaseHistoryBtn" type="button" data-i18n="purchaseHistory.entry">購買紀錄</button>
           <!-- 機構發的紙卡上印「點『設定』→『機構開通碼』」，這顆的字要跟卡片對得上（2026-11-17）。 -->
           <button class="plan-link" id="seatCodeEntry" type="button" data-i18n="seatCode.entry">機構開通碼</button>
         </div>
@@ -773,9 +777,9 @@ setTimeout(function () {
       </div>
       <div id="eventFields" style="display:none">
         <div class="field-label" data-i18n="activity.eventWhatLabel">要揪什麼</div>
-        <input class="chal-input" id="eventName" placeholder="例：阿嬤生日聚餐" data-i18n-placeholder="activity.eventNamePlaceholder" />
+        <input class="chal-input" id="eventName" maxlength="40" placeholder="例：阿嬤生日聚餐" data-i18n-placeholder="activity.eventNamePlaceholder" />
         <div class="field-label" data-i18n="activity.eventPlaceLabel">在哪裡</div>
-        <input class="chal-input" id="eventPlace" placeholder="例：老王海鮮餐廳、阿嬤家" data-i18n-placeholder="activity.eventPlacePlaceholder" />
+        <input class="chal-input" id="eventPlace" maxlength="60" placeholder="例：老王海鮮餐廳、阿嬤家" data-i18n-placeholder="activity.eventPlacePlaceholder" />
         <div class="field-label" data-i18n="activity.whenPickLabel">哪一天・幾點（點一下直接選）</div>
         <div class="dt-row">
           <input class="chal-input" type="date" id="evDate" aria-label="聚會日期" data-i18n-aria-label="activity.eventDate" />
@@ -874,7 +878,7 @@ setTimeout(function () {
         </div>
       </div>
       <div class="field-label" id="fbTextLabel" data-i18n="legacyUi.feedbackDetailLabel" data-i18n-live>想說的話（越具體我們修得越快）</div>
-      <textarea class="chal-input" id="fbText" rows="4" maxlength="1000" placeholder="例：聊聊講到一半沒聲音了／希望可以幫我記血糖" data-i18n-placeholder="feedback.placeholder"></textarea>
+      <textarea class="chal-input" id="fbText" rows="4" maxlength="1000" placeholder="例：聊聊講到一半沒聲音了／希望可以幫我記血糖" data-i18n-placeholder="feedback.placeholder" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
       <div class="field-label" id="fbPhotoLabel" style="margin-top:14px"><span data-i18n="feedback.photoLabel">附上圖片（選填）</span><span style="font-weight:400;color:var(--muted)" data-i18n="legacyUi.feedbackPhotoHint">　說不清楚時，拍個畫面給我們看</span></div>
       <input type="file" id="fbPhotoInput" accept="image/*" style="display:none">
       <div id="fbPhotoWrap">
@@ -1014,13 +1018,13 @@ setTimeout(function () {
           </div>
           <input type="file" id="pfAvatarFile" accept="image/*" hidden />
         </div>
-        <div class="pf-field"><span class="pf-label" data-i18n="profile.name">名稱</span><input class="chal-input" id="pfName" maxlength="12" /></div>
-        <div class="pf-field"><span class="pf-label" data-i18n="profile.familyNickname">希望AI怎麼叫你</span><input class="chal-input" id="pfNick" maxlength="8" placeholder="例如：阿嬤、志明" data-i18n-placeholder="profile.familyNicknamePlaceholder" /></div>
+        <div class="pf-field"><span class="pf-label" data-i18n="profile.name">名稱</span><input class="chal-input" id="pfName" maxlength="12" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" /></div>
+        <div class="pf-field"><span class="pf-label" data-i18n="profile.familyNickname">希望AI怎麼叫你</span><input class="chal-input" id="pfNick" maxlength="8" placeholder="例如：阿嬤、志明" data-i18n-placeholder="profile.familyNicknamePlaceholder" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" /></div>
         <div class="pf-field"><span class="pf-label" data-i18n="profile.birthdate">生日</span>
           <div class="pf-birth"><select class="chal-input" id="pfBirthY"></select><select class="chal-input" id="pfBirthM"></select></div>
         </div>
         <div class="pf-field"><span class="pf-label" data-i18n="profile.location">所在地</span>
-          <input class="chal-input" id="pfCityFree" maxlength="40" data-i18n-placeholder="profile.locationPlaceholder" placeholder="例：台北市南港區" />
+          <input class="chal-input" id="pfCityFree" maxlength="40" data-i18n-placeholder="profile.locationPlaceholder" placeholder="例：台北市南港區" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" />
           <span class="pf-hint" id="pfLocationHint"></span></div>
       </div>
       <p class="pf-first-run-disclosure" id="pfFirstRunDisclosure" hidden data-i18n="profile.firstRunDisclosure">你填的稱呼、出生年月、所在縣市會安全同步到雲端（主機在國外），換手機登入也找得到；隨時能在這裡修改或清空。照片只留在這支手機、不會上傳。</p>
@@ -1120,6 +1124,11 @@ setTimeout(function () {
         <button class="tu-card" data-p="1000" type="button"><b>1,000 minutes</b><span class="tu-price">—</span></button>
       </div>
       <button class="modal-btn tu-buy" id="tuBuyBtn" type="button" disabled></button>
+      <!-- 確認欄（資安檢測 L3：付款前先寫商品、金額、交易方式，可以取消）：跟訂閱頁 #planConfirm 同一個元件，文字由 app.js 填 -->
+      <div class="plan-confirm-bar" id="topUpConfirm" style="display:none">
+        <p id="topUpConfirmText"></p>
+        <div class="pc-actions"><button class="modal-btn" id="topUpYes" type="button">Confirm with Apple</button><button class="btn-quiet" id="topUpNo" type="button">Cancel</button></div>
+      </div>
     </div>
   </div>
 
@@ -1240,7 +1249,7 @@ setTimeout(function () {
       <p class="modal-sub" data-i18n="legacyUi.appointmentSubtitle">記下就診時間，我會在當天提醒你、就診摘要也先準備好。可以記好幾筆。</p>
       <div class="visit-list" id="visitList"></div>
       <div class="field-label" data-i18n="appointment.visitType">看什麼診</div>
-      <input class="chal-input" id="visitTitle" maxlength="16" placeholder="例：心臟科回診、眼科" data-i18n-placeholder="appointment.titlePlaceholder">
+      <input class="chal-input" id="visitTitle" maxlength="16" placeholder="例：心臟科回診、眼科" data-i18n-placeholder="appointment.titlePlaceholder" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
       <div class="field-label" data-i18n="legacyUi.appointmentDate">哪一天</div>
       <!-- 原本是「未來 14 天」十四格：兩個月後的回診根本記不進來（Edward 2026-08-01）。
            改成點日期欄叫出手機自己的年月日行事曆，往後多久都能選。
@@ -1317,6 +1326,32 @@ setTimeout(function () {
       <button type="button" class="consent-link" id="consentDetail" data-i18n="consent.detail">先看完整隱私說明</button>
     </div>
   </div>
+  <!-- 資料使用同意（資安檢測 L3：4.1.2.1.1／4.1.2.1.2／4.1.2.3.1／4.1.2.3.2）。
+       沿用上面聊聊說明卡的樣式；沒有把手、沒有關閉鍵——只能選同意或不同意。 -->
+  <div class="modal-mask" id="dataConsentSheet">
+    <div class="modal" style="padding-top:20px">
+      <div id="dataConsentAsk">
+        <div class="mr-say"><img class="mr-face" src="avatars/ningning-face.webp" alt="" /><span data-i18n="consent.dataTitle">開始使用前，先跟你說清楚</span></div>
+        <ul class="consent-points">
+          <li><i class="cp-dot"></i><div><b data-i18n="consent.dataPoint1Title">你填的和你說的，只用來陪你、提醒你</b><small data-i18n="consent.dataPoint1Body">包含稱呼、出生年月、縣市、用藥、回診、健康數值、心情和對話重點；不外流、不販售、不做廣告</small></div></li>
+          <li><i class="cp-dot"></i><div><b data-i18n="consent.dataPoint2Title">資料會加密傳到國外的雲端保存</b><small data-i18n="consent.dataPoint2Body">換手機登入也找得到；你隨時能在「我的資料」查看、修改或刪除</small></div></li>
+          <li><i class="cp-dot"></i><div><b data-i18n="consent.dataPoint3Title">一部分會加密存在這支手機</b><small data-i18n="consent.dataPoint3Body">登入狀態、用藥、回診和基本資料，沒有網路時也能提醒你；不會進手機備份</small></div></li>
+          <li><i class="cp-dot"></i><div><b data-i18n="consent.dataPoint4Title">購買紀錄只留商品、時間和金額</b><small data-i18n="consent.dataPoint4Body">付款由手機的應用程式商店處理，沐寧不會經手你的卡號</small></div></li>
+        </ul>
+        <p class="consent-note" data-i18n="consent.dataNote">按「同意」之後才會開始蒐集和儲存。不同意的話，沐寧不會留下你的資料，也就沒辦法使用。</p>
+        <button type="button" class="consent-go" id="dataConsentAgree" data-i18n="consent.dataAgree">同意，開始使用</button>
+        <button type="button" class="consent-link" id="dataConsentDecline" data-i18n="consent.dataDecline">不同意</button>
+        <button type="button" class="consent-link" id="dataConsentDetail" data-i18n="consent.detail">先看完整隱私說明</button>
+      </div>
+      <div id="dataConsentDeclined" hidden>
+        <div class="mr-say"><img class="mr-face" src="avatars/ningning-face.webp" alt="" /><span data-i18n="consent.declinedTitle">你選了不同意</span></div>
+        <p class="consent-note" id="dataConsentDeclinedBody" data-i18n="consent.declinedBody">沐寧不會蒐集、也不會在這支手機存下你的資料，所以現在沒辦法使用。想好了，隨時可以回上一步按同意。</p>
+        <p class="consent-note" id="dataConsentDeclinedSignedIn" data-i18n="consent.declinedBodySignedIn" hidden>這支手機目前登入著帳號，也存有你之前的資料。要清掉的話，請按下面的「登出並清除這支手機的資料」；雲端的資料不會被刪除。</p>
+        <button type="button" class="consent-go" id="dataConsentBack" data-i18n="consent.declinedBack">回上一步</button>
+        <button type="button" class="consent-link" id="dataConsentSignOut" data-i18n="consent.declinedSignOut" hidden>登出並清除這支手機的資料</button>
+      </div>
+    </div>
+  </div>
   <div class="modal-mask" id="versionSheet">
     <div class="modal">
       <div class="modal-grab"></div>
@@ -1353,7 +1388,7 @@ setTimeout(function () {
       <p class="modal-sub"><span data-i18n="medication.reminderSetupHint">設定好，到時間會用系統通知提醒你；開啟 App 後可確認是否已服用。</span><br><span class="cname" data-i18n="companion.nening.name">寧寧</span><span data-i18n="medication.reminderDisclaimer">只協助提醒，不是藥師，藥怎麼吃請聽醫生的。</span></p>
       <div id="medSlots"></div>
       <div class="field-label sect-new" data-i18n="medicationManager.addMedicine">新增一種藥</div>
-      <input class="chal-input" id="medName" placeholder="藥名照藥袋抄（例：脈優）" data-i18n-placeholder="medication.namePlaceholder" />
+      <input class="chal-input" id="medName" maxlength="40" placeholder="藥名照藥袋抄（例：脈優）" data-i18n-placeholder="medication.namePlaceholder" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" />
       <div class="med-photo-row">
         <span class="med-photo-box" id="medPhotoBox"><svg class="ic" viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></span>
         <div class="med-photo-side">
@@ -1421,19 +1456,20 @@ setTimeout(function () {
 
 </div>
   <script src="src/version.js?v=20261126-v1073"></script>
-  <script src="src/i18n.js?v=20261126-v1073"></script>
-  <script src="src/i18n/app-renderer-copy.js?v=20261126-v1073"></script>
+  <script src="src/i18n.js?v=20261217-platform1-v1073"></script>
+  <script src="src/i18n/app-renderer-copy.js?v=20261217-confirm1-v1073"></script>
   <script src="src/i18n/purchase-flow.js?v=20260730-four-locale1"></script>
   <script src="src/tw-districts.js?v=20260731-regions"></script><!-- 台灣行政區＋跨國註冊表；其他國家的清單在 src/regions/，用到才載 -->
   <script src="src/companion-profile.js?v=20260730-profile2"></script>
   <script src="src/seat-code.js?v=20261126-v1073"></script><!-- 機構開通碼視窗（設定 → 機構開通碼）；需要登入證的工具由 app.js 借給它 -->
   <script src="src/auth-config.js"></script><!-- 真帳號公開鑰匙（scripts/gen-auth-config.py 產生、不入庫）；沒有此檔=訪客模式、App 照常 -->
-  <script src="src/vendor/supabase-js-2.45.4/supabase.js"></script><!-- 登入套件跟著 App 一起打包（2026-12-02）：不再開 App 時從外部網站下載；版本寫在資料夾名，換版要換資料夾 -->
+  <script src="src/vendor/supabase-js-2.120.1/supabase.js"></script><!-- 登入套件跟著 App 一起打包（2026-12-02）：不再開 App 時從外部網站下載；版本寫在資料夾名，換版要換資料夾 -->
   <script src="src/auth.js?v=20261126-v1073"></script>
   <script src="src/health.js?v=20261115-health5"></script>
   <script src="src/notify-android.js?v=20261120-android1"></script><!-- Android 本機提醒（官方 local-notifications 包成跟 iOS Notify 同一套介面）；iOS／瀏覽器不生效 -->
+  <script src="src/screen-guard.js?v=20261217-l3"></script><!-- Android：健康、用藥、個資、購買頁不給截圖（資安檢測 4.1.2.3.9）；iOS／瀏覽器不生效 -->
   <script src="src/store.js?v=20261126-v1073"></script>
-  <script src="src/notify.js?v=20261126-android1-v1073"></script>
+  <script src="src/notify.js?v=20261217-midnight1-v1073"></script>
   <script src="src/medication.js?v=20261209-med4"></script>
   <script>
   window.muneaUiT = function(key, fallback, values) {
@@ -1509,7 +1545,7 @@ setTimeout(function () {
   <script src="src/voice-audio-clock.js?v=20261126-v1073"></script><!-- 撥號前量聲音引擎時鐘＋分層救援（順序與量測；實際動作在 app.js） -->
   <script src="src/visit-summary-logo.js?v=20260730-brand"></script><!-- 就診摘要 PDF 的品牌標記（base64；離屏 webview 的 baseURL 是 nil，載不到外部檔） -->
   <script src="src/companion-face.js?v=20261028-front1"></script><!-- 扁平插畫寧寧（Rive 檔做好前的過渡版） -->
-  <script type="module" src="src/app.js?v=20261126-v1073"></script>
+  <script type="module" src="src/app.js?v=20261217-consent1-v1073"></script>
 
 <!-- MUNEA-MOOD-ENGINE -->
 <script>

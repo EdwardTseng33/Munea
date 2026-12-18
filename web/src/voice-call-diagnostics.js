@@ -14,7 +14,12 @@
   function elapsedSince(startedAt) { return Math.max(0, wallNow() - Number(startedAt || wallNow())); }
   function makeId() {
     try { if (global.crypto && global.crypto.randomUUID) return global.crypto.randomUUID(); } catch (error) {}
-    return 'voice-' + wallNow() + '-' + Math.random().toString(16).slice(2, 10);
+    try {
+      const buf = new Uint8Array(4);
+      global.crypto.getRandomValues(buf);
+      return 'voice-' + wallNow() + '-' + Array.from(buf, (x) => x.toString(16).padStart(2, '0')).join('');
+    } catch (error) {}
+    return 'voice-' + wallNow() + '-' + (++makeId.n || (makeId.n = 1)).toString(16);
   }
   function errorCode(error) {
     if (!error) return '';

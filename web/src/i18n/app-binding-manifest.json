@@ -28,7 +28,7 @@
     {"anchorId": "planCancelBtn", "target": "textContent", "key": "purchase.manageSubscription", "applyMode": "state-owned"},
     {"anchorId": "restoreBtn", "target": "textContent", "key": "purchase.restore", "applyMode": "state-owned"},
     {"anchorId": "planYes", "target": "textContent", "key": "subscription.confirmAction", "applyMode": "state-owned"},
-    {"anchorId": "planNo", "target": "textContent", "key": "subscription.cancel", "applyMode": "static"},
+    {"anchorId": "planNo", "target": "textContent", "key": "subscription.cancel", "applyMode": "state-owned"},
     {"anchorId": "authSheetTitle", "target": "textContent", "key": "auth.sheetTitle", "applyMode": "static"},
     {"anchorId": "authAppleBtn", "target": "descendantText", "key": "auth.apple", "applyMode": "static"},
     {"anchorId": "authGoogleBtn", "target": "descendantText", "key": "auth.google", "applyMode": "static"},
@@ -165,8 +165,34 @@
         "subscription.confirmTitle",
         "subscription.confirmBody",
         "subscription.confirmFacts",
+        "subscription.confirmRenewMonthly",
+        "subscription.confirmRenewYearly",
+        "subscription.perMonthShort",
+        "subscription.perYearShort",
         "subscription.confirmAction",
         "subscription.cancel"
+      ]
+    },
+    {
+      "anchorId": "topUpConfirmText",
+      "renderer": "showCreditConfirm",
+      "keys": [
+        "purchase.confirmTitle",
+        "purchase.confirmBody",
+        "subscription.confirmAction",
+        "subscription.cancel"
+      ]
+    },
+    {
+      "anchorId": "topUpConfirmText",
+      "renderer": "showPurchaseReceipt",
+      "keys": [
+        "purchase.receiptTitle",
+        "purchaseHistory.itemCredits",
+        "purchaseHistory.itemSubscriptionMonthly",
+        "purchaseHistory.itemSubscriptionYearly",
+        "common.okay",
+        "purchaseHistory.entry"
       ]
     },
     {

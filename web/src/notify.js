@@ -3,13 +3,8 @@ window.MuneaNotify = (function () {
   'use strict';
 
   var BRAIN_URL_DEFAULT = 'https://munea-brain-491603544409.asia-east1.run.app';
-  // 後端薄門的 App 通行碼。2026-11-17：以前這裡用 typeof 去借 app.js 最上層的通行碼常數，
-  // 但 app.js 是 <script type="module">——模組最上層的 const 不會出現在別支程式看得到的地方，
-  // 所以這支「永遠」拿不到、每個請求都沒帶通行碼，正式環境通知匣與通知設定全部被 403 擋掉。
-  // 改成跟 store.js 借（store.js 是一般程式、先載入，會掛 window.MuneaAppKey）；全 App 只留 app.js／store.js 兩份，
-  // scripts/test-app-key-headers.js 會比對，換鑰匙時漏改任何一份就紅。
-  // 通行碼跟 store.js 借（index.html 先載 store.js）；這支不自己抄一份。
-  function appKey() { try { return (typeof window !== 'undefined' && window.MuneaAppKey) || ''; } catch (e) { return ''; } }
+  // 2026-12-17（資安檢測 L3）：這支不再帶共用通行碼（安裝包裡已經沒有那把碼）。
+  // 下面 api() 沒有登入憑證就不送；雲端大門認登入憑證。
   var _syncTimer = null;
   var _listenersReady = false;
   var _permission = { status: 'not_determined', granted: false, canAsk: true, canOpenSettings: false };
@@ -107,7 +102,7 @@ window.MuneaNotify = (function () {
     var token = await auth.getAccessToken();
     if (!token) return null;
     await waitForAccount(false);
-    var headers = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token, 'X-Munea-Key': appKey() };
+    var headers = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token };
     var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
     var timeout = controller ? setTimeout(function () { controller.abort(); }, 5000) : null;
     try {
@@ -236,7 +231,13 @@ window.MuneaNotify = (function () {
     var match = map[slot];
     if (!match) return null;
     var parts = String(routineTimes()[match[0]] || '08:00').split(':');
-    var minutes = ((+parts[0] || 8) * 60 + (+parts[1] || 0) + match[1] + 1440) % 1440;
+    // 0 點是有效的時間（過了午夜才睡的人，睡覺時間就是 00:xx）；只有格式不對才退回 8 點。
+    // 以前寫成 (+parts[0] || 8)，0 點會被當成沒填、變成早上 8 點，睡前的藥就在早上才提醒。
+    var hour = /^\d{1,2}$/.test(String(parts[0]).trim()) ? +parts[0] : NaN;
+    if (!(hour >= 0 && hour <= 23)) hour = 8;
+    var minute = /^\d{1,2}$/.test(String(parts[1] === undefined ? '' : parts[1]).trim()) ? +parts[1] : 0;
+    if (!(minute >= 0 && minute <= 59)) minute = 0;
+    var minutes = (hour * 60 + minute + match[1] + 1440) % 1440;
     return { hour: Math.floor(minutes / 60), minute: minutes % 60 };
   }
 
