@@ -73,6 +73,15 @@ case "$VOICE_TRIAL" in
   agent-server) VOICE_PROMPT_STYLE="agent"; VOICE_SEARCH_MODE="server" ;;
   *) echo "⛔ 試聽開關只能是 agent、server、agent-server，或不給"; exit 1 ;;
 esac
+# 寧寧試聽聲音（2026-12-18 Edward 要換更有磁性溫和的女聲，選「三個都試聽」）：
+#   用環境變數帶聲音名，例：MUNEA_NINGNING_VOICE=Sulafat bash deploy/cloudrun/canary-deploy.sh voice 4
+#   不給＝空白＝寧寧照用 characters.json 的預設 Despina。只有測試機有；正式機一律清成空白。
+#   每次部署都明講這個值，不讓上一輪試聽的聲音黏在服務上。名字打錯直接擋下，免得以為在聽新聲音其實是預設。
+NINGNING_VOICE="${MUNEA_NINGNING_VOICE:-}"
+case "$NINGNING_VOICE" in
+  ""|Achernar|Aoede|Autonoe|Callirrhoe|Despina|Erinome|Gacrux|Kore|Laomedeia|Leda|Pulcherrima|Sulafat|Vindemiatrix|Zephyr) ;;
+  *) echo "⛔ MUNEA_NINGNING_VOICE 只能是官方女聲（例：Sulafat、Gacrux、Vindemiatrix），或不給"; exit 1 ;;
+esac
 case "$WHAT" in
   brain) SVC="munea-brain-staging" ;;
   voice) SVC="munea-voice-staging" ;;
@@ -118,7 +127,7 @@ else
     --no-traffic --tag "$TAG" \
     --update-secrets "GEMINI_API_KEY=munea-gemini-key-staging:latest,MUNEA_GATEWAY_ADMIN_KEY=munea-gateway-admin-key:latest,MUNEA_CALL_TOKEN_SECRET=munea-call-token-secret:latest,MUNEA_VOICE_BRAIN_SECRET=munea-voice-brain-secret:latest" \
     --remove-env-vars "MUNEA_VOICE_EXPLICIT_TURN_TAIL_MS,MUNEA_VERTEX_LOCATION,MUNEA_VOICE_MODEL_OVERRIDE" \
-    --update-env-vars "MUNEA_SERVICE=voice,MUNEA_APP_KEY=$KEY,MUNEA_ENV_NAME=staging,MUNEA_RELEASE_VERSION=$RELEASE_VERSION,MUNEA_RELEASE_COMMIT=$RELEASE_COMMIT,MUNEA_CALL_CONTROL_URL=https://munea-call-control-fiu65jd4da-de.a.run.app,MUNEA_CALL_CONTROL_REQUIRED=$VOICE_CALL_CONTROL_REQUIRED,MUNEA_CALL_PROTOCOL_REQUIRED=3,MUNEA_VOICE_FACE_DIRECT=1,MUNEA_VOICE_ALLOW_LEGACY_LOCALE_CONTEXT=$VOICE_ALLOW_LEGACY_LOCALE_CONTEXT,MUNEA_VOICE_ENGINE=$VOICE_ENGINE,MUNEA_VOICE_SHARD_ID=gemini-live-asia-east1-01,MUNEA_BRAIN_INTERNAL_URL=https://munea-brain-staging-fiu65jd4da-de.a.run.app,MUNEA_VOICE_PROMPT_STYLE=$VOICE_PROMPT_STYLE,MUNEA_VOICE_SEARCH_MODE=$VOICE_SEARCH_MODE" \
+    --update-env-vars "MUNEA_SERVICE=voice,MUNEA_APP_KEY=$KEY,MUNEA_ENV_NAME=staging,MUNEA_RELEASE_VERSION=$RELEASE_VERSION,MUNEA_RELEASE_COMMIT=$RELEASE_COMMIT,MUNEA_CALL_CONTROL_URL=https://munea-call-control-fiu65jd4da-de.a.run.app,MUNEA_CALL_CONTROL_REQUIRED=$VOICE_CALL_CONTROL_REQUIRED,MUNEA_CALL_PROTOCOL_REQUIRED=3,MUNEA_VOICE_FACE_DIRECT=1,MUNEA_VOICE_ALLOW_LEGACY_LOCALE_CONTEXT=$VOICE_ALLOW_LEGACY_LOCALE_CONTEXT,MUNEA_VOICE_ENGINE=$VOICE_ENGINE,MUNEA_VOICE_SHARD_ID=gemini-live-asia-east1-01,MUNEA_BRAIN_INTERNAL_URL=https://munea-brain-staging-fiu65jd4da-de.a.run.app,MUNEA_VOICE_PROMPT_STYLE=$VOICE_PROMPT_STYLE,MUNEA_VOICE_SEARCH_MODE=$VOICE_SEARCH_MODE,MUNEA_NINGNING_VOICE=$NINGNING_VOICE" \
     --timeout 3600 --session-affinity --memory 1Gi --min-instances 0 --max-instances 2 --concurrency 20 \
     --allow-unauthenticated --quiet
 fi
@@ -126,6 +135,9 @@ fi
 rm -rf "$TMP"
 
 echo
+if [ "$WHAT" = "voice" ]; then
+  echo "== 寧寧聲音：${NINGNING_VOICE:-Despina（預設）} =="
+fi
 echo "== 新版測試網址（帶 tag、不影響 staging 預設流量）=="
 gcloud_run run services describe "$SVC" --region "$REGION" --project "$PROJECT" --format="value(status.traffic)"
 echo
