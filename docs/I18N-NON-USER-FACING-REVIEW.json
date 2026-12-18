@@ -1583,6 +1583,15 @@
       "evidence": "scripts/test-i18n-deferred-buckets.js"
     },
     {
+      "id": "b39-backend-paid-last-minute-20261215",
+      "path": "web/src/app.js",
+      "text": "（系統悄悄話，請不要唸出這段、也不要提到系統或倒數：這通電話只剩大約一分鐘，請自然地把話題暖心收尾，溫柔說今天先聊到這。）",
+      "kind": "string",
+      "expectedOccurrences": 1,
+      "reasonCode": "backend-template-identity",
+      "evidence": "scripts/test-i18n-deferred-buckets.js"
+    },
+    {
       "id": "b39-debug-abc6af9a",
       "path": "web/src/app.js",
       "text": "（自動補償中）",
