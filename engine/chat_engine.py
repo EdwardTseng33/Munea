@@ -22,6 +22,31 @@ client = genai.Client(api_key=API_KEY)
 LOGGER = logging.getLogger("munea.chat_engine")
 
 CHARS = json.load(open(os.path.join(HERE, "characters.json"), encoding="utf-8"))
+
+# 寧寧試聽用聲線（2026-12-18 Edward：「聊聊的女性聲音想換一個比較有磁性溫和的聲音與口吻」）。
+# 雙角色聲音人格契約（docs/雙角色聲音人格契約-2026-07-14.md）：換聲線前必須真機盲聽。
+# 所以預設不動（characters.json 仍是 Despina），只開一個環境變數讓測試機換聲線試聽；
+# 文字唸稿（Brain）與即時通話（Voice）都讀這份 CHARS，一處設定兩邊同一個聲音，不會一通裡兩種聲線。
+# 只收官方清單裡的女聲（Cloud TTS Chirp 3 HD 頁標示 Female），打錯字一律忽略、照用預設。
+NINGNING_VOICE_CANDIDATES = frozenset({
+    "Achernar", "Aoede", "Autonoe", "Callirrhoe", "Despina", "Erinome", "Gacrux", "Kore",
+    "Laomedeia", "Leda", "Pulcherrima", "Sulafat", "Vindemiatrix", "Zephyr",
+})
+
+
+def _apply_ningning_voice_override(chars, raw=None):
+    name = (os.environ.get("MUNEA_NINGNING_VOICE", "") if raw is None else raw).strip()
+    if not name:
+        return None
+    name = name[:1].upper() + name[1:].lower()
+    if name not in NINGNING_VOICE_CANDIDATES or "寧寧" not in chars:
+        LOGGER.warning("MUNEA_NINGNING_VOICE ignored: %r is not an allowed female prebuilt voice", raw or name)
+        return None
+    chars["寧寧"]["voice"] = name
+    return name
+
+
+_apply_ningning_voice_override(CHARS)
 # 共同底盤：不論哪個角色（含卡通動物），底下都是同一個「專屬 AI 健康照護管家」。
 # 性格只改「怎麼說」，這層身分與專業能力每個角色一樣——文字與語音兩條路共用。
 # 即時資訊那一段做成「二選一」（2026-07-30 瘦身下半場 · 治規則打架）：
