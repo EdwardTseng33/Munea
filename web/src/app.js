@@ -535,6 +535,16 @@ function muneaAssignTints(list) {
     return Object.assign({}, m, { tint: t });
   });
 }
+// 頭像上那一個字。「お母さん／お父さん」「阿嬤／阿公」第一個字都一樣，看不出是誰，改取下一個字。
+function muneaInitial(name) {
+  const chars = Array.from(String(name || '').trim());
+  return (chars.length > 1 && (chars[0] === '\u304a' || chars[0] === '\u963f') ? chars[1] : chars[0]) || '';
+}
+// 家人照名字取（舊資料存過的字可能是「お」）；本人沿用存好的那個字。
+function muneaMemberInitial(member) {
+  const m = member || {};
+  return (m.self ? (m.init || muneaInitial(m.name)) : (muneaInitial(m.name) || m.init)) || '';
+}
 function muneaEscapeHtml(raw) {
   return String(raw == null ? '' : raw).replace(/[&<>"']/g, character => ({
     '&': '&amp;',
@@ -1708,7 +1718,7 @@ async function refreshFamilyRelayMembers() {
       name,
       relationship: m.relationship || previous.relationship || '家人',
       personId: m.personId || m.id,
-      init: previous.init || name[0],
+      init: muneaInitial(name),
       // 這裡本來配的是 p-ma / p-ba / p-jie——這三個色號 CSS 裡從來沒有，
       // 所以四個家人裡有三個的頭像是沒有底色的（Edward 2026-08-01 從畫面上看出來）。
       // 改用真的存在的八色，同一份名單裡也就不會兩個人長得一樣。
@@ -2175,7 +2185,7 @@ function renderVisitSummary(summary) {
         + (e.detail ? '<em>' + rptEsc(e.detail) + '</em>' : '') + '</span></div>');
     });
     // 三個圖例一個一段，換行只會換在圖例之間，不會把「用藥紀錄」從中間切開
-    parts.push('<p class="vs-note vs-legend">' + muneaT('visit.legend', '● 長輩自己說的　▲ 在家量的　✕ 用藥紀錄')
+    parts.push('<p class="vs-note vs-legend">' + muneaT('visit.legend', '● 本人說的　▲ 在家量的　✕ 用藥紀錄')
       .split('　').map(s => '<span>' + rptEsc(s) + '</span>').join('') + '</p>');
     // 截斷一定要說出來——悄悄少幾筆會讓醫師以為這就是全部
     if (summary.timelineOmitted > 0) {
@@ -2424,7 +2434,7 @@ function visitSummaryAsText(summary) {
     summary.timeline.forEach(e => {
       lines.push(rptShortDate(e.date) + ' ' + (VISIT_SUMMARY_MARK[e.kind] || '·') + ' ' + e.text + (e.detail ? '（' + e.detail + '）' : ''));
     });
-    lines.push(muneaT('visit.legend', '● 長輩自己說的　▲ 在家量的　✕ 用藥紀錄'));
+    lines.push(muneaT('visit.legend', '● 本人說的　▲ 在家量的　✕ 用藥紀錄'));
     if (summary.timelineOmitted > 0) {
       lines.push(muneaT('visit.timelineOmitted', '另有 {n} 筆較早的紀錄沒有列出來。', { n: summary.timelineOmitted }));
     }
@@ -2529,7 +2539,7 @@ function visitSummaryAsHTML(summary) {
         + (e.detail ? '<span class="det">' + rptEsc(e.detail) + '</span>' : '') + '</td></tr>');
     });
     rows.push('</table><p class="legend">'
-      + rptEsc(muneaT('visit.legend', '● 長輩自己說的　▲ 在家量的　✕ 用藥紀錄')) + '</p>');
+      + rptEsc(muneaT('visit.legend', '● 本人說的　▲ 在家量的　✕ 用藥紀錄')) + '</p>');
     // 截斷一定要說出來——悄悄少幾筆會讓醫師以為這就是全部
     if (summary.timelineOmitted > 0) {
       rows.push('<p class="note">'
@@ -10740,7 +10750,7 @@ function init() {
         ? `<span class="fc-you">${muneaT('familyCircle.you', '本人')}</span>`
         : `<button type="button" class="fc-remove" data-name="${muneaEscapeHtml(m.name)}">${muneaT('familyCircle.remove', '移除')}</button>`;
       // 2026-11-18：名字是家人自己取的、從雲端同步來的——不跳脫就能把程式碼塞進別人的畫面（資安預檢 D3）
-      return '<div class="rl"><span class="init-ava ' + muneaSafeTint(m.tint, m.name) + '">' + muneaEscapeHtml(m.init) + '</span><b>' + muneaEscapeHtml(m.name) + '</b>' + action + '</div>';
+      return '<div class="rl"><span class="init-ava ' + muneaSafeTint(m.tint, m.name) + '">' + muneaEscapeHtml(muneaMemberInitial(m)) + '</span><b>' + muneaEscapeHtml(m.name) + '</b>' + action + '</div>';
     }).join('');
     if (typeof window.__muneaApplyUserAvatar === 'function') window.__muneaApplyUserAvatar();
     // 「退出這個健康圈」只在圈裡真的還有別人時才給（Edward 2026-07-30）：
@@ -11241,7 +11251,7 @@ function init() {
   // （7/9 拆示範：稱謂/狀態不再寫死——狀態從真數據推、稱謂一律「家人」）
   let FAM_ORDER = [];   // 本人資料在「狀態」頁，家人頁不重複顯示；實際名單由 renderFamRoster 重算
   let currentPerson = '';
-  function famInit(m) { return m.init || (m.name || '')[0] || ''; }
+  const famInit = muneaMemberInitial;
   function renderFamRoster() {
     const mem = loadCircle().filter(m => !m.self);
     FAM_ORDER = mem.map(m => m.name);
@@ -13249,7 +13259,7 @@ function init() {
   function avaPartsFor(name) {
     const known = FAM_AVA[name];
     if (known) return [typeof known[0] === 'function' ? known[0]() : known[0], known[1]];
-    return [String(name || '').trim().slice(0, 1) || '·', avaTintFor(name)];
+    return [muneaInitial(name) || '·', avaTintFor(name)];
   }
   // 抽獎的開獎時間：舊資料或跨版本同步回來的可能沒有這欄，缺了就退回截止標籤／「稍後」，
   // 不要讓畫面印出 undefined（2026-08-01 逐一掃五種活動詳情頁時抓到）
@@ -14300,7 +14310,7 @@ function init() {
     const mem = safetyMembers();
     picks.innerHTML = mem.length ? mem.map(m =>
       '<button type="button" class="safety-pick' + (sel.includes(m.personId) ? ' on' : '') + '" data-id="' + muneaEscapeHtml(m.personId) + '">' +
-      '<span class="init-ava ' + muneaSafeTint(m.tint, m.name) + '">' + muneaEscapeHtml(m.init || (m.name || '')[0] || '') + '</span><span class="sp-name">' + muneaEscapeHtml(m.name) + '</span>' +
+      '<span class="init-ava ' + muneaSafeTint(m.tint, m.name) + '">' + muneaEscapeHtml(muneaMemberInitial(m)) + '</span><span class="sp-name">' + muneaEscapeHtml(m.name) + '</span>' +
       '<span class="sp-check"><svg class="ic" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg></span></button>').join('')
       : '<p class="iv-empty">' + muneaT('familyCircle.emptyContactPick', '圈裡還沒有家人。先到「家人」頁邀請家人加入，就能選緊急聯絡人。') + '</p>';
     updateSafetyCount();
@@ -14761,17 +14771,6 @@ function init() {
   });
   setInterval(checkDueMeds, 30000);
   setTimeout(checkDueMeds, 1500);
-  // 回診前一天：開 app 提醒一次
-  (function visitEve() {
-    const arr = (typeof loadVisits === 'function') ? loadVisits() : [];
-    const t = new Date(); t.setDate(t.getDate() + 1); const tIso = isoOf(t);
-    const v = arr.find(x => x && x.dateISO === tIso);
-    if (!v || sessionStorage.getItem('visitEveShown')) return;
-    sessionStorage.setItem('visitEveShown', '1');
-    let _when = ((String(v.label || '').split('）')[1]) || '').trim();
-    if (!_when && v.time && typeof fmtVisitTime === 'function') _when = fmtVisitTime(v.time);
-    setTimeout(() => toast(_when ? muneaT('visit.tomorrowAtToast', '明天{when} 回診，回診摘要我準備好了', { when: String(_when).trim() }) : muneaT('visit.tomorrowToast', '明天回診，回診摘要我準備好了')), 1200);
-  })();
 
   // 機智問答（示範題庫；正式版由寧寧出題、語音作答）
   const QUIZ_BANK = [

@@ -284,7 +284,7 @@ expect(alertColour.test('color: var(--danger)') && alertColour.test('background:
 ok('②b 摘要樣式沒有紅色或警示色');
 
 /* ③ 來源圖例（醫師要分辨可信度） */
-expect(app.includes('● 長輩自己說的') && app.includes('▲ 在家量的') && app.includes('✕ 用藥紀錄'),
+expect(app.includes('● 本人說的') && app.includes('▲ 在家量的') && app.includes('✕ 用藥紀錄'),
   '③ 時間軸缺少來源圖例，醫師無法分辨自述與量測');
 expect(app.includes('VISIT_SUMMARY_MARK'), '③ 三種來源沒有各自的標記');
 ok('③ 三種來源標記與圖例都在');

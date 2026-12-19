@@ -785,6 +785,8 @@ html:not(:lang(zh)) .med-chips.fit-row, html[data-font-scale="xl"] .med-chips.fi
 .chal-types { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 8px; }
 .chal-type, .fb-types .topic-chip { position: relative; display: flex; flex-direction: column; justify-content: space-between; gap: var(--sp-in); min-width: 0; min-height: 96px; padding: 16px 14px; border: none; border-radius: 20px; background: var(--card); font-family: var(--sans); font-size: var(--t4); line-height: 20px; font-weight: 500; text-align: left; color: var(--ink-1); cursor: pointer; transition: background .2s, transform .12s; }
 .chal-type span { max-width: 100%; overflow-wrap: anywhere; text-wrap: balance; }
+/* 按鈕上的字先在空格斷行，不把「評分」「分鐘」拆成兩行；真的放不下才拆 */
+:is(.modal-btn, .consent-go, .fc-link, .inv-copy, .consent-link, .topic-chip, .tu-card b) { word-break: keep-all; overflow-wrap: anywhere; }
 :is(.chal-type, .fb-types .topic-chip) .ic { flex: 0 0 24px; width: 24px; height: 24px; }
 .chal-type.active, .fb-types .topic-chip.on { background: var(--pick); box-shadow: none; }
 :is(.chal-type.active, .fb-types .topic-chip.on)::after { content: ""; position: absolute; right: 12px; top: 14px; width: 24px; height: 24px; border-radius: 50%; background: var(--ink-1) var(--tick) center / 15px no-repeat; animation: pickPop .34s cubic-bezier(.3, 1.4, .5, 1); }
@@ -796,7 +798,7 @@ html:not(:lang(zh)) .med-chips.fit-row, html[data-font-scale="xl"] .med-chips.fi
 .chal-type[data-kind="draw"], .ad-tags [data-k="draw"], .topic-chip[data-t="idea"] { --pick: var(--tint-you); }
 .fb-types { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; }
 #fbCats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 1fr; }
-#fbCats .topic-chip { padding: 6px 8px; line-height: 20px; text-align: center; overflow-wrap: anywhere; }
+#fbCats .topic-chip { padding: 6px 4px; line-height: 20px; text-align: center; overflow-wrap: anywhere; }
 #fbCats .topic-chip.on { background: var(--ink-1); box-shadow: none; color: #fff; }
 
 /* 整列的選項：夥伴、字體大小。右邊一個圈，選中變黑勾 */
@@ -1123,8 +1125,8 @@ html:not(:lang(zh)) .med-chips.fit-row, html[data-font-scale="xl"] .med-chips.fi
 .topic-skip { display: none; width: 100%; min-height: 48px; margin-top: 4px; border: none; background: none; font-family: var(--sans); font-size: var(--t4); font-weight: 500; color: var(--ink-1); cursor: pointer; }
 
 /* ── 連接裝置 ── */
-.cn-head { display: flex; align-items: center; gap: var(--sp-in); margin: 4px 0 var(--sp-block); }
-.cn-head h1 { flex: 1; min-width: 0; font-size: var(--t2); line-height: var(--t2-lh); font-weight: 700; color: var(--ink-1); }
+.cn-head { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; gap: var(--sp-in); margin: 4px 0 var(--sp-block); }
+.cn-head h1 { min-width: 0; font-size: var(--t3); line-height: var(--t3-lh); font-weight: 700; text-align: center; text-wrap: balance; color: var(--ink-1); }
 .cn-intro { margin-bottom: var(--sp-block); font-size: var(--t4); line-height: var(--t4-lh); color: var(--ink-2); }
 .cn-intro > .ic { display: none; }
 .cn-intro b { font-weight: 500; color: var(--ink-1); }
