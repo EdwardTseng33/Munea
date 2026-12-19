@@ -1628,27 +1628,9 @@
       "evidence": "scripts/test-live-text-not-i18n-tagged.js"
     },
     {
-      "id": "b40-b82b73ae5c",
-      "path": "web/index.html",
-      "text": "過去7天 ↗ 平穩",
-      "kind": "text",
-      "expectedOccurrences": 1,
-      "reasonCode": "markup-placeholder-overwritten-at-runtime",
-      "evidence": "scripts/test-live-text-not-i18n-tagged.js"
-    },
-    {
       "id": "b40-21eb704f62",
       "path": "web/index.html",
       "text": "隨時",
-      "kind": "text",
-      "expectedOccurrences": 2,
-      "reasonCode": "markup-placeholder-overwritten-at-runtime",
-      "evidence": "scripts/test-live-text-not-i18n-tagged.js"
-    },
-    {
-      "id": "b40-4ec1c84287",
-      "path": "web/index.html",
-      "text": "記錄今天的心情",
       "kind": "text",
       "expectedOccurrences": 1,
       "reasonCode": "markup-placeholder-overwritten-at-runtime",
@@ -1763,15 +1745,6 @@
       "evidence": "scripts/test-ui-contracts.js"
     },
     {
-      "id": "b40-25232db6d4",
-      "path": "web/index.html",
-      "text": "今天",
-      "kind": "text",
-      "expectedOccurrences": 1,
-      "reasonCode": "markup-placeholder-overwritten-at-runtime",
-      "evidence": "scripts/test-live-text-not-i18n-tagged.js"
-    },
-    {
       "id": "b40-3e3b8b1356",
       "path": "web/index.html",
       "text": "尚未服用",
@@ -1797,15 +1770,6 @@
       "expectedOccurrences": 2,
       "reasonCode": "legacy-storage-identity",
       "evidence": "scripts/test-mood-pipeline.js"
-    },
-    {
-      "id": "b40-137f24d2a5",
-      "path": "web/index.html",
-      "text": "平靜",
-      "kind": "text",
-      "expectedOccurrences": 1,
-      "reasonCode": "markup-placeholder-overwritten-at-runtime",
-      "evidence": "scripts/test-live-text-not-i18n-tagged.js"
     },
     {
       "id": "b40-c12c9b35d3",

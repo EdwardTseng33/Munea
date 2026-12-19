@@ -26,6 +26,9 @@
   --ink-1: #17171A; --ink-2: #4F4B57;
   --tint-ning: #DDD5F5; --tint-you: #F8E9A8; --tint-mute: #D5DCE5; --tint-arch: #BADDD6;
   --tint-steps: #E7F0B9; --tint-sleep: #E6DFF8; --tint-heart: #D9E7F2; --tint-bp: #F7E2DA; --tint-med: #DDF0E6;
+  /* 心情六色（定稿圖）：--mood-N＝臉的顏色，--mood-tN＝同色系淡色（選了以後漫到寧寧卡）。順序＝開心、愉快、平靜、低落、焦慮、生氣。 */
+  --mood-0: #F6D95C; --mood-1: #A6DDB3; --mood-2: #A6C9F5; --mood-3: #A9B7C9; --mood-4: #F8C593; --mood-5: #F3A398;
+  --mood-t0: #F8E9A8; --mood-t1: #CFEBD4; --mood-t2: #D0E1F8; --mood-t3: #D5DCE5; --mood-t4: #FADDBF; --mood-t5: #F7CBC4;
   --t1: 28px; --t1-lh: 36px; --t2: 24px; --t2-lh: 32px; --t3: 18px; --t3-lh: 26px; --t4: 16px; --t4-lh: 24px; --tn: 36px; --tn-lh: 40px;
   --sp-in: 12px; --sp-block: 20px; --sp-sec: 32px; --sp-pad: 24px;
   --r-card: 28px; --r-pill: 999px;
@@ -126,81 +129,156 @@ button, input, select, textarea, optgroup { font-family: inherit; }
 .sec-head { display: flex; align-items: flex-end; justify-content: space-between; margin: 26px 0 13px; }
 .sec-kicker { font-family: var(--sans); font-size: 13px; font-weight: 600; letter-spacing: .04em; color: var(--teal-dd); margin-bottom: 3px; }
 .sec-head h2 { font-size: 20px; font-weight: 700; color: var(--ink); }
-#home .sec-head h2 { font-family: var(--sans); font-size: 20px; font-weight: 700; }
+#home .sec-head { margin: var(--sp-sec) 0 var(--sp-in); align-items: baseline; gap: var(--sp-in); }
+#home .sec-head h2 { font-family: var(--sans); font-size: var(--t3); line-height: var(--t3-lh); font-weight: 700; color: var(--ink-1); }
 .sec-head .more { font-size: 15px; color: var(--teal); font-weight: 600; align-self: flex-end; }
 
-/* ============ 首頁 ============ */
-.home-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 2px; margin-bottom: 14px; }
+/* ============ 首頁（2026-12-19 新設計）============ */
 .brand { font-family: var(--display); font-weight: 700; font-size: 20px; letter-spacing: -.025em; display: inline-flex; align-items: center; gap: 8px; color: var(--ink); line-height: 1; }
 .brand .logo-mark { width: 32px; height: 32px; display: inline-grid; place-items: center; flex-shrink: 0; }
 .brand .logo-mark img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .brand .logo-word { display: inline-flex; align-items: baseline; line-height: 1; }
 .brand .logo-word b { color: var(--teal); font-weight: 700; }
 .brand .logo-zh { font-family: var(--sans); font-size: .64em; font-weight: 700; letter-spacing: .04em; margin-left: 7px; color: var(--ink); opacity: .92; }
-.home-meta { flex-shrink: 0; font-size: 12.5px; color: var(--teal-dd); font-weight: 700; display: inline-flex; align-items: center; gap: 6px; background: none; border: none; border-radius: 0; padding: 0; box-shadow: none; }
-.home-meta b { color: var(--teal-dd); font-weight: 700; }
-.home-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-.home-sep { color: var(--muted); opacity: .55; }
+/* 由上到下：日期（上）＋問候（下）→ 寧寧卡（一疊最多三張）→ 今天的心情 → 今天的計畫。
+   塊與塊 20、換一段 32；卡片圓角 28、內距 24；字 28／24／18／16、一行一種粗細；不用陰影與漸層。 */
+.home-head { margin: 6px 0 0; }
+.home-meta { display: flex; align-items: center; gap: 6px; min-height: var(--t4-lh); font-size: var(--t4); line-height: var(--t4-lh); font-weight: 400; color: var(--ink-2); }
+.home-date { min-width: 0; }
+.home-sep { margin-right: 6px; opacity: .55; }
+.home-badge { margin-left: auto; }   /* 首頁「免費會員」小標：沿用 .mem-badge，靠右 */
+.home-head .page-title { margin-top: 4px; font-size: var(--t1); line-height: var(--t1-lh); font-weight: 700; color: var(--ink-1); overflow-wrap: anywhere; }
+.greet-name { display: inline-block; max-width: 100%; }
+
+/* 寧寧卡：一疊最多三張，三張各一個底色（薰衣草紫＝寧寧、奶油黃、薄荷綠），換張時顏色跟著輪。
+   .bc-face＝最上面那張（真的內容）；.bc-back＝後面兩張露出來的邊；.bc-ghost＝換張時飛出去再塞回最後面的那一片（程式臨時複製出來、飛完就拿掉）；
+   .bc-wash＝選了心情後從她的頭像漫開的心情色。只有一則時不疊卡、也不顯示 1／1（data-n 由程式寫）。
+   寧寧的頭像不放大縮小、不位移：換張與拖曳動的是字和色片，不是她。 */
+.butler-card { --bc-a: var(--tint-ning); --bc-b: var(--tint-you); --bc-c: var(--mood-t1); --bc-top: var(--bc-a); --bc-mid: var(--bc-b); --bc-low: var(--bc-c); --bc-peek: 0px;
+  position: relative; isolation: isolate; margin: var(--sp-block) 0 0; padding-top: var(--bc-peek); }
+.butler-card[data-n="2"] { --bc-peek: 11px; }
+.butler-card[data-n="3"] { --bc-peek: 22px; }
+.butler-card[data-at="1"] { --bc-top: var(--bc-b); --bc-mid: var(--bc-c); --bc-low: var(--bc-a); }
+.butler-card[data-at="2"] { --bc-top: var(--bc-c); --bc-mid: var(--bc-a); --bc-low: var(--bc-b); }
+.butler-card[data-n="2"][data-at="1"] { --bc-mid: var(--bc-a); }
+.bc-back { position: absolute; inset: var(--bc-peek) 0 0 0; border-radius: var(--r-card); pointer-events: none; transform-origin: 50% 0; }
+.bc-back-1 { z-index: -2; background: var(--bc-mid); transform: translateY(-11px) scale(.94); }
+.bc-back-2 { z-index: -3; background: var(--bc-low); transform: translateY(-22px) scale(.88); }
+.butler-card[data-n="1"] .bc-back, .butler-card[data-n="2"] .bc-back-2 { display: none; }
+#home { overflow-x: clip; }   /* 卡片甩出去時會超出畫面，不能讓整頁跟著能左右滑 */
+.bc-face { position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: flex-start; padding: var(--sp-pad); border-radius: var(--r-card); background: var(--bc-top); touch-action: pan-y; -webkit-user-select: none; user-select: none; }
+.bc-face.bc-ghost { position: absolute; inset: var(--bc-peek) 0 0 0; z-index: 2; pointer-events: none; transition: none; }
+.bc-ghost .bc-slide, .bc-ghost .bc-wash { transition: none; }
+.bc-face > * { position: relative; z-index: 1; }
+.bc-face > .bc-wash { position: absolute; inset: 0; z-index: 0; pointer-events: none; background: var(--bc-mood, transparent); clip-path: circle(0 at 48px 48px); }
+/* 只有「剛選了心情」那一下有動畫；翻走時立刻收掉，不會在下一則的卡面上慢慢縮回去 */
+.butler-card.mood-on .bc-face { transition: background-color .6s ease; }
+.butler-card.mood-on .bc-wash { clip-path: circle(150% at 48px 48px); transition: clip-path .6s cubic-bezier(.3,.7,.2,1); }
+.butler-card[data-mood="0"] { --bc-mood: var(--mood-t0); } .butler-card[data-mood="1"] { --bc-mood: var(--mood-t1); } .butler-card[data-mood="2"] { --bc-mood: var(--mood-t2); }
+.butler-card[data-mood="3"] { --bc-mood: var(--mood-t3); } .butler-card[data-mood="4"] { --bc-mood: var(--mood-t4); } .butler-card[data-mood="5"] { --bc-mood: var(--mood-t5); }
+.bc-row { display: flex; align-items: center; gap: var(--sp-in); width: 100%; min-height: 48px; }
+.bc-avatar { flex: 0 0 60px; width: 60px; height: 60px; margin: -6px; border: 6px solid rgba(255,255,255,.55); border-radius: 50%; background: var(--mint) padding-box; overflow: hidden; }
+.bc-avatar .ava-img { display: block; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; object-position: center 12%; }
+.bc-name { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 4px; font-family: var(--sans); font-size: var(--t4); line-height: var(--t4-lh); font-weight: 400; color: var(--ink-2); }
+.bc-role::before { content: "・"; }
+/* 名字和身分排不下一列時（英文、日文、放大字級）：身分自己一行，不要把中間的點留在行首 */
+html:lang(en) .bc-name, html:lang(ja) .bc-name, html:lang(es) .bc-name, html[data-font-scale="lg"] .bc-name, html[data-font-scale="xl"] .bc-name { flex-direction: column; flex-wrap: nowrap; align-items: flex-start; }
+html:lang(en) .bc-role::before, html:lang(ja) .bc-role::before, html:lang(es) .bc-role::before, html[data-font-scale="lg"] .bc-role::before, html[data-font-scale="xl"] .bc-role::before { content: none; }
+.bc-count { flex: 0 0 auto; min-height: 44px; margin: -10px 0; padding: 0 0 0 var(--sp-in); border: none; background: none; font-family: var(--sans); font-size: var(--t4); line-height: var(--t4-lh); font-weight: 400; color: var(--ink-2); font-variant-numeric: tabular-nums; cursor: pointer; }
+.bc-count[hidden] { display: none; }
+/* 每一則疊在同一格：卡片高度＝最高的那一則，換張時高度不跳；字多（英文、特大字）卡片跟著長高，不截字。
+   最小高度＝標題一行＋內文三行，內容少的時候卡片也不縮。 */
+.bc-slides { display: grid; width: 100%; min-height: 124px; margin-top: var(--sp-in); align-content: start; }
+.bc-slide { grid-area: 1 / 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .2s ease, visibility 0s linear .2s; }
+.bc-slide.on { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity .3s ease .1s; }
+.bc-h { font-size: var(--t2); line-height: var(--t2-lh); font-weight: 700; color: var(--ink-1); overflow-wrap: anywhere; }
+.bc-p { font-size: var(--t4); line-height: var(--t4-lh); font-weight: 400; color: var(--ink-2); overflow-wrap: anywhere; }
+.bc-h + .bc-p { margin-top: var(--sp-in); }
+/* 家人帶話：跟她平常說話同一個口氣，只是字大一級（18／500），最多四行（Edward 2026-07-31 指定）——
+   被切一半的叮嚀等於沒傳到；真的超過四行就給「看全部」，寧可多一次點擊也不能默默吃掉後半句。 */
+.bc-msg { font-size: var(--t3); line-height: var(--t3-lh); font-weight: 500; color: var(--ink-1); }
+.bc-msg-t { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.butler-card.has-relay .bc-msg-t { -webkit-line-clamp: 4; }
+.butler-card.has-relay.relay-open .bc-msg-t { -webkit-line-clamp: unset; }
+.bc-relay-more, .bc-link { min-height: 44px; padding: 0; border: none; background: none; font-family: var(--sans); font-size: var(--t4); line-height: var(--t4-lh); font-weight: 500; color: var(--ink-1); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.bc-relay-more[hidden] { display: none; }
+/* 卡片裡唯一的主按鈕：黑色膠囊「開始聊聊」（卡內用小一號：高 44、字 16；頁面級主按鈕仍照按鈕三級）。 */
+.video-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: none; color: var(--btn-1-fg); font-family: var(--sans); cursor: pointer; transition: transform .12s; }
+.video-btn .ic { width: 20px; height: 20px; color: currentColor; }
+.video-btn:active { transform: scale(.98); }
+.butler-card .video-btn { min-height: 44px; margin-top: var(--sp-block); padding: 0 20px 0 16px; font-size: var(--t4); line-height: var(--t4-lh); }
+
+/* 今天的心情：白卡、六張臉。選中的那張放大一號（其餘照舊、不變灰）；選完她在上面那張卡回一句。
+   臉的五官是黑線（--ink-1），底色是心情六色；演出由 index.html 的心情引擎用程式播（減少動態時不播）。 */
+.home-mood { margin-top: var(--sp-block); padding: var(--sp-pad); border-radius: var(--r-card); background: var(--card); }
+.mood-title { font-size: var(--t3); line-height: var(--t3-lh); font-weight: 700; color: var(--ink-1); }
+.mood-faces { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--sp-in) 0; margin-top: var(--sp-block); }
+.moodface { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; padding: 0; border: none; background: none; font-family: var(--sans); cursor: pointer; }
+.moodface .fring { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; transition: scale .3s cubic-bezier(.3,1.4,.5,1); }
+.moodface .fring svg { display: block; width: 26px; height: 26px; overflow: visible; }
+.moodface .fring svg * { transform-box: fill-box; transform-origin: 50% 50%; }
+.moodface[data-i="0"] .fring { background: var(--mood-0); } .moodface[data-i="1"] .fring { background: var(--mood-1); } .moodface[data-i="2"] .fring { background: var(--mood-2); }
+.moodface[data-i="3"] .fring { background: var(--mood-3); } .moodface[data-i="4"] .fring { background: var(--mood-4); } .moodface[data-i="5"] .fring { background: var(--mood-5); }
+.moodface.on .fring { scale: 1.18; }
+.moodface .flab { font-size: var(--t4); line-height: var(--t4-lh); font-weight: 400; color: var(--ink-2); white-space: nowrap; }
+.moodface.on .flab { color: var(--ink-1); }
+/* 六個名字排一列只有中文（各兩個字）放得下 16 的字；英文、日文與放大字級改成三個一排，字不縮小、不互相壓到。 */
+html:lang(en) .mood-faces, html:lang(ja) .mood-faces, html:lang(es) .mood-faces,
+html[data-font-scale="lg"] .mood-faces, html[data-font-scale="xl"] .mood-faces { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-block) 0; }
+@media (max-width: 359px) {   /* 很窄的手機：身分換行、六張臉排兩列，不互相壓到 */
+  .bc-name { flex-direction: column; flex-wrap: nowrap; align-items: flex-start; }
+  .bc-role::before { content: none; }
+  .mood-faces { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-block) 0; }
+}
+
+/* 今天的計畫：白卡，一列一件真的任務（吃藥／看診／活動／走路）。圖示＝粉彩圓底＋黑線；時間與副標是次要字。 */
+.task-progress { font-size: var(--t4); line-height: var(--t4-lh); font-weight: 400; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.task-progress[hidden] { display: none; }
+.task-progress.full { color: var(--ink-1); }
+.task-card { padding: 0 var(--sp-pad); border-radius: var(--r-card); background: var(--card); overflow: hidden; }
+.task-item { display: flex; align-items: center; gap: var(--sp-in); min-height: 84px; padding: 16px 0; cursor: pointer; }
+.task-item + .task-item { border-top: 1px solid var(--line); }
+.task-item.is-first { border-top: none; }   /* 前面的列被收起來時，第一個看得到的列上面不畫線（refreshTaskProgress 標） */
+.task-ico { flex: 0 0 46px; width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; background: var(--tint-mute); color: var(--ink-1); }
+.task-ico .ic { width: 22px; height: 22px; }
+.task-ico.pill { background: var(--tint-bp); } .task-ico.visit { background: var(--tint-heart); } .task-ico.walk { background: var(--tint-med); }
+.task-body { flex: 1; min-width: 0; }
+.task-title { font-size: var(--t3); line-height: var(--t3-lh); font-weight: 500; color: var(--ink-1); overflow-wrap: break-word; }
+.task-sub { margin-top: 2px; font-size: var(--t4); line-height: var(--t4-lh); font-weight: 400; color: var(--ink-2); overflow-wrap: anywhere; }
+.task-time { flex: 0 0 auto; max-width: 96px; font-family: var(--sans); font-size: var(--t4); line-height: var(--t4-lh); font-weight: 400; color: var(--ink-2); text-align: right; }
+/* 放大字級：時間改放到副標下面一行，中間那欄才夠寬，不會把字一個一個擠成直排 */
+html[data-font-scale="lg"] .task-item, html[data-font-scale="xl"] .task-item { display: grid; grid-template-columns: 46px minmax(0, 1fr) 26px; gap: 2px var(--sp-in); align-content: center; }
+html[data-font-scale="lg"] .task-ico, html[data-font-scale="xl"] .task-ico { grid-column: 1; grid-row: 1 / span 2; }
+html[data-font-scale="lg"] .task-body, html[data-font-scale="xl"] .task-body { grid-column: 2; grid-row: 1; }
+html[data-font-scale="lg"] .task-time, html[data-font-scale="xl"] .task-time { grid-column: 2; grid-row: 2; max-width: none; text-align: left; }
+html[data-font-scale="lg"] .task-check, html[data-font-scale="xl"] .task-check { grid-column: 3; grid-row: 1 / span 2; }
+.task-check { flex: 0 0 26px; width: 26px; height: 26px; border-radius: 50%; border: 2px solid #B8AFA3; display: grid; place-items: center; color: transparent; transition: .2s; }
+.task-item.done .task-check { background: var(--ink-1); border-color: var(--ink-1); color: #fff; }
+.task-item.done .task-title { color: var(--ink-2); text-decoration: line-through; }
+/* 一件任務都沒有時（真實情況很少見：走路那列一直都在）：誠實說沒有，不顯示 0／0 */
+.task-empty { padding: var(--sp-pad) 0; }
+.task-empty[hidden] { display: none; }
+.task-empty-t { font-size: var(--t3); line-height: var(--t3-lh); font-weight: 500; color: var(--ink-1); }
+.task-empty-b { margin-top: 4px; font-size: var(--t4); line-height: var(--t4-lh); font-weight: 400; color: var(--ink-2); }
+/* 家人頁「家庭活動」下面的家人動態：一則一段字，下面兩個小按鈕（移除這則／檢舉，蘋果審核要求） */
+.feed-item { padding: var(--sp-in) 0; }
+.feed-item + .feed-item { border-top: 1px solid var(--line); }
+.feed-item p { font-size: var(--t4); line-height: var(--t4-lh); font-weight: 400; color: var(--ink-1); overflow-wrap: anywhere; }
+.feed-acts { display: flex; gap: var(--sp-block); }
+.feed-acts button { min-height: 44px; padding: 0; border: none; background: none; font-family: var(--sans); font-size: var(--t4); line-height: var(--t4-lh); font-weight: 400; color: var(--ink-2); cursor: pointer; }
+@media (prefers-reduced-motion: reduce) {
+  .butler-card .bc-face, .butler-card .bc-wash, .bc-slide, .bc-slide.on, .moodface .fring, .video-btn { transition: none; }
+}
 
 .greeting-wrap { position: relative; margin: 4px 0 16px; }
 .greeting-kicker { font-family: var(--sans); font-size: 12.5px; font-weight: 700; letter-spacing: .12em; color: var(--teal-dd); text-transform: uppercase; margin-bottom: 2px; }
 .greeting-big { font-family: var(--sans); max-width: 310px; font-size: 26px; font-weight: 700; color: var(--ink); letter-spacing: 0; line-height: 1.16; }
-
 /* 安心存摺 條（升級：獎章圓 + 進度感） */
 .wallet-strip { display: flex; align-items: center; gap: 13px; background: var(--mint); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 14px 16px; margin-bottom: 26px; box-shadow: var(--shadow-sm); }
 .wallet-strip .ws-ic { width: 40px; height: 40px; border-radius: 50%; background: #fff; display: grid; place-items: center; color: var(--gold); flex-shrink: 0; }
 .wallet-strip .ws-text { flex: 1; font-size: 15px; color: var(--ink-2); line-height: 1.45; }
 .wallet-strip .ws-text b { color: var(--teal-dd); font-family: var(--sans); font-weight: 700; }
 
-/* AI 陪伴入口：資訊分層 + 人物存在感 */
-.butler-card { position: relative; border-radius: var(--radius-md); padding: 16px; margin-bottom: 14px; overflow: hidden; box-shadow: var(--shadow-sm); background: var(--surface); border: 1px solid var(--line); }
-.butler-card::before { content: none; }
-.butler-card::after { content: none; }
-.bc-row { position: relative; display: flex; align-items: center; gap: 13px; margin-bottom: 0; }
-
-.bc-avatar { flex: 0 0 58px; width: 58px; height: 58px; border-radius: 18px; position: relative; z-index: 1; background: var(--mint); overflow: hidden; }
-.bc-avatar img { border-radius: 18px; }
-.bc-avatar .ava-img { width: 100%; height: 100%; object-fit: cover; object-position: center 12%; }
-.bc-avatar .av-stripes { position: absolute; inset: 0; background: none; }
-.bc-avatar .online { position: absolute; right: 4px; bottom: 5px; width: 16px; height: 16px; border-radius: 50%; background: var(--teal); border: 3px solid #fff; }
-.bc-info { flex: 1; min-width: 0; }
-/* 「寧寧幫你留意」這行小標改暖橘（Edward 2026-07-31）——卡片內容已經有綠色圖示，
-   小標再用綠就整張卡同一個調子；橘色小標配綠圖示，冷暖各站一邊才有層次。 */
-.bc-eyebrow { display: inline-flex; align-items: center; color: var(--coral-text); font-size: 13px; font-weight: 600; letter-spacing: .03em; margin-bottom: 7px; }
-.bc-name { font-family: var(--sans); font-weight: 700; font-size: 20px; color: var(--ink); margin-bottom: 2px; display: flex; align-items: center; gap: 8px; line-height: 1.1; position: relative; z-index: 1; }
-.bc-name .bc-tag { font-family: var(--sans); font-size: 13px; font-weight: 600; color: var(--teal-dd); background: var(--mint); padding: 3px 9px; border-radius: 999px; }
-.bc-status { display: inline-flex; align-items: center; gap: 7px; color: var(--ink-2); font-size: 15px; font-weight: 700; margin-bottom: 12px; }
-.bc-status .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--teal); box-shadow: 0 0 0 0 rgba(58,168,160,.5); animation: live 1.8s infinite; }
-@keyframes live { 0%{ box-shadow: 0 0 0 0 rgba(58,168,160,.5) } 70%{ box-shadow: 0 0 0 7px rgba(58,168,160,0) } }
-.bc-chip { position: static; width: fit-content; max-width: 100%; background: var(--mint); padding: 9px 13px; border-radius: 16px; font-size: 14px; font-weight: 600; color: var(--ink-2); display: inline-flex; align-items: flex-start; gap: 7px; white-space: normal; line-height: 1.5; }
-.bc-chip .ic { margin-top: 2px; flex-shrink: 0; }
-.bc-chip b { color: var(--teal-dd); font-weight: 700; }
-.bc-chip .ic { width: 15px; height: 15px; color: var(--coral); }
-.video-btn { position: relative; z-index: 1; width: 100%; min-height: 50px; display: flex; align-items: center; justify-content: center; gap: 9px; padding: 15px 16px; border: none; border-radius: 999px; background: var(--btn-1-bg); color: #fff; font-family: var(--sans); font-weight: 700; font-size: 15.5px; cursor: pointer; transition: transform .12s; }
-.video-btn .ic { color: #fff; }
-.video-btn:active { transform: scale(.98); }
-#home #startCall { margin-bottom: 20px; }
-
-/* 今天一起完成（進度感 + 質感） */
-.task-progress { display: inline-flex; align-items: center; font-size: 13px; color: var(--teal-dd); font-weight: 700; background: var(--mint-2); padding: 3px 11px; border-radius: 999px; }
-.task-card { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow-sm); overflow: hidden; }
-.task-item { display: flex; align-items: center; gap: 13px; padding: 15px 16px; cursor: pointer; transition: background .2s; }
-.task-item:active { background: var(--cream-2); }
-.task-item + .task-item { border-top: 1px solid var(--line); }
-.task-ico { width: 40px; height: 40px; border-radius: 13px; display: grid; place-items: center; flex-shrink: 0; color: #fff; }
-.task-ico .ic { width: 21px; height: 21px; }
-.task-ico.pill { background: var(--coral); color: #fff; } .task-ico.walk { background: var(--teal); color: #fff; } .task-ico.mood { background: var(--teal-d); color: #fff; } .task-ico.chat { background: var(--mint-2); color: var(--teal); } .task-ico.visit { background: var(--gold); color: #fff; }
-.task-body { flex: 1; }
-.task-title { font-size: 15px; font-weight: 700; color: var(--ink); }
-.task-sub { font-size: 14px; color: var(--muted); margin-top: 2px; }
-.task-check { width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--line); display: grid; place-items: center; flex-shrink: 0; color: transparent; transition: .2s; }
-.task-item.done .task-check { background: var(--teal); border-color: var(--teal); color: #fff; transform: scale(1.05); }
-.task-item.done .task-title { color: var(--muted); text-decoration: line-through; }
-/* 「隨時／達標」這欄回到暖橘（Edward 2026-07-31）：之前統一成深綠，整個畫面只剩一個色調。
-   .coral 這個 class 名字本來就是橘的意思，值卻被改成 teal-dd——名字跟顏色打架，一併收回來。 */
-.task-time { font-family: var(--sans); font-weight: 700; font-size: 14px; color: var(--coral-text); flex: 0 0 auto; max-width: 92px; text-align: center; line-height: 1.2; white-space: normal; }
-.task-time.coral { color: var(--coral-text); }
-html[lang="es"] .task-time { max-width: 78px; font-size: 12.5px; }
 
 .fam-peek { display: flex; align-items: center; gap: 14px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; box-shadow: var(--shadow-sm); margin-top: 14px; }
 .fam-peek .fp-avatar { width: 46px; height: 46px; border-radius: 50%; background: #F2D9C0; flex-shrink: 0; }
@@ -1536,8 +1614,6 @@ html:lang(ja) .med-chips.fit-row .mchip { font-size: 13px; letter-spacing: -.2px
 .rank-score { margin-left: auto; font-size: 13px; font-weight: 700; color: var(--teal-dd); }
 .qc-note { font-size: 13.5px; color: var(--muted); line-height: 1.6; }
 
-/* 左上日期 */
-.home-date { font-size: 13px; font-weight: 600; color: var(--muted); letter-spacing: .01em; }
 
 /* 揪一攤 · 14 天快選月曆（自家設計、不用瀏覽器原生格） */
 /* 就診日期（Edward 2026-08-01）：原本是未來 14 天的十四格，兩個月後的回診記不進來。
@@ -1926,10 +2002,6 @@ body:has(#chat.active) .toast { bottom: calc(236px + env(safe-area-inset-bottom)
    它是一塊區域的名字、下面接待辦清單，染橘會跟卡片裡的內容搶戲；深綠是品牌色又夠沉。 */
 .care-head { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--teal-dd); font-weight: 700; }
 .care-head .ic { width: 16px; height: 16px; }
-.care-dots { margin-left: auto; display: inline-flex; gap: 5px; }
-.care-dots i { width: 6px; height: 6px; border-radius: 4px; background: rgba(35,108,102,.22); transition: all .3s; }
-.care-dots i.on { width: 14px; }
-.care-dots i.on { background: var(--teal-d); }
 .care-body { display: grid; min-height: 62px; margin-top: 10px; min-width: 0; }
 .care-item { grid-area: 1 / 1; min-width: 0; max-width: 100%; display: flex; align-items: center; gap: 12px; opacity: 0; visibility: hidden; transition: opacity .35s ease; pointer-events: none; }
 .care-item.on { opacity: 1; visibility: visible; pointer-events: auto; }
@@ -1942,7 +2014,6 @@ body:has(#chat.active) .toast { bottom: calc(236px + env(safe-area-inset-bottom)
 .care-txt small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-size: 13px; line-height: 1.45; color: var(--muted); margin-top: 3px; white-space: normal; overflow: hidden; }
 
 /* ===== 家庭版緊湊刻度 v2 ＋ 對比補強（Edward 7/3） ===== */
-.video-btn { font-size: 15.5px; }
 /* 活動圈圈已全面退場（HTML/JS 皆無引用、2026-07-05 女巫複驗清債） */
 /* 方案清單：緊湊＋標籤實色 */
 .tier { padding: 12px 14px; }
@@ -1976,7 +2047,6 @@ body:has(#chat.active) .toast { bottom: calc(236px + env(safe-area-inset-bottom)
 @keyframes sheetUp { from { opacity: .4; transform: translateY(26px); } to { opacity: 1; transform: none; } }
 @keyframes checkPop { 0% { transform: scale(.6); } 55% { transform: scale(1.18); } 100% { transform: scale(1); } }
 @keyframes tabIn { 0% { transform: translateY(2px) scale(.92); } 100% { transform: none; } }
-@keyframes rowGlow { 0% { background: var(--mint-2); } 100% { background: transparent; } }
 /* 統一按壓回饋：所有能點的東西都有手感 */
 .modal-btn, .care-btn, .tier, .set-row, .task-item, .mchip, .tu-card, .avo, .ms-tbtn, .btn-quiet, .chal-act, .fam-switch-item, .plan-cancel {
   transition: transform .13s ease, box-shadow .2s ease, background .2s ease;
@@ -1986,7 +2056,6 @@ body:has(#chat.active) .toast { bottom: calc(236px + env(safe-area-inset-bottom)
 .fam-switch-item:active .fs-av { transform: scale(.94); }
 /* 打勾＝小小的慶祝：勾勾彈跳＋該行輕輕亮一下 */
 .task-item.done .task-check { animation: checkPop .32s cubic-bezier(.3,1.4,.5,1) both; }
-.task-item.done { animation: rowGlow .5s ease both; }
 /* 分頁切換的落點感 */
 .tab-btn.on .ic { animation: tabIn .22s ease both; }
 /* 輪播換頁：舊卡瞬間收、新卡單獨淡入（不再兩張交疊出殘影） */
@@ -2002,27 +2071,13 @@ body:has(#chat.active) .toast { bottom: calc(236px + env(safe-area-inset-bottom)
 /* G5 開發者面板：一般畫面不出現（帶 ?debug=avatar 才看得到） */
 body:not(.debug) .ai-dev-panel { display: none !important; }
 /* B 卡片邊界改「細線＋極淡影」雙手法 */
-.task-card, .msg-card, .health-list, .butler-card, .ms-group { border: 1px solid var(--line); }
-/* G3 圖示底色：照設計稿 V1-Home 每列實色填滿（吃藥=橘、散步=綠、聊聊=薄荷底綠字） */
-.task-ico.walk { background: var(--teal); color: #fff; }
+.msg-card, .health-list, .ms-group { border: 1px solid var(--line); }
 /* F5 家庭挑戰進度條長出來 */
 .qc-track > i { transition: width .6s cubic-bezier(.4,0,.2,1); }
 /* F8 提示浮起的北歐緩動 */
 .toast { transition: opacity .28s cubic-bezier(.16,1,.3,1), transform .28s cubic-bezier(.16,1,.3,1); }
 
 /* ===== 北歐第二波：看得見的簽名（2026-07-04） ===== */
-/* ① 寧寧的一句話：像她輕輕說的一則訊息（兩行為上限） */
-/* 設計稿：訊息＝純文字（無泡泡）、13.5px/--ink-2、行高 1.5 */
-.bc-msg { margin-top: 2px; background: none; padding: 0; font-size: 14px; line-height: 1.5; color: #5A5349; } /* 設計稿訊息暖灰 */
-.bc-msg-t { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; max-height: 64px; }
-/* 家人帶話時放到 4 行（Edward 2026-07-31 指定）：平常的問候一句話就夠，
-   但轉達家人的話要看得完整——被切一半的叮嚀等於沒傳到。
-   真的超過 4 行就給「看全部」，寧可多一次點擊也不能默默吃掉後半句。 */
-.butler-card.has-relay .bc-msg-t { -webkit-line-clamp: 4; max-height: 86px; }
-.butler-card.has-relay.relay-open .bc-msg-t { -webkit-line-clamp: unset; max-height: none; }
-.bc-relay-more { border: none; background: none; padding: 0; margin-top: 4px; color: var(--teal-dd); font-family: var(--sans); font-weight: 700; font-size: 13px; cursor: pointer; text-decoration: underline; }
-/* 傳話的字跟平常的問候同一款（Edward 2026-07-31）：這是寧寧在講話，不是通知橫幅。
-   加粗放大會讓整張卡變得像在喊人——長輩要的是讀起來舒服，行數夠讀完就好。 */
 /* ③ 首頁進場節奏：卡片一張張輕輕浮上（總長 <0.5 秒） */
 #home.screen.active .pad > * { animation: viewIn .3s cubic-bezier(.22,.9,.32,1) both; }
 #home.screen.active .pad > *:nth-child(2) { animation-delay: .05s; }
@@ -2030,10 +2085,6 @@ body:not(.debug) .ai-dev-panel { display: none !important; }
 #home.screen.active .pad > *:nth-child(4) { animation-delay: .15s; }
 #home.screen.active .pad > *:nth-child(5) { animation-delay: .2s; }
 #home.screen.active .pad > *:nth-child(n+6) { animation-delay: .24s; }
-/* ④ 三件事都完成：進度膠囊亮起薄荷綠 */
-.task-progress.full { color: #FFF; }
-.task-progress.full .bar i { background: var(--ink-1); }
-.task-progress.full { background: var(--ink-1); border-radius: 999px; padding: 3px 10px; transition: background .4s ease; }
 @media (prefers-reduced-motion: reduce) { #home.screen.active .pad > * { animation: none !important; } }
 
 /* ===== 狀態頁重排（Edward 7/4：層次、圖表、裝置條接好即消失） ===== */
@@ -2108,8 +2159,6 @@ body:not(.debug) .ai-dev-panel { display: none !important; }
    退役原因留檔：這組原本寫 .profile-nudge-card { display: flex } 卻沒配 [hidden] { display: none }，
    把 JS 下的「藏起來」整個蓋掉——關閉 X 按了沒反應、四道出現條件也全部失效。
    同檔其他會被 JS 藏起來的元件（.busy-card / .text-chat-panel 等）都有補那行，這組漏了。 */
-/* 首頁「免費會員」小標——沿用 .mem-badge 既有色階，這裡只補外距 */
-.home-badge { margin-right: 2px; }
 /* 女巫 Gate 2 抓到的缺陷：.modal-btn.quiet 從未定義，跳過鈕跟「存好」鈕長一模一樣的實心綠——
    跳過該是次要動作，不該跟主要動作視覺同權。沿用既有 .btn-quiet 色階慣例。 */
 .modal-btn.quiet { background: var(--mint); color: var(--teal-dd); border: 1.5px solid var(--teal-d); box-shadow: none; }
@@ -2418,7 +2467,6 @@ textarea.chal-input { resize: none; line-height: 1.7; }
 
 /* 選段切換的落點感 */
 .seg-btn.on { animation: tabIn .2s ease both; }
-.task-progress { font-weight: 700; }
 
 /* 邀請家人（真流程 v1：邀請碼＋傳送/複製；帳號系統上線後接真碼） */
 .inv-code { display: flex; align-items: center; justify-content: center; border: 1.5px dashed var(--teal-d); background: var(--mint); border-radius: 14px; padding: 14px; margin: 12px 0 14px; font-family: var(--sans); font-size: 24px; font-weight: 700; letter-spacing: 3px; color: var(--teal-dd); font-variant-numeric: tabular-nums; }
@@ -2592,14 +2640,8 @@ textarea.chal-input { resize: none; line-height: 1.7; }
 #status .row, #family .row { display: flex; align-items: center; }
 #status .chip, #family .chip { font-size: 11px; font-weight: 700; padding: 2px 9px; border-radius: 99px; white-space: nowrap; }  /* 7/9 Edward：家人頁標籤與狀態頁同規範（原只掛 #status、家人頁變螢光方塊） */
 #status .mnum, #family .mnum { font-family: var(--sans); font-weight: 700; line-height: 1; }
-#status .moodface { border: none; background: none; padding: 0; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 6px; transition: transform .15s; }
-#status .moodface:hover { transform: translateY(-2px); }
-#status .moodface .fring { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; transition: box-shadow .18s; }
-#status .moodface .flab { font-size: 10.5px; font-weight: 700; transition: color .18s; }
 #status .st-seg span { transition: all .2s; }
 @keyframes breathe { 0%,100% { transform: scale(1) } 50% { transform: scale(1.05) } }
-/* 情緒球待命：細微橡膠晃動（非均勻縮放＝氣球感）*/
-@keyframes orbJelly { 0%,100% { transform: scale(1,1) } 28% { transform: scale(1.035,.965) } 52% { transform: scale(.975,1.025) } 76% { transform: scale(1.02,.99) } }
 @keyframes pulse { 0%,100% { transform: scale(1) } 50% { transform: scale(1.16) } }
 @keyframes dash { to { stroke-dashoffset: 0 } }
 
@@ -2920,17 +2962,7 @@ html:lang(es) .set-row .sr-on { font-size: 13px; text-align: right; }
 html:lang(en) .set-row .sr-main small,
 html:lang(es) .set-row .sr-main small { font-size: 12.5px; }
 
-html:lang(en) .task-title,
-/* 2026-08-10 全畫面驗收抓到：原本強制不換行＋超出就切掉，西班牙文＋最大字級時
-   「Salir a caminar」只放得下 77px（需要 107px），使用者看到的是被切一半的任務名。
-   中文本來就是換行的，這裡讓英文與西班牙文比照——任務名要看得完整，比排成一行重要。 */
-html:lang(es) .task-title { font-size: 14.5px; overflow-wrap: anywhere; }
-html:lang(en) .task-sub,
-html:lang(es) .task-sub { font-size: 13px; }
-html:lang(en) .task-time,
-html:lang(es) .task-time { font-size: 12.5px; white-space: nowrap; }
-html:lang(en) .task-body,
-html:lang(es) .task-body { min-width: 0; }
+/* 任務列字級：繁中／英／日一律照「今天的計畫」正本的 18／16（任務名可換行、不截字）。西班牙文暫不維護，沿用原本的小一號。 */
 
 /* 被框住的小按鈕與籤條：字一長就被切掉或折成好幾行。
  * 「14 days」「Monthly summaries」在英文直接被切；日文的「写真を変更」「お薬の写真を追加」
@@ -3033,13 +3065,6 @@ html:lang(en) .chal-type, html:lang(es) .chal-type, html:lang(ja) .chal-type {
 .plan-link {
   font-size: var(--btn-3-size); font-weight: var(--btn-3-weight); min-height: var(--btn-3-height); }
 
-/* 心情那排六張臉：原本用 space-between，每顆的寬度跟著自己的標籤走，
- * 標籤一長一短，圓圈就被推得歪七扭八（日文「落ち込んでいる」六個字最明顯）。
- * 改成六等分格子——不管標籤多長，圓圈永遠對齊。標籤太長就自己收成兩行、不推擠鄰居。 */
-#moodFaces { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
-#status .moodface { width: 100%; }
-/* 標籤一律一行——折行會讓六張臉的底部高低不齊（Edward 2026-08-01：「變得有上有下」）。 */
-#status .moodface > span:last-child { font-size: 10.5px; text-align: center; line-height: 1.25; white-space: nowrap; }
 
 
 /* 日文版的字型：繁中字型（Noto Sans TC）沒有日文寫法的漢字，缺字會逐字掉到系統字型，
@@ -3091,20 +3116,8 @@ html:lang(ja) {
   .med-chips.fit-row.even { gap: 4px; }
   /* 前面有 html:lang(en/es/ja) 那條把字級定成 13px，這裡要多一個 html 才蓋得過 */
   html .med-chips.fit-row.even .mchip { font-size: 12px; letter-spacing: -.3px; }
-  /* 六顆心情臉：38px 圓＋8px 間距在 360 寬加大字體時排不下、最後一顆被卡片切掉 */
-  #moodFaces { gap: 6px; }
-  #status .moodface .fring { width: 32px; height: 32px; }
 }
 
-/* 六張心情臉底下的名字拿掉（Edward 2026-08-01：「文字可以優化或簡寫或就不要文字，
- * 因為點了上面會寫」）。點下去之後上面那行大字就是它的名字，底下再寫一次是重複；
- * 而且各語言的名字長短不一，會把圓圈推得歪七扭八——拿掉之後間距永遠齊。
- * 用「看不見但唸得到」的作法，不是 display:none——念螢幕給視障者聽時仍會報出名字。 */
-#status .moodface > span:last-child {
-  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
-  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
-#status .moodface { position: relative; gap: 0; }
-#moodFaces { gap: 8px; }
 
 /* 設定頁的列：右邊的狀態文字拿掉，標題才有完整一行的空間
  * （Edward 2026-08-01：「拿掉右邊的狀態說明，讓標題可以完整單行顯示」）。
@@ -3137,8 +3150,6 @@ html:lang(ja) {
 /* 心情週還沒有紀錄時的說明——跟健康數據的空狀態同一種語氣與份量 */
 .mood-week-empty { padding: 16px 2px; font-size: 13.5px; line-height: 1.7; color: var(--muted); text-align: center; }
 
-/* 心情卡的回應行：高度固定兩行，換心情時版面不跳 */
-.mood-note { font-size: 12.5px; color: var(--ink-2); line-height: 1.5; margin-top: 3px; opacity: .9; min-height: 38px; }
 
 /* ═══════════════════════════════════════════════════════════════════════
    啟動頁與開場三頁（Edward 2026-08-10 拍板）
@@ -3397,14 +3408,8 @@ html:lang(en) .call-end-card .ce-next, html:lang(es) .call-end-card .ce-next { w
 /* 聊聊控制鈕的字（字幕／麥克風）：11px → 13px（60px 的圓再大「麥克風」會貼邊）；英文版本來就只顯示圖示 */
 .ctl-btn { font-size: 13px; }
 /* 首頁 */
-html:lang(zh) .home-date, html:lang(ja) .home-date, html:lang(en) .home-date { font-size: 15px; }
-html:lang(zh) .bc-msg-t, html:lang(ja) .bc-msg-t, html:lang(en) .bc-msg-t { font-size: 16px; line-height: 1.5; max-height: none; }
 html:lang(zh) .care-head, html:lang(ja) .care-head, html:lang(en) .care-head { font-size: 15px; }
 html:lang(zh) .care-txt small, html:lang(ja) .care-txt small, html:lang(en) .care-txt small { font-size: 15px; }
-html:lang(zh) .task-progress, html:lang(ja) .task-progress, html:lang(en) .task-progress { font-size: 15px; }
-html:lang(zh) .task-sub, html:lang(ja) .task-sub, html:lang(en) .task-sub { font-size: 15px; }
-html:lang(zh) .task-time, html:lang(ja) .task-time { font-size: 15px; }
-html:lang(en) .task-time { font-size: 14px; }
 /* 聊聊：在線狀態 */
 html:lang(zh) .face-name .fn-status, html:lang(ja) .face-name .fn-status, html:lang(en) .face-name .fn-status { font-size: 15px; }
 /* 設定 */
@@ -3414,8 +3419,6 @@ html:lang(zh) .set-row.set-info .sr-main small, html:lang(ja) .set-row.set-info 
 html:lang(zh) .mem-badge, html:lang(ja) .mem-badge, html:lang(en) .mem-badge { font-size: 14px; }
 html:lang(zh) .plan-payer, html:lang(ja) .plan-payer, html:lang(en) .plan-payer { font-size: 15px; }
 html:lang(zh) .pts-note, html:lang(ja) .pts-note, html:lang(en) .pts-note { font-size: 15px; }
-html:lang(zh) .task-title, html:lang(ja) .task-title { font-size: 17px; }
-html:lang(en) .task-title { font-size: 16px; }
 html:lang(en) .set-row .sr-on { font-size: 15px; }
 /* 全家健康頁不動：共用的次要按鈕釘回 11/20 以前的字級 */
 #family .chal-act { font-size: 15px; }
@@ -3609,13 +3612,11 @@ html[data-font-scale="lg"] .ctl-btn { font-size: 14px; width: 66px; height: 66px
 html[data-font-scale="xl"] .ctl-btn { font-size: 15px; width: 72px; height: 72px; }
 html[data-font-scale="lg"] .face-caption { font-size: 115%; }
 html[data-font-scale="xl"] .face-caption { font-size: 128%; }
-/* 特大時版面變窄：首頁留意卡的字不再截成「…」，按鈕換到文字下面；心情圓鈕排不下就換行。 */
+/* 特大時版面變窄：家人動態那張卡的字不再截成「…」，按鈕換到文字下面。 */
 html[data-font-scale="xl"] .care-item { flex-wrap: wrap; }
 html[data-font-scale="xl"] .care-txt { flex: 1 1 0; }
 html[data-font-scale="xl"] .care-txt p, html[data-font-scale="xl"] .care-txt small { -webkit-line-clamp: 4; }
 html[data-font-scale="xl"] .care-btn { margin-left: 0; flex: 1 1 100%; min-height: 44px; }
-html[data-font-scale="xl"] #moodFaces { flex-wrap: wrap; justify-content: flex-start !important; gap: 14px 0; }
-html[data-font-scale="xl"] #status #moodFaces .moodface { width: auto; flex: 0 0 33.33%; }
 .notification-inbox-list { border-top: none; }
 
 /* ───────── 2026-12-09 視覺關卡補修（放大字沒跟上的地方＋特大字破版） ───────── */

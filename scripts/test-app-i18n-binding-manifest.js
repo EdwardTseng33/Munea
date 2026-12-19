@@ -69,18 +69,19 @@ assert.ok(manifest.dynamicBindings.length >= 8);
 assert.ok(manifest.markupRefactors.length >= 5);
 
 const profilePromptBinding = manifest.dynamicBindings.find(
-  ({ anchorId, renderer }) => anchorId === 'careBody' && renderer === 'buildCareItems',
+  ({ anchorId, renderer }) => anchorId === 'bcSlides' && renderer === 'buildHomeSlides',
 );
 assert.deepEqual(
   profilePromptBinding?.keys.slice(0, 3),
   ['home.profilePromptTitle', 'home.profilePromptBody', 'home.profilePromptAction'],
-  'Profile update care card must keep its localized renderer keys wired',
+  'Profile prompt on the home companion card must keep its localized renderer keys wired',
 );
 assert.ok(
-  profilePromptBinding?.keys.includes('home.care.familyRelayTitle')
-    && profilePromptBinding?.keys.includes('home.care.visitNote')
-    && profilePromptBinding?.keys.includes('home.care.report'),
-  'Care carousel templates and moderation labels must stay in the renderer contract',
+  profilePromptBinding?.keys.includes('home.care.familyRelayFrom')
+    && profilePromptBinding?.keys.includes('home.hero.visitNote')
+    && profilePromptBinding?.keys.includes('home.hero.pillTitle')
+    && manifest.dynamicBindings.find(({ anchorId }) => anchorId === 'famFeedBody')?.keys.includes('home.care.report'),
+  'Home companion card templates and family-feed moderation labels must stay in the renderer contract',
 );
 
 const ids = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((match) => match[1]));
@@ -118,7 +119,7 @@ assert.equal(
 );
 assert.equal(
   manifest.staticBindings.filter(({ applyMode }) => applyMode === 'state-owned').length,
-  20,
+  17,   // 2026-12-19：狀態頁「今天的心情」那塊搬到首頁寧寧卡，三個舊節點（名稱／陪伴語／期間）跟著拿掉
   'State-owned binding inventory drifted',
 );
 

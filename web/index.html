@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self' capacitor:; script-src 'self' capacitor: 'sha256-8mLbqHU5nYmtG/tfpVzFGN63uQcM6wC24FzcBMVviAY=' 'sha256-5n8Y1Q8BMnHWvxquNM719ncr+vSsRAgb6gguNvxSsy0=' 'sha256-UelAgQUphd0Wyl59+AA6U672K+VevIZ8OR8orRgXUdc=' 'sha256-HQ8f7iVgIS30jj6z86uKd91pI1T3EUYTX9ZuYxwjWTk=' 'sha256-kptfUyJNuo3LRXGBDxW4GHRjLhz+AkUmyoxw1FADAHU=' 'sha256-MdE0zw2DWa9CiQgiqShVMoKbP066mjet/jYniRSZ/Cc='; style-src 'self' capacitor: 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' capacitor: data: https://fonts.gstatic.com; img-src 'self' capacitor: data: blob: https:; media-src 'self' capacitor: data: blob: https:; connect-src 'self' capacitor: data: blob: https://*.run.app wss://*.run.app https://*.supabase.co wss://*.supabase.co https://api.open-meteo.com https://geocoding-api.open-meteo.com https://*.glows.ai:* wss://*.glows.ai:* https://*.proxy.runpod.net wss://*.proxy.runpod.net https://*.modal.run wss://*.modal.run http://127.0.0.1:* ws://127.0.0.1:* http://localhost:* ws://localhost:*; worker-src 'self' capacitor: blob:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' capacitor:; script-src 'self' capacitor: 'sha256-8mLbqHU5nYmtG/tfpVzFGN63uQcM6wC24FzcBMVviAY=' 'sha256-5n8Y1Q8BMnHWvxquNM719ncr+vSsRAgb6gguNvxSsy0=' 'sha256-/2gvn+lQxJNu0FqZMSHkuSjVHoCStAbAXVDbqmVCjxY=' 'sha256-HQ8f7iVgIS30jj6z86uKd91pI1T3EUYTX9ZuYxwjWTk=' 'sha256-kptfUyJNuo3LRXGBDxW4GHRjLhz+AkUmyoxw1FADAHU=' 'sha256-VB/B6lE3NThgARKAkUXHIP8UzDi/EGQeZR8dWs3kAQ0='; style-src 'self' capacitor: 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' capacitor: data: https://fonts.gstatic.com; img-src 'self' capacitor: data: blob: https:; media-src 'self' capacitor: data: blob: https:; connect-src 'self' capacitor: data: blob: https://*.run.app wss://*.run.app https://*.supabase.co wss://*.supabase.co https://api.open-meteo.com https://geocoding-api.open-meteo.com https://*.glows.ai:* wss://*.glows.ai:* https://*.proxy.runpod.net wss://*.proxy.runpod.net https://*.modal.run wss://*.modal.run http://127.0.0.1:* ws://127.0.0.1:* http://localhost:* ws://localhost:*; worker-src 'self' capacitor: blob:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'" />
   <!-- 手機端本機資料加密儲存（資安檢測 4.1.2.3.6）：一定要是整頁第一支程式，才接得住後面每一次 localStorage 讀寫 -->
   <script src="src/secure-store.js?v=20261216-vault1"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
@@ -117,56 +117,65 @@ setTimeout(function () {
   <!-- ===== 首頁 ===== -->
   <section class="screen active" id="home">
     <div class="pad">
-      <div class="page-head home-head">
+      <!-- 首頁（2026-12-19 新設計）：日期在上、問候在下 → 寧寧卡（她今天要跟你說的事，最多三則，家人帶話永遠第一）
+           → 今天的心情 → 今天的計畫。原「幫你留意」輪播已拿掉：看診快到／連續吃藥／個人資料提醒進寧寧卡，
+           家人動態（含移除／檢舉）在家人頁的「家庭活動」區塊。 -->
+      <div class="home-head">
+        <div class="home-meta"><span class="home-date" id="metaDate">—</span><span id="homeWxWrap" style="display:none"><span class="home-sep">·</span><span id="homeWx"></span></span><span class="mem-badge free home-badge" id="homeMemberBadge" hidden>FREE</span></div>
         <h1 class="page-title" id="greetBig">晚上好</h1>
-        <span class="home-meta"><span class="mem-badge free home-badge" id="homeMemberBadge" hidden>FREE</span><span class="home-date" id="metaDate">—</span><span id="homeWxWrap" style="display:none"><span class="home-sep">·</span><b id="homeWx"></b></span></span>
       </div>
 
-      <!-- 家人帶話時，這張卡就是寧寧在轉達（Edward 2026-07-31）：她本來就是家裡的傳話人，
-           這是首頁最大的一塊、原本只放一句固定問候，把最有份量的話放在最顯眼的地方才對。 -->
-      <div class="butler-card" id="butlerCard">
-        <div class="bc-row">
-          <div class="bc-avatar"><img class="ava-img" src="avatars/ningning-face.webp" alt="寧寧" data-i18n-alt="companion.nening.name"></div>
-          <div class="bc-info">
-            <!-- 刻意不加「家人帶話」標籤（Edward 2026-07-31）：訊息開頭就是「太太要我提醒你」，
-                 誰帶的話已經講清楚了，再掛一個標籤只是把同一件事說兩遍。 -->
-            <div class="bc-name"><span id="companionHomeName" data-i18n="companion.nening.name">寧寧</span></div>
-            <div class="bc-msg"><span class="bc-msg-t" id="bcMsg"></span></div>
-            <button class="bc-relay-more" id="bcRelayMore" type="button" hidden data-i18n="home.relayMore">看全部</button>
+      <!-- 寧寧卡：一疊最多三張。最上面這張（.bc-face）是真的內容，後面兩片（.bc-back）只是露出來的邊，
+           .bc-wash 是選了心情後從她身上漫開的心情色——三片都不放字、不吃點擊。換張時飛出去的那一片由程式臨時複製。
+           每一則的字由程式寫進 #bcSlides（renderCompanionGreeting），所以這幾個節點都不掛 data-i18n。
+           家人帶話那一則刻意不加「家人帶話」標籤（Edward 2026-07-31）：訊息開頭就是「太太要我提醒你」，
+           誰帶的話已經講清楚了；太長會收成四行＋「看全部」。
+           卡片裡只有一顆主按鈕（開始聊聊）；定稿圖右下角的播放鍵不做（12/19 決定表）。 -->
+      <div class="butler-card" id="butlerCard" data-n="1" data-at="0">
+        <i class="bc-back bc-back-2" aria-hidden="true"></i>
+        <i class="bc-back bc-back-1" aria-hidden="true"></i>
+        <div class="bc-face" id="bcFace">
+          <i class="bc-wash" aria-hidden="true"></i>
+          <div class="bc-row">
+            <div class="bc-avatar"><img class="ava-img" src="avatars/ningning-face.webp" alt="寧寧" data-i18n-alt="companion.nening.name"></div>
+            <div class="bc-name"><span id="companionHomeName" data-i18n="companion.nening.name">寧寧</span><span class="bc-role" data-i18n="home.companionRole">AI 健康管家</span></div>
+            <button class="bc-count" id="bcCount" type="button" hidden></button>
           </div>
+          <div class="bc-slides" id="bcSlides" aria-live="polite"></div>
+          <button class="video-btn" id="startCall" type="button"><svg class="ic" viewBox="0 0 24 24" fill="none"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></svg><span data-i18n="home.startChat">開始聊聊</span></button>
         </div>
       </div>
-      <button class="video-btn" id="startCall"><svg class="ic" viewBox="0 0 24 24"><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg><span data-i18n="home.startChat">開始聊聊</span></button>
-      <div class="care-card" id="careCard">
-        <div class="care-head"><svg class="ic care-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-6.3 10-6.3S22 12 22 12s-3.6 6.3-10 6.3S2 12 2 12z"/><path d="M12 8.1c.42 1.83 1.16 2.57 2.99 2.99-1.83.42-2.57 1.16-2.99 2.99-.42-1.83-1.16-2.57-2.99-2.99 1.83-.42 2.57-1.16 2.99-2.99z" fill="currentColor" stroke="none"/></svg><span id="careHeading"></span><span class="care-dots" id="careDots"></span></div>
-        <div class="care-body" id="careBody"></div>
+
+      <!-- 今天的心情（從狀態頁搬來）：點一張臉就記下來，她的回話出現在上面那張寧寧卡。
+           這張卡有自己的節點；狀態頁的週／月回顧是另一個節點（#moodBody），兩邊不互相改寫。 -->
+      <div class="home-mood" id="homeMoodCard">
+        <h2 class="mood-title" data-i18n="home.moodTitle">今天心情如何？</h2>
+        <div class="mood-faces" id="moodFaces"><button class="moodface" type="button" data-i="0" aria-pressed="false"><span class="fring"><svg viewBox="0 0 24 24" aria-hidden="true"><g class="eyes"><path d="M6.4 10.4q1.7-2.6 3.4 0" fill="none" stroke="#17171A" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M14.2 10.4q1.7-2.6 3.4 0" fill="none" stroke="#17171A" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></g><path class="mouth" d="M7 13.4h10a5 5 0 0 1-10 0z" fill="#17171A"/></svg></span><span class="flab" data-i18n="mood.happy">開心</span></button><button class="moodface" type="button" data-i="1" aria-pressed="false"><span class="fring"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.4" cy="13.6" r="1.7" fill="#F08C7E" opacity=".55"/><circle cx="18.6" cy="13.6" r="1.7" fill="#F08C7E" opacity=".55"/><circle class="eye" cx="8.4" cy="10.2" r="1.4" fill="#17171A"/><circle class="eye" cx="15.6" cy="10.2" r="1.4" fill="#17171A"/><g class="mouth"><path d="M8 14.2q4 3.8 8 0" fill="none" stroke="#17171A" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></g></svg></span><span class="flab" data-i18n="mood.pleasant">愉快</span></button><button class="moodface" type="button" data-i="2" aria-pressed="false"><span class="fring"><svg viewBox="0 0 24 24" aria-hidden="true"><g class="eyes"><path d="M6.6 10.2q1.7 1.7 3.4 0" fill="none" stroke="#17171A" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 10.2q1.7 1.7 3.4 0" fill="none" stroke="#17171A" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></g><g class="mouth"><path d="M9.4 14.8q2.6 1.6 5.2 0" fill="none" stroke="#17171A" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></g></svg></span><span class="flab" data-i18n="mood.calm">平靜</span></button><button class="moodface" type="button" data-i="3" aria-pressed="false"><span class="fring"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.4 8.8l3.2-1.2" fill="none" stroke="#17171A" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M17.6 8.8l-3.2-1.2" fill="none" stroke="#17171A" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><circle class="eye" cx="8.6" cy="11.2" r="1.3" fill="#17171A"/><circle class="eye" cx="15.4" cy="11.2" r="1.3" fill="#17171A"/><g class="mouth"><path d="M8.6 16.8q3.4-3 6.8 0" fill="none" stroke="#17171A" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></g></svg></span><span class="flab" data-i18n="mood.low">低落</span></button><button class="moodface" type="button" data-i="4" aria-pressed="false"><span class="fring"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.2 7q2-1.3 3.9-.2" fill="none" stroke="#17171A" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M17.8 7q-2-1.3-3.9-.2" fill="none" stroke="#17171A" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="8.4" cy="10.8" r="2.4" fill="#FFFFFF"/><circle cx="15.6" cy="10.8" r="2.4" fill="#FFFFFF"/><g class="pupils"><circle cx="8.4" cy="10.8" r="1.05" fill="#17171A"/><circle cx="15.6" cy="10.8" r="1.05" fill="#17171A"/></g><g class="mouth"><path d="M7.6 16q1.1-1.5 2.2 0t2.2 0 2.2 0 2.2 0" fill="none" stroke="#17171A" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g></svg></span><span class="flab" data-i18n="mood.anxious">焦慮</span></button><button class="moodface" type="button" data-i="5" aria-pressed="false"><span class="fring"><svg viewBox="0 0 24 24" aria-hidden="true"><g class="brows"><path d="M6 7.6l4.2 2" fill="none" stroke="#17171A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M18 7.6l-4.2 2" fill="none" stroke="#17171A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g><circle class="eye" cx="8.6" cy="11.8" r="1.3" fill="#17171A"/><circle class="eye" cx="15.4" cy="11.8" r="1.3" fill="#17171A"/><g class="mouth"><path d="M8.8 16.8q3.2-2.4 6.4 0" fill="none" stroke="#17171A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g></svg></span><span class="flab" data-i18n="mood.angry">生氣</span></button></div>
       </div>
-      <!-- 2026-07-28：原「讓寧寧更認識你」獨立小卡已退役，提醒改收進上方「幫你留意」輪播的第一則 -->
 
-
-
-      <div class="sec-head">
-        <div><h2 data-i18n="home.todayTogether">今天一起完成</h2></div>
-        <span class="task-progress">0 / 3</span>
+      <div class="sec-head home-plan-head">
+        <h2 data-i18n="home.todayPlan">今天的計畫</h2>
+        <!-- 進度（做完幾件／共幾件）由程式寫；沒有任務可數時整個收起來，不顯示 0／0 -->
+        <span class="task-progress" id="taskProgress" hidden></span>
       </div>
       <div class="task-card" id="taskCard">
         <div class="task-item" data-task="pill">
           <span class="task-ico pill"><svg class="ic" viewBox="0 0 24 24"><path d="M10.5 20.5 3.5 13.5a5 5 0 0 1 7-7l7 7a5 5 0 0 1-7 7z"/><path d="M8.5 8.5l7 7"/></svg></span>
-          <div class="task-body"><div class="task-title" id="pillTitle" data-i18n="medication.reminderTitle" data-i18n-live>吃藥提醒</div><div class="task-sub" id="pillSub" data-i18n="medication.todayTitle">今天的藥</div></div>
-          <span class="task-time">14:00</span>
+          <div class="task-body"><div class="task-title" id="pillTitle" data-i18n="medication.reminderTitle" data-i18n-live>吃藥提醒</div><div class="task-sub" id="pillSub" data-i18n="medication.todayTitle" data-i18n-live>今天的藥</div></div>
+          <span class="task-time" id="pillTime"></span>
           <span class="task-check"><svg class="ic" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg></span>
         </div>
         <div class="task-item" data-task="visit" id="visitTask" style="display:none">
           <span class="task-ico visit"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M8 2v4M16 2v4M3 10h18"/></svg></span>
-          <div class="task-body"><div class="task-title" id="visitTaskTitle" data-i18n="visit.defaultTitle" data-i18n-live>回診</div><div class="task-sub" id="visitTaskSub" data-i18n="common.today">今天</div></div>
-          <span class="task-time coral" id="visitTaskTime" data-i18n="common.today">今天</span>
+          <div class="task-body"><div class="task-title" id="visitTaskTitle" data-i18n="visit.defaultTitle" data-i18n-live>回診</div><div class="task-sub" id="visitTaskSub" data-i18n="common.today" data-i18n-live>今天</div></div>
+          <span class="task-time coral" id="visitTaskTime" data-i18n="common.today" data-i18n-live>今天</span>
           <span class="task-check"><svg class="ic" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg></span>
         </div>
-        <!-- 行程卡（7/16 Edward）：揪一攤的約會/聚餐「當天」才出現在今天一起完成 -->
+        <!-- 行程卡（7/16 Edward）：揪一攤的約會/聚餐「當天」才出現在今天的計畫 -->
         <div class="task-item" data-task="event" id="eventTask" style="display:none">
           <span class="task-ico visit"><svg class="ic" viewBox="0 0 24 24"><path d="M9 20H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4"/><path d="M8 3v4M16 3v4M3 11h18"/><path d="M17.8 21.2c1.2-1.2 3.2-3 3.2-4.6a2 2 0 0 0-3.4-1.4l-.6.6-.6-.6a2 2 0 0 0-3.4 1.4c0 1.6 2 3.4 3.2 4.6l.8.8z"/></svg></span>
-          <div class="task-body"><div class="task-title" id="eventTaskTitle" data-i18n="schedule.title" data-i18n-live>行程</div><div class="task-sub" id="eventTaskSub" data-i18n="common.today">今天</div></div>
-          <span class="task-time coral" id="eventTaskTime" data-i18n="common.today">今天</span>
+          <div class="task-body"><div class="task-title" id="eventTaskTitle" data-i18n="schedule.title" data-i18n-live>行程</div><div class="task-sub" id="eventTaskSub" data-i18n="common.today" data-i18n-live>今天</div></div>
+          <span class="task-time coral" id="eventTaskTime" data-i18n="common.today" data-i18n-live>今天</span>
           <span class="task-check"><svg class="ic" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg></span>
         </div>
         <div class="task-item" data-task="walk">
@@ -175,18 +184,8 @@ setTimeout(function () {
           <span class="task-time coral" id="walkChip">隨時</span>
           <span class="task-check"><svg class="ic" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg></span>
         </div>
-        <div class="task-item" data-task="mood">
-          <span class="task-ico mood"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8.5 10h.01M15.5 10h.01M8.5 15s1.3 1.8 3.5 1.8 3.5-1.8 3.5-1.8"/></svg></span>
-          <div class="task-body"><div class="task-title" data-i18n="home.taskMoodTitle">心情筆記</div><div class="task-sub" id="moodTaskSub">記錄今天的心情</div></div>
-          <span class="task-time coral" id="moodTaskChip">隨時</span>
-          <span class="task-check"><svg class="ic" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg></span>
-        </div>
-        <div class="task-item" data-task="chat">
-          <span class="task-ico chat"><svg class="ic" viewBox="0 0 24 24"><path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8z"/></svg></span>
-          <div class="task-body"><div class="task-title" id="chatTaskTitle"></div><div class="task-sub" data-i18n="home.taskChatBody">說說今天的事</div></div>
-          <span class="task-time" data-i18n="home.taskAnytime">隨時</span>
-          <span class="task-check"><svg class="ic" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg></span>
-        </div>
+        <!-- 一件任務都沒有時才出現（不顯示 0／0、也不會被算成「全部完成」） -->
+        <div class="task-empty" id="taskEmpty" hidden><p class="task-empty-t" data-i18n="home.planEmptyTitle">今天沒有排定的事</p><p class="task-empty-b" data-i18n="home.planEmptyBody">設好用藥或看診，這裡就會幫你排好。</p></div>
       </div>
 
     </div>
@@ -216,40 +215,19 @@ setTimeout(function () {
     <div id="obsText" style="font-size:15px;line-height:1.75;color:rgba(255,255,255,.95)"><span data-i18n="status.todayDataHint">今天的數據會即時整理在這裡。 </span><span style="color:#8FD4CC;font-weight:700" data-i18n="demo.status.healthEmptyAction">接上 Apple 健康或跟我聊聊</span><span data-i18n="demo.status.healthEmptyTail">，我就開始幫你看著。</span></div>
   </div>
 
-  <!-- 心情紀錄（產品核心 · 互動 hero）-->
-  <div id="moodCheckinCard" style="position:relative;overflow:hidden;border-radius:22px;padding:18px;margin-bottom:16px;background:var(--mint2);border:1px solid var(--line)">
+  <!-- 心情回顧（過去 7 天／30 天才出現）。今天的心情卡 2026-12-19 搬到首頁（#homeMoodCard），
+       這裡只留回顧；#moodBody 只由 MM.renderMood 寫週／月的圖，不再跟「今天」那塊互相整段覆蓋。 -->
+  <div id="moodCheckinCard" hidden style="position:relative;overflow:hidden;border-radius:22px;padding:18px;margin-bottom:16px;background:var(--mint2);border:1px solid var(--line)">
     <div class="row" style="justify-content:space-between;margin-bottom:15px">
       <div style="display:flex;align-items:center;gap:8px">
         <svg width="19" height="19" viewBox="0 0 24 24" style="flex-shrink:0" fill="none" stroke="var(--teal-dd)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><path d="M8.5 14.5c1.2 1.5 5.8 1.5 7 0"/><circle cx="9" cy="10" r=".85" fill="var(--coral)" stroke="none"/><circle cx="15" cy="10" r=".85" fill="var(--coral)" stroke="none"/></svg>
         <div class="serif" style="font-size:20px;font-weight:700" data-i18n="status.moodMonitoring">心情紀錄</div>
       </div>
-      <!-- ⚠ 這三個（moodChip／moodLabel／moodNote）都不可以掛 data-i18n（Edward 2026-08-01 抓到）：
-           它們的文字由 decorate() 依「他今天記了什麼心情」算出來，翻譯走程式裡的 muneaUiT()。
-           掛了標籤之後，畫面上那個一直在巡邏的翻譯層（MutationObserver）會在卡片重畫時把它們
-           蓋回寫死的那一組——點「愉悅」上面永遠停在「平靜」，跟 8/1 早上蘋果健康那行是同一個病。 -->
-      <span class="chip" id="moodChip" style="background:#fff;color:var(--teal-dd)">過去7天 ↗ 平穩</span>
+      <!-- ⚠ #moodChip 不可以掛 data-i18n（Edward 2026-08-01 抓到）：它的字由分頁切換那段程式依「你正在看哪一段時間」寫，
+           掛了標籤會被畫面上巡邏的翻譯層（MutationObserver）蓋回寫死的那一組。 -->
+      <span class="chip" id="moodChip" style="background:#fff;color:var(--teal-dd)"></span>
     </div>
-    <div id="moodBody"><div class="row" style="gap:13px;margin-bottom:14px">
-      <div id="moodOrb" style="flex:0 0 52px;width:52px;height:52px;border-radius:50%;background:radial-gradient(circle at 35% 30%,rgba(255,255,255,.42),rgba(255,255,255,0) 62%),#236C66;box-shadow:0 8px 18px -6px rgba(35,108,102,.5)"></div>
-      <div style="flex:1">
-        <div style="display:flex;align-items:baseline;gap:7px"><span id="moodLabel" class="serif" style="font-size:22px;font-weight:900;color:#236C66">平靜</span><span id="moodPeriodLabel" style="font-size:11.5px;color:var(--muted)">今天</span></div>
-        <!-- 這一行說明的是「這張卡在做什麼」，主詞是卡、不是使用者。
-             原本寫「今天心情平穩，膝蓋的痠有記著」——主詞是「你」，
-             於是憑空替使用者記了一件他沒說過的事。
-             Edward 2026-08-01：可以有基本的介紹或敘述，但不要帶使用者狀態。
-             這句話不管他今天開心難過、記過幾次，永遠成立。
-             寧寧對他個人說的話，一律放上面那張「{她}的觀察」卡。 -->
-        <!-- 這行是「她對你剛選的心情的回應」。六句固定文案，點哪個心情出哪一句。
-             不經過 AI——這一格是點下去就要出現的即時回饋，不能等網路、也不能有一絲說錯的機會。
-             安全線：只回應他自己選的那件事，不加任何他沒說過的細節
-             （原本寫死成「膝蓋的痠有記著」，就是越過了這條線）。
-             會隨真實對話變化的敘述，放上面那張「{她}的觀察」卡。
-             高度固定，換心情時版面不會跳。 -->
-        <div id="moodNote" class="mood-note"></div>
-      </div>
-    </div>
-    <div style="font-size:11px;color:var(--muted);font-weight:700;margin-bottom:9px" data-i18n="status.recordMood">記錄當下的心情</div>
-    <div class="row" id="moodFaces" style="justify-content:space-between"><button class="moodface" data-i="0"><span class="fring" style="background:#F4B63A"><svg width="20" height="20" viewBox="0 0 24 24"><path d="M7.3 9.6c.5-1 1.9-1 2.4 0" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round"/><path d="M14.3 9.6c.5-1 1.9-1 2.4 0" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round"/><path d="M7.6 14.6Q12 19.6 16.4 14.6Z" fill="#fff" stroke="none"/></svg></span><span class="flab" style="color:var(--muted)" data-i18n="mood.happy">開心</span></button><button class="moodface" data-i="1"><span class="fring" style="background:#2FB7A8"><svg width="20" height="20" viewBox="0 0 24 24"><circle cx="8.6" cy="9.6" r="1.2" fill="#fff"/><circle cx="15.4" cy="9.6" r="1.2" fill="#fff"/><path d="M8.5 15.3c1 1.3 5.5 1.3 7 0" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg></span><span class="flab" style="color:var(--muted)" data-i18n="mood.pleasant">愉悅</span></button><button class="moodface" data-i="2"><span class="fring" style="background:#236C66"><svg width="20" height="20" viewBox="0 0 24 24"><circle cx="8.6" cy="10.4" r="1.2" fill="#fff"/><circle cx="15.4" cy="10.4" r="1.2" fill="#fff"/><path d="M9 15h6" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg></span><span class="flab" style="color:var(--muted)" data-i18n="mood.calm">平靜</span></button><button class="moodface" data-i="3"><span class="fring" style="background:#6D7F91"><svg width="20" height="20" viewBox="0 0 24 24"><circle cx="8.6" cy="10.4" r="1.2" fill="#fff"/><circle cx="15.4" cy="10.4" r="1.2" fill="#fff"/><path d="M8.5 16.4c1.5-1.1 4.5-1.1 6 0" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg></span><span class="flab" style="color:var(--muted)" data-i18n="mood.low">低落</span></button><button class="moodface" data-i="4"><span class="fring" style="background:#D98A32"><svg width="20" height="20" viewBox="0 0 24 24"><circle cx="8.6" cy="10.4" r="1.2" fill="#fff"/><circle cx="15.4" cy="10.4" r="1.2" fill="#fff"/><path d="M7.3 9.3q1-1 2.3-.3M14.4 9q1.3-.7 2.3.3" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/><circle cx="8.6" cy="11.8" r="1.1" fill="#fff"/><circle cx="15.4" cy="11.8" r="1.1" fill="#fff"/><ellipse cx="12" cy="16.2" rx="1.3" ry="1.7" fill="#fff"/></svg></span><span class="flab" style="color:var(--muted)" data-i18n="mood.anxious">焦慮</span></button><button class="moodface" data-i="5"><span class="fring" style="background:#E95B4F"><svg width="20" height="20" viewBox="0 0 24 24"><path d="M7.4 8.7 10.5 10.4M16.6 8.7 13.5 10.4" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/><circle cx="9" cy="12.2" r="1.1" fill="#fff"/><circle cx="15" cy="12.2" r="1.1" fill="#fff"/><path d="M8.4 16.8c1.6-1.9 4.6-1.9 6.2 0" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg></span><span class="flab" style="color:var(--muted)" data-i18n="mood.angry">生氣</span></button></div></div>
+    <div id="moodBody"></div>
   </div>
 
   <!-- 健康數據 -->
@@ -361,6 +339,12 @@ setTimeout(function () {
         </div>
         <!-- 空狀態＝真活動卡的插入錨點（renderActCard 靠它定位，別拆）；有卡時由 JS 隱藏 -->
         <div class="quest-empty" id="actEmpty"><span data-i18n="family.noActivities">還沒有進行中的活動</span><br><span data-i18n="activity.emptyHint">點上面「發起活動」，揪全家走走、猜謎、投票或聚餐</span></div>
+        <!-- 家人動態（2026-12-19 從首頁「幫你留意」搬來；蘋果審核要求的「移除這則／檢舉」跟著過來）。
+             沒有動態就整張收起來，不放示範句子。內容由 renderFamilyFeed() 寫，節點不掛 data-i18n。 -->
+        <div class="care-card fam-feed" id="famFeedCard" hidden>
+          <div class="care-head"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8z"/></svg><span data-i18n="home.care.familyFeedTitle">家人的動態</span></div>
+          <div class="care-body" id="famFeedBody"></div>
+        </div>
 
         <div class="sec-head"><div><h2 data-i18n="legacyUi.familyAllStatus">全家狀態</h2></div><button type="button" class="more" id="careWeekBtn"><span data-i18n="careWeek.openButton">本週摘要</span> ›</button></div>
         <div class="health-list" id="healthList">
@@ -1558,13 +1542,14 @@ setTimeout(function () {
   /* ===== Munea 情緒球引擎（Edward 7/7 拍板：主色A / 5秒可改 / 手動優先 / 空狀態） ===== */
   window.MM = (function(){
   window.MOOD_NOTE_KEYS = ['happy','pleasant','calm','low','anxious','angry'];
+  // 心情六色（2026-12-19 定稿圖）：c＝臉的顏色（首頁六張臉、狀態頁回顧的圓點、家人頁軌跡同一組），t＝同色系的淡色（選了以後漫到寧寧卡）。
   var MOODS=[
-    {k:'開心',c:'#F4B63A',label:function(){return window.muneaUiT('mood.happy','開心');},note:function(){return window.muneaUiT('mood.note.happy','今天特別開心，還主動說想出去走走。',{companion:window.muneaUiCompanionName()});}},
-    {k:'愉快',c:'#2FB7A8',label:function(){return window.muneaUiT('mood.pleasant','愉悅');},note:function(){return window.muneaUiT('mood.note.pleasant','心情很好，剛剛還哼了首歌呢。',{companion:window.muneaUiCompanionName()});}},
-    {k:'平靜',c:'#236C66',label:function(){return window.muneaUiT('mood.calm','平靜');},note:function(){return window.muneaUiT('mood.note.calm','今天心情平穩，膝蓋的痠有記著。',{companion:window.muneaUiCompanionName()});}},
-    {k:'低落',c:'#6D7F91',label:function(){return window.muneaUiT('mood.low','低落');},note:function(){return window.muneaUiT('mood.note.low','今天話比較少，我多陪你一點。',{companion:window.muneaUiCompanionName()});}},
-    {k:'焦慮',c:'#D98A32',label:function(){return window.muneaUiT('mood.anxious','焦慮');},note:function(){return window.muneaUiT('mood.note.anxious','今天心裡悶悶的，要不要跟{companion}說說？',{companion:window.muneaUiCompanionName()});}},
-    {k:'生氣',c:'#E95B4F',label:function(){return window.muneaUiT('mood.angry','生氣');},note:function(){return window.muneaUiT('mood.note.angry','好像有點不開心，深呼吸一下，{companion}在。',{companion:window.muneaUiCompanionName()});}}
+    {k:'開心',c:'#F6D95C',t:'#F8E9A8',label:function(){return window.muneaUiT('mood.happy','開心');},note:function(){return window.muneaUiT('mood.note.happy','今天特別開心，還主動說想出去走走。',{companion:window.muneaUiCompanionName()});}},
+    {k:'愉快',c:'#A6DDB3',t:'#CFEBD4',label:function(){return window.muneaUiT('mood.pleasant','愉悅');},note:function(){return window.muneaUiT('mood.note.pleasant','心情很好，剛剛還哼了首歌呢。',{companion:window.muneaUiCompanionName()});}},
+    {k:'平靜',c:'#A6C9F5',t:'#D0E1F8',label:function(){return window.muneaUiT('mood.calm','平靜');},note:function(){return window.muneaUiT('mood.note.calm','今天心情平穩，膝蓋的痠有記著。',{companion:window.muneaUiCompanionName()});}},
+    {k:'低落',c:'#A9B7C9',t:'#D5DCE5',label:function(){return window.muneaUiT('mood.low','低落');},note:function(){return window.muneaUiT('mood.note.low','今天話比較少，我多陪你一點。',{companion:window.muneaUiCompanionName()});}},
+    {k:'焦慮',c:'#F8C593',t:'#FADDBF',label:function(){return window.muneaUiT('mood.anxious','焦慮');},note:function(){return window.muneaUiT('mood.note.anxious','今天心裡悶悶的，要不要跟{companion}說說？',{companion:window.muneaUiCompanionName()});}},
+    {k:'生氣',c:'#F3A398',t:'#F7CBC4',label:function(){return window.muneaUiT('mood.angry','生氣');},note:function(){return window.muneaUiT('mood.note.angry','好像有點不開心，深呼吸一下，{companion}在。',{companion:window.muneaUiCompanionName()});}}
   ];
   function moodLabel(i){ return MOODS[i].label(); }
   // 每個心情備了四句，點一次隨機出一句——不重複「上一次出過的那句」，
@@ -1603,8 +1588,6 @@ setTimeout(function () {
   var LEVELS=[5,4,3,2,2,1];
   // 聊聊觀察的心情詞 → 情緒球六色（球顯示時對齊）
   var BMAP={'開心':0,'愉快':1,'愉悅':1,'平穩':2,'平靜':2,'疲累':3,'低落':3,'煩躁':4,'焦慮':4,'緊張':4,'生氣':5,'憤怒':5};
-  var EMPTY='#C6CBCD';
-  var SH='radial-gradient(circle at 35% 30%,rgba(255,255,255,.42),rgba(255,255,255,0) 62%),';
   var HOUR=3600000, GRACE=12000, PWIN=600000, PN=10, PCOOL=1800000, LOG='munea.moodLog';
   var spitTimes=[], lastPopup=0;
   // 後端英文 mood 詞 → 六色編號（後端 moodKey=0 曾被誤退成英文字，見 supabase_adapter wellbeing_row_to_signal）
@@ -1614,12 +1597,10 @@ setTimeout(function () {
   function load(){ try{ var a=JSON.parse(localStorage.getItem(LOG))||[]; var out=[]; for(var k=0;k<a.length;k++){ var x=a[k]; if(!x) continue; var ni=normMoodKey(x.i); if(ni==null) continue; x.i=ni; if(!x.src) x.src='self'; out.push(x); } return out; }catch(e){return [];} }
   function save(a){ try{localStorage.setItem(LOG,JSON.stringify(a));}catch(e){} }
   function entries(){ return load().sort(function(a,b){return a.t-b.t;}); }
-  function lastSelf(){ var e=entries(); for(var j=e.length-1;j>=0;j--){ if(e[j].src==='self') return e[j]; } return null; }
-  function currentEntry(){ var e=entries(); if(!e.length) return null; var now=Date.now(); for(var j=e.length-1;j>=0;j--){ if(e[j].src==='self' && now-e[j].t<HOUR) return e[j]; } return e[e.length-1]; }
+  function todaySelf(){ var e=entries(), today=keyOf(Date.now()); for(var j=e.length-1;j>=0;j--){ if(e[j].src==='self' && keyOf(e[j].t)===today) return e[j]; } return null; }
   function pad(n){ return (n<10?'0':'')+n; }
   function keyOf(t){ var d=new Date(t); return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate(); }
   function hourKey(t){ var d=new Date(t); return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()+'-'+d.getHours(); }
-  function state(){ return entries().length? 'active' : 'empty'; }
   function record(i){ var e=load(); var nowH=hourKey(Date.now()), idx=-1; for(var j=e.length-1;j>=0;j--){ if(e[j].src==='self' && hourKey(e[j].t)===nowH){ idx=j; break; } } if(idx>=0){ e[idx].i=i; e[idx].t=Date.now(); } else { e.push({t:Date.now(),i:i,src:'self'}); } save(e); postLog(i); }
   function hasSelfReportToday(){ var today=keyOf(Date.now()); return entries().some(function(x){ return x.src==='self' && keyOf(x.t)===today; }); }
   // 規則④：當天主色 = 出現最多；平手取最近（自我回報優先）
@@ -1637,7 +1618,7 @@ setTimeout(function () {
       if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',go,{once:true}); else setTimeout(go,0);
     });
   }
-  function postLog(i){ _logMood=i; if(_logTimer) clearTimeout(_logTimer); _logTimer=setTimeout(function(){ var mi=_logMood; var body={mood:MOODS[mi].k,moodKey:mi,level:LEVELS[mi],moodColor:{colorKey:'orb'+mi,bg:MOODS[mi].c,fg:'#fff'}}; try{ viaApp('__muneaPostMood',body); }catch(e){} },2500); }
+  function postLog(i){ _logMood=i; if(_logTimer) clearTimeout(_logTimer); _logTimer=setTimeout(function(){ var mi=_logMood; var body={mood:MOODS[mi].k,moodKey:mi,level:LEVELS[mi],moodColor:{colorKey:'orb'+mi,bg:MOODS[mi].c,fg:'#17171A'}}; try{ viaApp('__muneaPostMood',body); }catch(e){} },2500); }
   function pull(){
     var localSelf=load().filter(function(x){return x.src==='self' && Date.now()-x.t<300000;});
     var request=viaApp('__muneaPullMood',{limit:400});
@@ -1651,52 +1632,94 @@ setTimeout(function () {
       }).catch(function(){ /* 離線：沿用本機快取 */ });
   }
 
-  function wobble(orb){ orb.animate([{transform:'scale(1,1)'},{transform:'scale(1.16,.84)',offset:.2},{transform:'scale(.88,1.14)',offset:.42},{transform:'scale(1.07,.94)',offset:.64},{transform:'scale(.97,1.03)',offset:.83},{transform:'scale(1,1)'}],{duration:820,easing:'cubic-bezier(.34,1.56,.64,1)'}); }
-  function flash(orb,color){ var g=document.createElement('span'); g.style.cssText='position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle at 50% 40%,'+color+',transparent 68%);opacity:0;pointer-events:none'; orb.style.position='relative'; orb.style.overflow='hidden'; orb.appendChild(g); g.animate([{opacity:0},{opacity:.8,offset:.35},{opacity:0}],{duration:760,easing:'ease-out'}).onfinish=function(){g.remove();}; }
-  function shake(orb){ orb.animate([{transform:'translateX(0)'},{transform:'translateX(-5px)'},{transform:'translateX(5px)'},{transform:'translateX(-3px)'},{transform:'translateX(0)'}],{duration:380,easing:'ease-in-out'}); }
-  function markFaces(i){ var faces=[].slice.call(document.querySelectorAll('#moodFaces .moodface')); faces.forEach(function(ff,j){ var ring=ff.querySelector('.fring'),lab=ff.querySelector('.flab'); ring.style.boxShadow=(j===i)?'0 0 0 3px #fff,0 0 0 5px '+MOODS[j].c:'none'; lab.style.color=(j===i)?MOODS[j].c:'var(--muted)'; }); }
-  function eatBall(f,i,wasEmpty){ var orb=document.getElementById('moodOrb'); if(!orb) return; var fr=f.querySelector('.fring').getBoundingClientRect(), orbR=orb.getBoundingClientRect(), sz=22; var ball=document.createElement('span'); ball.style.cssText='position:fixed;z-index:9999;width:'+sz+'px;height:'+sz+'px;border-radius:50%;pointer-events:none;background:'+SH+MOODS[i].c+';box-shadow:0 6px 14px -4px '+MOODS[i].c+';left:'+(fr.left+fr.width/2-sz/2)+'px;top:'+(fr.top+fr.height/2-sz/2)+'px;transition:transform .55s cubic-bezier(.5,0,.4,1),opacity .22s ease .38s'; document.body.appendChild(ball); var dx=(orbR.left+orbR.width/2)-(fr.left+fr.width/2), dy=(orbR.top+orbR.height/2)-(fr.top+fr.height/2); requestAnimationFrame(function(){ ball.style.transform='translate('+dx+'px,'+dy+'px) scale(.35)'; ball.style.opacity='0'; }); setTimeout(function(){ ball.remove(); flash(orb,MOODS[i].c); if(wasEmpty){ setTimeout(function(){ flash(orb,MOODS[i].c); },240); } },560); }
-  function spitBall(f,i){ var orb=document.getElementById('moodOrb'); if(!orb) return; var fr=f.querySelector('.fring').getBoundingClientRect(), orbR=orb.getBoundingClientRect(), sz=20; var ball=document.createElement('span'); var dx=(orbR.left+orbR.width/2)-(fr.left+fr.width/2), dy=(orbR.top+orbR.height/2)-(fr.top+fr.height/2); ball.style.cssText='position:fixed;z-index:9999;width:'+sz+'px;height:'+sz+'px;border-radius:50%;pointer-events:none;background:'+SH+MOODS[i].c+';left:'+(fr.left+fr.width/2-sz/2)+'px;top:'+(fr.top+fr.height/2-sz/2)+'px;transition:transform .3s cubic-bezier(.5,0,.5,1)'; document.body.appendChild(ball); requestAnimationFrame(function(){ ball.style.transform='translate('+(dx*0.68)+'px,'+(dy*0.68)+'px) scale(.85)'; }); setTimeout(function(){ shake(orb); ball.style.transition='transform .55s cubic-bezier(.3,1.25,.5,1),opacity .45s ease .28s'; ball.style.transform='translate('+(dx*0.68+(i%2?46:-46))+'px,'+(dy*0.68-64)+'px) scale(.5)'; ball.style.opacity='0'; },300); setTimeout(function(){ ball.remove(); },940); registerSpit(); }
+  // ===== 首頁心情卡的演出（2026-12-19 新設計；原本的「情緒球吃一口／吐一顆」已退場）=====
+  // 點一張臉：那張臉演一小段（每個心情不一樣）、一顆心情色的小球飛到寧寧的頭像，接著 app.js 讓寧寧卡回一句話、心情色從她身上漫開。
+  // 全部平塗（不用漸層、陰影）。系統設了「減少動態效果」就不演、不飛，直接選中。寧寧的頭像本身不動（12/19：她固定在同一個位置）。
+  var FLY=560;
+  function still(){ try{ return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); }catch(e){ return false; } }
+  var SEG={out:'cubic-bezier(.2,.8,.4,1)','in':'cubic-bezier(.6,0,.9,.4)'};
+  function T(el,tr,d){ if(!el||!el.animate) return; el.animate(tr.map(function(x){ return {transform:x[0],offset:x[1],easing:SEG[x[2]]||'cubic-bezier(.4,0,.6,1)'}; }),{duration:d,easing:'linear'}); }
+  // 小零件：從臉的中心冒出來的純色小東西（彩點、愛心、水波、眼淚、汗、青筋），演完自己消失
+  function bit(f,css,html,frames,d,delay){ var r=f.querySelector('.fring'), s=document.createElement('i'); s.setAttribute('aria-hidden','true'); s.style.cssText='position:absolute;left:50%;top:'+(r?r.offsetTop+r.offsetHeight/2:22)+'px;pointer-events:none;z-index:3;display:block;opacity:0;'+css; if(html) s.innerHTML=html; f.appendChild(s); var an=s.animate(frames,{duration:d,delay:delay||0,easing:'cubic-bezier(.2,.7,.3,1)',fill:'forwards'}); an.onfinish=function(){ s.remove(); }; }
+  var C='translate(-50%,-50%) ';
+  var HEART='<svg viewBox="0 0 24 24" width="13" height="13"><path d="M12 20.5C5.5 15.6 3 12.4 3 9a4.6 4.6 0 0 1 9-1.6A4.6 4.6 0 0 1 21 9c0 3.4-2.5 6.6-9 11.5z" fill="#F08C7E"/></svg>';
+  var VEIN='<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="#E5584A" stroke-width="3" stroke-linecap="round"><path d="M9 3c0 4-2 6-6 6"/><path d="M15 3c0 4 2 6 6 6"/><path d="M9 21c0-4-2-6-6-6"/><path d="M15 21c0-4 2-6 6-6"/></svg>';
+  var DROP='width:7px;height:10px;border-radius:50% 50% 50% 50% / 64% 64% 36% 36%;';
+  var ACTS=[
+    function(f,b,g){   // 開心：跳三下、嘴巴張大、彩點噴出來
+      T(b,[['translateY(0) scale(1,1)',0,'out'],['translateY(-9px) scale(.95,1.06)',.13,'in'],['translateY(0) scale(1.12,.88)',.26,'out'],['translateY(-8px) scale(.96,1.05)',.4,'in'],['translateY(0) scale(1.1,.9)',.54,'out'],['translateY(-5px) scale(.98,1.03)',.67,'in'],['translateY(0) scale(1.05,.95)',.8],['translateY(0) scale(1,1)',1]],1700);
+      T(g,[['rotate(0)',0],['rotate(-14deg)',.15],['rotate(14deg)',.4],['rotate(-10deg)',.65],['rotate(0)',1]],1700);
+      T(g.querySelector('.mouth'),[['scale(1)',0],['scale(1.25,1.4)',.2],['scale(1)',.35],['scale(1.25,1.4)',.5],['scale(1)',.7],['scale(1)',1]],1700);
+      for(var k=0;k<10;k++){ var ang=-Math.PI*(.08+.84*k/9), dist=30+(k%3)*9, x=Math.cos(ang)*dist, y=Math.sin(ang)*dist, bar=k%2;
+        bit(f,'width:'+(bar?4:7)+'px;height:'+(bar?10:7)+'px;border-radius:'+(bar?'2px':'50%')+';background:'+MOODS[k%6].c+';','',[{transform:C+'translate(0,0) scale(.3) rotate(0)',opacity:1},{transform:C+'translate('+x+'px,'+y+'px) scale(1) rotate('+(k*70)+'deg)',opacity:1,offset:.55},{transform:C+'translate('+(x*1.15)+'px,'+(y+16)+'px) scale(.8) rotate('+(k*110)+'deg)',opacity:0}],950,120+(k%4)*45); }
+    },
+    function(f,b,g){   // 愉快：左右搖、眨一隻眼、冒兩顆愛心
+      T(b,[['rotate(0)',0],['rotate(-18deg)',.16],['rotate(16deg)',.38],['rotate(-12deg)',.6],['rotate(8deg)',.8],['rotate(0)',1]],1600);
+      var eyes=g.querySelectorAll('.eye'); T(eyes[1],[['scaleY(1)',0],['scaleY(1)',.25],['scaleY(.1)',.34],['scaleY(.1)',.52],['scaleY(1)',.62],['scaleY(1)',1]],1600);
+      T(g.querySelector('.mouth'),[['scale(1)',0],['scale(1.18)',.4],['scale(1)',1]],1600);
+      [[-17,0],[18,260]].forEach(function(h){ bit(f,'',HEART,[{transform:C+'translate('+(h[0]*.5)+'px,-12px) scale(.2)',opacity:0},{transform:C+'translate('+h[0]+'px,-30px) scale(1.15)',opacity:1,offset:.35},{transform:C+'translate('+(h[0]*1.25)+'px,-48px) scale(.9)',opacity:0}],1150,200+h[1]); });
+    },
+    function(f,b,g){   // 平靜：深呼吸兩次、盪出兩圈水波
+      T(b,[['scale(1)',0],['scale(1.16)',.25],['scale(1)',.5],['scale(1.12)',.75],['scale(1)',1]],2200);
+      T(g,[['translateY(0)',0],['translateY(-1.5px)',.25],['translateY(0)',.5],['translateY(-1.5px)',.75],['translateY(0)',1]],2200);
+      var w=b.offsetWidth;
+      [0,520].forEach(function(dl){ bit(f,'width:'+w+'px;height:'+w+'px;border-radius:50%;border:2.5px solid '+MOODS[2].c+';box-sizing:border-box;z-index:0;','',[{transform:C+'scale(1)',opacity:.95},{transform:C+'scale(2)',opacity:0}],1250,dl); });
+    },
+    function(f,b,g){   // 低落：垂頭、嘴角更垮、掉兩滴淚
+      T(b,[['translateY(0) rotate(0)',0],['translateY(7px) rotate(-13deg)',.22],['translateY(7px) rotate(-13deg)',.78],['translateY(0) rotate(0)',1]],2000);
+      T(g,[['translateY(0)',0],['translateY(2.5px)',.22],['translateY(2.5px)',.78],['translateY(0)',1]],2000);
+      T(g.querySelector('.mouth'),[['scale(1)',0],['scale(1.12,1.35)',.25],['scale(1.12,1.35)',.78],['scale(1)',1]],2000);
+      [[-8,380],[5,980]].forEach(function(d){ bit(f,DROP+'background:#7DB0F0;','',[{transform:C+'translate('+d[0]+'px,2px) scale(.3)',opacity:0},{transform:C+'translate('+d[0]+'px,8px) scale(1)',opacity:1,offset:.25},{transform:C+'translate('+(d[0]-2)+'px,34px) scale(1,1.25)',opacity:0}],820,d[1]); });
+    },
+    function(f,b,g){   // 焦慮：發抖、眼珠左右亂飄、冒兩滴汗
+      var sh=[], n=16; for(var k=0;k<=n;k++) sh.push(['translateX('+(k===0||k===n?0:(k%2?-3:3)*(1-k/n*.4))+'px)',k/n]);
+      T(b,sh,1700);
+      T(g.querySelector('.pupils'),[['translateX(0)',0],['translateX(-1.4px)',.14],['translateX(1.4px)',.3],['translateX(-1.4px)',.46],['translateX(1.4px)',.62],['translateX(-1px)',.78],['translateX(0)',1]],1700);
+      T(g.querySelector('.mouth'),[['scaleX(1)',0],['scaleX(.82)',.25],['scaleX(1.05)',.5],['scaleX(.85)',.75],['scaleX(1)',1]],1700);
+      [[17,150],[-18,700]].forEach(function(d){ bit(f,DROP+'background:'+MOODS[2].c+';','',[{transform:C+'translate('+d[0]+'px,-17px) scale(.3)',opacity:0},{transform:C+'translate('+d[0]+'px,-13px) scale(1)',opacity:1,offset:.25},{transform:C+'translate('+d[0]+'px,5px) scale(1,1.2)',opacity:0}],800,d[1]); });
+    },
+    function(f,b,g){   // 生氣：鼓起來猛搖、眉毛壓下來、冒青筋
+      T(b,[['scale(1) translateX(0)',0],['scale(1.24) translateX(0)',.14],['scale(1.24) translateX(-5px)',.24],['scale(1.24) translateX(5px)',.34],['scale(1.24) translateX(-5px)',.44],['scale(1.24) translateX(5px)',.54],['scale(1.24) translateX(-4px)',.64],['scale(1.16) translateX(3px)',.78],['scale(1) translateX(0)',1]],1700);
+      T(g.querySelector('.brows'),[['translateY(0)',0],['translateY(1.6px)',.14],['translateY(1.6px)',.78],['translateY(0)',1]],1700);
+      T(g.querySelector('.mouth'),[['scale(1)',0],['scale(.8,1.3)',.14],['scale(.8,1.3)',.78],['scale(1)',1]],1700);
+      bit(f,'',VEIN,[{transform:C+'translate(20px,-20px) scale(0) rotate(0)',opacity:0},{transform:C+'translate(20px,-20px) scale(1.35) rotate(10deg)',opacity:1,offset:.18},{transform:C+'translate(20px,-20px) scale(.95) rotate(0)',opacity:1,offset:.34},{transform:C+'translate(20px,-20px) scale(1.3) rotate(10deg)',opacity:1,offset:.5},{transform:C+'translate(20px,-20px) scale(1) rotate(0)',opacity:1,offset:.8},{transform:C+'translate(20px,-20px) scale(.4)',opacity:0}],1500,120);
+    }
+  ];
+  function act(f,i){ var b=f.querySelector('.fring'), g=b&&b.querySelector('svg'); if(!g||!b.animate) return; (ACTS[i]||ACTS[1])(f,b,g); }
+  function flyBall(f,i){ var av=document.querySelector('#butlerCard .bc-avatar'), ring=f.querySelector('.fring'); if(!av||!ring||!ring.animate) return; var fr=ring.getBoundingClientRect(), ar=av.getBoundingClientRect(), sz=16; var ball=document.createElement('i'); ball.setAttribute('aria-hidden','true'); ball.style.cssText='position:fixed;z-index:9999;width:'+sz+'px;height:'+sz+'px;border-radius:50%;pointer-events:none;background:'+MOODS[i].c+';left:'+(fr.left+fr.width/2-sz/2)+'px;top:'+(fr.top+fr.height/2-sz/2)+'px'; document.body.appendChild(ball); var dx=(ar.left+ar.width/2)-(fr.left+fr.width/2), dy=(ar.top+ar.height/2)-(fr.top+fr.height/2); var an=ball.animate([{transform:'translate(0,0) scale(1)',opacity:1},{transform:'translate('+(dx*.5)+'px,'+(dy*.5-26)+'px) scale(1.2)',opacity:1,offset:.5},{transform:'translate('+dx+'px,'+dy+'px) scale(.5)',opacity:.9}],{duration:FLY,easing:'cubic-bezier(.4,0,.3,1)',fill:'forwards'}); an.onfinish=function(){ ball.remove(); }; }
+  // 選中的那張臉：加 .on（樣式把它放大一號）＋ aria-pressed；其他五張照舊。
+  function markFaces(i){ [].slice.call(document.querySelectorAll('#moodFaces .moodface')).forEach(function(ff,j){ var on=(j===i); ff.classList.toggle('on',on); ff.setAttribute('aria-pressed',on?'true':'false'); }); }
   function registerSpit(){ var now=Date.now(); spitTimes.push(now); spitTimes=spitTimes.filter(function(t){return now-t<PWIN;}); if(spitTimes.length>=PN && now-lastPopup>PCOOL){ lastPopup=now; spitTimes=[]; showPopup(); } }
-  function showPopup(){ if(document.getElementById('mm-popup')) return; var m=document.createElement('div'); m.id='mm-popup'; m.style.cssText='position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;background:rgba(30,26,22,.42);backdrop-filter:blur(2px);animation:mmFade .2s ease'; m.innerHTML='<div style="width:min(300px,82vw);background:var(--surface,#fff);border-radius:22px;padding:24px 20px 20px;text-align:center;box-shadow:0 22px 54px -12px rgba(0,0,0,.45)"><div style="width:58px;height:58px;border-radius:50%;margin:0 auto 14px;background:'+SH+'#236C66;box-shadow:0 8px 18px -7px rgba(35,108,102,.5)"></div><div style="font-family:var(--sans,\'Noto Sans TC\',sans-serif);font-weight:700;font-size:20px;color:var(--ink,#3A352E);margin-bottom:9px">'+window.muneaUiT('mood.limitTitle','我知道你現在心情很滿')+'</div><div style="font-size:13.5px;line-height:1.75;color:var(--ink2,#5A5349);margin-bottom:18px">'+window.muneaUiT('mood.limitBody','記一顆就好——記太多反而看不出真正的你。想抒發的話，隨時跟我聊聊都可以。')+'</div><button id="mm-popok" style="width:100%;border:none;background:var(--teal,#3AA8A0);color:#fff;font-weight:700;font-size:15px;padding:13px;border-radius:14px;cursor:pointer">'+window.muneaUiT('common.gotIt','好，我知道了')+'</button></div>'; document.body.appendChild(m); m.addEventListener('click',function(e){ if(e.target===m||e.target.id==='mm-popok') m.remove(); }); }
+  function showPopup(){ if(document.getElementById('mm-popup')) return; var m=document.createElement('div'); m.id='mm-popup'; m.style.cssText='position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;background:rgba(23,23,26,.42);animation:mmFade .2s ease'; m.innerHTML='<div style="width:min(300px,82vw);background:var(--card,#fff);border-radius:28px;padding:24px;text-align:center"><div style="font-weight:700;font-size:18px;line-height:26px;color:var(--ink-1,#17171A);margin-bottom:12px">'+window.muneaUiT('mood.limitTitle','我知道你現在心情很滿')+'</div><div style="font-size:16px;line-height:24px;color:var(--ink-2,#4F4B57);margin-bottom:20px">'+window.muneaUiT('mood.limitBody','記一顆就好——記太多反而看不出真正的你。想抒發的話，隨時跟我聊聊都可以。')+'</div><button id="mm-popok" style="width:100%;border:none;background:var(--ink-1,#17171A);color:#fff;font-weight:700;font-size:17px;min-height:48px;border-radius:999px;cursor:pointer">'+window.muneaUiT('common.gotIt','好，我知道了')+'</button></div>'; document.body.appendChild(m); m.addEventListener('click',function(e){ if(e.target===m||e.target.id==='mm-popok') m.remove(); }); }
 
-  function quickSquish(orb){ if(!orb) return; orb.animate([{transform:'scale(1)'},{transform:'scale(.9)',offset:.3},{transform:'scale(1.07)',offset:.62},{transform:'scale(1)'}],{duration:280,easing:'cubic-bezier(.34,1.5,.5,1)'}); }
   var burstTimes=[], lastNote=0;
   function registerBurst(){ var now=Date.now(); burstTimes.push(now); burstTimes=burstTimes.filter(function(t){return now-t<15000;}); if(burstTimes.length>=12 && now-lastNote>60000){ lastNote=now; burstTimes=[]; gentleNote(); } }
-  function gentleNote(){ var n=document.createElement('div'); n.style.cssText='position:fixed;left:50%;bottom:118px;transform:translateX(-50%) translateY(8px);z-index:9998;background:rgba(54,66,62,.94);color:#fff;font-size:13px;font-weight:600;padding:10px 16px;border-radius:999px;box-shadow:0 12px 28px -8px rgba(0,0,0,.42);opacity:0;transition:opacity .4s ease,transform .4s ease;pointer-events:none'; n.textContent=window.muneaUiT('mood.gentleNudge','有好多感覺呢，我都在 · 想聊聊嗎'); document.body.appendChild(n); requestAnimationFrame(function(){ n.style.opacity='1'; n.style.transform='translateX(-50%) translateY(0)'; }); setTimeout(function(){ n.style.opacity='0'; n.style.transform='translateX(-50%) translateY(8px)'; setTimeout(function(){ n.remove(); },450); },2800); }
+  function gentleNote(){ var n=document.createElement('div'); n.style.cssText='position:fixed;left:50%;bottom:118px;transform:translateX(-50%) translateY(8px);z-index:9998;background:var(--ink-1,#17171A);color:#fff;font-size:16px;font-weight:500;padding:12px 20px;border-radius:999px;opacity:0;transition:opacity .4s ease,transform .4s ease;pointer-events:none'; n.textContent=window.muneaUiT('mood.gentleNudge','有好多感覺呢，我都在 · 想聊聊嗎'); document.body.appendChild(n); requestAnimationFrame(function(){ n.style.opacity='1'; n.style.transform='translateX(-50%) translateY(0)'; }); setTimeout(function(){ n.style.opacity='0'; n.style.transform='translateX(-50%) translateY(8px)'; setTimeout(function(){ n.remove(); },450); },2800); }
   var _tapTimes=[];
   function bindFaces(){
-    var orb=document.getElementById('moodOrb');
-    if(orb && !orb._mmClick){ orb._mmClick=1; orb.style.cursor='pointer'; orb.addEventListener('click',function(){ wobble(orb); }); }   // 點球本身＝橡膠彈一下
-    var faces=[].slice.call(document.querySelectorAll('#moodFaces .moodface'));
-    faces.forEach(function(f){ f.onclick=function(){
-      var i=+f.getAttribute('data-i'); var o=document.getElementById('moodOrb');
+    [].slice.call(document.querySelectorAll('#moodFaces .moodface')).forEach(function(f){ f.onclick=function(){
+      var i=+f.getAttribute('data-i');
       var now=Date.now(); _tapTimes.push(now); _tapTimes=_tapTimes.filter(function(t){return now-t<1600;});
-      quickSquish(o);                                          // 按下：立刻縮一下
-      var wasEmpty=(state()==='empty'); record(i); eatBall(f,i,wasEmpty);
-      setTimeout(function(){ wobble(o); }, 520);               // 球進肚：橡膠氣球彈一下
-      if(_tapTimes.length>=3){ setTimeout(function(){ spitBall(f,i); }, 720); }   // 連點吃太多：吐一顆出來
-      _noteShown=null; decorate(); registerBurst();
-      if(typeof window.__muneaMoodRecorded==='function') window.__muneaMoodRecorded(MOODS[i]);
+      record(i); _noteShown=null; decorate(); registerBurst();
+      var quiet=still(); if(!quiet){ act(f,i); flyBall(f,i); }
+      if(_tapTimes.length>=3) registerSpit();   // 連點太多次：照舊累計，十分鐘內滿十次才溫和提醒一次
+      // 她的回話（六個心情各自既有的那幾句）交給 app.js 寫進寧寧卡；delay＝小球飛到她那裡要多久
+      if(typeof window.__muneaMoodRecorded==='function') window.__muneaMoodRecorded(MOODS[i],{i:i,note:stickyMoodNote(i),delay:quiet?0:FLY});
     }; });
   }
-  function decorate(){ var orb=document.getElementById('moodOrb'), label=document.getElementById('moodLabel'), note=document.getElementById('moodNote'), chip=document.getElementById('moodChip'); if(!orb||!label) return;
-    /* 這兩行的字是這支程式現算的（你剛點的心情），不是固定字串。
-       原本它們在 index.html 上掛著 data-i18n，翻譯層每次重掃就把算好的字蓋回範例值「平靜」——
-       使用者點任何一張臉，上面永遠顯示平靜，看起來像壞掉（Edward 2026-08-01 在日文版點出）。
-       跟同日蘋果健康那個「畫面在說假話」是同一個病：程式算出來的文字不能同時掛翻譯標籤。
-       第一次進來就把標籤拔掉，之後這兩行只由這裡寫。 */
-    if(label.hasAttribute('data-i18n')) label.removeAttribute('data-i18n');
-    if(note && note.hasAttribute('data-i18n')) note.removeAttribute('data-i18n'); var cur=currentEntry(), i=cur?cur.i:null, st=state(); if(i!=null&&!MOODS[i]) i=null; /* 防呆：怪編號一律當「還沒記錄」、絕不讓卡片死 */ orb.style.background=SH+(i==null?EMPTY:MOODS[i].c); orb.style.boxShadow=(i==null)?'0 8px 18px -8px rgba(0,0,0,.14)':'0 8px 18px -7px rgba(0,0,0,.28)'; orb.style.animation='orbJelly 5s ease-in-out infinite'; if(i==null){ label.textContent=window.muneaUiT('mood.notRecorded','還沒記錄'); label.style.color='#8A9297'; if(note) note.textContent=window.muneaUiT('mood.emptyPrompt','點下面的表情，餵情緒球第一口'); } else { label.textContent=moodLabel(i); label.style.color=MOODS[i].c; if(note) note.textContent=stickyMoodNote(i); } var sub=label.nextElementSibling; if(sub){ if(st==='empty') sub.textContent=''; else if(cur&&cur.src==='obs') sub.textContent=window.muneaUiT('mood.observedFromChat','{companion}從聊天感覺到的',{companion:window.muneaUiCompanionName()}); else sub.textContent=window.muneaUiT('status.today','今天'); } markFaces((cur&&cur.src==='self')?i:null); if(chip) { /* 這顆標籤只顯示「你正在看哪一段時間」（今天／7 天／30 天），由分頁切換那段程式管。
-       原本這裡會把它改寫成「還沒記錄」或「今天」，造成兩個問題（Edward 2026-08-01 抓到）：
-       ① 還沒記錄時，標籤和大字都寫「還沒記錄」——同一句話印兩次
-       ② 切到「7 天」時被蓋回「今天」——看的是七天、標籤卻說今天，等於標錯
-       有沒有記錄由中間那行大字負責講，這裡不重複。 */ } }
+  // 首頁六張臉的選中狀態：只有他「今天自己點的」才標；寧寧從聊天感覺到的（src:'obs'）不替他選，昨天點的也不算今天。
+  function decorate(){ var cur=todaySelf(), i=cur?cur.i:null; if(i!=null&&!MOODS[i]) i=null; /* 防呆：怪編號一律當「還沒記錄」、絕不讓卡片死 */ markFaces(i); }
   function weekHTML(){ var days=[],filled=0; for(var off=6;off>=0;off--){ var d=new Date(); d.setDate(d.getDate()-off); var i=dominant(d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()); if(i!=null) filled++; days.push({lab:weekdayLabel(d),i:i}); } var dots=days.map(function(x){ var col=(x.i==null)?'transparent':MOODS[x.i].c; var bd=(x.i==null)?'2px dashed #D2CCBE':'none'; return '<div style="text-align:center;flex:1"><div style="width:28px;height:28px;border-radius:50%;margin:0 auto;background:'+col+';border:'+bd+'"></div><div style="font-size:10px;color:var(--muted);margin-top:6px;font-weight:700">'+x.lab+'</div></div>'; }).join(''); var cap=filled?window.muneaUiT('mood.weekRecorded','這週記了 {days} 天的心情，繼續保持。',{days:filled}):window.muneaUiT('mood.weekEmpty','每天記一點，這裡會慢慢長出你的心情軌跡。'); return '<div style="display:flex;justify-content:space-between;margin-bottom:12px">'+dots+'</div><div style="font-size:12.5px;color:var(--ink2);line-height:1.6">'+cap+'</div>'; }
   function monthHTML(){ var cells=[],filled=0; for(var off=29;off>=0;off--){ var d=new Date(); d.setDate(d.getDate()-off); var i=dominant(d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()); if(i!=null) filled++; cells.push(i); } var grid=cells.map(function(i){ var col=(i==null)?'transparent':MOODS[i].c; var bd=(i==null)?'1.5px dashed #DAD4C6':'none'; return '<div style="height:22px;border-radius:5px;background:'+col+';border:'+bd+'"></div>'; }).join(''); var cap=filled?window.muneaUiT('mood.monthRecorded','這個月記了 {days} 天，心情地圖正在長出來。',{days:filled}):window.muneaUiT('mood.monthEmpty','每天記一點，一個月後這裡就是你的心情地圖。'); return '<div style="display:grid;grid-template-columns:repeat(10,1fr);gap:5px;margin-bottom:12px">'+grid+'</div><div style="font-size:12.5px;color:var(--ink2);line-height:1.6">'+cap+'</div>'; }
-  function renderMood(mood){ var body=document.getElementById('moodBody'), chip=document.getElementById('moodChip'); if(!body) return; function paint(){ var b=document.getElementById('moodBody'); if(!b) return; if(mood==='today'){ if(window.__todayMoodHTML) b.innerHTML=window.__todayMoodHTML; decorate(); bindFaces(); } else if(mood==='week'){ b.innerHTML=weekHTML(); var c=document.getElementById('moodChip'); if(c) c.textContent=window.muneaUiT('status.past7Days','過去 7 天'); } else { b.innerHTML=monthHTML(); var c2=document.getElementById('moodChip'); if(c2) c2.textContent=window.muneaUiT('status.past30Days','過去 30 天'); } } paint(); pull().then(function(){ paint(); }); }
+  // 狀態頁只畫回顧：過去 7 天／30 天才有這張卡，「今天」那一期整張收起來——今天的心情在首頁（#homeMoodCard）。
+  // 兩邊各有自己的節點：#moodBody 只由這裡寫週／月的圖；首頁六張臉是畫面檔裡固定的節點，只切換選中狀態（decorate）。
+  // 以前兩種內容共用 #moodBody、切期間時整段互相覆蓋，表情的點擊也得每次重綁。右上角標籤（#moodChip）仍由分頁切換那段程式寫。
+  var _mode='today';
+  function paintMood(){ decorate(); var card=document.getElementById('moodCheckinCard'), body=document.getElementById('moodBody'); if(!card||!body) return; var review=(_mode==='week'||_mode==='month'); body.innerHTML=(_mode==='week')?weekHTML():(_mode==='month')?monthHTML():''; card.hidden=!review; }
+  function renderMood(mood){ _mode=mood; paintMood(); pull().then(function(){ paintMood(); }); }
   function currentMood(){ try{ var i=dominant(keyOf(Date.now())); return (i==null)?'':((MOODS[i]&&MOODS[i].k)||''); }catch(e){ return ''; } }
-  return { renderMood:renderMood, pull:pull, MOODS:MOODS, currentMood:currentMood, hasSelfReportToday:hasSelfReportToday };
+  bindFaces(); decorate();
+  return { renderMood:renderMood, pull:pull, MOODS:MOODS, currentMood:currentMood, hasSelfReportToday:hasSelfReportToday, refreshHome:decorate };
 })();
 </script>
 
@@ -1786,8 +1809,6 @@ window.MMDEV = function(){
 
 <script>
 (function(){
-  var todayMoodHTML = document.getElementById('moodBody').innerHTML;
-  window.__todayMoodHTML = todayMoodHTML;
   var currentPeriod='today';
 
   // （7/9 正式化：示範心情週/月區塊已拆——真版在 MM.renderMood）
@@ -1993,7 +2014,6 @@ window.MMDEV = function(){
     if(pt.hasAttribute('data-i18n')) pt.removeAttribute('data-i18n');
     pt.textContent=d.title;
     document.getElementById('moodChip').textContent=d.moodChip;
-    var body=document.getElementById('moodBody');
     window.MM.renderMood(d.mood);
     var showVitals = period==='today';
     document.getElementById('vitalsRow').style.display = showVitals?'flex':'none';
