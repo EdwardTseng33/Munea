@@ -1847,6 +1847,7 @@
   "careWeek.noCallsAtAll": "この期間の通話記録はありません（{limit}日でお知らせする設定）。",
   "careWeek.urgentConcern": "今週の通話で、すぐに気にかけてほしい話が{count}回ありました。",
   "careWeek.suggestCall": "電話で様子を聞いてみてください。これは観察で、診断ではありません。",
+  "careWeek.suggestCompare": "電話で様子を聞いてみてください。ご本人のふだんとの比較で、評価基準との比較ではありません。",
   "careWeek.suggestReach": "無事かどうか、電話がつながるかを確かめてください。",
   "careWeek.suggestCheck": "今すぐ電話して、様子を聞いてください。",
   "careWeek.partial": "この部分は今回読み込めませんでした。何もなかったという意味ではありません。",

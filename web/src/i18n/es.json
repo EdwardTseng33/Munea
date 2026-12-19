@@ -1847,6 +1847,7 @@
   "careWeek.noCallsAtAll": "No hubo llamadas en este período (aviso configurado a los {limit} días).",
   "careWeek.urgentConcern": "Esta semana, en las llamadas se mencionó {count} veces algo que necesita atención inmediata.",
   "careWeek.suggestCall": "Llama para saber cómo está. Esto es una observación, no un diagnóstico.",
+  "careWeek.suggestCompare": "Llama para saber cómo está. Se compara con su propio estado habitual, no con una escala.",
   "careWeek.suggestReach": "Comprueba que esté bien y que su teléfono funcione.",
   "careWeek.suggestCheck": "Llama ahora y pregunta cómo está.",
   "careWeek.partial": "Esta parte no se cargó esta vez; eso no significa que no pasara nada.",

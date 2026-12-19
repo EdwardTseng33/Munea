@@ -1847,6 +1847,7 @@
   "careWeek.noCallsAtAll": "There were no calls in this period (reminder set at {limit} days).",
   "careWeek.urgentConcern": "Something that needs attention right away came up {count} times in calls this week.",
   "careWeek.suggestCall": "Give them a call. This is an observation, not a diagnosis.",
+  "careWeek.suggestCompare": "Give them a call. This compares them with their own usual, not with any scale.",
   "careWeek.suggestReach": "Check that they are all right and that their phone works.",
   "careWeek.suggestCheck": "Call now and ask how they are doing.",
   "careWeek.partial": "This part didn't load this time — that doesn't mean nothing happened.",

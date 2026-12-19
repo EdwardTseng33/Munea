@@ -2006,7 +2006,7 @@ function localizeCareAnomaly(a) {
       : muneaT('careWeek.lowMoodRecords', '心情連續 {count} 次有紀錄都在 {level} 級以下（{dates}，中間幾天沒有紀錄）。', vars) };
   }
   if (d.code === 'moodBelowUsual') {
-    return { suggestion: call, fact: muneaT('careWeek.moodBelowUsual', '最近 3 天心情平均 {recent} 級，比自己前 {days} 天的 {usual} 級低了 {drop} 級。', d) };
+    return { suggestion: muneaT('careWeek.suggestCompare', '打個電話問候；這是跟他自己比，不是跟量表比。'), fact: muneaT('careWeek.moodBelowUsual', '最近 3 天心情平均 {recent} 級，比自己前 {days} 天的 {usual} 級低了 {drop} 級。', d) };
   }
   if (d.code === 'noContact' || d.code === 'noCallsAtAll') {
     return { suggestion: muneaT('careWeek.suggestReach', '確認一下人在不在、電話通不通。'), fact: d.code === 'noContact'
@@ -2468,6 +2468,7 @@ async function loadVisitSummaryInto(days) {
   _rptLastSummary = snap && snap.summary
     ? Object.assign({}, snap.summary, {
         vitals: local.vitals.length ? local.vitals : snap.summary.vitals,
+        baselineNote: local.vitals.length ? '' : snap.summary.baselineNote,   // 手機自己那份沒有「平常」，不留一句對不上的註腳
         medication: local.medication.length ? local.medication : snap.summary.medication,
         timelinePending: true,
       })

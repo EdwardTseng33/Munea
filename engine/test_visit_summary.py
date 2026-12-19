@@ -274,6 +274,16 @@ class PlainNumberTest(unittest.TestCase):
             else:
                 self.assertEqual((e["name"], e["missed"]), ("脈優", 4))
 
+    def test_numbers_saved_as_text_do_not_break_the_page(self):
+        log = steady_log()
+        log[day(1)] = {"bpSys": "158", "bpDia": "95", "hr": "壞掉", "sleepHours": "3.5", "steps": "nan"}
+        log[day(2)] = "整格壞掉"
+        out = visit_summary.build(14, health_log=log, today=TODAY)
+        texts = [e["text"] for e in out["timeline"]]
+        self.assertIn("血壓 158/95", texts)
+        self.assertIn("睡眠 3.5 小時", texts)
+        self.assertEqual(len(out["vitalFacts"]), len(out["vitals"]))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

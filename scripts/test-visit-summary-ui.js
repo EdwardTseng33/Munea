@@ -365,6 +365,7 @@ ok('⑨ 前後端契約對得上');
     const old = box.go({ from: summary.from, to: summary.to, timeline: [], vitals: ['血壓：最近一次量到 128/79'], baselineNote: 'x' });
     expect(old.vitals[0].label === 'LOCAL' && old.baselineNote === '', '⑩ 舊快照沒有純數字時要改用手機自己的量測');
   }
+  expect(app.includes("baselineNote: local.vitals.length ? '' : snap.summary.baselineNote"), '⑩ 手機自己那份沒有「平常」，不可以留著解釋「平常」的註腳');
   ok('⑩ 就診摘要與週摘要的主機句子，英日西都用自己的語言');
 }
 

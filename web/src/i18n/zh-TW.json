@@ -1847,6 +1847,7 @@
   "careWeek.noCallsAtAll": "這段期間沒有任何通話紀錄（設定：{limit} 天提醒）。",
   "careWeek.urgentConcern": "這週通話中有 {count} 次提到需要馬上關心的事。",
   "careWeek.suggestCall": "打個電話問候；這是觀察，不是判定。",
+  "careWeek.suggestCompare": "打個電話問候；這是跟他自己比，不是跟量表比。",
   "careWeek.suggestReach": "確認一下人在不在、電話通不通。",
   "careWeek.suggestCheck": "打個電話，關心一下現在好不好。",
   "careWeek.partial": "這一段這次沒讀到，不是沒事發生。",

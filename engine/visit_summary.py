@@ -26,6 +26,7 @@
 """
 
 import datetime
+import math
 
 import health_context
 
@@ -107,6 +108,31 @@ def symptom_events(memories, start, end):
             "text": content,
             "detail": "",
         })
+    return out
+
+
+def _numeric_log(health_log):
+    """數字存成文字（"99"）時轉回數字；轉不了的丟掉那一格。一格壞掉不能讓整份摘要打不開。"""
+    if not isinstance(health_log, dict):
+        return {}
+    out = {}
+    for day, row in health_log.items():
+        if not isinstance(row, dict):
+            continue
+        clean = dict(row)
+        for field in health_context.FIELD_LABEL:
+            value = clean.get(field)
+            if value is None or (isinstance(value, (int, float)) and not isinstance(value, bool)):
+                continue
+            try:
+                number = float(value) if isinstance(value, str) else None
+            except ValueError:
+                number = None
+            if number is None or not math.isfinite(number):
+                clean.pop(field)
+            else:
+                clean[field] = number
+        out[day] = clean
     return out
 
 
@@ -283,6 +309,7 @@ def build(period_days=DEFAULT_PERIOD, memories=None, health_log=None, doses=None
     if period_days not in PERIOD_DAYS:
         period_days = DEFAULT_PERIOD
     start, end = period_bounds(period_days, today)
+    health_log = _numeric_log(health_log)
 
     medication = medication_summary(doses, start, end)
     events = (
