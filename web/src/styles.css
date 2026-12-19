@@ -835,7 +835,7 @@ html:not(:lang(zh)) .med-chips.fit-row, html[data-font-scale="xl"] .med-chips.fi
 /* ── 全螢幕子頁 ── */
 .reader-page { position: fixed; inset: 0; z-index: 60; display: none; flex-direction: column; background: var(--ground); font-size: var(--t4); line-height: var(--t4-lh); color: var(--ink-1); }
 .reader-page.show { display: flex; animation: mnFadeIn .2s ease-out both; }
-.nav-head { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; gap: 8px; min-height: 44px; margin: 0 0 var(--sp-block); }
+.nav-head { flex: none; display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; gap: 8px; min-height: 44px; margin: 0 0 var(--sp-block); }
 .reader-page .nav-head { position: sticky; top: 0; z-index: 3; margin: 0; padding: calc(env(safe-area-inset-top, 0px) + 10px) var(--sp-pad) 10px; background: var(--ground); }
 .nav-title { font-size: var(--t3); line-height: var(--t3-lh); font-weight: 700; text-align: center; text-wrap: balance; }
 .reader-scroll { flex: 1; overflow-y: auto; padding: 10px var(--sp-pad) calc(var(--sp-sec) + env(safe-area-inset-bottom)); }
@@ -1326,7 +1326,7 @@ html:not(:lang(zh)) .med-chips.fit-row, html[data-font-scale="xl"] .med-chips.fi
 /* ── 付費頁與買分鐘 ──
    版面照 11/20、11/26 看過的：標題 → 月繳年繳 → 兩張方案卡並排、分鐘數字最大 → 訂閱鈕黏在底下。
    只有「付錢」那一顆是薄荷綠（7/30 拍板、白字 19 粗），其他選中一律黑。 */
-.sub-top { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-in); padding: calc(env(safe-area-inset-top, 0px) + 10px) var(--sp-pad) 10px; background: var(--ground); }
+.sub-top { flex: none; position: sticky; top: 0; z-index: 3; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-in); padding: calc(env(safe-area-inset-top, 0px) + 10px) var(--sp-pad) 10px; background: var(--ground); }
 .sub-x { flex: 0 0 44px; }
 .sub-status { min-height: 36px; padding: 6px 14px; border-radius: 18px; background: var(--card); font-weight: 500; }
 .sub-status[hidden] { display: none; }

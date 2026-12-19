@@ -1065,6 +1065,11 @@ assert(/function renderActCard\(act\) \{[\s\S]{0,220}?if \(actHidden\(act\)\) re
 assert(/localStorage\.setItem\(HIDDEN_ACTS_KEY/.test(app) && !/syncPush\('hiddenActs'/.test(app),
   '「我不看」是這台手機的畫面偏好，不該同步出去');
 
+// 2026-12-20：子頁是直排的彈性盒，內容一長，標題列會被壓扁、標題跟下面的內容疊在一起（就診摘要有資料時就中）。
+for (const bar of ['.nav-head', '.sub-top']) {
+  const rule = new RegExp('^\\' + bar + ' \\{([^}]*)\\}', 'm').exec(fs.readFileSync('web/src/styles.css', 'utf8'));
+  assert(rule && /flex: none;/.test(rule[1]), bar + ' must keep its height (flex: none) when the sub-page is long');
+}
 console.log('UI contracts OK: version SSOT, critical consent controls, Tokyo privacy disclosure, billing credit rules, medication data chain, social auth, quiet keyboard, latest account card, challenge controls, real family activities, draw ownership, delete-vs-hide, and the App Store review chain');
 
 // Multilingual catalogs stay development-only until their UI, Voice, regional,
