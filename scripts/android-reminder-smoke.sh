@@ -138,6 +138,14 @@ else
   OVERALL_OK=0
 fi
 shot "00-launch"
+# 2026-12-20：新裝的 App 會先請人同意資料使用；沒同意之前，點通知不會跳過同意畫面直接進內頁（刻意的）。
+# 真人一定先按同意才用得到提醒，這裡照做；漏了這一步，「點通知」會停在首頁。
+if tap_text "同意，開始使用,Agree and start" "00-consent" 90; then
+  sleep 2
+  record "資料使用同意畫面" "出現同意畫面、按「同意，開始使用」" "成功" "00-home.png"
+else
+  record "資料使用同意畫面" "出現同意畫面、按「同意，開始使用」" "沒等到（後面的「點通知」會停在首頁）" "00-launch.png"
+fi
 # 新裝的 App 第一次打開會先播三頁開場介紹，蓋在所有畫面上面（第一輪 CI 說明卡就是被它蓋住）。
 # 真人是看完介紹、設定好用藥之後才會遇到說明卡，這裡記成「介紹看過了」再往下。
 js "localStorage.setItem('munea.onboardingIntroSeen.v1', 'true'); const intro = document.getElementById('onboarding'); if (intro) intro.hidden = true; return true" > /dev/null
