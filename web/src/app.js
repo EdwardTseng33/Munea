@@ -283,7 +283,7 @@ function localizeCanonicalLegacyPanels() {
     summary.className = 'modal-sub';
     summary.textContent = muneaT(
       'version.localizedSummary',
-      'This update improves call status explanations, text fallback, and readability.',
+      'Every screen has been redesigned, with larger text that is easier to read.',
     );
     changelog.appendChild(summary);
   }

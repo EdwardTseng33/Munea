@@ -1547,7 +1547,7 @@
   "legacyUi.inviteTitle": "家族を招待",
   "legacyUi.joinTitle": "家族サークルに参加",
   "version.webBuild": "Web v{version}",
-  "version.localizedSummary": "通話状態の説明、文字での代替手段、読みやすさを改善しました。",
+  "version.localizedSummary": "すべての画面をデザインし直し、文字を大きく読みやすくしました。",
   "health.openHealthApp": "ヘルスケアへ",
   "notification.centerStateOn": "オン",
   "notification.centerStateOff": "オフ",
