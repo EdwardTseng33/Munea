@@ -7196,8 +7196,8 @@ function homeSlideHtml(slide) {
   let inner = '';
   if (slide.kind === 'relay') {
     // 話太長會收成四行：切掉的後半可能正是重點（幾點回診、東西放哪），所以給「看全部」
-    inner = '<div class="bc-msg"><span class="bc-msg-t" id="bcMsg">' + esc(slide.text) + '</span></div>' +
-      '<button class="bc-relay-more" id="bcRelayMore" type="button" hidden>' + esc(muneaT('home.relayMore', '看全部')) + '</button>';
+    inner = '<div class="bc-msg"><span class="bc-msg-t">' + esc(slide.text) + '</span></div>' +
+      '<button class="bc-relay-more" type="button" hidden>' + esc(muneaT('home.relayMore', '看全部')) + '</button>';
   } else {
     inner = '<p class="bc-h">' + esc(slide.title) + '</p>' +
       (slide.body ? '<p class="bc-p">' + esc(slide.body).replace(/\n/g, '<br>') + '</p>' : '') +
@@ -7249,7 +7249,7 @@ function paintHomeCard() {
   if (slide.kind === 'mood') card.dataset.mood = String(slide.mood);
   card.classList.toggle('mood-on', slide.kind === 'mood');
   card.classList.toggle('has-relay', slide.kind === 'relay');
-  const msg = $('#bcMsg'), more = $('#bcRelayMore');
+  const msg = $('#bcSlides .bc-msg-t'), more = $('#bcSlides .bc-relay-more');
   if (msg && more) more.hidden = !(slide.kind === 'relay' && !card.classList.contains('relay-open') && msg.scrollHeight > msg.clientHeight + 1);
 }
 // 現在該不該自己換：只有一則、手指按著、正在看全文、開著別的頁或彈窗、系統設了減少動態——都不換
@@ -7381,7 +7381,8 @@ function setupHomeCard() {
   window.addEventListener('pointercancel', up);
   card.addEventListener('click', e => {
     if (e.target.closest('#bcCount')) { moveHomeCard(1); return; }
-    if (e.target.closest('#bcRelayMore')) { card.classList.add('relay-open'); $('#bcRelayMore').hidden = true; pauseHomeCard(); return; }
+    const more = e.target.closest('.bc-relay-more');
+    if (more) { card.classList.add('relay-open'); more.hidden = true; pauseHomeCard(); return; }
     const link = e.target.closest('.bc-link');
     if (!link) return;
     if (link.dataset.go === 'profile') { fillPersonProfile(); $('#profileModal').classList.add('show'); }
@@ -7419,7 +7420,14 @@ function renderHomeGreeting() {
   else if (h >= 18 && h < 22) greeting = muneaT('home.greetingEvening', '晚上好');
   else greeting = muneaT('home.greetingLate', '夜深了');
   const name = homeGreetingName();
-  if (big) big.textContent = name ? muneaT('home.greetingNamed', '{greeting}，{name}', { greeting, name }) : greeting;
+  if (!big) return;
+  if (!name) { big.textContent = greeting; return; }
+  // 名字自己包一塊：一行放不下時整個名字一起換行，不會切成「幸／子さん」，逗號也不會跑到行首
+  const [before, after = ''] = muneaT('home.greetingNamed', '{greeting}，{name}', { greeting, name: '\u0001' }).split('\u0001');
+  const who = document.createElement('span');
+  who.className = 'greet-name';
+  who.textContent = name + after;
+  big.replaceChildren(before, who);
 }
 // 問候後面叫他的名字：先用他自己填的稱呼，沒填稱呼才用姓名；都沒填就只有問候，不拿「家人」「訪客」硬湊
 function homeGreetingName() {

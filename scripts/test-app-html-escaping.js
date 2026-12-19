@@ -94,7 +94,7 @@ const ESCAPED_FORMS = [
   'box.innerHTML = muneaEscapeHtml(text) +',
   "<p class=\"bc-h\">' + esc(slide.title) + '</p>'",   // 首頁寧寧卡：看診標題、藥名、他的稱呼都會進這裡
   "esc(slide.body).replace(",
-  "id=\"bcMsg\">' + esc(slide.text) + '</span></div>'",   // 家人帶話原文
+  "bc-msg-t\">' + esc(slide.text) + '</span></div>'",   // 家人帶話原文
   "<div class=\"feed-item\"><p>' + muneaEscapeHtml(row.text) + '</p>'",   // 家人頁的家人動態
   "muneaEscapeHtml(typeof c.t === 'function' ? c.t() : c.t)",
   '{ day: muneaEscapeHtml(familyDay) }',

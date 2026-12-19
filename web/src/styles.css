@@ -147,7 +147,8 @@ button, input, select, textarea, optgroup { font-family: inherit; }
 .home-date { min-width: 0; }
 .home-sep { margin-right: 6px; opacity: .55; }
 .home-badge { margin-left: auto; }   /* 首頁「免費會員」小標：沿用 .mem-badge，靠右 */
-.home-head .page-title { margin-top: 4px; font-size: var(--t1); line-height: var(--t1-lh); font-weight: 700; color: var(--ink-1); word-break: keep-all; overflow-wrap: anywhere; }   /* keep-all：換行只斷在逗號後面，名字不會被切成兩半 */
+.home-head .page-title { margin-top: 4px; font-size: var(--t1); line-height: var(--t1-lh); font-weight: 700; color: var(--ink-1); overflow-wrap: anywhere; }
+.greet-name { display: inline-block; max-width: 100%; }
 
 /* 寧寧卡：一疊最多三張，三張各一個底色（薰衣草紫＝寧寧、奶油黃、薄荷綠），換張時顏色跟著輪。
    .bc-face＝最上面那張（真的內容）；.bc-back＝後面兩張露出來的邊；.bc-ghost＝換張時飛出去再塞回最後面的那一片（程式臨時複製出來、飛完就拿掉）；

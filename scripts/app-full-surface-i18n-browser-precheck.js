@@ -497,12 +497,12 @@ async function stateMetrics(page, surface, locale, catalogs) {
     const viewportHeight = document.documentElement.clientHeight;
     const viewportWidth = document.documentElement.clientWidth;
     const isUserContent = (child) => (
-      (state === 'screen:home' && child.closest('#careCard, #bcMsg'))
+      (state === 'screen:home' && child.closest('#bcSlides, .greet-name'))
       || (state === 'modal:medication-reminder' && child.closest('#medDueName'))
       || (
         state === 'screen:family'
         && child.closest(
-          '#famSwitch .fam-switch-item:not([data-person="all"]):not([data-person="invite"]), '
+          '#famFeedBody .feed-item p, #famSwitch .fam-switch-item:not([data-person="all"]):not([data-person="invite"]), '
           + '#healthList .hr-name, #healthList .init-ava, #viewAll .quest-card, '
           + '.person-top .pt-name, .mc-obs',
         )

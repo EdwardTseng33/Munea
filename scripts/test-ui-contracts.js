@@ -425,8 +425,8 @@ assert(app.includes("muneaLocale() === 'zh-TW'")
   && app.includes("sub.removeAttribute('data-i18n')")
   && app.includes("chip.removeAttribute('data-i18n')"),
   'Multilingual medicine names must not be truncated at the first word, and state-owned walking output must not be overwritten by static DOM localization');
-assert(app.includes('function muneaIsCleanDisplayText(raw)')
-  && /function muneaSafeDisplayText[\s\S]*?muneaIsCleanDisplayText\(s\)/.test(app),
+assert(app.includes('function muneaIsCleanDisplayText(raw, maxLength = 160)')
+  && /function muneaSafeDisplayText[\s\S]*?muneaIsCleanDisplayText\(s, maxLength\)/.test(app),
   'Stored user-visible names must accept safe multilingual text instead of applying the Chinese-only ASR guard');
 assert(app.includes("!/[\u005cp{L}\u005cp{N}]/u.test(meaningful)")
   && app.includes('https?:\\/\\/'),
@@ -955,7 +955,7 @@ assert(askReviewBody.indexOf('reviewAlreadyAsked()') !== -1, 'The timing gate mu
 // 2026-12-19 起首頁不放活動卡（活動在家人頁），那張示範卡連同輪播一起拿掉了：守它不准回來。
 assert(!/gap: 5000/.test(app) && !/home\.care\.(?:walk|activity)/.test(homeSlides),
   '沒有活動時不能塞那張寫死的示範走路卡（新使用者會以為真的有家人發起了活動）');
-assert(/if \(lastAt\) \{\s*slides\.push\(\{\s*kind: 'greeting'/.test(homeSlides) && /if \(!lastAt\) \{\s*slides\.push\(\{ kind: 'greeting'/.test(homeSlides),
+assert(/if \(!lastAt\) \{\s*slides\.push\(\{\s*kind: 'greeting'/.test(homeSlides) && /if \(lastAt\) \{[\s\S]*?kind: 'greeting'/.test(homeSlides),
   '寧寧卡不管聊過沒聊過都要有一則問候墊底：沒有別的事要說時不能整格空白，更不能編一則填版面');
 assert(/empty\.hidden = items\.length > 0/.test(app) && /tp\.hidden = !items\.length/.test(app),
   '今天沒有任務時要誠實說沒有，不能顯示 0／0');
