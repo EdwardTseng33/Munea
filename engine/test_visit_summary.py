@@ -31,7 +31,7 @@ def memory(content, offset, confidence=0.9, mtype="health_context"):
 
 
 def dose(name, offset, status):
-    return {"medName": name, "scheduledDate": day(offset), "status": status}
+    return {"medicationName": name, "scheduledDate": day(offset), "status": status}
 
 
 def steady_log(days=30, **fields):

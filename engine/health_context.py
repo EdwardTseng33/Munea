@@ -178,7 +178,7 @@ def summarize_medication(doses, today):
     missed = [d for d in rows if d.get("status") in ("missed", "skipped")]
     line = f"今天的藥：排了 {total} 次，吃了 {taken} 次"
     if pending:
-        labels = [str(d.get("slotLabel") or "").strip() for d in pending if d.get("slotLabel")]
+        labels = [label for label in (str(d.get("slot") or d.get("slotLabel") or "").strip() for d in pending) if label]   # 存下來的欄位叫 slot
         line += f"；還有 {len(pending)} 次沒到時間" + (f"（{'、'.join(labels[:3])}）" if labels else "")
     if missed:
         line += f"；有 {len(missed)} 次沒吃"

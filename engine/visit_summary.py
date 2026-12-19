@@ -242,7 +242,9 @@ def medication_summary(doses, start, end):
         day = _parse_day(dose.get("scheduledDate"))
         if day is None or day < start or day > end:
             continue
-        name = str(dose.get("medName") or dose.get("name") or "").strip() or "藥"
+        # 資料庫與 App 給的欄位叫 medicationName。2026-12-20 前這裡只讀 medName，
+        # 每一種藥都變成「藥」、全部併成一筆，醫生看不出是哪一種沒吃。
+        name = str(dose.get("medicationName") or dose.get("medName") or dose.get("name") or "").strip() or "藥"
         row = by_name.setdefault(name, {"name": name, "scheduled": 0, "taken": 0, "missed": 0})
         row["scheduled"] += 1
         status = dose.get("status")
