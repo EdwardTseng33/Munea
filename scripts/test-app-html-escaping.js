@@ -55,7 +55,7 @@ const RAW_FORMS = [
   ["'<div class=\"feed-item\"><p>' + row.text", '家人動態原文'],
   ["'<span>' + (typeof c.t === 'function' ? c.t() : c.t) + '</span>'", '心情日詳情的一句話'],
   ["'健康數據就會出現在這裡', { name: p ||", '家人頁空狀態的暱稱'],
-  ["{ day: familyDay }", '家人列的更新日'],
+  ["{ day: famDayLabel(rv) }", '家人個人頁的更新日'],
   ["'等{name}連上沐寧，這裡就會長出他的真數據', { name })", '家人圖表空狀態的暱稱'],
   ["'\">' + avInit + '</span></span>'", '排名的頭像首字'],
   ["'<b>' + actDisplayName(r2[0]) + '</b>'", '排名的暱稱'],
@@ -97,7 +97,9 @@ const ESCAPED_FORMS = [
   "bc-msg-t\">' + esc(slide.text) + '</span></div>'",   // 家人帶話原文
   "<div class=\"feed-item\"><p>' + muneaEscapeHtml(row.text) + '</p>'",   // 家人頁的家人動態
   "muneaEscapeHtml(typeof c.t === 'function' ? c.t() : c.t)",
-  '{ day: muneaEscapeHtml(familyDay) }',
+  '{ day: muneaEscapeHtml(famDayLabel(rv)) }',
+  "' · ' + muneaEscapeHtml(famDayLabel(rv))",   // 家人方塊的「· 昨天」
+  "muneaEscapeHtml(state.email).replace('@', '<wbr>@')",   // 設定頁的信箱
   "<b>' + muneaEscapeHtml(act.title) + '</b>'",
   "muneaEscapeHtml(chip) + '</span></div>'",
   "data-o=\"' + muneaEscapeHtml(o) + '\"",

@@ -22,6 +22,7 @@ const JA_SHARED_SOURCE_KEYS = Object.freeze([
   'health.obsMetricSleep',
   'common.listSeparator',
   'familyCircle.you',
+  'font.extraLarge',
   'font.standard',
   'health.famSleepNote',
   'health.famStepsUnitWeeks',

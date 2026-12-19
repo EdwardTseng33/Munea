@@ -294,7 +294,7 @@ const creditAnswer = (includedMonthly, purchased, extra = {}) => ({
   assert.ok(planCard.includes('Math.max(onceLeft, totalLeft === null ? 0 : totalLeft)'),
     '免費方案卡的「還能聊幾分鐘」要含手上留著的加買分鐘（到期降回免費的人撥得出去，不能寫 0）');
   const html = fs.readFileSync(path.join(root, 'web', 'index.html'), 'utf8');
-  assert.ok(html.includes('<div class="pc-extra pc-modern" id="pcExtra" hidden></div>'), '畫面檔的方案卡少了加買那一行（#pcExtra）');
+  assert.ok(html.includes('<span class="pc-extra" id="pcExtra" hidden></span>'), '畫面檔的方案卡少了加買那一行（#pcExtra）');
   for (const locale of ['zh-TW', 'en', 'ja', 'es']) {
     const catalog = JSON.parse(fs.readFileSync(path.join(root, 'web', 'src', 'i18n', `${locale}.json`), 'utf8'));
     assert.ok(String(catalog['settings.boughtLeft'] || '').includes('{minutes}'), `${locale} 少了 settings.boughtLeft`);

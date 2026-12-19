@@ -768,7 +768,7 @@
       "path": "web/src/app.js",
       "text": "今天",
       "kind": "string",
-      "expectedOccurrences": 7,
+      "expectedOccurrences": 8,
       "reasonCode": "legacy-storage-identity",
       "evidence": "scripts/test-i18n-deferred-buckets.js"
     },
@@ -1613,15 +1613,6 @@
       "id": "b40-9f53a1445e",
       "path": "web/index.html",
       "text": "訪客模式",
-      "kind": "text",
-      "expectedOccurrences": 1,
-      "reasonCode": "markup-placeholder-overwritten-at-runtime",
-      "evidence": "scripts/test-live-text-not-i18n-tagged.js"
-    },
-    {
-      "id": "b40-9bc424b0d8",
-      "path": "web/index.html",
-      "text": "今天聊得很開心",
       "kind": "text",
       "expectedOccurrences": 1,
       "reasonCode": "markup-placeholder-overwritten-at-runtime",

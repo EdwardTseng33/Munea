@@ -24,8 +24,9 @@
      （舊「字體規範 2026-11-20：頁標 26、數字英文用 Poppins」「主按鈕薄荷綠」「卡片帶綠調陰影」已被推翻。） */
   --ground: #F7F7F3; --card: #FFFFFF;
   --ink-1: #17171A; --ink-2: #4F4B57;
+  --soft: #EDECE6;          /* 白卡上的淡灰：小標籤、圖示圓底、進度條的底 */
   --tint-ning: #DDD5F5; --tint-you: #F8E9A8; --tint-mute: #D5DCE5; --tint-arch: #BADDD6;
-  --tint-steps: #E7F0B9; --tint-sleep: #E6DFF8; --tint-heart: #D9E7F2; --tint-bp: #F7E2DA; --tint-med: #DDF0E6;
+  --tint-steps: #E7F0B9; --tint-sleep: #E6DFF8; --tint-heart: #D9E7F2; --tint-bp: #F7E2DA; --tint-med: #DDF0E6; --tint-visit: #F6EFCB;
   /* 上面幾個粉彩的深一階，只給柱圖用 */
   --bar-steps: #C3D377; --bar-sleep: #BBA7E6; --bar-heart: #81AACE; --bar-med: #97CDB1;
   /* 心情六色（定稿圖）：--mood-N＝臉的顏色，--mood-tN＝同色系淡色（選了以後漫到寧寧卡）。順序＝開心、愉快、平靜、低落、焦慮、生氣。 */
@@ -281,7 +282,6 @@ html[data-font-scale="lg"] .task-check, html[data-font-scale="xl"] .task-check {
 .wallet-strip .ws-text { flex: 1; font-size: 15px; color: var(--ink-2); line-height: 1.45; }
 .wallet-strip .ws-text b { color: var(--teal-dd); font-family: var(--sans); font-weight: 700; }
 
-
 .fam-peek { display: flex; align-items: center; gap: 14px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; box-shadow: var(--shadow-sm); margin-top: 14px; }
 .fam-peek .fp-avatar { width: 46px; height: 46px; border-radius: 50%; background: #F2D9C0; flex-shrink: 0; }
 .fam-peek .fp-text { flex: 1; font-size: 15px; color: var(--ink-2); }
@@ -341,48 +341,19 @@ html[data-font-scale="lg"] .task-check, html[data-font-scale="xl"] .task-check {
 
 /* ============ 狀態頁 ============ */
 .page-head { margin: 6px 0 16px; }
-#family .page-head { margin-bottom: 16px; }
+
 .page-kicker { font-family: var(--sans); font-size: 13px; font-weight: 600; letter-spacing: .04em; color: var(--teal-dd); margin-bottom: 4px; }
 .page-title { font-family: var(--sans); font-size: 26px; font-weight: 700; color: var(--ink); }
 .page-sub { font-size: 15px; color: var(--muted); margin-top: 4px; }
 .stat-grid { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 10px; margin-bottom: 16px; }
-.stat-tile { background: #FFF; border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; box-shadow: var(--shadow-sm); box-sizing: border-box; min-height: 88px; text-align: left; position: relative;
-  display: grid; grid-template-columns: 36px minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 10px; align-items: center; align-content: center; }
-.stat-tile .st-ico { grid-row: 1 / 3; width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; }
-.stat-tile .st-ico .ic { width: 18px; height: 18px; }
-.stat-tile .st-val { grid-column: 2; font-family: var(--sans); font-size: 20px; font-weight: 700; letter-spacing: -.2px; line-height: 1.15; color: var(--ink); }
-.stat-tile .st-val small { font-size: 14px; color: var(--muted); font-weight: 600; }
-.stat-tile .st-label { grid-column: 2; font-size: 14.5px; font-weight: 500; color: var(--muted); margin-top: 2px; line-height: 1.5; word-break: keep-all; }
-.stat-tile .st-label .st-trend { white-space: nowrap; }   /* 「偏少」等小標籤整塊不斷字 */
-.stat-tile.t-bp .st-ico { background: var(--teal); color: #FFF; }
-.stat-tile.t-bp .st-val { color: var(--teal-dd); }
-.stat-tile.t-sleep .st-ico { background: #C79A3B; color: #FFF; }
-.stat-tile.t-sleep .st-val { color: #8A6410; }
-.stat-tile.t-med { cursor: pointer; font: inherit; }
-.stat-tile.t-med .st-ico { background: var(--coral); color: #FFF; }
-.stat-tile.t-med .st-val { color: var(--ink); }
-.stat-tile.t-act .st-ico { background: var(--teal-d); color: #FFF; }
-.stat-tile.t-act .st-val { color: var(--teal-dd); }
-.stat-tile .pill-dots { position: absolute; right: 12px; top: 12px; margin: 0; }
-.stat-tile .pill-dots i { width: 11px; height: 6px; }
-.stat-tile .act-spark { right: 12px; top: 12px; }
-.stat-tile .act-spark i { width: 5px; }
-#personGrid .stat-tile.t-med { cursor: default; } /* 個人頁四磚僅展示、不可點 */
-/* 子頁（個人／心情／記錄簿）不需要頂部「全家健康圈」大標題＋人物切換列——收起，讓子頁用自己的返回列當標題、乾淨不重複 */
-#family:has(#viewPerson.active) .hscroll-wrap,
-#family:has(#viewMood.active) .hscroll-wrap,
-#family:has(#viewBook.active) .hscroll-wrap,
-#family:has(#viewPerson.active) .page-head,
-#family:has(#viewMood.active) .page-head,
-#family:has(#viewBook.active) .page-head { display: none; }
 
+ /* 個人頁四磚僅展示、不可點 */
 /* 健康頁就地展開面板（女巫規格：色=語意、不自創色）*/
 .st-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-left: 3px; vertical-align: 0; }
 .st-dot.ok { background: var(--teal-d); }
 .st-dot.warn { background: #E0A32E; }
 .st-dot.alert { background: var(--coral-d); }
-.stat-tile[data-metric] { cursor: pointer; }
-.stat-tile.open { box-shadow: 0 0 0 2px var(--teal-d); }
+
 /* 寧寧整體健康觀察 */
 .health-note { display: flex; align-items: center; gap: 11px; background: var(--mint); border-radius: 16px; padding: 12px 14px; margin-bottom: 14px; }
 .health-note .hn-face { width: 34px; height: 34px; border-radius: 50%; overflow: hidden; flex-shrink: 0; box-shadow: var(--shadow-sm); }
@@ -489,34 +460,11 @@ html[data-font-scale="lg"] .task-check, html[data-font-scale="xl"] .task-check {
 .msg-body { font-size: 17px; line-height: 1.7; color: var(--ink-2); }
 .fam-call-btn { width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px; padding: 16px; border: 1.5px solid var(--teal); background: #fff; color: var(--teal-d); border-radius: var(--radius-sm); font-family: var(--sans); font-weight: 700; font-size: 17px; cursor: pointer; margin-top: 6px; }
 
-/* ============ 設定頁 ============ */
-.set-about { display: flex; align-items: center; gap: 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 22px; padding: 18px; box-shadow: var(--shadow-sm); margin-bottom: 16px; }
-.set-about .sa-icon { width: 58px; height: 58px; border-radius: 17px; flex-shrink: 0; }
-.set-about .sa-name { font-family: var(--sans); font-weight: 700; font-size: 17px; color: var(--ink); }
-.set-about .sa-sub { font-size: 13px; color: var(--muted); margin-top: 2px; }
-.auth-card { background: var(--surface); border-radius: var(--radius-md); box-shadow: var(--shadow-sm); padding: 14px 16px; display: flex; align-items: center; justify-content: space-between; gap: 14px; border: 1px solid var(--line); }
-
-.auth-card-main { display: flex; align-items: center; gap: 13px; min-width: 0; }
 .auth-ico { width: 42px; height: 42px; border-radius: 13px; background: var(--mint); display: grid; place-items: center; color: var(--teal-d); flex-shrink: 0; }
-.auth-copy { min-width: 0; }
-.auth-title { font-family: var(--sans); font-weight: 700; color: var(--ink); font-size: 17px; line-height: 1.2; white-space: normal; overflow-wrap: anywhere; }
-.auth-email { font-size: 13px; color: var(--teal-dd); font-weight: 700; margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 185px; }
-.auth-email:empty { display: none; }
-/* 頭像＋方案標籤直排（Edward 2026-07-31）：標籤講的是「這個人是什麼會員」，跟著人走才對。 */
-.auth-id { display: flex; flex-direction: column; align-items: center; gap: 6px; flex-shrink: 0; }
-/* 右欄只剩一顆按鍵之後改置中，卡片左右兩邊的重心才對得起來。 */
-.auth-actions { display: flex; flex-direction: column; align-items: flex-end; justify-content: center; gap: 8px; flex-shrink: 0; }
-.auth-primary, .auth-secondary, .auth-dev-btn { border: none; font-family: var(--sans); font-weight: 700; cursor: pointer; }
-.auth-primary { min-width: 72px; height: 40px; border-radius: 999px; color: #fff; background: var(--btn-1-bg); font-size: var(--fs-action-primary); font-weight: var(--fw-action-primary); }
-/* 登出要跟登入一眼分得出來（Edward 2026-07-31）：登入是要人往前走的動作、給實心綠；
-   登出是離開，做成白底灰框的次要鍵——顏色不同之外，份量也不同，才不會誤按。 */
-.auth-secondary { min-width: 72px; height: 40px; border-radius: 13px; color: var(--muted); background: #fff; border: 1px solid var(--line); font-family: var(--sans); font-weight: 700; font-size: var(--fs-action-primary); padding: 0 14px; }
+
+.auth-primary { border: none; font-family: var(--sans); cursor: pointer; min-width: 72px; height: 40px; border-radius: 999px; color: #fff; background: var(--btn-1-bg); font-size: var(--fs-action-primary); font-weight: var(--fw-action-primary); }
 /* 會員身份標籤（帳號卡 · FREE/PLUS/PRO · Edward 7/8） */
-.mem-badge { font-family: var(--sans); font-size: 12.5px; font-weight: 700; letter-spacing: .06em; border-radius: 999px; padding: 3px 10px; line-height: 1.4; flex-shrink: 0; }
-.mem-badge.free { background: var(--mint); color: var(--teal-dd); }
-.mem-badge.plus { background: var(--teal); color: #fff; }
-.mem-badge.pro { background: var(--gold); color: #fff; }
-.mem-badge.test { background: var(--coral-soft); color: var(--ink); }
+
 .set-list { background: var(--surface); border-radius: var(--radius-md); box-shadow: var(--shadow-sm); overflow: hidden; }
 .set-row { display: flex; align-items: center; gap: 14px; padding: 16px 18px; font-size: 17px; color: var(--ink); }
 .set-row + .set-row { border-top: 1px solid var(--line); }
@@ -593,7 +541,7 @@ html[data-font-scale="lg"] .task-check, html[data-font-scale="xl"] .task-check {
 .avo.on { border-color: var(--teal); background: var(--mint); }
 .avo.on::after { background: var(--teal-d); border-color: var(--teal-d); }
 .avo.on::before { content: ""; position: absolute; right: 21px; top: 50%; transform: translate(0, -62%) rotate(45deg); width: 5px; height: 9px; border: solid #FFF; border-width: 0 2px 2px 0; z-index: 1; }
-.hscroll-wrap:has(#avatarPick) .hscroll-more { display: none; }
+
 .avo.on .avl b { color: var(--teal-d); }
 .ai-dev-panel { margin-top: 16px; background: #17231F; color: #EAF4F0; border-radius: var(--radius-md); padding: 16px; box-shadow: var(--shadow-sm); border: 1px solid rgba(255,255,255,.08); }
 .ai-dev-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 13px; }
@@ -626,19 +574,6 @@ html[data-font-scale="lg"] .task-check, html[data-font-scale="xl"] .task-check {
 .guard-strip .gd-text { flex: 1; font-size: 13px; color: var(--ink-2); line-height: 1.45; }
 .guard-strip .gd-text b { color: var(--teal-dd); }
 
-/* 數據來源小標 */
-.st-src { font-size: 13px; color: var(--muted); display: inline-flex; align-items: center; gap: 3px; margin-top: 5px; }
-.st-src .ic { width: 12px; height: 12px; }
-
-/* ===== 家庭任務卡（家人頁 · 合作型） ===== */
-.quest-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); padding: 16px 16px 14px; margin-bottom: 12px; box-shadow: var(--shadow-sm); }
-.quest-empty { border: 1.5px dashed var(--line); border-radius: var(--radius-md); padding: 18px 16px; margin-bottom: 12px; text-align: center; font-size: 14px; color: var(--muted); line-height: 1.7; }
-/* 全家狀態還沒有家人時的空狀態（Edward 2026-07-29：功能都留著、這區空著就好）。
-   本來是塞一行小字進 .health-list 的白卡裡，跟上面「還沒有進行中的活動」的虛線框長得不一樣，
-   兩個空狀態並排時很不搭；改成同一套虛線框，並把白卡外觀讓掉。 */
-.health-list.is-empty { background: none; box-shadow: none; }
-.health-list .fam-empty { border: 1.5px dashed var(--line); border-radius: var(--radius-md);
-  padding: 18px 16px; text-align: center; font-size: 14px; color: var(--muted); line-height: 1.7; }
 /* 發起人刪除鈕：卡片底部低調膠囊；點一下進「確認」紅色態、再點才刪（防誤刪）*/
 .qc-del { display: inline-flex; align-items: center; gap: 5px; margin-top: 12px; padding: 7px 13px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--muted); font-family: var(--sans); font-size: 13px; font-weight: 600; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: background .15s, color .15s, border-color .15s; }
 .qc-del .ic { width: 15px; height: 15px; }
@@ -691,7 +626,7 @@ html[data-font-scale="lg"] .task-check, html[data-font-scale="xl"] .task-check {
 /* 活動詳情裡的說明文（步數怎麼來、誰要去…）以前完全沒有樣式，用瀏覽器預設的行高
    擠成一團（Edward 2026-08-01「說明文字間距太窄」）。跟卡片上的說明同一階：
    13.5px、行高 1.75，長輩讀長句才不會黏在一起。 */
-#actDetailBody .qc-num, .quest-card .qc-num { font-size: 13.5px; line-height: 1.75; color: var(--muted); margin-top: 10px; }
+#actDetailBody .qc-num { font-size: 13.5px; line-height: 1.75; color: var(--muted); margin-top: 10px; }
 #actDetailBody .ad-note { background: var(--mint); border-radius: 16px; padding: 14px 16px; font-size: 15.5px; line-height: 1.65; color: var(--ink); }
 #actDetailBody .ad-rewards { display: flex; flex-direction: column; gap: 6px; font-size: 15px; font-weight: 600; color: var(--ink); }
 /* 按鈕四階（2026-08-01 定，Edward 要一套規範）
@@ -709,15 +644,6 @@ html[data-font-scale="lg"] .task-check, html[data-font-scale="xl"] .task-check {
    不借用刪除的紅色——紅色會讓人以為按下去大家的活動都沒了。 */
 .ad-del.ad-hide { border-color: var(--line); color: var(--ink-2); }
 .ad-del.ad-hide.arm { background: #EFEDE8; color: var(--ink); border-color: transparent; }
-.quest-card .qc-kicker { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 600; color: var(--teal-dd); margin-bottom: 6px; }
-.quest-card .qc-kicker .ic { width: 16px; height: 16px; }
-.quest-card .qc-goal { font-family: var(--sans); font-size: 20px; font-weight: 700; color: var(--ink); margin-bottom: 12px; }
-.quest-card .qc-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 15px; position: relative; }
-.quest-card .qc-members { display: flex; }
-.quest-card .qc-mem { width: 36px; height: 36px; border-radius: 50%; border: 2.5px solid var(--teal-d); overflow: hidden; margin-left: -10px; background: #cdd; }
-.quest-card .qc-mem:first-child { margin-left: 0; }
-.quest-card .qc-mem img { width: 100%; height: 100%; object-fit: cover; }
-.quest-card .qc-cheer { font-size: 13px; opacity: .92; font-weight: 600; }
 
 /* 互動回應列（按讚升級） */
 .react-row { display: flex; gap: 9px; margin-top: 14px; }
@@ -736,64 +662,18 @@ html[data-font-scale="lg"] .task-check, html[data-font-scale="xl"] .task-check {
 .set-row .sr-on { margin-left: auto; color: var(--teal-d); font-weight: 600; font-size: 15px; display: inline-flex; align-items: center; gap: 6px; }
 .set-row .sr-on .d { width: 7px; height: 7px; border-radius: 50%; background: var(--teal); }
 
-/* ===== 家人頁：全家健康圈 ===== */
-.fam-switch { display: flex; gap: 0; justify-content: flex-start; overflow-x: auto; overflow-y: visible; padding: 9px 0 10px; margin-bottom: 22px; scroll-snap-type: x proximity; scroll-padding-left: 20px; }
-.fam-switch-item { scroll-snap-align: start; flex-shrink: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 0 5px; /* 圈距視覺同 10px、縫隙整段可點（女巫熱區建議） */ cursor: pointer; background: none; border: none; font-family: var(--sans); }
-.fam-switch-item .fs-av.all { display: grid; place-items: center; background: var(--ink-1); color: #FFF; box-shadow: none; }
-.fam-switch-item .fs-av { width: 44px; height: 44px; border-radius: 50%; overflow: hidden; background: #FFF; box-shadow: 0 0 0 1px var(--line); transition: box-shadow .2s, transform .15s; }
-.fam-switch-item.active .fs-av { transform: scale(1.04); box-shadow: 0 0 0 2px #FFF, 0 0 0 4px var(--ink-1); }
-.fam-switch-item.active .fs-name { color: var(--teal-dd); font-weight: 700; }
-.fam-switch-item .fs-av img { width: 100%; height: 100%; object-fit: cover; }
-.fam-switch-item .fs-name { font-size: 12.5px; font-weight: 600; color: var(--ink); }
-.fam-switch-item.invite .fs-av.plus { background: #FFF; border: 1.5px dashed var(--teal-d); color: var(--teal-d); display: grid; place-items: center; box-shadow: none; }
-
 .fam-view { display: none; }
 .fam-view.active { display: block; animation: fade .3s ease; }
 
-/* 全家健康一覽 */
-.health-list { background: var(--surface); border-radius: var(--radius-md); box-shadow: var(--shadow-sm); overflow: hidden; margin-bottom: 16px; }
-.health-row { display: flex; align-items: center; gap: 12px; padding: 14px 16px; cursor: pointer; transition: background .2s; }
-.health-row:active { background: var(--cream-2); }
-.health-row + .health-row { border-top: 1px solid var(--line); }
-.health-row .hr-av { width: 42px; height: 42px; border-radius: 50%; overflow: hidden; flex-shrink: 0; }
-.health-row .hr-av img { width: 100%; height: 100%; object-fit: cover; }
-.health-row .hr-info { flex: 1; }
-.health-row .hr-name { font-size: 15px; font-weight: 700; color: var(--ink); }
-.health-row .hr-state { font-size: 14px; color: var(--muted); margin-top: 1px; }
-.health-row .hr-lights { display: flex; gap: 6px; }
-.health-row .hr-lights .lt { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; background: var(--mint); color: var(--teal-d); }
-.health-row .hr-lights .lt.warn { background: var(--coral-soft); color: var(--ink); }
-.health-row .hr-lights .lt .ic { width: 14px; height: 14px; }
-
 /* 個人健康（點某人後） */
-.person-top { display: flex; align-items: center; gap: 13px; margin-bottom: 16px; }
-.person-top .pt-av { width: 40px; height: 40px; border-radius: 50%; overflow: hidden; }
-.person-top .pt-av .init-ava-lg { width: 40px; height: 40px; font-size: 17px; }
-.person-top .pt-av img { width: 100%; height: 100%; object-fit: cover; }
-.person-top .pt-name { font-family: var(--sans); font-size: 19px; font-weight: 700; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.person-top .pt-rel { font-size: 14.5px; color: var(--muted); }
+
 .person-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 16px; }
 
 /* 週月趨勢分析 */
-.trend-card { background: var(--surface); border-radius: var(--radius-md); box-shadow: var(--shadow-sm); padding: 18px; margin-bottom: 16px; }
-.trend-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
-.trend-head h3 { font-size: 17px; font-weight: 700; color: var(--ink); }
+
 .trend-tabs { display: flex; gap: 3px; background: var(--mint); border-radius: 10px; padding: 3px; }
 .trend-tabs button { border: none; background: none; font-family: var(--sans); font-size: 15px; font-weight: 600; color: var(--teal-dd); padding: 10px 16px; min-height: 40px; border-radius: 8px; cursor: pointer; }
 .trend-tabs button.active { background: #fff; color: var(--ink); box-shadow: var(--shadow-sm); }
-.trend-bars { display: flex; align-items: flex-end; justify-content: space-between; height: 96px; gap: 7px; }
-.trend-bars .tb { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 7px; height: 100%; justify-content: flex-end; }
-.trend-bars .tb i { width: 100%; background: var(--mint-2); border-radius: 8px; min-height: 8px; }
-.trend-bars .tb span { font-size: 13px; color: var(--muted); }
-.trend-note { font-size: 14.5px; color: var(--ink-2); margin-top: 14px; line-height: 1.5; }
-.trend-note b { color: var(--teal-dd); }
-
-/* 發起 / 記錄簿 入口 */
-.chal-actions { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 10px; margin-bottom: 20px; }
-.chal-act { height: 50px; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 0 12px; border-radius: 14px; font-family: var(--sans); font-weight: 700; font-size: 15px; cursor: pointer; }
-.chal-act.new { background: var(--btn-1-bg); color: #fff; border: none; }
-.chal-act.book { background: #FFF; color: var(--teal-dd); border: 1.5px solid var(--teal-d); }
-.chal-act .ic { width: 18px; height: 18px; }
 
 /* 徽章牆 */
 .badge-wall { display: flex; gap: 12px; overflow-x: auto; padding: 2px 0 8px; margin-bottom: 16px; }
@@ -842,7 +722,7 @@ html[data-font-scale="lg"] .task-check, html[data-font-scale="xl"] .task-check {
 .auth-provider .ic,
 .auth-provider .apple-mark { position: absolute; left: 18px; top: 50%; transform: translateY(-50%); width: 21px; height: 21px; display: block; flex-shrink: 0; }
 .auth-provider .apple-mark { fill: currentColor; stroke: none; }
-.auth-dev-btn { width: 100%; margin-top: 10px; min-height: 46px; border-radius: 15px; background: var(--coral-soft); color: var(--ink); font-size: 15px; }
+
 .auth-message { min-height: 20px; font-size: 13px; color: var(--muted); margin-top: 12px; line-height: 1.4; }
 .auth-message.is-error { color: var(--danger); font-weight: 700; }
 .auth-message.is-ok { color: var(--teal-dd); font-weight: 700; }
@@ -1160,7 +1040,6 @@ html[lang="es"] #connect .cn-row .cn-btn {
 
 /* 全屏臉時隱藏底部分頁（沉浸、像通話中）—— showView 已加 .hidden，這裡兜底 */
 
-
 /* 底部分頁列（2026-12-19 新設計）：白色膠囊；選中那格是黑色膠囊、圖示與字橫排，其餘四格圖示在上、字在下。
    聊聊跟其他四格同款，不再是凸出來的圓鈕。（舊「搖籃式 navbar：SVG 凹槽包住聊聊鈕」已被推翻。）
    黑膠囊是蓋在上面的一層 .tab-pill：整層黑底、裡面照樣排一份白色的圖示與字（.tab-ghost，跟底下五格同位置），
@@ -1247,7 +1126,6 @@ html:lang(en) .tab-ghost.active, html:lang(es) .tab-ghost.active { padding: 0 22
   .tab-pill, .tab-btn { transition: none; }
 }
 
-
 /* 字首暖色頭像（取代素材照 · UIUX 重設計 2026-07-02） */
 .init-ava { width: 100%; height: 100%; border-radius: inherit; display: flex; align-items: center; justify-content: center; font-family: var(--sans); font-weight: 700; font-size: 16px; line-height: 1; }
 .p-ama { background: #D98841; color: #FFF; }
@@ -1260,7 +1138,6 @@ html:lang(en) .tab-ghost.active, html:lang(es) .tab-ghost.active { padding: 0 22
 .p-hai { background: #52738C; color: #FFF; }
 .p-ye  { background: #6E7F52; color: #FFF; }
 .p-mo  { background: #A85A47; color: #FFF; }
-.init-ava-lg { font-size: 28px; border-radius: 50%; }
 
 .re-ic { display: inline-flex; }
 .re-ic .ic { width: 18px; height: 18px; color: var(--teal-dd); }
@@ -1269,7 +1146,6 @@ html:lang(en) .tab-ghost.active, html:lang(es) .tab-ghost.active { padding: 0 22
 .bd-medal.locked .ic { color: #B9C6C1; }
 .be-medal .ic { width: 18px; height: 18px; }
 
-
 /* ===== App 手感層（UX 貼近手機操作習性 · 2026-07-02） ===== */
 /* 1) 藏捲軸：App 裡不該看到桌面灰捲軸 */
 .app-shell *::-webkit-scrollbar { display: none; width: 0; height: 0; }
@@ -1277,15 +1153,30 @@ html:lang(en) .tab-ghost.active, html:lang(es) .tab-ghost.active { padding: 0 22
 .screen { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 
 /* 2) 按壓回饋：所有可點的東西按下去要有感 */
-button:active, .task-item:active, .health-row:active, .fam-switch-item:active,
-.stat-tile:active, .react-btn:active /* row hidden below */, .chal-card:active, .invite-item:active,
-.set-row:active, .avo:active { transform: scale(.97); }
-button, .task-item, .health-row, .fam-switch-item, .stat-tile, .react-btn,
-.chal-card, .invite-item, .set-row, .avo { transition: transform .12s ease; }
+button:active,
+.task-item:active,
+.react-btn:active,
+.chal-card:active,
+.invite-item:active,
+.set-row:active,
+.avo:active { transform: scale(.97); }
+button,
+.task-item,
+.react-btn,
+.chal-card,
+.invite-item,
+.set-row,
+.avo { transition: transform .12s ease; }
 
 /* 3) UI 文字不可反白選取（內容文字不受影響） */
-.tab-bar, .sec-head, button, .fam-switch-item, .trend-tabs, .bc-eyebrow, .bc-chip,
-.task-time, .st-label, .bd-name { -webkit-user-select: none; user-select: none; }
+.tab-bar,
+.sec-head,
+button,
+.trend-tabs,
+.bc-eyebrow,
+.bc-chip,
+.task-time,
+.bd-name { -webkit-user-select: none; user-select: none; }
 
 /* 4) 橫向列滑動吸附（像原生輪播） */
 
@@ -1305,32 +1196,6 @@ button, .task-item, .health-row, .fam-switch-item, .stat-tile, .react-btn,
   transition: opacity .25s ease, transform .25s ease; z-index: 60; box-shadow: var(--shadow); }
 .toast.show { opacity: 1; transform: translateY(0); }
 
-
-/* ===== 家庭挑戰 · 全家走在進度上（巧思層） ===== */
-.qc-kicker .ic { width: 17px; height: 17px; color: var(--coral-d); }
-.qc-kicker.night .ic { color: #5E7FB6; }
-/* 右上角那顆日期／狀態標籤不可以折行（Edward 2026-08-01 指出）——
-   英文「Within 10 days」西文「12 preguntas」都會被擠成兩行、看起來像壞掉。
-   標籤短、優先給它空間；長的是左邊的標題，讓標題去折行才對。 */
-.qc-days { margin-left: auto; flex: 0 0 auto; white-space: nowrap; font-size: 13px; color: var(--muted); font-weight: 600; background: var(--cream); border-radius: 100px; padding: 3px 10px; }
-.quest-card .qc-kicker > :first-child { min-width: 0; }
-.qc-track > i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: var(--teal); border-radius: 100px; }
-
-/* 早睡挑戰：五個月亮點 */
-.qc-moons { display: flex; gap: 10px; padding: 6px 4px 10px; }
-.qc-moons span { width: 30px; height: 30px; border-radius: 50%; background: var(--cream); border: 1.5px solid var(--line); position: relative; }
-.qc-moons span.on { background: #E4EBF3; border-color: #B9C9DC; }
-.qc-moons span.on::after { content: ""; position: absolute; inset: 6px; border-radius: 50%; background: #5E7FB6; }
-
-/* ===== 全家狀態：心情小臉 ===== */
-.hr-mood { width: 17px; height: 17px; display: inline-block; vertical-align: -3px; margin-right: 5px; }
-.hr-mood.m-happy { color: #C25716; }
-.hr-mood.m-good { color: #9A6E14; }
-.hr-mood.m-calm { color: #1E7169; }
-.hr-mood.m-tired { color: #5F6A61; }
-.hr-mood.m-sad { color: #3F5F80; }
-.hr-mood.m-upset { color: #6E4488; }
-
 /* ===== 記錄簿 · 故事書時間軸 ===== */
 .book-month { font-family: var(--sans); font-size: 15px; font-weight: 700; color: var(--teal-dd); margin: 4px 0 10px 4px; }
 .book-timeline { position: relative; padding-left: 18px; }
@@ -1343,7 +1208,6 @@ button, .task-item, .health-row, .fam-switch-item, .stat-tile, .react-btn,
 @keyframes viewIn { from { opacity: 0; transform: translateX(18px); } to { opacity: 1; transform: none; } }
 
 /* ===== 寧寧呼吸感（首頁小生命） ===== */
-
 
 /* 揪一攤（活動投票） */
 .chal-input { width: 100%; min-height: 48px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); padding: 12px 14px; font-family: var(--sans); font-size: 17px; color: var(--ink); margin-bottom: 4px; }
@@ -1360,15 +1224,6 @@ button, .task-item, .health-row, .fam-switch-item, .stat-tile, .react-btn,
 .visit-time { width: 100%; box-sizing: border-box; border: 1.5px solid var(--line); border-radius: 14px; background: #fff; padding: 13px 16px; font-family: var(--sans); font-size: 22px; font-weight: 700; color: var(--ink); -webkit-appearance: none; appearance: none; }
 .visit-time::-webkit-date-and-time-value { text-align: left; }
 .chal-input::placeholder { color: var(--muted); }
-.qc-kicker.event .ic { color: var(--coral-d); }
-.quest-card.done .qc-kicker, .quest-card.done .qc-kicker .ic { color: var(--muted); }
-.qc-rsvp { display: flex; flex-wrap: wrap; gap: 8px; padding: 4px 0 10px; }
-.qc-rsvp .rsvp { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; border-radius: 100px; padding: 5px 12px 5px 5px; }
-.qc-rsvp .rsvp .init-ava { width: 26px; height: 26px; border-radius: 50%; font-size: 13px; }
-.qc-rsvp .yes { background: var(--mint); color: var(--teal-dd); }
-.qc-rsvp .no { background: #F1EFE8; color: var(--muted); }
-.qc-rsvp .wait { background: var(--coral-soft); color: var(--ink); }
-
 
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
@@ -1385,14 +1240,13 @@ button, .task-item, .health-row, .fam-switch-item, .stat-tile, .react-btn,
 .face-screen .face-caption { display: none !important; }
 
 /* 訂閱與點數（商業模式進 App） */
-.plan-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); padding: 16px; margin-bottom: 16px; box-shadow: var(--shadow-sm); }
+
 .plan-row { display: flex; align-items: center; gap: 12px; }
 .plan-name { font-size: 17px; font-weight: 700; color: var(--ink); }
 .plan-price { color: var(--teal-dd); font-weight: 600; font-size: 15px; margin-left: 4px; }
 .plan-payer { font-size: 13px; color: var(--muted); margin-top: 3px; }
 .plan-renewal { margin: 8px 0 0; color: var(--teal-d); font-size: 13px; font-weight: 700; line-height: 1.5; }
-.plan-btn { border: none; background: var(--mint); color: var(--teal-dd); font-size: 15px; font-weight: 600; padding: 11px 20px; border-radius: 16px; min-height: 48px; cursor: pointer; }
-.plan-btn.ghost { border: 1px solid var(--teal-d); }
+
 .plan-divider { height: 1px; background: var(--line); margin: 14px 0; }
 .pts-label { font-size: 15px; color: var(--ink); }
 .pts-label b { font-size: 20px; color: var(--teal-dd); }
@@ -1400,30 +1254,6 @@ button, .task-item, .health-row, .fam-switch-item, .stat-tile, .react-btn,
 .pts-bar { height: 8px; background: var(--cream); border-radius: 100px; margin: 8px 0 6px; overflow: hidden; }
 .pts-bar i { display: block; height: 100%; background: var(--coral); border-radius: 100px; }
 .pts-note { font-size: 14px; color: var(--muted); line-height: 1.5; }
-
-/* 橫向列「右邊還有」提示：右緣淡出＋小箭頭（捲到底自動消失） */
-.hscroll-wrap { position: relative; }
-.hscroll-wrap::after { content: ""; position: absolute; right: 0; top: 0; bottom: 0; width: 44px; background: linear-gradient(to left, var(--cream) 12%, transparent); pointer-events: none; }
-.hscroll-wrap.at-end::after { opacity: 0; }
-.hscroll-more { position: absolute; right: 2px; top: 50%; transform: translateY(-50%); width: 26px; height: 26px; border-radius: 50%; background: var(--surface); border: 1px solid var(--line); display: grid; place-items: center; color: var(--muted); pointer-events: none; box-shadow: var(--shadow-sm); }
-.hscroll-more .ic { width: 15px; height: 15px; }
-.hscroll-wrap.at-end .hscroll-more { opacity: 0; }
-.hscroll-more, .hscroll-wrap::after { transition: opacity .25s ease; }
-
-/* 心情今天卡（個人頁只放今天；週/月在圖表頁） */
-.mood-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); padding: 16px; margin-bottom: 16px; box-shadow: var(--shadow-sm); }
-.mc-head { display: flex; align-items: center; gap: 12px; }
-.mc-face { position: relative; width: 52px; height: 52px; border-radius: 50%; background: #FBE7D2; display: grid; place-items: center; flex-shrink: 0; }
-.mc-face .ic { width: 30px; height: 30px; color: #C25716; }
-.mc-dot { position: absolute; right: -1px; top: -1px; width: 13px; height: 13px; border-radius: 50%; background: #6E4488; border: 2.5px solid #FFF; display: none; }
-.mc-face.mixed .mc-dot { display: block; }
-.mc-title { font-family: var(--sans); font-size: 17px; font-weight: 700; color: var(--ink); }
-.mc-sub { font-size: 14.5px; color: var(--muted); margin-top: 2px; }
-.mc-obs { font-size: 15px; color: var(--ink); margin: 12px 0 8px; line-height: 1.7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mc-obs span { color: var(--muted); margin-right: 2px; }
-.mc-topics i { display: inline-block; font-style: normal; background: var(--mint); color: var(--teal-dd); font-size: 14px; padding: 3px 12px; border-radius: 100px; margin: 0 6px 6px 0; }
-.mc-more { display: flex; align-items: center; justify-content: space-between; width: 100%; border: none; background: none; border-top: 1px solid var(--line); margin-top: 8px; padding: 12px 2px 2px; font-size: 15px; font-weight: 600; color: var(--teal-dd); cursor: pointer; min-height: 44px; }
-.mc-more .ic { width: 16px; height: 16px; }
 
 /* 心情趨勢頁 */
 .mood-range { margin-bottom: 14px; display: inline-flex; }
@@ -1463,7 +1293,7 @@ button, .task-item, .health-row, .fam-switch-item, .stat-tile, .react-btn,
 .plan-title-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
 .plan-price { white-space: nowrap; color: var(--teal-dd); font-weight: 700; font-size: 20px; }
 .plan-price small { font-size: 13px; font-weight: 600; color: var(--muted); }
-.plan-actions { display: flex; gap: 10px; margin-top: 14px; }
+
 /* 訂閱卡底下的兩個次要入口：管理訂閱／恢復購買（Edward 2026-07-31 從訂閱方案頁搬來）。
    第一版做成加底線的文字連結＋中間一個分隔點，Edward 看了說醜——確實：底線是網頁的語言，
    跟這張卡上圓潤的膠囊按鈕不同調，中間那個點又多一個雜訊。
@@ -1473,16 +1303,6 @@ button, .task-item, .health-row, .fam-switch-item, .stat-tile, .react-btn,
 /* 這一排是次要動作（管理訂閱／恢復購買）。原本跟上面的主要動作一樣滿版、一樣高，
  * 四顆看起來一樣重，眼睛不知道該先看哪個（Edward 2026-08-01：「按鈕欄位要設計好」）。
  * 改成置中、寬度跟著字走、比上面矮一截也小一號——主次一眼分得出來，四語都適用。 */
-/* 兩顆丸子按鈕：flex 預設會壓縮，字比按鈕寬時就滿出右邊，看起來像靠左
- * （Edward 2026-08-01：「文字在欄位內置中，現在看都靠左了」）。
- * 改成不壓縮、按鈕跟著字長，真的排不下就換行——字永遠在按鈕正中央。 */
-.plan-links { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-.plan-link { flex: 0 0 auto; min-width: 0; min-height: 38px; padding: 0 15px; border: none; border-radius: 11px;
-  background: var(--mint); color: var(--teal-d); cursor: pointer;
-  font-family: inherit; font-size: 12.5px; font-weight: 600; opacity: .8; white-space: nowrap; }
-.plan-link:active { opacity: 1; }
-.plan-actions .plan-btn { flex: 1 1 0; min-width: 0; white-space: normal; min-height: 48px; padding-inline: 12px; }
-#topUpBtn.plan-btn { background: var(--btn-1-bg); color: #fff; box-shadow: var(--shadow-sm); }
 
 /* 沒有全身圖的角色（方形素材）：滿版聰明裁切、臉保持偏上 */
 .face-bg img.sq { object-fit: cover; object-position: center 22%; }
@@ -1579,20 +1399,9 @@ html:lang(ja) .med-chips.fit-row .mchip { font-size: 13px; letter-spacing: -.2px
 
 .modal .modal-btn { margin-top: 24px; }
 
-/* 走路挑戰卡：大數字 + 乾淨進度條 + 每人貢獻 */
-.qc-hero { display: flex; align-items: baseline; gap: 7px; margin: 12px 0 12px; }
-.qc-hero b { font-family: var(--sans); font-size: 28px; font-weight: 700; color: var(--ink); }
-.qc-hero .qc-unit { font-size: 15px; font-weight: 600; color: var(--muted); }
-.qc-hero .qc-badge { margin-left: auto; align-self: center; font-size: 15px; font-weight: 700; color: var(--teal-dd); background: var(--mint); border-radius: 100px; padding: 5px 13px; }
 /* 活動狀態籤走品牌橘（2026-08-01）：整頁都是薄荷綠，狀態籤跟按鍵、進度條同色，
    看不出它只是在說明狀態、不是可以按的東西。淡橘底＋深橘字，對比 4.66 過 AA。 */
-#actDetailBody .ad-chip, .quest-card .qc-days { background: var(--coral-soft); color: var(--coral-text); }
-.qc-bar { height: 12px; border-radius: 100px; background: var(--mint); overflow: hidden; }
-.qc-bar i { display: block; height: 100%; border-radius: 100px; background: var(--teal-d); }
-.qc-crew { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 12px; }
-.qc-person { display: inline-flex; align-items: center; gap: 7px; background: var(--cream); border-radius: 100px; padding: 5px 13px 5px 5px; font-size: 13px; font-weight: 700; color: var(--ink-2); }
-.qc-person .init-ava { width: 26px; height: 26px; border-radius: 50%; font-size: 13px; }
-.qc-note { font-size: 13.5px; color: var(--muted); line-height: 1.6; }
+#actDetailBody .ad-chip { background: var(--coral-soft); color: var(--coral-text); }
 
 /* 發起活動：拉桿（flat） */
 .range-row { display: flex; align-items: center; gap: 14px; margin-bottom: 4px; }
@@ -1604,18 +1413,14 @@ html:lang(ja) .med-chips.fit-row .mchip { font-size: 13px; letter-spacing: -.2px
 .range-row b { font-family: var(--sans); font-size: 17px; color: var(--teal-dd); min-width: 86px; text-align: right; }
 
 /* 機智問答結果：排行榜 */
-.rank-list { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 10px; }
-.rank-row { display: flex; align-items: center; gap: 10px; background: var(--cream); border-radius: 14px; padding: 9px 14px 9px 10px; }
-.rank-row b { font-size: 15px; color: var(--ink); font-weight: 700; }
-.rank-no { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 700; color: #FFF; background: var(--muted); flex-shrink: 0; }
-.rank-no.n1 { background: #C9971C; }
-.rank-no.n2 { background: #9AA5A0; }
-.rank-no.n3 { background: #B0733B; }
-.rank-av { width: 30px; height: 30px; flex-shrink: 0; }
-.rank-av .init-ava { width: 30px; height: 30px; border-radius: 50%; font-size: 13px; }
-.rank-score { margin-left: auto; font-size: 13px; font-weight: 700; color: var(--teal-dd); }
-.qc-note { font-size: 13.5px; color: var(--muted); line-height: 1.6; }
-
+.rank-list { display: flex; flex-direction: column; margin: 8px 0 4px; }
+.rank-row { display: flex; align-items: center; gap: var(--sp-in); min-height: 52px; font-size: var(--t4); line-height: var(--t4-lh); color: var(--ink-1); }
+.rank-row + .rank-row { border-top: 1px solid var(--line); }
+.rank-row b { flex: 1; min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
+.rank-no { flex: 0 0 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-weight: 500; background: var(--soft); color: var(--ink-1); }
+.rank-no.n1 { background: var(--mood-0); }
+.rank-av { display: none; }   /* 名字已經寫在旁邊，不再重複一個字 */
+.rank-score { color: var(--ink-2); }
 
 /* 揪一攤 · 14 天快選月曆（自家設計、不用瀏覽器原生格） */
 /* 就診日期（Edward 2026-08-01）：原本是未來 14 天的十四格，兩個月後的回診記不進來。
@@ -1643,10 +1448,6 @@ body:has(#chat.active) .toast { bottom: calc(236px + env(safe-area-inset-bottom)
 /* 設定 · 陪伴角色入口列 */
 .sr-ico.comp { overflow: hidden; padding: 0; }
 .sr-ico.comp img { width: 100%; height: 100%; object-fit: cover; display: block; }
-#companionRow .sr-main b { display: block; font-size: 17px; font-weight: 700; color: var(--ink); }
-
-/* 已結束卡 · 收版狀態腳註 */
-.qc-life { font-size: 13px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 9px; margin-top: 10px; }
 
 .field-label.sect-new { border-top: 1px solid var(--line); padding-top: 20px; margin-top: 24px; }
 
@@ -1701,12 +1502,6 @@ body:has(#chat.active) .toast { bottom: calc(236px + env(safe-area-inset-bottom)
 .rpt-k { flex-shrink: 0; width: 60px; font-size: 13px; font-weight: 700; color: var(--teal-dd); padding-top: 2px; }
 .rpt-row b { display: block; font-size: 17px; color: var(--ink); }
 .rpt-row span { display: block; font-size: 13px; color: var(--muted); margin-top: 2px; line-height: 1.5; }
-
-/* 趨勢柱：顏色有意義（class 對應狀態、不再裝飾性上色） */
-.trend-bars .tb.ok i { background: var(--teal); }
-.trend-bars .tb.today i { background: #FFF; border: 1.5px dashed var(--teal); }
-.trend-bars .tb.future i { background: var(--cream); opacity: .5; }
-.trend-bars .tb span { white-space: nowrap; }
 
 /* 出席看板 v2：一排四人 */
 .rsvp-people { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 4px 0 12px; }
@@ -1775,11 +1570,7 @@ body:has(#chat.active) .toast { bottom: calc(236px + env(safe-area-inset-bottom)
 
 /* 管理方案面板 */
 .plan-current { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 15px 16px; margin-bottom: 6px; }
-.pc-row { display: flex; align-items: baseline; justify-content: space-between; }
-.pc-row b { font-size: 17px; color: var(--ink); }
-.pc-price { font-family: var(--sans); font-size: 20px; font-weight: 700; color: var(--ink); }
-.pc-price small { font-size: 13px; color: var(--muted); font-weight: 600; }
-.pc-meta { font-size: 13px; color: var(--muted); margin-top: 4px; }
+
 .plan-feats { list-style: none; padding: 0; margin: 0; }
 .plan-feats li { position: relative; padding: 8px 0 8px 26px; font-size: 15px; color: var(--ink-2); line-height: 1.5; }
 .plan-feats li + li { border-top: 1px solid var(--line); }
@@ -1824,17 +1615,6 @@ body:has(#chat.active) .toast { bottom: calc(236px + env(safe-area-inset-bottom)
 
 /* 心情月檢視 v2 */
 .mood-month { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; }
-.mm-cell { height: 34px; border: none; border-radius: 10px; font-size: 13px; font-weight: 700; cursor: pointer; font-family: var(--sans); }
-.mm-cell.on { outline: 2px solid var(--teal-d); outline-offset: 1px; }
-
-/* 帳號卡 · 頭像走家人系統 */
-.auth-ava { flex: 0 0 48px; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; overflow: hidden; background: var(--mint); color: var(--teal-d); }
-.auth-ava.guest { background: var(--mint); color: var(--teal-d); }
-.auth-ava .auth-ava-placeholder { width: 26px; height: 26px; stroke-width: 2; }
-.auth-ava.has-photo .auth-ava-placeholder { display: none; }
-.auth-ava-img { width: 100%; height: 100%; object-fit: cover; object-position: center; display: block; }
-/* 未登入時這張空照片必須真的消失——否則它佔掉格子、把人形往下擠（Edward 2026-07-14 catch「要在圓的中間」）*/
-.auth-ava-img[hidden] { display: none; }
 
 /* 方案四檔 */
 .tier-list { display: flex; flex-direction: column; gap: 8px; }
@@ -1849,7 +1629,7 @@ body:has(#chat.active) .toast { bottom: calc(236px + env(safe-area-inset-bottom)
 
 /* ── 設計規範 v1 · 按鈕三階（2026 深研定案：互動只用深綠、一頁一顆主鈕）── */
 .video-btn, .modal-btn, .auth-primary { background: var(--btn-1-bg); border-radius: 999px; min-height: 50px; }
-.plan-btn, .fam-call-btn { background: var(--mint); color: var(--teal-dd); border: none; border-radius: 16px; min-height: 48px; }
+.fam-call-btn { background: var(--mint); color: var(--teal-dd); border: none; border-radius: 16px; min-height: 48px; }
 .call-btn.start { background-color: var(--btn-1-bg); }
 
 /* 規範 v1.1 · 女巫把關修正 */
@@ -1864,12 +1644,7 @@ body:has(#chat.active) .toast { bottom: calc(236px + env(safe-area-inset-bottom)
 .tier.on { pointer-events: none; cursor: default; }
 .tier-tag.now { color: var(--teal-dd); background: var(--mint-2); }
 
-/* 巧思 · 家人活動圓環（頭像外圈 = 今日活動量） */
-.fam-switch-item .fs-ava { position: relative; }
-
 .tier-tag.next { color: var(--ink); background: var(--coral-soft); margin-left: 6px; }
-.mm-cell.future { background: var(--cream); pointer-events: none; }
-.mm-note { grid-column: 1 / -1; font-size: 13px; color: var(--muted); margin-top: 6px; }
 
 .chal-type.active { color: var(--teal-d); }
 
@@ -1895,8 +1670,7 @@ body:has(#chat.active) .toast { bottom: calc(236px + env(safe-area-inset-bottom)
 .mr-say span { background: var(--mint); color: var(--teal-dd); padding: 10px 14px; border-radius: 4px 16px 16px 16px; font-size: 16px; font-weight: 700; line-height: 1.5; }
 
 /* 低點數 · 溫柔提醒（不焦慮：講清楚基本陪伴不受影響） */
-.low-strip { display: flex; align-items: center; gap: 8px; background: var(--coral-soft); color: var(--ink); border-radius: 12px; padding: 10px 12px; font-size: 14px; font-weight: 600; margin-bottom: 10px; line-height: 1.5; }
-.low-strip .ic { width: 16px; height: 16px; flex-shrink: 0; }
+
 .hud-pill.pts.low { color: #FFC98A; }
 
 .consent-body { font-size: 15px; line-height: 1.7; color: var(--ink-2); background: var(--mint); border-radius: 14px; padding: 14px 16px; margin: 10px 0 14px; }
@@ -1995,25 +1769,9 @@ body:has(#chat.active) .toast { bottom: calc(236px + env(safe-area-inset-bottom)
 .ms-med .ms-del { margin-left: auto; width: 30px; height: 30px; border-radius: 50%; border: none; background: var(--mint); color: var(--ink-2); }
 .ms-empty { font-size: 13px; color: var(--muted); padding: 6px 0 0; }
 
-/* ===== 智慧照護提示輪播（首頁綜合資訊入口） ===== */
-.care-card { position: relative; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 16px 18px; margin: 14px 0 20px; box-shadow: var(--shadow-sm); overflow: hidden; }
 /* 「寧寧幫你留意」這行小標改暖橘（Edward 2026-07-31）——卡片裡的活動圖示已經有顏色，
    小標再用綠就整張卡同一個調子；橘小標配內容區的綠，冷暖各站一邊才有層次。
    眼睛圖示跟著文字走（用 currentColor），不然會變成橘字配綠圖、更亂。 */
-/* 「寧寧幫你留意」用深綠（Edward 2026-07-31 定案，中間試過橘與石墨黑）：
-   它是一塊區域的名字、下面接待辦清單，染橘會跟卡片裡的內容搶戲；深綠是品牌色又夠沉。 */
-.care-head { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--teal-dd); font-weight: 700; }
-.care-head .ic { width: 16px; height: 16px; }
-.care-body { display: grid; min-height: 62px; margin-top: 10px; min-width: 0; }
-.care-item { grid-area: 1 / 1; min-width: 0; max-width: 100%; display: flex; align-items: center; gap: 12px; opacity: 0; visibility: hidden; transition: opacity .35s ease; pointer-events: none; }
-.care-item.on { opacity: 1; visibility: visible; pointer-events: auto; }
-.care-ico { flex: 0 0 44px; width: 44px; height: 44px; border-radius: 14px; background: var(--teal); display: grid; place-items: center; color: #fff; }
-.care-ico .ic { width: 23px; height: 23px; }
-.care-ico.coral { background: var(--coral); color: #fff; }
-.care-ico.gold { background: #C79A3B; color: #fff; }
-.care-txt { min-width: 0; }
-.care-txt p { font-size: 15px; font-weight: 700; line-height: 1.35; color: var(--ink); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.care-txt small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-size: 13px; line-height: 1.45; color: var(--muted); margin-top: 3px; white-space: normal; overflow: hidden; }
 
 /* ===== 家庭版緊湊刻度 v2 ＋ 對比補強（Edward 7/3） ===== */
 /* 活動圈圈已全面退場（HTML/JS 皆無引用、2026-07-05 女巫複驗清債） */
@@ -2032,15 +1790,7 @@ body:has(#chat.active) .toast { bottom: calc(236px + env(safe-area-inset-bottom)
 .plan-confirm .modal-btn { flex: 1; margin: 0; min-height: 44px; }
 .plan-confirm .btn-quiet { flex: 0 0 auto; padding: 0 16px; }
 .plan-cancel { display: block; width: 100%; margin-top: 14px; padding: 11px; border: 1.5px solid var(--line); border-radius: 12px; background: #FFF; color: var(--muted); font-size: 14px; }
-/* 照護輪播：標題不可反白、動作用按鈕表達 */
-.care-card { cursor: default; user-select: none; -webkit-user-select: none; }
-.care-btn { flex: 0 0 auto; margin-left: auto; padding: 7px 13px; border-radius: 999px; border: 1.5px solid var(--teal-d); background: #FFF; color: var(--teal-dd); font-size: 13px; font-weight: 700; }
-.care-item { padding-right: 2px; }
-.care-txt { flex: 1 1 auto; }
-/* 家人動態的「移除／檢舉」（蘋果 UGC 審核要求 · 7/9） */
-.care-mod { display: flex; gap: 16px; margin-top: 6px; }
-.care-mod-btn { font-size: 12px; font-weight: 700; color: var(--muted); background: none; border: none; padding: 0; cursor: pointer; }
-.care-mod-btn:active { color: var(--teal-dd); }
+
 /* 家人頁頂：標題＋管理／封鎖入口同一列（7/9） */
 .fam-page-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 
@@ -2050,32 +1800,47 @@ body:has(#chat.active) .toast { bottom: calc(236px + env(safe-area-inset-bottom)
 @keyframes checkPop { 0% { transform: scale(.6); } 55% { transform: scale(1.18); } 100% { transform: scale(1); } }
 @keyframes tabIn { 0% { transform: translateY(2px) scale(.92); } 100% { transform: none; } }
 /* 統一按壓回饋：所有能點的東西都有手感 */
-.modal-btn, .care-btn, .tier, .set-row, .task-item, .mchip, .tu-card, .avo, .ms-tbtn, .btn-quiet, .chal-act, .fam-switch-item, .plan-cancel {
+.modal-btn,
+.tier,
+.set-row,
+.task-item,
+.mchip,
+.tu-card,
+.avo,
+.ms-tbtn,
+.btn-quiet,
+.plan-cancel {
   transition: transform .13s ease, box-shadow .2s ease, background .2s ease;
 }
-.modal-btn:active, .care-btn:active, .tier:active, .set-row:active, .task-item:active, .mchip:active,
-.tu-card:active, .avo:active, .ms-tbtn:active, .btn-quiet:active, .chal-act:active, .plan-cancel:active { transform: scale(.98); }
-.fam-switch-item:active .fs-av { transform: scale(.94); }
+.modal-btn:active,
+.tier:active,
+.set-row:active,
+.task-item:active,
+.mchip:active,
+.tu-card:active,
+.avo:active,
+.ms-tbtn:active,
+.btn-quiet:active,
+.plan-cancel:active { transform: scale(.98); }
+
 /* 打勾＝小小的慶祝：勾勾彈跳＋該行輕輕亮一下 */
 .task-item.done .task-check { animation: checkPop .32s cubic-bezier(.3,1.4,.5,1) both; }
 /* 分頁切換的落點感 */
 .tab-btn.on .ic { animation: tabIn .22s ease both; }
-/* 輪播換頁：舊卡瞬間收、新卡單獨淡入（不再兩張交疊出殘影） */
-.care-item { transform: none; transition: opacity .35s ease; }
-.care-item.on { transform: none; }
+
 /* 尊重「減少動態」設定（北歐的體貼） */
 @media (prefers-reduced-motion: reduce) {
   .screen.active, .modal, .task-item.done .task-check, .tab-btn.on .ic { animation: none !important; }
-  .care-item { transition: opacity .2s ease; transform: none; }
+  
 }
 
 /* ===== 北歐修正（女巫清單 · 2026-07-03） ===== */
 /* G5 開發者面板：一般畫面不出現（帶 ?debug=avatar 才看得到） */
 body:not(.debug) .ai-dev-panel { display: none !important; }
 /* B 卡片邊界改「細線＋極淡影」雙手法 */
-.msg-card, .health-list, .ms-group { border: 1px solid var(--line); }
-/* F5 家庭挑戰進度條長出來 */
-.qc-track > i { transition: width .6s cubic-bezier(.4,0,.2,1); }
+.msg-card,
+.ms-group { border: 1px solid var(--line); }
+
 /* F8 提示浮起的北歐緩動 */
 .toast { transition: opacity .28s cubic-bezier(.16,1,.3,1), transform .28s cubic-bezier(.16,1,.3,1); }
 
@@ -2177,41 +1942,6 @@ body:not(.debug) .ai-dev-panel { display: none !important; }
 .plan-confirm-bar .modal-btn { flex: 1; margin: 0; min-height: 46px; }
 .plan-confirm-bar .btn-quiet { flex: 0 0 auto; padding: 0 16px; border: none; background: none; color: var(--muted); font-size: 14px; }
 
-/* ===== 家人頁 ===== */
-#family .sec-head { margin: 14px 0 12px; }
-#family .sec-head h2 { font-size: 17px; }
-/* 全家狀態：心情做成有顏色的小藥丸、一眼分辨 */
-.mood-pill { font-style: normal; font-size: 12.5px; font-weight: 700; padding: 2px 9px; border-radius: 999px; margin-right: 4px; display: inline-flex; align-items: center; gap: 3px; vertical-align: -3px; }
-.mood-pill .ic { width: 13px; height: 13px; }
-/* 家人頁的心情標籤＝情緒球那六顆的淡化版（Edward 2026-08-01）
- *
- * 他點的球是黃／青綠／深綠／灰藍／橘／紅，標籤本來卻是米底黑字（開心）跟土黃字（愉快）——
- * 同一個心情在兩個畫面長得不像同一件事。改成「同色系淡底＋同色系深字」：
- * 底色一眼認得出是哪顆球，字色壓到對白底 4.5 以上，六顆同一個閱讀重量。
- *   開心 #F4B63A → 底 #FBF0D5 字 #8A6410（4.74）
- *   愉快 #2FB7A8 → 底 #DCF3F0 字 #1A7268（4.96）
- *   平靜 #236C66 → 底 #D9EFE8 字 #236C66（5.39，原本就對）
- *   低落 #6D7F91 → 底 #E4EAF0 字 #46566A（6.19，原本就對）
- *   焦慮 #D98A32 → 底 #FAECD8 字 #985C15（4.66）
- *   生氣 #E95B4F → 底 #F7DEDB 字 #B0392D（4.73）
- * tired／upset 是聊聊觀察才會出現的詞（情緒球沒有），沿用原本的配色。 */
-.mood-pill.calm { background: var(--mint-2); color: var(--teal-dd); }
-.mood-pill.happy { background: #FBF0D5; color: #8A6410; }
-.mood-pill.glad { background: #DCF3F0; color: #1A7268; }
-.mood-pill.tired { background: #F6E7C8; color: #7E5B0E; }
-.mood-pill.down { background: #E4EAF0; color: #46566A; }
-.mood-pill.upset { background: #ECE1F0; color: #6E4488; }
-/* 焦慮與生氣（2026-08-01 補）：這兩格是同日新開的，樣式漏了 → 家人頁上那顆標籤
-   沒有底色、跟旁邊六顆長得不一樣（Edward 一眼看出來）。底色與字色沿用同一組配法：
-   淡底＋同色系深字，深字對淡底都在 4.5 以上，跟其他五顆同一個閱讀重量。 */
-.mood-pill.anxious { background: #FAECD8; color: #985C15; }
-.mood-pill.angry { background: #F7DEDB; color: #B0392D; }
-/* 成員列按下去的小彈跳（活著的感覺） */
-.health-row:active { transform: scale(.985); }
-.health-row { transition: transform .12s ease; }
-
-.qc-provider { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
-
 /* 用藥三顆小藥點 */
 .pill-dots { display: inline-flex; gap: 5px; margin: 4px 0 2px; }
 .pill-dots i { width: 14px; height: 8px; border-radius: 999px; background: #FFF; border: 1px solid var(--coral-d); opacity: .55; }
@@ -2221,22 +1951,12 @@ body:not(.debug) .ai-dev-panel { display: none !important; }
 .act-spark i { width: 7px; border-radius: 3px; background: rgba(35,108,102,.28); }
 .act-spark i.hi { background: var(--teal-d); }
 
-/* 獎勵行：獎牌一欄、文字一欄（兩行左緣自然對齊） */
-.qc-prize { display: flex; gap: 8px; align-items: flex-start; margin-top: 8px; }
-.qc-prize .qp-ico { flex: 0 0 auto; line-height: 1.4; }
-.qc-prize .qp-ico .ic { width: 22px; height: 22px; color: var(--coral-d); }
-.qc-prize .qp-txt { font-size: 14px; color: var(--ink-2); line-height: 1.5; }
-.qc-prize .qp-txt small { display: block; font-size: 12.5px; color: var(--muted); margin-top: 1px; }
 /* 選角卡：頭像裁切統一（同大小、同貼齊、頭部置頂） */
 .avo .avi { width: 62px; height: 62px; border-radius: 16px; overflow: hidden; flex: 0 0 62px; }
 .avo .avi img { width: 100%; height: 100%; object-fit: cover; object-position: center 12%; }
 
-/* 健康圈：內容全進一排、遮霧與箭頭退場（成員>6 才會滑） */
-.hscroll-wrap:has(#famSwitch)::after, .hscroll-wrap:has(#famSwitch) .hscroll-more { display: none; }
 /* 發起活動：送出鍵釘在視窗底、永遠看得到 */
 #startChalBtn { box-shadow: var(--shadow-sm); }
-
-
 
 /* ===== 方案卡重構（名稱+標籤+價格一行、說明自成一行、標籤改輕盈描邊） ===== */
 .tier { display: block; width: 100%; text-align: left; }
@@ -2466,7 +2186,6 @@ textarea.chal-input { resize: none; line-height: 1.7; }
 .sf-step { display: flex; align-items: flex-start; gap: 11px; font-size: 14.5px; line-height: 1.5; color: var(--ink); }
 .sf-step b { flex-shrink: 0; width: 22px; height: 22px; border-radius: 50%; background: var(--teal); color: #fff; font-family: var(--sans); font-size: 13px; display: grid; place-items: center; margin-top: 1px; }
 
-
 /* 選段切換的落點感 */
 .seg-btn.on { animation: tabIn .2s ease both; }
 
@@ -2521,14 +2240,7 @@ textarea.chal-input { resize: none; line-height: 1.7; }
 .draw-pick:active { transform: scale(.97); }
 .draw-pick .dp-card { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: rgba(255, 255, 255, .28); padding: 5px; }
 .draw-pick .dp-card svg { display: block; width: 100%; height: 100%; }
-/* 活動卡上的「我做了沒」狀態標（Edward 2026-08-01「抽了或還沒抽也應該有個外層狀態」）
-   四種：還沒抽（橘、該你動了）／抽到了（金）／沒抽到（灰）／獎被抽完了（灰）。
-   顏色本身就是訊息——不必讀完字也知道要不要點進去。 */
-.qc-state { display: inline-flex; align-items: center; gap: 5px; margin-top: 9px; padding: 5px 11px; border-radius: 999px; font-size: 13px; font-weight: 700; }
-.qc-state::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-.qc-state.todo { background: var(--coral-soft); color: var(--coral-text); }
-.qc-state.got { background: #FBEFD3; color: #8A6410; }
-.qc-state.miss, .qc-state.over { background: #EFEDE8; color: var(--muted); }
+
 /* 多獎項（Edward 2026-08-01「大獎、二獎、安慰獎」）
    建立表單：一行一個獎，名稱佔滿、右邊選幾位；第一行是主獎不給移除。 */
 .prize-list { display: flex; flex-direction: column; gap: 8px; }
@@ -2636,12 +2348,12 @@ textarea.chal-input { resize: none; line-height: 1.7; }
 .st-seg button[aria-pressed="true"] { color: #fff; }
 .st-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-in); }
 .st-tile, .st-chart { --st-bg: var(--card); --st-bar: var(--tint-mute); position: relative; border-radius: var(--r-card); background: var(--st-bg); color: var(--ink-1); }
-#status [data-k="steps"] { --st-bg: var(--tint-steps); --st-bar: var(--bar-steps); }
-#status [data-k="sleep"] { --st-bg: var(--tint-sleep); --st-bar: var(--bar-sleep); }
-#status [data-k="hr"] { --st-bg: var(--tint-heart); --st-bar: var(--bar-heart); }
-#status [data-k="bp"] { --st-bg: var(--tint-bp); }
-#status [data-k="med"] { --st-bg: var(--tint-med); --st-bar: var(--bar-med); }
-#status [data-k="spo2"] { --st-bg: var(--tint-you); }
+:is(#status, #family) [data-k="steps"] { --st-bg: var(--tint-steps); --st-bar: var(--bar-steps); }
+:is(#status, #family) [data-k="sleep"] { --st-bg: var(--tint-sleep); --st-bar: var(--bar-sleep); }
+:is(#status, #family) [data-k="hr"] { --st-bg: var(--tint-heart); --st-bar: var(--bar-heart); }
+:is(#status, #family) [data-k="bp"] { --st-bg: var(--tint-bp); }
+:is(#status, #family) [data-k="med"] { --st-bg: var(--tint-med); --st-bar: var(--bar-med); }
+:is(#status, #family) [data-k="spo2"] { --st-bg: var(--tint-you); }
 .st-tile { display: flex; flex-direction: column; min-width: 0; min-height: 164px; padding: var(--sp-block); }
 .st-tile.wide { grid-column: 1 / -1; min-height: 0; padding: var(--sp-pad); }
 .st-h { display: flex; align-items: flex-start; gap: 8px; font-size: var(--t3); line-height: var(--t3-lh); font-weight: 500; color: var(--ink-1); }
@@ -2740,12 +2452,211 @@ html[data-font-scale="xl"] .st-chart .st-n b { font-size: var(--t1); }
   .st-tile { min-height: 0; }
 }
 
-/* 家人頁還在用的舊樣式（第四批換掉） */
-#family { --mint2: var(--mint-2); --ink2: var(--ink-2); }
-#family .card { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; }
-#family .row { display: flex; align-items: center; }
-#family .chip { font-size: 11px; font-weight: 700; padding: 2px 9px; border-radius: 99px; white-space: nowrap; }
-#family .mnum { font-family: var(--sans); font-weight: 700; line-height: 1; }
+/* ============ 家人頁（2026-12-20 新設計） ============
+   一頁三段：誰（成員列）→ 一起做什麼（家庭活動、家人的動態）→ 大家好不好（全家狀態）。
+   底是米白，一件事一張白卡；只有「家人的心情」上色，顏色跟首頁那六張臉同一組。 */
+#family .page-head, #settings .page-head { margin: 0 0 var(--sp-block); }   /* 標題跟狀態頁在同一個高度 */
+#family .page-title, #settings .page-title { font-size: var(--t1); line-height: var(--t1-lh); font-weight: 700; color: var(--ink-1); }
+/* 子頁（個人／心情／記錄簿）用自己的返回列當標題，收起「全家健康圈」大標與成員列 */
+#family:has(:is(#viewPerson, #viewMood, #viewBook).active) :is(.page-head, .hscroll-wrap) { display: none; }
+.pt-nav { flex: 0 0 44px; width: 44px; height: 44px; display: grid; place-items: center; border: none; border-radius: 50%; background: var(--card); color: var(--ink-1); cursor: pointer; }
+.pt-nav .ic { width: 20px; height: 20px; }
+.pt-nav:disabled { opacity: .4; }
+
+/* 成員列：左右滑到螢幕邊，不在版心邊緣切斷 */
+.hscroll-wrap { margin: 0 calc(-1 * var(--sp-pad)); }
+.hscroll-more { display: none; }
+.fam-switch { display: flex; gap: 4px; padding: 0 19px; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding: 0 19px; scrollbar-width: none; }
+.fam-switch::-webkit-scrollbar { display: none; }
+.fam-switch-item { flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 56px; padding: 0 6px; border: none; background: none; font-family: var(--sans); cursor: pointer; scroll-snap-align: start; }
+.fs-av { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: var(--soft); color: var(--ink-1); }
+.fs-av .ic { width: 22px; height: 22px; }
+.fs-av.plus { background: var(--card); }
+.fs-name { max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t4); line-height: var(--t4-lh); font-weight: 500; color: var(--ink-2); }
+.fam-switch-item:is([data-person="all"], [data-person="invite"]) .fs-name { max-width: none; }   /* 固定的兩顆字要完整；人名太長才收 */
+.fam-switch-item.active .fs-av { background: var(--ink-1); color: #fff; }
+.fam-switch-item.active .fs-name { font-weight: 700; color: var(--ink-1); }
+#family .init-ava { background: none; color: inherit; font-size: var(--t3); font-weight: 500; }
+
+#family .sec-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--sp-in); margin: var(--sp-sec) 0 var(--sp-in); }
+#family .sec-head h2 { font-size: var(--t3); line-height: var(--t3-lh); font-weight: 700; color: var(--ink-1); }
+#family .sec-head .more { white-space: nowrap; min-height: 44px; margin: -9px 0; padding: 0; font-size: var(--t4); line-height: var(--t4-lh); font-weight: 500; color: var(--ink-1); }
+
+/* 家庭活動 */
+.chal-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-in); margin-bottom: var(--sp-in); }
+.chal-act { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 8px var(--sp-in); border: none; border-radius: var(--r-pill); background: var(--card); font-family: var(--sans); font-size: var(--t4); line-height: var(--t4-lh); font-weight: 700; color: var(--ink-1); cursor: pointer; }
+.chal-act .ic { flex: 0 0 20px; width: 20px; height: 20px; }
+.chal-act.new { background: var(--btn-1-bg); color: var(--btn-1-fg); }
+.quest-card, .quest-empty, .fam-empty, .fam-feed, .fam-blank { padding: var(--sp-pad); border-radius: var(--r-card); background: var(--card); font-size: var(--t4); line-height: var(--t4-lh); color: var(--ink-2); }
+.quest-card + .quest-card, .quest-card + .fam-feed, .quest-empty + .fam-feed, .quest-empty + .quest-card { margin-top: var(--sp-in); }
+:is(.quest-empty, .fam-empty) b { display: block; margin-bottom: 4px; font-size: var(--t3); line-height: var(--t3-lh); font-weight: 500; color: var(--ink-1); }
+.quest-card .qc-kicker { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 32px; }
+.quest-card .qc-kicker .ic { flex: 0 0 20px; width: 20px; height: 20px; }
+.quest-card .qc-days { flex: 0 0 auto; margin-left: auto; padding: 4px var(--sp-in); border-radius: var(--r-pill); background: var(--soft); color: var(--ink-1); white-space: nowrap; }
+.quest-card .qc-goal { margin-top: 8px; font-size: var(--t3); line-height: var(--t3-lh); font-weight: 700; color: var(--ink-1); overflow-wrap: anywhere; }
+.qc-state { display: flex; align-items: center; gap: 8px; width: fit-content; max-width: 100%; margin-top: var(--sp-in); padding: 4px var(--sp-in); border-radius: var(--r-pill); background: var(--soft); color: var(--ink-1); }
+.qc-state::before { content: ""; flex: 0 0 8px; height: 8px; border-radius: 50%; background: var(--ink-1); }
+.qc-state.got::before { background: #6DB58C; }
+.qc-state:is(.miss, .over)::before { background: #A9A6B0; }
+.qc-bar { height: 10px; margin-top: var(--sp-in); border-radius: var(--r-pill); background: var(--soft); overflow: hidden; }
+.qc-bar i { display: block; height: 100%; border-radius: inherit; background: var(--ink-1); }
+.quest-card .qc-num { margin-top: var(--sp-in); text-wrap: pretty; }
+.quest-card .qc-prize { display: flex; gap: 8px; margin-top: var(--sp-in); color: var(--ink-1); }
+.quest-card .qp-ico .ic { width: 20px; height: 20px; margin-top: 2px; }
+.quest-card .qp-txt small { display: block; font-size: var(--t4); color: var(--ink-2); }
+.quest-card .qc-life { margin-top: var(--sp-in); }
+/* 家人的動態：標題跟卡裡其他標題同一級，每一則下面兩顆小字（移除這則／檢舉，蘋果審核要求） */
+.fam-feed .feed-item:last-child { padding-bottom: 0; }
+.fam-feed .feed-item:last-child .feed-acts { margin-bottom: -10px; }
+.ff-h { margin-bottom: 8px; font-size: var(--t3); line-height: var(--t3-lh); font-weight: 700; color: var(--ink-1); }
+
+/* 全家狀態：一位家人一格。上面是心情（臉＋詞），下面是平安燈。沒有心情的那格留白底，放名字的第一個字。 */
+.health-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-in); }
+.health-list .fam-empty { grid-column: 1 / -1; }
+.health-row { --hr-face: var(--soft); display: flex; flex-direction: column; align-items: stretch; min-width: 0; min-height: 165px; padding: var(--sp-block); border: none; border-radius: var(--r-card); background: var(--card); font-family: var(--sans); text-align: left; color: var(--ink-1); cursor: pointer; }
+.health-row:last-child:nth-child(odd) { grid-column: 1 / -1; min-height: 0; }
+:is(.health-row, .fam-mood)[data-mood="0"] { --hr-face: var(--mood-0); background: var(--mood-t0); }
+:is(.health-row, .fam-mood)[data-mood="1"] { --hr-face: var(--mood-1); background: var(--mood-t1); }
+:is(.health-row, .fam-mood)[data-mood="2"] { --hr-face: var(--mood-2); background: var(--mood-t2); }
+:is(.health-row, .fam-mood)[data-mood="3"] { --hr-face: var(--mood-3); background: var(--mood-t3); }
+:is(.health-row, .fam-mood)[data-mood="4"] { --hr-face: var(--mood-4); background: var(--mood-t4); }
+:is(.health-row, .fam-mood)[data-mood="5"] { --hr-face: var(--mood-5); background: var(--mood-t5); }
+.hr-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; }
+.hr-face { flex: 0 0 48px; width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%; background: var(--hr-face); color: var(--ink-1); }
+.hr-face svg { display: block; width: 64%; height: 64%; overflow: visible; }
+.hr-mood { min-width: 0; font-size: var(--t4); line-height: var(--t4-lh); color: var(--ink-2); text-align: right; }
+.hr-mood small { display: block; font-size: inherit; }
+.hr-name { margin-top: auto; padding-top: var(--sp-in); font-size: var(--t3); line-height: var(--t3-lh); font-weight: 500; overflow-wrap: anywhere; }
+.hr-status { display: flex; align-items: flex-start; gap: 8px; margin-top: 2px; font-size: var(--t4); line-height: var(--t4-lh); color: var(--ink-2); }
+.hr-status::before { content: ""; flex: 0 0 8px; height: 8px; margin-top: 8px; border-radius: 50%; background: #A9A6B0; }
+.hr-status.ok::before { background: #4FA374; }
+.hr-status.watch::before { background: #E5584A; }
+.hr-status.watch { font-weight: 500; color: var(--ink-1); }
+
+/* 一位家人：心情 → 數值方塊 → 走勢。方塊與柱圖跟狀態頁同一套。 */
+.person-top { display: flex; align-items: center; gap: var(--sp-in); margin-bottom: var(--sp-block); }
+.pt-name { flex: 1; min-width: 0; font-size: var(--t2); line-height: var(--t2-lh); font-weight: 700; color: var(--ink-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fam-mood { display: flex; align-items: center; gap: var(--sp-in); padding: var(--sp-block); border-radius: var(--r-card); }
+.fam-mood[hidden] { display: none; }
+.fam-mood + #personGrid > .fam-blank { margin-top: var(--sp-in); }
+.fam-mood[hidden] + #personGrid > .fam-blank { margin-top: 0; }
+.fam-mood .hr-face { flex-basis: 64px; width: 64px; height: 64px; }
+.fam-mood p { flex: 1; min-width: 0; font-size: var(--t3); line-height: var(--t3-lh); font-weight: 500; color: var(--ink-1); text-wrap: balance; }
+.fam-when { margin: var(--sp-block) 0 var(--sp-in); font-size: var(--t4); line-height: var(--t4-lh); color: var(--ink-2); }
+.person-top + .fam-mood[hidden] + #personGrid .fam-when { margin-top: 0; }
+#family .st-tile { min-height: 132px; }
+#family .st-grid .st-tile:last-child:nth-child(odd) { grid-column: 1 / -1; min-height: 0; }
+#famTrends { margin-top: var(--sp-sec); }
+.st-seg.two { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 0; }
+.st-seg.two .st-thumb { width: calc((100% - 8px) / 2); }
+.st-seg.two[data-on="month"] .st-thumb { transform: translateX(100%); }
+
+/* ============ 設定頁（2026-12-20 新設計） ============
+   帳號與方案一張卡 → 最常用四件 → 其他收成一張清單 → 關於 → 登出。 */
+.set-hero { border-radius: var(--r-card); background: var(--card); overflow: hidden; }
+.auth-card { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-in); padding: var(--sp-block); }
+.auth-card-main { flex: 1 1 170px; display: flex; align-items: center; gap: var(--sp-in); min-width: 0; }
+.auth-ava { flex: 0 0 48px; width: 48px; height: 48px; display: grid; place-items: center; overflow: hidden; border-radius: 50%; background: var(--tint-ning); color: var(--ink-1); }
+.auth-ava .auth-ava-placeholder { width: 26px; height: 26px; stroke-width: 2; }
+.auth-ava.has-photo .auth-ava-placeholder { display: none; }
+.auth-ava-img { width: 100%; height: 100%; object-fit: cover; object-position: center; display: block; }
+.auth-ava-img[hidden] { display: none; }
+.auth-copy { flex: 1; min-width: 0; }
+.auth-title { font-size: var(--t3); line-height: var(--t3-lh); font-weight: 700; color: var(--ink-1); white-space: normal; overflow-wrap: anywhere; }
+.auth-email { font-size: var(--t4); line-height: var(--t4-lh); color: var(--ink-2); overflow-wrap: anywhere; }
+.auth-email:empty { display: none; }
+.auth-actions { display: flex; flex-direction: column; justify-content: center; }
+.set-hero .auth-primary { min-height: 48px; padding: 8px 24px; font-size: var(--t4); line-height: var(--t4-lh); }
+.auth-actions:not(:has(> button:not([hidden]))) { display: none; }
+
+.plan-card { display: flex; flex-direction: column; margin: 0 var(--sp-block); padding-top: var(--sp-block); border-top: 1px solid var(--line); }
+#planCard .pc-legacy, #planCard:not([data-mode="plan"]) .pc-bar { display: none !important; }
+.pc-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-in); min-height: 32px; font-size: var(--t3); line-height: var(--t3-lh); font-weight: 500; color: var(--ink-1); }
+.mem-badge { flex: 0 0 auto; padding: 4px var(--sp-in); border-radius: var(--r-pill); background: var(--soft); font-family: var(--sans); font-size: var(--t4); line-height: var(--t4-lh); font-weight: 500; color: var(--ink-1); white-space: nowrap; }
+/* 左邊已經寫「Pro 方案」「免費方案」，右邊不再貼一個一樣的字；只有開發測試帳號要看得出來 */
+.pc-head .mem-badge:not(.test) { display: none; }
+.pc-big { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; min-height: 40px; margin-top: 8px; font-size: var(--t4); line-height: var(--t4-lh); font-weight: 400; color: var(--ink-2); }
+.pc-big .pc-num { font-size: var(--tn); line-height: var(--tn-lh); font-weight: 500; letter-spacing: -.02em; color: var(--ink-1); font-variant-numeric: tabular-nums; }
+.pc-big small { font-size: inherit; }
+.pc-big.is-note { align-items: center; text-wrap: pretty; }
+.pc-big:not(:empty) { animation: mnFadeIn .28s ease-out both; }
+.pc-bar { height: 10px; margin-top: var(--sp-in); border-radius: var(--r-pill); background: var(--soft); overflow: hidden; }
+.pc-bar i { display: block; height: 100%; border-radius: inherit; background: var(--ink-1); transition: width .6s cubic-bezier(.22,.8,.3,1); }
+.pc-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--sp-in); margin-top: 8px; font-size: var(--t4); line-height: var(--t4-lh); color: var(--ink-2); }
+.pc-foot:not(:has(span:not(:empty))) { display: none; }
+.low-strip { display: flex; align-items: flex-start; gap: 8px; margin-top: var(--sp-in); padding: var(--sp-in) 16px; border-radius: 16px; background: var(--tint-bp); font-size: var(--t4); line-height: var(--t4-lh); color: var(--ink-1); }
+.low-strip .ic { flex: 0 0 20px; width: 20px; height: 20px; margin-top: 2px; }
+.plan-actions { margin-top: var(--sp-block); }
+.plan-btn { width: 100%; min-height: 48px; padding: 8px 20px; border: none; border-radius: var(--r-pill); background: var(--btn-1-bg); font-family: var(--sans); font-size: var(--t4); line-height: var(--t4-lh); font-weight: 700; color: var(--btn-1-fg); cursor: pointer; }
+#planCard[data-mode="free"] #topUpBtn, #planCard[data-mode="plan"] #managePlanBtn { display: none !important; }
+.plan-links { display: flex; flex-wrap: wrap; justify-content: space-around; margin: var(--sp-block) calc(-1 * var(--sp-block)) 0; padding: 6px 8px; border-top: 1px solid var(--line); }
+.plan-link { min-height: 48px; padding: 0 var(--sp-in); border: none; background: none; font-family: var(--sans); font-size: var(--t4); line-height: var(--t4-lh); font-weight: 500; color: var(--ink-1); white-space: nowrap; cursor: pointer; }
+#planCard[data-mode="free"] :is(#planChangeBtn, #planCancelBtn), #planCard[data-mode="plan"] #seatCodeEntry { display: none !important; }
+
+/* 最常用四件：同一件事在每一頁都是同一個顏色（用藥＝薄荷、寧寧＝淡紫） */
+.set-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-in); margin-top: var(--sp-in); }
+.set-tile { display: flex; flex-direction: column; min-width: 0; min-height: 165px; padding: var(--sp-block) 16px 16px; border: none; border-radius: var(--r-card); background: var(--card); font-family: var(--sans); text-align: left; color: var(--ink-1); cursor: pointer; }
+.set-tile[data-k="med"] { background: var(--tint-med); }
+.set-tile[data-k="visit"] { background: var(--tint-visit); }
+.set-tile[data-k="family"] { background: var(--tint-bp); }
+.set-tile[data-k="companion"] { background: var(--tint-sleep); }
+.tl-t { font-size: var(--t3); line-height: var(--t3-lh); font-weight: 500; overflow-wrap: break-word; }
+.tl-s { margin-top: 2px; font-size: var(--t4); line-height: var(--t4-lh); color: var(--ink-2); }
+.tl-s:empty { display: none; }
+.tl-b { display: flex; align-items: center; justify-content: space-between; margin-top: auto; padding-top: var(--sp-in); }
+.tl-b > .ic { width: 28px; height: 28px; stroke-width: 1.6; }
+.tl-go { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 50%; background: var(--card); }
+.tl-go .ic { width: 18px; height: 18px; }
+.tl-face { width: 40px; height: 40px; border-radius: 50%; overflow: hidden; background: var(--card); }
+.tl-face img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+.set-more { margin: var(--sp-sec) 4px var(--sp-in); font-size: var(--t4); line-height: var(--t4-lh); font-weight: 500; color: var(--ink-2); }
+#settings .set-list, .set-about > summary { border: none; border-radius: var(--r-card); background: var(--card); box-shadow: none; overflow: hidden; }
+#settings .set-row { min-height: 60px; padding: 11px 16px; gap: 14px; font-size: var(--t3); line-height: var(--t3-lh); color: var(--ink-1); }
+#settings .sr-main { font-weight: 500; padding-right: 0; }
+#settings .sr-main > span:first-child { display: block; white-space: normal; overflow: visible; overflow-wrap: break-word; }
+#settings .sr-main small { display: block; margin-top: 0; font-size: var(--t4); line-height: var(--t4-lh); font-weight: 400; color: var(--ink-2); overflow: visible; }
+#settings .sr-ico { width: 38px; height: 38px; border-radius: 50%; background: var(--soft); color: var(--ink-1); }
+#settings .sr-ico .ic { width: 20px; height: 20px; }
+#settings .sr-ico:has(.sa-icon) { border-radius: 10px; background: none; }
+#settings .sa-icon { width: 38px; height: 38px; display: block; }
+#settings .sr-arrow { font-size: var(--t4); line-height: var(--t4-lh); font-weight: 400; color: var(--ink-2); }
+#settings .sr-on .d { width: 8px; height: 8px; background: #4FA374; }
+#settings .sr-on.off .d { background: #A9A6B0; }
+.set-about { margin-top: var(--sp-in); }
+.set-about > summary { list-style: none; cursor: pointer; }
+.set-about > summary::-webkit-details-marker { display: none; }
+#settings .set-about > summary { padding-block: 16px; }
+.set-chev { transition: transform .2s; }
+.set-about[open] .set-chev { transform: rotate(90deg); }
+.set-about .set-list { margin-top: var(--sp-in); }
+.set-signout { margin: var(--sp-sec) 0 8px; }
+.set-signout .auth-secondary { width: 100%; height: auto; min-height: 48px; border: none; border-radius: var(--r-pill); background: var(--card); font-size: var(--t4); line-height: var(--t4-lh); font-weight: 700; color: var(--ink-1); }
+.set-signout .auth-secondary[hidden] { display: none; }
+/* 進場：大卡和四格依序浮上來（11/26 那一版留下的手感） */
+#settings.active :is(.set-hero, .set-tile) { animation: mnRise .5s cubic-bezier(.22,.9,.32,1) both; }
+#settings.active .set-tile:nth-child(1) { animation-delay: .06s; } #settings.active .set-tile:nth-child(2) { animation-delay: .11s; }
+#settings.active .set-tile:nth-child(3) { animation-delay: .16s; } #settings.active .set-tile:nth-child(4) { animation-delay: .21s; }
+@media (prefers-reduced-motion: reduce) {
+  #settings.active :is(.set-hero, .set-tile), .pc-big:not(:empty) { animation: none; }
+  .pc-bar i, .set-chev { transition: none; }
+}
+/* 說明文字在標點處換行；日文只在標好的地方換行，不從一個詞中間斷開 */
+html:lang(ja) .set-tile :is(.tl-t, .tl-s), :is(.fam-mood p, .fam-blank, .quest-empty span, .fam-empty span, .quest-card .qc-num, .set-about .sr-main small) { word-break: keep-all; overflow-wrap: anywhere; }
+/* 大字：兩欄的格子變窄，內距收一點，血壓那種長數字小一級 */
+html[data-font-scale="lg"] .health-row { padding: 16px; }
+html[data-font-scale="lg"]:lang(en) .hr-top { flex-direction: column; align-items: flex-start; }
+html[data-font-scale="lg"]:lang(en) .hr-mood { text-align: left; }
+html[data-font-scale="lg"] .chal-act { gap: 4px; padding-inline: 8px; }
+html[data-font-scale="lg"] #family [data-k="bp"] .st-n b { font-size: var(--t1); }
+/* 特大字：整頁放大 1.3 倍，兩欄會擠到單字折斷，改一欄 */
+html[data-font-scale="xl"] :is(.health-list, .set-tiles, .chal-actions) { grid-template-columns: minmax(0, 1fr); }
+html[data-font-scale="xl"] :is(.health-row, .set-tile, #family .st-tile) { min-height: 0; }
+@media (max-width: 340px) {
+  :is(.health-list, .set-tiles, .chal-actions) { grid-template-columns: minmax(0, 1fr); }
+  .health-row, .set-tile { min-height: 0; }
+}
+
 @keyframes breathe { 0%,100% { transform: scale(1) } 50% { transform: scale(1.05) } }
 @keyframes pulse { 0%,100% { transform: scale(1) } 50% { transform: scale(1.16) } }
 @keyframes dash { to { stroke-dashoffset: 0 } }
@@ -2860,19 +2771,6 @@ input.ms-time:focus { outline: none; color: var(--teal-dd); }
 .ppk-who { font-size: 12.5px; color: var(--muted); margin: 3px 0 12px; }
 .ppk.sel.pro .ppk-who { color: #8A6410; }
 
-/* 家人狀態：統一紅綠燈狀態 + 一詞（Edward 2026-07-07 工整/心情對應/警示） */
-.health-row .hr-status { display: flex; flex-direction: column; align-items: center; gap: 3px; flex-shrink: 0; min-width: 40px; }
-.health-row .hr-dot { width: 11px; height: 11px; border-radius: 50%; }
-.health-row .hr-slabel { font-size: 11px; font-weight: 700; line-height: 1; letter-spacing: .02em; }
-.health-row .hr-status.ok .hr-dot { background: var(--teal); }
-.health-row .hr-status.ok .hr-slabel { color: var(--teal-dd); }
-.health-row .hr-status.watch .hr-dot { background: var(--gold); box-shadow: 0 0 0 3px rgba(224,179,84,.22); }
-.health-row .hr-status.watch .hr-slabel { color: #8A6410; }
-.health-row .hr-status.alert .hr-dot { background: var(--danger); box-shadow: 0 0 0 3px rgba(229,91,77,.2); }
-.health-row .hr-status.alert .hr-slabel { color: var(--danger); }
-.health-row .hr-status.off .hr-dot { background: #C9CFC6; }
-.health-row .hr-status.off .hr-slabel { color: var(--muted); }
-
 /* 家人傳話提示（Edward 2026-07-07） */
 .relay-hint { display: flex; gap: 11px; align-items: center; background: var(--mint); border: 1px solid var(--mint-2); border-radius: 15px; padding: 12px 14px; margin-bottom: 16px; }
 .relay-hint .rh-ic { flex: 0 0 30px; width: 30px; height: 30px; border-radius: 9px; background: #fff; display: grid; place-items: center; }
@@ -2959,26 +2857,8 @@ input.ms-time:focus { outline: none; color: var(--teal-dd); }
    會動＝雲端臉引擎接上後蓋過這層；沒接上時就是一張乾淨靜止照，不做任何縮放/位移。 */
 .face-screen .face-bg img { animation: none !important; }
 
-/* 家人頁 · 左右切換鍵（Edward 7/9：不能只靠隱藏手勢，要看得到怎麼換人） */
-.pt-nav { width: 44px; height: 44px; border-radius: 999px; border: 1.5px solid var(--line); background: var(--surface);
-  color: var(--teal-dd); display: grid; place-items: center; cursor: pointer; flex-shrink: 0; box-shadow: var(--shadow-sm); }
-.pt-nav .ic { width: 20px; height: 20px; }
-.pt-nav:disabled { opacity: .32; }
-.pt-nav:active:not(:disabled) { background: var(--mint); }
-/* 心率 / 血氧 磚色（沿用現有色盤語彙） */
-.stat-tile.t-hr .st-ico { background: var(--coral-soft); color: var(--coral-d); }
-.stat-tile.t-spo2 .st-ico { background: var(--mint-2); color: var(--teal-dd); }
-
 /* ===== 家人詳細頁 v1.4.2（Edward 7/9 UIUX 整修）===== */
-.person-top .pt-nav#personBack { margin-right: 2px; }
-.mc-range { margin-top: 14px; }
-.mc-range .trend-tabs { width: 100%; }
-.mc-range .trend-tabs button { flex: 1; }
-.mc-range-body { margin-top: 14px; }
-.mood-mini { display: flex; justify-content: space-between; gap: 4px; }
-.mood-mini .mm-day { text-align: center; flex: 1; }
-.mood-mini .mm-dot { width: 28px; height: 28px; border-radius: 50%; margin: 0 auto; }
-.mood-mini .mm-lab { font-size: 14px; color: var(--muted); margin-top: 6px; font-weight: 700; }
+
 .mood-grid { display: grid; grid-template-columns: repeat(10, 1fr); gap: 5px; }
 .mood-grid i { height: 22px; border-radius: 5px; display: block; }
 
@@ -3045,14 +2925,6 @@ html:lang(es) .ctl-btn > span { display: none; }
 html:lang(en) .ctl-btn .ic,
 html:lang(es) .ctl-btn .ic { width: 26px; height: 26px; }
 
-/* 家庭活動兩顆並排鈕：字放一行 */
-html:lang(en) .chal-act,
-html:lang(es) .chal-act { font-size: 13px; }
-html:lang(en) .chal-act span,
-html:lang(es) .chal-act span { white-space: nowrap; }
-html:lang(en) .chal-act .ic,
-html:lang(es) .chal-act .ic { width: 16px; height: 16px; }
-
 /* 設定頁列表：標題折行會把右邊的值擠掉 */
 html:lang(en) .set-row,
 html:lang(es) .set-row { font-size: 15.5px; }
@@ -3091,12 +2963,6 @@ html:lang(en) .taken, html:lang(es) .taken, html:lang(ja) .taken {
  * 拿掉再寫入（見 renderWalkTask/renderMoodTask），所以這條只命中沒被動過的預設值。 */
 .task-time[data-i18n="home.taskAnytime"] { display: none; }
 
-/* 並排按鈕要留呼吸的邊，不能讓字頂到左右兩側（Edward 2026-08-01 指出）。 */
-.chal-act { padding: 0 16px; }
-/* 外語只調內距與不換行，字級交給上面的按鈕規範統一管。 */
-html:lang(en) .chal-act, html:lang(es) .chal-act, html:lang(ja) .chal-act {
-  gap: 8px; padding: 0 16px; }
-
 /* （底部分頁的字：英文、西班牙文的字級與粗細已搬到分頁列那一段。） */
 
 /* 兩端對齊只適合中文與日文（一字一格、拉開來很整齊）。
@@ -3118,18 +2984,8 @@ html:lang(en) .sub-legal, html:lang(es) .sub-legal {
 html:lang(en) .scyc-btn, html:lang(es) .scyc-btn { font-size: 13px; padding: 8px 4px; white-space: nowrap; }
 html:lang(en) .scyc-badge, html:lang(es) .scyc-badge { font-size: 10px; padding: 1px 5px; margin-left: 4px; }
 
-/* 兩顆鈕不必五五分——「發起活動」的字本來就比「記錄簿」長。
- * 硬切一半會讓左邊那顆頂到邊、右邊那顆空一大塊。按比例分，兩邊的呼吸距離才平均。 */
-html:lang(en) .chal-actions, html:lang(es) .chal-actions {
-  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
-
 /* 「管理訂閱／恢復購買」兩顆並排：英文與西班牙文兩個單字會折成兩行。
  * Edward 2026-08-01：「單行，按鈕文字可以小一點」——字縮一級、不換行。 */
-/* 主要動作（看方案／加值點數）維持原本的 15px——這是使用者最常按的兩顆，
- * 文案收短之後放得下，不必為了塞而縮小（Edward 2026-08-01：「訂閱方案文字要大一點」）。
- * 底下那排是次要動作（管理訂閱／恢復購買），縮一級剛好拉開主次。 */
-html:lang(en) .plan-actions .plan-btn, html:lang(es) .plan-actions .plan-btn {
-  white-space: nowrap; }
 
 /* 活動種類的六張卡：有的字折行、有的不折，整排就高矮不齊，看起來很毛躁
  * （Edward 2026-08-01：「有大有小設計看起來閱讀不是很舒服」）。
@@ -3160,15 +3016,6 @@ html:lang(en) .chal-type, html:lang(es) .chal-type, html:lang(ja) .chal-type {
 .video-btn, .sub-cta, .auth-primary {
   font-family: var(--sans); font-size: var(--btn-1-size); font-weight: var(--btn-1-weight); }
 .auth-primary { height: auto; min-height: 40px; }
-/* ② 次要 */
-.plan-actions .plan-btn, .chal-act, .auth-secondary {
-  font-family: var(--sans); font-size: var(--btn-2-size); font-weight: var(--btn-2-weight); }
-.plan-actions .plan-btn, .chal-act { min-height: var(--btn-2-height); }
-/* ③ 輔助 */
-.plan-link {
-  font-size: var(--btn-3-size); font-weight: var(--btn-3-weight); min-height: var(--btn-3-height); }
-
-
 
 /* 日文版的字型：繁中字型（Noto Sans TC）沒有日文寫法的漢字，缺字會逐字掉到系統字型，
  * 同一句話就出現兩種粗細與兩種字面（Edward 2026-08-01：「文字有粗有細」）。
@@ -3187,17 +3034,6 @@ html:lang(ja) {
 .page-head { display: flex; align-items: center; justify-content: space-between; gap: 12px;
   min-height: 44px; margin: 6px 0 16px; }
 .page-title { line-height: 1.2; margin: 0; }
-.page-head > .pt-nav { flex: 0 0 auto; }
-
-/* 帳號那一列：西班牙文「Modo invitado」折成兩行、「Iniciar sesión」還頂出卡片外
- * （Edward 2026-08-01）。原因是標題設了 overflow-wrap:anywhere（可以從單字中間斷），
- * 而右邊的按鈕沒有寬度上限，兩邊互相擠。
- * 改成：左邊佔滿剩下的空間、太長就用刪節號；右邊按鈕不縮但也不許超過四成寬。 */
-.auth-card-main { flex: 1 1 auto; }
-.auth-title { overflow-wrap: normal; word-break: normal; white-space: nowrap;
-  overflow: hidden; text-overflow: ellipsis; }
-.auth-actions { max-width: 42%; }
-.auth-actions > button { white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 
 /* 心情卡：說明文字長短不一，卡片高度就跟著變，切換語言或換一天位置就跳
  * （Edward 2026-08-01：「副標文字太多會導致板位上下位移」「間距也不同」）。
@@ -3214,12 +3050,11 @@ html:lang(ja) {
  * 心情那一欄補 min-width:0——不然一行不折的大字會把整列撐寬、連卡片一起推出去。 */
 #moodBody .row > div[style*="flex:1"] { min-width: 0; }
 @media (max-width: 370px) {
-  .auth-title { font-size: 14px; }
+  
   .med-chips.fit-row.even { gap: 4px; }
   /* 前面有 html:lang(en/es/ja) 那條把字級定成 13px，這裡要多一個 html 才蓋得過 */
   html .med-chips.fit-row.even .mchip { font-size: 12px; letter-spacing: -.3px; }
 }
-
 
 /* 設定頁的列：右邊的狀態文字拿掉，標題才有完整一行的空間
  * （Edward 2026-08-01：「拿掉右邊的狀態說明，讓標題可以完整單行顯示」）。
@@ -3240,10 +3075,8 @@ html:lang(ja) {
   overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .set-row .sr-arrow { position: relative; }
 
-
 /* 心情週還沒有紀錄時的說明——跟健康數據的空狀態同一種語氣與份量 */
 .mood-week-empty { padding: 16px 2px; font-size: 13.5px; line-height: 1.7; color: var(--muted); text-align: center; }
-
 
 /* ═══════════════════════════════════════════════════════════════════════
    啟動頁與開場三頁（Edward 2026-08-10 拍板）
@@ -3447,36 +3280,6 @@ html:lang(ja) {
 #topUpModal .tu-buy, #subPoints #tuBuyBtn2 { margin: 0 !important; min-height: 56px; border-radius: 16px; background: var(--btn-green); font-family: var(--display); font-weight: 700; font-size: 19px; }
 #topUpModal .tu-buy:disabled, #subPoints #tuBuyBtn2:disabled { box-shadow: none; font-size: 17px; }
 
-/* ── P3／P4 設定頁方案卡 ── */
-#planCard:not([data-mode="legacy"]) { display: flex; flex-direction: column; gap: 12px; padding: 18px; }
-#planCard[data-mode="legacy"] .pc-modern, #planCard[data-mode="legacy"] .pc-bar,
-#planCard:not([data-mode="legacy"]) .pc-legacy,
-#planCard:not([data-mode="plan"]) .pc-bar { display: none !important; }
-#planCard .pc-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 16px; font-weight: 700; color: var(--ink); line-height: 1.4; }
-#planCard .pc-head-meta { flex: none; color: var(--muted); font-weight: 600; }
-#planCard .pc-head-meta:empty { display: none; }
-/* 11/25 Edward：這行 30–34px 比頁面大標還大、在 App 裡太突兀 → 照字體規範當卡片標題 20/700；只有數字用 Poppins 深薄荷稍大 */
-#planCard .pc-big { font-family: var(--sans); font-size: 20px; font-weight: 700; color: var(--ink); line-height: 1.3; }
-#planCard .pc-big .pc-num { font-family: var(--sans); font-size: 24px; font-weight: 700; color: var(--teal-dd); margin: 0 2px; font-variant-numeric: tabular-nums; }
-#planCard .pc-big small { font-family: var(--sans); font-size: 17px; font-weight: 600; color: var(--ink-2); }
-/* 11/25–26 Edward「簡單一點／減法設計／但要有質感」：有訂閱才有一條細的剩餘量條（8px），從上次的位置滑到新位置；系統「減少動態」時不動 */
-#planCard .pc-bar { height: 8px; border-radius: 999px; background: var(--mint-2); overflow: hidden; }
-#planCard .pc-bar i { display: block; height: 100%; border-radius: inherit; background: var(--ink-1); transition: width .6s cubic-bezier(.22,.8,.3,1); }
-@media (prefers-reduced-motion: reduce) { #planCard .pc-bar i { transition: none; } }
-/* 加買的分鐘：量條下面一行小字，沒有加買就不出現（2026-12-04） */
-#planCard .pc-extra { margin-top: 8px; font-size: 15px; font-weight: 600; color: var(--ink-2); line-height: 1.4; }
-#planCard .pc-extra[hidden] { display: none; }
-#planCard:not([data-mode="legacy"]) .plan-actions { margin: 2px 0 0; }
-#planCard[data-mode="free"] #managePlanBtn, #planCard[data-mode="plan"] #topUpBtn {
-  flex: 1 1 auto; width: 100%; min-height: 56px; border: none; border-radius: 999px; background: var(--btn-1-bg); color: #fff;
-  font-family: var(--sans); font-weight: 700; font-size: 19px; }
-#planCard[data-mode="free"] #topUpBtn, #planCard[data-mode="plan"] #managePlanBtn { display: none !important; }
-#planCard:not([data-mode="legacy"]) .plan-links { gap: 0 18px; margin-top: 0; }
-#planCard:not([data-mode="legacy"]) .plan-link { min-height: 48px; padding: 0 6px; background: none; color: var(--teal-dd); font-size: 16px; font-weight: 600; opacity: 1; }
-#planCard[data-mode="legacy"] #planChangeBtn,
-#planCard[data-mode="free"] #planChangeBtn, #planCard[data-mode="free"] #planCancelBtn,
-#planCard[data-mode="plan"] #seatCodeEntry { display: none !important; }
-
 /* ── P6 通話結束卡：蓋在人物下半部、通話鍵上方，不擋眼睛 ── */
 .call-end-card { position: absolute; left: 16px; right: 16px; bottom: calc(186px + env(safe-area-inset-bottom)); z-index: 9;
   background: rgba(255,255,255,.96); border-radius: 22px; padding: 18px; display: flex; flex-direction: column; gap: 10px; }
@@ -3495,27 +3298,22 @@ html:lang(en) .call-end-card .ce-next, html:lang(es) .call-end-card .ce-next { w
    （這一段定的 --fs-action-primary 19px 與按鈕三級的值，已併回檔案最上面的 :root 正本。） */
 /* 按鈕字 19px 後，日文「ログイン」會撐出 72px 寬的按鈕——讓按鈕跟著字變寬 */
 .auth-primary { min-height: 48px; width: auto; padding: 0 18px; white-space: nowrap; }
-.auth-secondary { min-height: 48px; }
-.plan-link { min-height: 48px; }
+
 /* 底部導覽的字級定在分頁列那一段（2026-12-19 新設計：16px）。
    （舊「2026-12-04：維持 12px、英文 11.5px」已被推翻——那是舊的搖籃式導覽列。） */
 /* 聊聊控制鈕的字（字幕／麥克風）：11px → 13px（60px 的圓再大「麥克風」會貼邊）；英文版本來就只顯示圖示 */
 .ctl-btn { font-size: 13px; }
-/* 首頁 */
-html:lang(zh) .care-head, html:lang(ja) .care-head, html:lang(en) .care-head { font-size: 15px; }
-html:lang(zh) .care-txt small, html:lang(ja) .care-txt small, html:lang(en) .care-txt small { font-size: 15px; }
+
 /* 聊聊：在線狀態 */
 html:lang(zh) .face-name .fn-status, html:lang(ja) .face-name .fn-status, html:lang(en) .face-name .fn-status { font-size: 15px; }
 /* 設定 */
 html:lang(zh) .set-section, html:lang(ja) .set-section, html:lang(en) .set-section { font-size: 15px; }
 html:lang(zh) .set-row .sr-main small, html:lang(ja) .set-row .sr-main small, html:lang(en) .set-row .sr-main small,
 html:lang(zh) .set-row.set-info .sr-main small, html:lang(ja) .set-row.set-info .sr-main small, html:lang(en) .set-row.set-info .sr-main small { font-size: 15px; }
-html:lang(zh) .mem-badge, html:lang(ja) .mem-badge, html:lang(en) .mem-badge { font-size: 14px; }
+
 html:lang(zh) .plan-payer, html:lang(ja) .plan-payer, html:lang(en) .plan-payer { font-size: 15px; }
 html:lang(zh) .pts-note, html:lang(ja) .pts-note, html:lang(en) .pts-note { font-size: 15px; }
 html:lang(en) .set-row .sr-on { font-size: 15px; }
-/* 全家健康頁不動：共用的次要按鈕釘回 11/20 以前的字級 */
-#family .chal-act { font-size: 15px; }
 
 /* ══ 設定頁＋付費頁改版提案（2026-11-25 · Edward：「設定頁與購買會員頁的設計不是很滿意，請優化設計體驗與視覺體驗」）══
    原則：只動這兩頁的排版與層次，不改品牌色（主按鈕 --btn-green、橘 --coral）、不改字級規範（26／20／17／15、按鈕 19）、
@@ -3527,37 +3325,6 @@ html:lang(en) .set-row .sr-on { font-size: 15px; }
    付費頁：①頁首一張寧寧的臉＋置中標題，把「買的是有人陪」講出來 ②兩個方案並排，每月幾分鐘的數字放最大
    （那是兩張卡真正的差別），價格放卡片底部 ③「訂閱方案／加買分鐘」切換改成跟月繳年繳同一套淺色，不再一黑一白
    ④訂閱鈕捲動時黏在畫面下方 ⑤目前方案有標籤，已訂閱時按鈕改成淺色不再像可以按。 */
-
-/* ── 設定頁 ── */
-#settings .page-head { margin-bottom: 14px; }
-#settings .set-section { margin: 28px 4px 10px; }
-#settings .auth-card { padding: 18px; border-radius: 22px; gap: 14px; }
-#settings .auth-card-main { gap: 14px; }
-#settings .auth-ava { flex: 0 0 60px; width: 60px; height: 60px; }
-#settings .auth-ava .auth-ava-placeholder { width: 30px; height: 30px; }
-#settings .auth-id { gap: 8px; }
-#settings .auth-title { font-family: var(--sans); font-size: 20px; font-weight: 700; line-height: 1.3; white-space: normal; overflow-wrap: anywhere; }
-#settings .auth-email { font-size: 15px; font-weight: 500; color: var(--muted); max-width: 190px; margin-top: 2px; }
-#settings .mem-badge { font-family: var(--sans); font-size: 15px; font-weight: 700; letter-spacing: 0; padding: 3px 12px; line-height: 1.35; }
-#settings .mem-badge.plus, #settings .mem-badge.pro { font-family: var(--sans); }
-#settings .mem-badge.pro { background: var(--gold-soft); color: #6A4F0F; }
-#settings .set-list { border-radius: 20px; border: 1px solid var(--line); box-shadow: var(--shadow-sm); }
-#settings .set-row { min-height: 70px; padding: 14px 16px; gap: 14px; }
-#settings .set-row .sr-ico { width: 44px; height: 44px; border-radius: 13px; }
-#settings .set-row .sr-ico .ic { width: 22px; height: 22px; }
-#settings .set-row .sr-main > span:first-child, #settings .set-row .sr-main > b { font-size: 17px; font-weight: 700; color: var(--ink); }
-#settings .set-row .sr-arrow { font-size: 22px; line-height: 1; color: #9AA39F; display: inline-flex; align-items: center; gap: 6px; }
-#settings .set-row .sr-arrow b { font-family: var(--sans); font-size: 15px; font-weight: 600; color: var(--muted); }
-#settings .set-row:active { background: rgba(58,168,160,.06); }
-/* 圖示底磚全頁統一：薄荷霧底＋薄荷深色線條（女巫 11/25：不要四種顏色，金色只給成就） */
-#settings .set-row .sr-ico:not(.comp):not([style]) { background: var(--mint); color: var(--teal-d); }
-#settings .sr-ico.comp { border-radius: 50%; }
-/* 方案卡：卡本身加大一點；底下那排小連結收成一條工具列 */
-#settings #planCard { border-radius: 22px; }
-#settings #planCard:not([data-mode="legacy"]) { padding: 20px; gap: 14px; }
-#settings #planCard .plan-links { border-top: 1px solid var(--line); margin: 4px -20px -8px; padding: 4px 8px 0; justify-content: space-around; gap: 0 4px; flex-wrap: wrap; }
-#settings #planCard .plan-link { flex: 1 1 auto; min-height: 52px; padding: 0 8px; font-size: 16px; font-weight: 700; color: var(--teal-dd); background: none; white-space: nowrap; }
-#settings #planCard .plan-link[hidden], #settings #planCard .plan-link[style*="display: none"] { display: none; }
 
 /* ── 付費頁 ── */
 /* 「訂閱方案／加買分鐘」是換頁，「月繳／年繳」是選項——兩個長得一樣會分不清：換頁改成底線分頁 */
@@ -3593,8 +3360,7 @@ html:lang(en) #planModal .ppk-ln span, html:lang(es) #planModal .ppk-ln span { d
 #planModal .ppk-ln { display: flex; flex-direction: column; align-items: center; gap: 1px; text-wrap: balance; }
 #planModal .ppk-ln b { font-size: 16px; font-weight: 700; color: var(--ink); }
 #planModal .ppk-ln span { font-size: 15px; color: var(--muted); }
-#settings #fontNow { font-size: 15px; font-weight: 600; color: var(--muted); }
-#settings #fontNow::after { content: ""; }
+
 #planModal .sub-fam { background: #fff; border: 1px solid var(--line); color: var(--ink-2); font-size: 15.5px; }
 #planModal .sub-fam .ic { stroke: var(--teal-d); }
 #planModal #subCta { position: sticky; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 2;
@@ -3602,49 +3368,7 @@ html:lang(en) #planModal .ppk-ln span, html:lang(es) #planModal .ppk-ln span { d
 #planModal #subCta::before { content: ""; position: absolute; left: -12px; right: -12px; bottom: calc(100% + 12px); height: 28px; pointer-events: none;
   background: linear-gradient(to top, var(--cream), rgba(247,247,243,0)); }
 #planModal #subCta:disabled { background: #fff; color: var(--teal-dd); border: 1.5px solid var(--line); box-shadow: 0 0 0 12px var(--cream); opacity: 1; }
-#settings .auth-email { max-width: none; }
-#settings .auth-actions:not(:has(> button:not([hidden]))) { display: none; }
-#settings .set-signout { margin: 28px 0 8px; }
-#settings .set-signout .auth-secondary { width: 100%; height: auto; min-height: 52px; border-radius: 16px; background: #fff; border: 1px solid rgba(58,53,46,.2);
-  color: var(--ink-2); font-family: var(--sans); font-size: 17px; font-weight: 700; }
-#settings .set-signout .auth-secondary[hidden] { display: none; }
 
-/* ── 設定頁 B 案（localStorage munea.settingsLayout＝"b"；跟上面 A 案並存給 Edward 比較，定案後刪掉沒選的那一段）──
-   ①名片＋方案合成一張大卡、進度條加粗 ②用藥／就診／全家健康圈／陪伴角色做成 2×2 大方塊（圖示 52、字 17 粗）
-   ③其他收成精簡清單（只留標題，列高 60）④條款／隱私／版本收成「關於沐寧」一列，點開才展開
-   ⑤A 案的橘色區段標題全部收起，只留一個安靜的灰色「更多設定」⑥登出照 A 案放最下面 */
-.set-b[hidden] { display: none !important; }
-#settings[data-layout="b"] .set-section,
-#settings[data-layout="b"] .set-list:not(.set-b-list):not(.set-b-about-list) { display: none; }
-#settings[data-layout="b"] .set-b-hero { background: #fff; border: 1px solid var(--line); border-radius: 24px; box-shadow: var(--shadow); overflow: hidden; }
-#settings[data-layout="b"] .set-b-hero #authCard { border: none; box-shadow: none; border-radius: 0; background: transparent; padding: 18px 18px 6px; }
-#settings[data-layout="b"] .set-b-hero #planCard { border: none; box-shadow: none; border-radius: 0; margin: 0; background: transparent; padding-top: 10px; }
-#settings[data-layout="b"] .set-b-hero #planCard::before { content: ""; display: block; height: 1px; background: var(--line); margin: 0 0 6px; }
-#settings[data-layout="b"] #planCard .pc-big { font-size: 20px; }
-#settings[data-layout="b"] .set-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 16px 0 0; }
-#settings[data-layout="b"] .set-tiles .set-row { position: relative; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 12px;
-  min-height: 132px; padding: 16px; background: #fff; border: 1px solid var(--line); border-radius: 22px; box-shadow: var(--shadow-sm); }
-#settings[data-layout="b"] .set-tiles .set-row + .set-row { border-top: 1px solid var(--line); }
-#settings[data-layout="b"] .set-tiles .sr-ico { width: 52px; height: 52px; border-radius: 16px; }
-#settings[data-layout="b"] .set-tiles .sr-ico .ic { width: 26px; height: 26px; }
-#settings[data-layout="b"] .set-tiles .sr-ico.comp { border-radius: 50%; }
-#settings[data-layout="b"] .set-tiles .sr-main { flex: none; width: 100%; min-width: 0; padding-right: 0; }
-#settings[data-layout="b"] .set-tiles .sr-main > span:first-child, #settings[data-layout="b"] .set-tiles .sr-main > b { font-size: 17px; font-weight: 700; line-height: 1.35; line-break: strict;
-  white-space: normal !important; overflow: visible !important; text-overflow: clip !important; overflow-wrap: break-word; display: block; }
-#settings[data-layout="b"] .set-tiles .sr-main small { display: none; }
-#settings[data-layout="b"] .set-tiles .sr-arrow { position: absolute; top: 16px; right: 14px; font-size: 20px; }
-#settings[data-layout="b"] .set-b-label { font-family: var(--sans); font-size: 15px; font-weight: 700; color: var(--muted); margin: 28px 4px 10px; }
-#settings[data-layout="b"] .set-b-list .set-row { min-height: 60px; padding: 10px 16px; }
-#settings[data-layout="b"] .set-b-list .sr-ico { width: 38px; height: 38px; border-radius: 11px; }
-#settings[data-layout="b"] .set-b-list .sr-ico .ic { width: 20px; height: 20px; }
-#settings[data-layout="b"] .set-b-list .sr-main small { display: none; }
-#settings[data-layout="b"] .set-b-about { margin-top: 12px; }
-#settings[data-layout="b"] .set-b-about > summary { list-style: none; cursor: pointer; background: #fff; border: 1px solid var(--line); border-radius: 20px; box-shadow: var(--shadow-sm); }
-#settings[data-layout="b"] .set-b-about > summary::-webkit-details-marker { display: none; }
-#settings[data-layout="b"] .set-b-chev { transition: transform .2s; }
-#settings[data-layout="b"] .set-b-about[open] .set-b-chev { transform: rotate(90deg); }
-#settings[data-layout="b"] .set-b-about-list { margin-top: 10px; }
-#settings[data-layout="b"] .set-b-about-list .set-row { min-height: 60px; }
 
 /* ── 2026-11-26 質感互動（Edward：「設計感與 2026 的交互閃亮點」，同時要簡單、減法）──
    不加新東西，只讓現有的東西「有手感」：
@@ -3655,33 +3379,29 @@ html:lang(en) #planModal .ppk-ln span, html:lang(es) #planModal .ppk-ln span { d
    手機設定「減少動態」時全部關掉。 */
 @keyframes mnRise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
 @keyframes mnPop { 0% { transform: scale(1); } 35% { transform: scale(1.035); } 100% { transform: scale(1); } }
-#settings.active[data-layout="b"] .set-b-hero,
-#settings.active[data-layout="b"] .set-tiles .set-row { animation: mnRise .5s cubic-bezier(.22,.9,.32,1) both; }
-#settings.active[data-layout="b"] .set-tiles .set-row:nth-child(1) { animation-delay: .06s; }
-#settings.active[data-layout="b"] .set-tiles .set-row:nth-child(2) { animation-delay: .11s; }
-#settings.active[data-layout="b"] .set-tiles .set-row:nth-child(3) { animation-delay: .16s; }
-#settings.active[data-layout="b"] .set-tiles .set-row:nth-child(4) { animation-delay: .21s; }
-#settings .set-row, .plan-btn, .plan-link, .sub-cta, #planModal .ppk {
+
+.sub-cta,
+#planModal .ppk {
   transition: transform .38s cubic-bezier(.34,1.56,.64,1), background-color .15s, border-color .15s, color .15s, box-shadow .2s; }
-#settings .set-row:active, .plan-btn:active, .plan-link:active, .sub-cta:active, #planModal .ppk:active { transform: scale(.97); transition-duration: .08s; }
+.sub-cta:active,
+#planModal .ppk:active { transform: scale(.97); transition-duration: .08s; }
 #planModal .ppk-radio { transition: border-width .32s cubic-bezier(.34,1.56,.64,1), border-color .2s; }
 #planModal .ppk.mn-pop { animation: mnPop .42s cubic-bezier(.34,1.56,.64,1); }
 #subCta.mn-pop { animation: mnRise .32s cubic-bezier(.22,.9,.32,1); }
 @media (prefers-reduced-motion: reduce) {
-  #settings.active[data-layout="b"] .set-b-hero, #settings.active[data-layout="b"] .set-tiles .set-row,
-  #planModal .ppk.mn-pop, #subCta.mn-pop { animation: none; }
-  #settings .set-row, .plan-btn, .plan-link, .sub-cta, #planModal .ppk, #planModal .ppk-radio { transition: none; }
-  #settings .set-row:active, .plan-btn:active, .plan-link:active, .sub-cta:active, #planModal .ppk:active { transform: none; }
+  #planModal .ppk.mn-pop,
+#subCta.mn-pop { animation: none; }
+  .sub-cta,
+#planModal .ppk,
+#planModal .ppk-radio { transition: none; }
+  .sub-cta:active,
+#planModal .ppk:active { transform: none; }
 }
 
 /* 2026-11-26 不再「先舊後新」：方案卡一開始就是新排法；分鐘數還沒回來時數字那行留空但保留高度（不跳版），
    回來後數字淡入＋從 0 滾上來。沒登入時那行是一句「登入後送你 5 分鐘」，字小一點。 */
-#planCard .pc-big { min-height: 1.6em; }
-#planCard .pc-big:empty { min-height: 31px; }
-#planCard .pc-big.is-note, #settings #planCard .pc-big.is-note { font-size: 17px; font-weight: 600; color: var(--ink-2); line-height: 1.5; text-wrap: pretty; }
-#planCard .pc-big:not(:empty) { animation: mnFadeIn .28s ease-out both; }
+
 @keyframes mnFadeIn { from { opacity: 0; } to { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { #planCard .pc-big:not(:empty) { animation: none; } }
 
 /* ── 2026-12-09 細節收尾（女巫基準評分點出的小毛病，逐項有截圖對照）── */
 /* 家人頁「本週摘要 ›」：它是 <button>，沒清掉瀏覽器預設外框所以包著一圈灰框；字色也太淡（青綠壓米色約 2.9:1）。 */
@@ -3696,7 +3416,10 @@ html:lang(en) #planModal .ppk-ln span, html:lang(es) #planModal .ppk-ln span { d
 .ms-tbtn { width: 44px; height: 44px; font-size: 20px; }
 .ms-time-control { min-height: 44px; }
 /* 斷行：標題與短段落盡量排勻，不要最後一行只掛一兩個字。舊手機不認得這個屬性時維持原樣。 */
-.onb-title, .modal h2, .care-title, .care-txt p, .empty-note, .vs-empty, .fam-empty p { text-wrap: balance; }
+.onb-title,
+.modal h2,
+.empty-note,
+.vs-empty { text-wrap: balance; }
 /* 通知中心裡「收到的通知」那一列 */
 .notification-inbox-entry { cursor: pointer; }
 
@@ -3707,10 +3430,7 @@ html[data-font-scale="xl"] .ctl-btn { font-size: 15px; width: 72px; height: 72px
 html[data-font-scale="lg"] .face-caption { font-size: 115%; }
 html[data-font-scale="xl"] .face-caption { font-size: 128%; }
 /* 特大時版面變窄：家人動態那張卡的字不再截成「…」，按鈕換到文字下面。 */
-html[data-font-scale="xl"] .care-item { flex-wrap: wrap; }
-html[data-font-scale="xl"] .care-txt { flex: 1 1 0; }
-html[data-font-scale="xl"] .care-txt p, html[data-font-scale="xl"] .care-txt small { -webkit-line-clamp: 4; }
-html[data-font-scale="xl"] .care-btn { margin-left: 0; flex: 1 1 100%; min-height: 44px; }
+
 .notification-inbox-list { border-top: none; }
 
 /* ───────── 2026-12-09 視覺關卡補修（放大字沒跟上的地方＋特大字破版） ───────── */
@@ -3734,17 +3454,10 @@ html[data-font-scale="xl"] .face-name .fn-status { font-size: 17px; }
 html[data-font-scale="lg"] .hud-pill { font-size: 17px; }
 html[data-font-scale="xl"] .hud-pill { font-size: 18px; }
 html[data-font-scale="xl"] .face-hud { flex-direction: column; align-items: flex-end; gap: 2px; }
-/* 特大字：個人卡改上下排，名字不從英文單字中間斷、信箱看得完整。 */
-html[data-font-scale="xl"] #settings .auth-card-main { flex-direction: column; align-items: flex-start; }
-html[data-font-scale="xl"] #settings .auth-id { flex-direction: row; align-items: center; gap: 12px; }
-html[data-font-scale="xl"] #settings .auth-title { overflow-wrap: break-word; }
-html[data-font-scale="xl"] #settings .auth-email { white-space: normal; overflow-wrap: anywhere; max-width: none; }
-/* 特大字：家人頁兩顆活動按鈕改上下排（「家庭記錄簿」原本被擠成兩行、最後一個字落單）。 */
-html[data-font-scale="xl"] .chal-actions { grid-template-columns: minmax(0,1fr); }
+
 /* 特大字：付費頁價格不頂到方案卡的邊。 */
 html[data-font-scale="xl"] #planModal .ppk .ppk-price, html[data-font-scale="xl"] #planModal .ppk.sel .ppk-price, html[data-font-scale="xl"] #planModal .ppk.sel.pro .ppk-price { font-size: 17px; }
 html[data-font-scale="xl"] #planModal .ppk .ppk-price small { font-size: 13px; }
 /* 兩行的短說明排勻，最後一行不只掛一個字。 */
-.vs-pend, .quest-card .qc-num { text-wrap: balance; }
-/* 家人狀態那行：心情標籤後面的那句話整句一起換行，不從中間拆開（大字時會拆成「數／據更新於 今天」）。 */
-.health-row .hr-state .hr-when { display: inline-block; }
+.vs-pend { text-wrap: balance; }
+
