@@ -1763,9 +1763,9 @@
       "evidence": "scripts/test-mood-pipeline.js"
     },
     {
-      "id": "b40-1c333ff670",
+      "id": "chat-call-label-placeholder-zh",
       "path": "web/index.html",
-      "text": "開始通話",
+      "text": "開始聊聊",
       "kind": "text",
       "expectedOccurrences": 1,
       "reasonCode": "markup-placeholder-overwritten-at-runtime",
@@ -1775,15 +1775,6 @@
       "id": "home-greeting-placeholder-zh",
       "path": "web/index.html",
       "text": "晚上好",
-      "kind": "text",
-      "expectedOccurrences": 1,
-      "reasonCode": "markup-placeholder-overwritten-at-runtime",
-      "evidence": "scripts/test-live-text-not-i18n-tagged.js"
-    },
-    {
-      "id": "chat-presence-placeholder-zh",
-      "path": "web/index.html",
-      "text": "隨時可以聊",
       "kind": "text",
       "expectedOccurrences": 1,
       "reasonCode": "markup-placeholder-overwritten-at-runtime",
