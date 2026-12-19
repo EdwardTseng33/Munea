@@ -1208,8 +1208,10 @@ setTimeout(function () {
         <li><i class="cp-dot"></i><div><b data-i18n="consent.point4Title">你填的稱呼、出生年月、所在縣市會同步到雲端</b><small data-i18n="consent.point4Body">雲端主機在國外；換手機、換裝置登入都找得到，你隨時能查看、修改或清空，照片只留在這支手機</small></div></li>
       </ul>
       <p class="consent-note" id="consentNote"></p>
-      <button type="button" class="consent-go" id="consentAgree" data-i18n="consent.agree">我知道了，開始聊</button>
       <button type="button" class="consent-link" id="consentDetail" data-i18n="consent.detail">先看完整隱私說明</button>
+      <div class="consent-acts">
+        <button type="button" class="consent-go" id="consentAgree" data-i18n="consent.agree">我知道了，開始聊</button>
+      </div>
     </div>
   </div>
   <!-- 資料使用同意（資安檢測 L3：4.1.2.1.1／4.1.2.1.2／4.1.2.3.1／4.1.2.3.2）。
@@ -1225,9 +1227,11 @@ setTimeout(function () {
           <li><i class="cp-dot"></i><div><b data-i18n="consent.dataPoint4Title">購買紀錄只留商品、時間和金額</b><small data-i18n="consent.dataPoint4Body">付款由手機的應用程式商店處理，沐寧不會經手你的卡號</small></div></li>
         </ul>
         <p class="consent-note" data-i18n="consent.dataNote">按「同意」之後才會開始蒐集和儲存。不同意的話，沐寧不會留下你的資料，也就沒辦法使用。</p>
-        <button type="button" class="consent-go" id="dataConsentAgree" data-i18n="consent.dataAgree">同意，開始使用</button>
-        <button type="button" class="consent-link" id="dataConsentDecline" data-i18n="consent.dataDecline">不同意</button>
         <button type="button" class="consent-link" id="dataConsentDetail" data-i18n="consent.detail">先看完整隱私說明</button>
+        <div class="consent-acts">
+          <button type="button" class="consent-go" id="dataConsentAgree" data-i18n="consent.dataAgree">同意，開始使用</button>
+          <button type="button" class="consent-link" id="dataConsentDecline" data-i18n="consent.dataDecline">不同意</button>
+        </div>
       </div>
       <div id="dataConsentDeclined" hidden>
         <div class="mr-say"><img class="mr-face" src="avatars/ningning-face.webp" alt="" /><span data-i18n="consent.declinedTitle">你選了不同意</span></div>
