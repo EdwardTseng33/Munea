@@ -31,7 +31,7 @@ assert(manifest.includes('android.permission.POST_NOTIFICATIONS'), 'Android 13+ 
 assert(manifest.includes('android.permission.RECEIVE_BOOT_COMPLETED'), 'Reminders must be restored after reboot');
 assert(/SCHEDULE_EXACT_ALARM"\s+tools:node="remove"/.test(manifest), 'Exact-alarm permission must stay removed (Play policy + no settings-page detour for elders)');
 assert(/androidx\.startup\.InitializationProvider"[\s\S]{0,220}tools:node="merge"[\s\S]{0,120}EmojiCompatInitializer"\s+tools:node="remove"/.test(manifest),
-  'EmojiCompat must stay off: it ties the app to Google Play services, and Android kills the app when those restart');
+  'EmojiCompat must stay off: every screen is a web page, so it only adds another request to Google Play services');
 assert(manifest.includes('xmlns:tools="http://schemas.android.com/tools"'), 'tools namespace is required for tools:node="remove"');
 
 const mainActivity = read('android/app/src/main/java/net/munea/app/MainActivity.java');

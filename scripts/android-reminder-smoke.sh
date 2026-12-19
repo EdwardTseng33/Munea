@@ -165,16 +165,17 @@ else
 fi
 shot "00-home"
 
-# App 不可以一直綁著 Google Play 服務的字型服務：Play 服務更新重啟時，Android 會把綁著它的 App 一起收掉。
+# 只記錄、不擋：手機內建的網頁元件一載入畫面就會向 Google Play 服務要表情字型、之後一直綁著
+# （2026-12-20 比對三輪紀錄：每次載入網頁後 0.2 秒內一筆，跟我們頁面用了什麼字無關，App 這邊切不掉）。
+# Play 服務更新重啟時，Android 會把綁著它的 App 一起收掉；留這一列，是為了下次紅燈時先想到它。
 adb shell dumpsys activity providers 2>/dev/null | tr -d '\r' > "$SHOTS_DIR/00-providers.txt"
 FONT_USERS="$(awk '/ContentProviderRecord\{/ { on = /fonts\.provider\.FontsProvider/ } on && /->/' "$SHOTS_DIR/00-providers.txt")"
 if ! grep -q "ContentProviderRecord{" "$SHOTS_DIR/00-providers.txt"; then
-  record "App 沒綁著 Google 字型服務" "名單上沒有 App" "讀不到名單，這一項沒驗到" "00-providers.txt"
+  record "（記錄）網頁元件有沒有綁著 Google 字型服務" "只記錄，不影響結果" "讀不到名單" "00-providers.txt"
 elif echo "$FONT_USERS" | grep -q "$PKG"; then
-  OVERALL_OK=0
-  record "App 沒綁著 Google 字型服務" "名單上沒有 App" "還綁著：$(echo "$FONT_USERS" | grep "$PKG" | head -1 | tr -s ' ')" "00-providers.txt"
+  record "（記錄）網頁元件有沒有綁著 Google 字型服務" "只記錄，不影響結果" "綁著：$(echo "$FONT_USERS" | grep "$PKG" | head -1 | tr -s ' ')" "00-providers.txt"
 else
-  record "App 沒綁著 Google 字型服務" "名單上沒有 App" "成功" "00-providers.txt"
+  record "（記錄）網頁元件有沒有綁著 Google 字型服務" "只記錄，不影響結果" "沒有" "00-providers.txt"
 fi
 
 echo "== 1. App 自己的說明卡（設定提醒時才問，不是一開 App 就問）=="
