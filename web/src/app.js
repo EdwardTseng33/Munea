@@ -730,30 +730,93 @@ function setCallHint(text, busy) {
   const cap = $('#chatCaption');
   if (cap) { cap.textContent = text; cap.classList.toggle('cap-busy', !!busy); }
 }
-// 名字下面那行小字（.fn-status）是聊聊頁唯一看得到的通話狀態（#chatCaption 已被 CSS 藏起來）。
-// 2026-12-18 Edward「前面講話幾乎都沒有回應」：撥號中這行還寫「隨時可以聊」，長輩以為已經在聽就開口講；
-// 接通前講的話現在會保留下來，但畫面也要說實話——還沒接通寫「正在連線…」，接通後（能講話那一刻）才寫「我在聽，你說吧」。
-const FACE_STATUS_PREPARING = new Set(['connecting', 'firstWarmup', 'openingWarmup', 'developerConnecting', 'reconnecting']);
-const FACE_STATUS_CONNECTED_KEYS = Object.freeze({
+// ── 聊聊頁上方那兩行（2026-12-20 新設計）──
+// 小字＝「寧寧・AI 健康管家」，接通後換成「寧寧・0:21」。大字＝一句話，只在他需要知道時出現；她在說話時留白（看她就好）。
+// 大字只有 renderChatSay() 會寫。其他地方只告訴它現在是什麼狀況：撥號／接通／掛斷（chatPhase）、
+// 通話中的狀態（setFaceStatus）、靜音（setMicMuted）、辦好一件事（announceVoiceDone）。
+// 要說實話（2026-12-18 Edward「前面講話幾乎都沒有回應」）：還沒接通不寫「我在聽」；麥克風關著、聲音被擋住、線路在重接，都照實寫。
+const CHAT_SAY_KEYS = Object.freeze({
   connected: 'voice.runtime.listening',
   ready: 'voice.runtime.listening',
   developerReady: 'voice.runtime.listening',
   listening: 'voice.runtime.listening',
   heard: 'voice.runtime.heard',
   thinking: 'voice.runtime.thinking',
-  speaking: 'voice.call.speaking',
+  speaking: '',
+  connecting: 'voice.connecting',
+  reconnecting: 'voice.connecting',
+  didNotHear: 'voice.runtime.didNotHear',
+  playbackBlocked: 'voice.runtime.playbackBlocked',
+  microphoneTapToResume: 'voice.runtime.microphoneTapToResume',
+  microphonePermission: 'voice.runtime.microphonePermission',
 });
-function setFaceStatus(state) {
+// 這幾種要他知道或動手，字幕開著也要先讓這句出來
+const CHAT_SAY_OVER_CAPTION = new Set(['connecting', 'reconnecting', 'didNotHear', 'playbackBlocked', 'microphoneTapToResume', 'microphonePermission']);
+let chatSayState = '';
+let chatDone = null, chatDoneTimer = 0;
+let micMuted = false;
+function chatPhase() {
+  if (callConnected) return 'call';
+  if (callDialing || callPreflightPending) return 'dialing';
+  return _callEndState ? 'ended' : 'idle';
+}
+function renderChatSay() {
   try {
-    const st = document.querySelector('.face-name .fn-status');
-    if (!st) return;
-    if (!callConnected) {
-      if (callDialing && FACE_STATUS_PREPARING.has(state)) st.textContent = muneaT('voice.connecting', '');
-      return;
+    const chat = document.getElementById('chat');
+    const el = chat && chat.querySelector('.fn-status');
+    if (!el) return;
+    const phase = chatPhase();
+    chat.dataset.phase = phase;
+    const inCall = phase === 'call';
+    const done = inCall ? chatDone : null;
+    let text = '', dots = false;
+    if (phase === 'idle') text = muneaT('voice.call.offline', '');
+    else if (phase === 'dialing') { text = muneaT('voice.call.dialing', ''); dots = true; }
+    else if (done) text = done.title;
+    else if (inCall && micMuted) text = voiceRuntimeCopy('microphoneMutedHint');
+    else if (inCall && CHAT_SAY_KEYS[chatSayState]) {
+      text = muneaT(CHAT_SAY_KEYS[chatSayState], '');
+      dots = chatSayState === 'thinking' || chatSayState === 'connecting' || chatSayState === 'reconnecting';
     }
-    const key = FACE_STATUS_CONNECTED_KEYS[state];
-    if (key) st.textContent = muneaT(key, '');
+    if (dots) text = text.replace(/[。.…]+$/, '');   // 後面接會動的三點，不再留句點
+    const caption = captionsOn && !!chat.querySelector('.face-caption-box')
+      && !(inCall && (done || (micMuted && chatSayState !== 'speaking') || CHAT_SAY_OVER_CAPTION.has(chatSayState)));   // 關著麥克風聽她講，字幕照樣要看得到
+    chat.classList.toggle('show-caption', caption);
+    chat.classList.toggle('say-done', !!done);
+    chat.classList.toggle('say-dots', dots);
+    const detail = chat.querySelector('.fn-detail');
+    if (detail) detail.textContent = done ? done.detail : '';
+    if (el.textContent !== text) {
+      el.textContent = text;
+      const line = el.parentElement;
+      line.classList.remove('in'); void line.offsetWidth; line.classList.add('in');   // 換一句就輕輕浮上來一次
+    }
   } catch (e) {}
+}
+function setFaceStatus(state) {
+  if (!Object.prototype.hasOwnProperty.call(CHAT_SAY_KEYS, state)) return;
+  chatSayState = state;
+  renderChatSay();
+}
+function setMicMuted(on) {
+  micMuted = !!on;
+  const b = document.getElementById('chatMic');
+  if (b) { b.classList.toggle('off', micMuted); b.setAttribute('aria-pressed', micMuted ? 'true' : 'false'); }
+  renderChatSay();
+}
+// 她在通話中辦好一件事：打勾＋一句話，下面一行寫實際設了什麼——她講的跟畫面寫的要對得上，他才知道哪個算數。
+// 不在通話畫面時照舊跳一行提示。
+function announceVoiceDone(title, details, toastText) {
+  const chat = document.getElementById('chat');
+  if (!callConnected || !chat || !chat.classList.contains('active')) {
+    if (typeof toast === 'function') toast(toastText);
+    return;
+  }
+  chatDone = { title, detail: details.filter(Boolean).join(' · ') };
+  clearTimeout(chatDoneTimer);
+  chatDoneTimer = setTimeout(() => { chatDone = null; renderChatSay(); }, 6000);
+  try { window.MuneaFlatFace.softBlink(); } catch (e) {}
+  renderChatSay();
 }
 function setLocalizedCallHint(state, busy = false) {
   setFaceStatus(state);
@@ -1700,7 +1763,9 @@ async function createFamilyRelay(recipientName, message) {
     if (typeof toast === 'function') toast(muneaT('chat.sendFailedToast', "這句話還沒送出去，請再試一次"));
     return { ok: false, error: (data && data.error) || 'relay_write_failed' };
   }
-  if (typeof toast === 'function') toast(muneaT('familyCircle.relayQueuedToast', '傳出去了，{name}一打開就會看到', { companion: cname(), name: target.name }));
+  announceVoiceDone(muneaT('voice.done.relay', '話傳出去了。'),
+    [muneaT('voice.done.relayDetail', '{name}一打開就會看到', { name: target.name })],
+    muneaT('familyCircle.relayQueuedToast', '傳出去了，{name}一打開就會看到', { companion: cname(), name: target.name }));
   return { ok: true, relayId: data.relay.id, recipientName: target.name, message: content };
 }
 async function claimNextFamilyRelay() {
@@ -2717,25 +2782,29 @@ async function handleVoiceAction(action, args) {
     const r = await aiAddVisitReminder({
       title: args.title, dateISO: args.date, time: args.time, remindBefore: args.remindBefore,
     });
-    if (typeof toast === 'function') {
-      // 提前多久也要寫在畫面上：她講的跟畫面寫的必須一致，
-      // 不然長輩不知道到底哪個算數。
-      toast(r.ok
-        ? muneaT('visit.reminderSetToastWithLead', '看診提醒設好了：{title} · {label}（{lead}）',
-          { title: r.title, label: r.label, lead: visitLeadSpoken(r.remindBefore) })
-        : muneaT('visit.reminderDateUnclear', '看診日期我沒抓到，你再說一次日期好嗎'));
+    // 提前多久也要寫在畫面上：她講的跟畫面寫的必須一致，
+    // 不然長輩不知道到底哪個算數。
+    if (r.ok) {
+      const lead = visitLeadSpoken(r.remindBefore);
+      announceVoiceDone(muneaT('voice.done.visit', '看診提醒設好了。'), [r.title, r.label, lead],
+        muneaT('visit.reminderSetToastWithLead', '看診提醒設好了：{title} · {label}（{lead}）',
+          { title: r.title, label: r.label, lead }));
+    } else if (typeof toast === 'function') {
+      toast(muneaT('visit.reminderDateUnclear', '看診日期我沒抓到，你再說一次日期好嗎'));
     }
     return r;
   }
   if (action === 'add_care_question') {
     const r = await aiAddCareQuestion({ question: args.question });
-    if (typeof toast === 'function') {
+    if (r.ok) {
+      announceVoiceDone(muneaT('voice.done.question', '記下來了。'),
+        [muneaT('voice.done.questionDetail', '看醫生前我會提醒你（{n} 個問題）', { n: r.count })],
+        muneaT('visit.questionSaved', '記下來了，看醫生前我會提醒你（{n} 個問題）', { n: r.count }));
+    } else if (typeof toast === 'function') {
       // 失敗有兩種，不能都說「我沒聽清楚」——清單滿了他再重講一百次也沒用，
       // 只會讓他覺得自己講話講不清楚。要講真正的原因。
       let msg;
-      if (r.ok) {
-        msg = muneaT('visit.questionSaved', '記下來了，看醫生前我會提醒你（{n} 個問題）', { n: r.count });
-      } else if (r.error === 'question_list_full') {
+      if (r.error === 'question_list_full') {
         msg = muneaT('visit.questionsFull', '已經記滿 {n} 題了，先刪掉一題再加', { n: r.max || CARE_Q_MAX });
       } else {
         msg = muneaT('visit.questionUnheard', '這個問題我沒聽清楚，你再說一次好嗎');
@@ -2746,23 +2815,29 @@ async function handleVoiceAction(action, args) {
   }
   if (action === 'set_medication_reminder') {
     const r = await aiAddMedReminder({ name: args.name, slots: args.slots, days: args.days });
-    if (typeof toast === 'function') toast(r.ok
-      ? muneaT(
+    if (r.ok) {
+      const slots = localizedMedicationSlotList(r.slots);
+      announceVoiceDone(muneaT('voice.done.medication', '用藥提醒設好了。'), [r.name, slots], muneaT(
         'medication.action.added',
         '用藥提醒已設定：{slots}服用「{name}」',
-        { slots: localizedMedicationSlotList(r.slots), name: r.name },
-      )
-      : muneaT(
+        { slots, name: r.name },
+      ));
+    } else if (typeof toast === 'function') {
+      toast(muneaT(
         'medication.action.missingSchedule',
         '還沒確認服藥時間，請再說一次。',
       ));
+    }
     return r;
   }
   if (action === 'set_personal_event') {
     // 約會/聚餐/出遊 → 揪一攤活動帳本（7/16 Edward：這類事不准再進看診/用藥）
     const fn = window.__muneaAddPersonalEvent;
     const r = fn ? await fn({ title: args.title, dateISO: args.date, time: args.time, place: args.place }) : { ok: false, error: 'unsupported_action' };
-    if (typeof toast === 'function') toast(r.ok ? muneaT('schedule.savedToast', '行程記好了：{title} · {label}', { title: r.title, label: r.label }) : muneaT('schedule.dateUnclear', '日期時間我沒抓到，你再說一次好嗎'));
+    if (r.ok) {
+      announceVoiceDone(muneaT('voice.done.event', '行程記好了。'), [r.title, r.label],
+        muneaT('schedule.savedToast', '行程記好了：{title} · {label}', { title: r.title, label: r.label }));
+    } else if (typeof toast === 'function') toast(muneaT('schedule.dateUnclear', '日期時間我沒抓到，你再說一次好嗎'));
     return r;
   }
   if (action === 'create_family_activity') {
@@ -2772,11 +2847,13 @@ async function handleVoiceAction(action, args) {
       options: args.options, prizes: args.prizes, questionCount: args.questionCount,
       stepGoal: args.stepGoal,
     }) : { ok: false, error: 'unsupported_action' };
-    if (typeof toast === 'function') {
+    if (r.ok) {
+      announceVoiceDone(muneaT('voice.done.activity', '活動發出去了。'), [r.title, r.label],
+        muneaT('activity.voiceCreated', '{title}發出去了：{label}', { title: r.title, label: r.label }));
+    } else if (typeof toast === 'function') {
       // 缺東西要講清楚缺什麼——說「我沒聽清楚」會讓他重講一百次都沒用
       let msg;
-      if (r.ok) msg = muneaT('activity.voiceCreated', '{title}發出去了：{label}', { title: r.title, label: r.label });
-      else if (r.error === 'vote_needs_two_options') msg = muneaT('activity.voteNeedsTwoOptions', '投票至少要兩個選項');
+      if (r.error === 'vote_needs_two_options') msg = muneaT('activity.voteNeedsTwoOptions', '投票至少要兩個選項');
       else if (r.error === 'vote_question_required') msg = muneaT('activity.voiceVoteQuestionNeeded', '要投什麼？先告訴我題目');
       else if (r.error === 'draw_prize_required') msg = muneaT('activity.fillPrizeFirst', '先填獎品，抽起來才有趣');
       else if (r.error === 'activity_time_in_past') msg = muneaT('activity.voicePastDate', '那個日子已經過了，換一天好嗎');
@@ -3855,7 +3932,7 @@ const Avatar = {
             try {
               document.getElementById('chat').addEventListener('click', () => {
                 vid.muted = false; const _p3 = vid.play(); if (_p3 && _p3.catch) _p3.catch(() => {});
-                try { setCallHint(''); } catch (e3) {}
+                try { setCallHint(''); setFaceStatus('ready'); } catch (e3) {}
               }, { once: true });
             } catch (e4) {}
           });
@@ -4469,7 +4546,7 @@ const LiveVoice = {
     return result;
   },
   _setMicOpen(open) {
-    this.micOpen = !!open;
+    this.micOpen = !!open && !micMuted;   // 他關著麥克風時斷線重接，不可以自己打開（畫面寫著「我聽不到」）
     clearTimeout(this._micWatchT);
     if (!this.micOpen) return;
     this._resumeAudio();
@@ -5793,20 +5870,15 @@ const AvSyncMeter = {
 };
 window.MuneaAvSyncMeter = AvSyncMeter;
 
-/* 收音波紋（2026-08-10 改版「點線」· Edward 從三款提案挑的 C）
-   一次改三件他點名的事：
-   ① 一接通就看得見——撥通中就開始畫，沒收到聲音時是一排安靜的小點（「線通了、在等你說」），
-      不再是接通後畫面空一塊、直到有人開口才憑空冒出東西。
-   ② 只有長輩講話才會動——寧寧出聲時波紋一律歸零。她講話已經有嘴形＋聲音，
-      波紋再跳一次是重複；而且擴音的回音本來就會漏進麥克風，不擋就會變成「她在收自己的音」。
-   ③ 畫法改成細長條配一排小點（顆粒感），比舊的九根細棍看得清楚。
-   顏色只用品牌薄荷綠：橘色畫在暖膚色的立繪上會糊掉（8/10 三款提案實測截圖）。 */
+/* 收到你的聲音（2026-12-20 新設計；前身是 8/10 的「點線」波紋）：長輩一開口，麥克風鍵就透出奶油黃（奶油黃＝你的聲音）。
+   規矩照舊：① 只有長輩講話才會亮——寧寧出聲時一律歸零，擴音的回音漏進麥克風也不算；② 撥號中一律不亮，
+   接通了才動。不畫圖、不改大小，只調那一層顏色的深淺。 */
 const FaceWave = {
-  canvas: null, ctx: null, raf: 0, cur: 0, w: 0, h: 0, dpr: 0, _tick: 0,
+  raf: 0, cur: 0, _shown: 0,
   // 靜音門檻（2026-08-01）：安靜房間的底噪經過 micLevel 放大約落在 0.05-0.1，
-  // 低於這條線一律當作沒聲音＝波紋躺平不抖。調高＝更安靜但小聲說話會慢半拍才起波。
+  // 低於這條線一律當作沒聲音＝不亮。調高＝更安靜但小聲說話會慢半拍才亮。
   QUIET_FLOOR: 0.12,
-  // 波紋該跳多高：她在出聲就一律 0；否則看麥克風、扣掉底噪門檻。
+  // 該亮多少：她在出聲就一律 0；否則看麥克風、扣掉底噪門檻。
   // 拆成純函式方便驗（吃兩個數字、吐一個數字，不碰畫面）。
   gate(micLevel, herVoiceOn) {
     if (herVoiceOn) return 0;
@@ -5814,9 +5886,9 @@ const FaceWave = {
     return v < FaceWave.QUIET_FLOOR ? 0 : (v - FaceWave.QUIET_FLOOR) / (1 - FaceWave.QUIET_FLOOR);
   },
   level() {
-    // 撥號中波紋一律靜止（Edward 8/12：「撥號中就開始在收音了，有問題」）。
+    // 撥號中一律不亮（Edward 8/12：「撥號中就開始在收音了，有問題」）。
     // 麥克風確實從撥號手勢就先錄著——那是為了不漏掉他的第一句話（接通立刻補送）；
-    // 但畫面不該在還沒接通時就跳收音動態，看起來像偷聽。錄歸錄、畫面等真的接通才動。
+    // 但畫面不該在還沒接通時就亮收音回饋，看起來像偷聽。錄歸錄、畫面等真的接通才動。
     try {
       const sc = document.getElementById('chat');
       if (sc && sc.dataset.state === 'connecting') return 0;
@@ -5826,77 +5898,27 @@ const FaceWave = {
     const mic = (typeof LiveVoice !== 'undefined' && LiveVoice.micLevel) || 0;
     return this.gate(mic, her);
   },
-  _measure() {
-    const c = this.canvas; if (!c) return false;
-    const w = c.clientWidth, h = c.clientHeight;
-    if (!w || !h) return false;                              // 還被藏著（display:none）→ 這格先不畫
-    const d = Math.min(window.devicePixelRatio || 1, 2.5);
-    if (w !== this.w || h !== this.h || d !== this.dpr) {
-      this.w = w; this.h = h; this.dpr = d;
-      c.width = Math.round(w * d); c.height = Math.round(h * d);
-      this.ctx.setTransform(d, 0, 0, d, 0, 0);
-    }
-    return true;
+  _paint(v) {
+    if (v === this._shown) return;
+    if (v && this._shown && Math.abs(v - this._shown) < 0.03) return;   // 差一點點就不重畫
+    const b = document.getElementById('chatMic'); if (!b) return;
+    this._shown = v;
+    b.style.setProperty('--voice', v.toFixed(2));
   },
-  // 中間厚、兩側收到 0：波紋不會在畫面邊緣硬切一刀
-  _env(u) { return Math.pow(Math.sin(Math.PI * u), 1.4); },
-  _paint(t) {
-    const x = this.ctx, w = this.w, h = this.h, mid = h / 2, cur = this.cur;
-    x.clearRect(0, 0, w, h);
-    const g = x.createLinearGradient(0, 0, w, 0);
-    const a = 0.82 + 0.18 * cur;
-    g.addColorStop(0, 'rgba(62,212,194,0)');
-    g.addColorStop(0.16, 'rgba(62,212,194,' + a + ')');
-    g.addColorStop(0.5, 'rgba(22,196,174,1)');
-    g.addColorStop(0.84, 'rgba(62,212,194,' + a + ')');
-    g.addColorStop(1, 'rgba(62,212,194,0)');
-    // 全部形狀畫成同一條路徑、只填一次：陰影只算一遍（一格算 78 次陰影在舊手機上會掉格）
-    x.beginPath();
-    const n = Math.max(8, Math.floor(w / 6));
-    for (let i = 0; i < n; i++) {
-      const u = (i + 0.5) / n, px = u * w, env = this._env(u);
-      const wob = Math.sin(u * 14 + t * 2.2) * 0.5 + 0.5;
-      const barH = 3 + env * (h * 0.46) * cur * (0.45 + wob * 0.55);
-      this._cap(x, px - 1.4, mid - barH / 2, 2.8, barH);
-      // 點狀疊層：安靜時它跟細條疊在一起＝一排小點；有聲音就跑到柱子外面，變成一條游動的散點
-      // （0.40 是實測挑的：再小點會被柱子蓋住、看不出「點線」的個性）
-      const dotY = mid + Math.sin(u * 9 - t * 1.6) * env * (h * 0.40) * cur;
-      x.moveTo(px + 1.5, dotY);
-      x.arc(px, dotY, 1.5, 0, Math.PI * 2);
-    }
-    // 貼著形狀的一圈暗影：壓在暖膚色立繪上也讀得出來，又不會在臉上留一塊灰霧
-    x.shadowColor = 'rgba(4,14,12,.55)'; x.shadowBlur = 5; x.shadowOffsetY = 1;
-    x.fillStyle = g; x.fill();
-    x.shadowColor = 'transparent'; x.shadowBlur = 0; x.shadowOffsetY = 0;
-  },
-  // roundRect 在舊 iOS Safari 沒有 → 沒有就退成方角，不讓整條波紋消失
-  _cap(x, left, top, w, h) {
-    const r = Math.min(1.4, h / 2);
-    if (typeof x.roundRect === 'function') { x.roundRect(left, top, w, h, r); return; }
-    x.rect(left, top, w, h);
-  },
-  // 撥通中就叫：先畫靜止狀態，音量自己會來
   start() {
-    if (!this.canvas) {
-      this.canvas = document.getElementById('faceWaveCanvas');
-      if (!this.canvas) return;
-      this.ctx = this.canvas.getContext('2d');
-    }
     if (this.raf) return;
     const loop = () => {
       this.raf = requestAnimationFrame(loop);
-      // 尺寸每 30 格才量一次：量尺寸會逼瀏覽器重算版面，通話中每格都量太貴
-      if ((this._tick++ % 30) === 0 || !this.w) { if (!this._measure()) return; }
-      this.cur += (this.level() - this.cur) * 0.35;          // 平滑起落，不抖
-      if (this.cur < 0.004) this.cur = 0;                    // 收乾淨＝真的靜止，不留看不出來的殘抖
-      this._paint(performance.now() / 1000);
+      this.cur += (this.level() - this.cur) * 0.35;          // 平滑起落，不閃
+      if (this.cur < 0.004) this.cur = 0;
+      this._paint(this.cur ? Math.min(1, 0.3 + this.cur * 1.4) : 0);
     };
     this.raf = requestAnimationFrame(loop);
   },
   stop() {
     if (this.raf) cancelAnimationFrame(this.raf);
     this.raf = 0; this.cur = 0;
-    if (this.ctx && this.w) { try { this._paint(0); } catch (e) {} }   // 留一排靜止小點，不留半截波形
+    this._paint(0);
   },
 };
 window.MuneaFaceWave = FaceWave;
@@ -5943,7 +5965,7 @@ const CallChime = {
 let callConnected = false;
 let callDialing = false;
 let callPreflightPending = false;
-function setCallPreflightPending(on, pendingLabel = muneaT('voice.connecting', '')) {
+function setCallPreflightPending(on, pendingLabel = muneaT('voice.call.end', '')) {
   callPreflightPending = on;
   try { CallKeepAwake.sync(); } catch (e) { console.warn('[keepAwake]', e); }
   if (!on) hideBusyCard();   // 排隊卡跟著撥號前置狀態走：接通／取消／失敗任何一條路離開排隊就收卡
@@ -5955,6 +5977,7 @@ function setCallPreflightPending(on, pendingLabel = muneaT('voice.connecting', '
       if (_c && _c.dataset.state === 'connecting') _c.dataset.state = 'idle';
     } catch (e) {}
   }
+  renderChatSay();
   const b = $('#callToggle'); if (!b) return;
   b.setAttribute('aria-busy', on ? 'true' : 'false');
   const lbl = $('#callToggleLabel');
@@ -5963,31 +5986,18 @@ function setCallPreflightPending(on, pendingLabel = muneaT('voice.connecting', '
     ? muneaT('voice.call.end', '')
     : muneaT('voice.call.start', '');
 }
-// 撥通中狀態：按鈕顯示「撥通中···」循環；真的接通（她開始聽/說）才變「結束通話」＋開始計時（Edward 7/9）
+// 撥號中：上面寫「撥號中」＋三點，按鈕已經是「結束通話」（隨時可以取消）；真的接通才開始計時（Edward 7/9）
 function setCallDialing(on) {
   if (on) setCallPreflightPending(false);
   callDialing = on;
   try { CallKeepAwake.sync(); } catch (e) { console.warn('[keepAwake]', e); }
+  renderChatSay();
   const b = $('#callToggle'); if (!b) return;
   b.classList.toggle('dialing', on);
-  if (on && !callConnected) {
-    const fs = document.querySelector('.face-name .fn-status');
-    if (fs) fs.textContent = muneaT('voice.connecting', '');
-  }
   const lbl = $('#callToggleLabel');
-  if (lbl) {
-    if (on) {
-      lbl.textContent = muneaT('voice.call.dialing', '');
-      const dots = document.createElement('span');
-      dots.className = 'dial-dots';
-      dots.innerHTML = '<i>·</i><i>·</i><i>·</i>';
-      lbl.appendChild(dots);
-    } else {
-      lbl.textContent = callConnected
-        ? muneaT('voice.call.end', '')
-        : muneaT('voice.call.start', '');
-    }
-  }
+  if (lbl) lbl.textContent = (on || callConnected)
+    ? muneaT('voice.call.end', '')
+    : muneaT('voice.call.start', '');
 }
 // 通話中螢幕不睡（2026-11-08 Edward：「開啟聊聊時應該都要判定是通話中，螢幕不應該跳保護程式」）。
 // 撥號前置／撥通中／通話中任一成立就叫手機別自動鎖屏；三個都結束才放回去。
@@ -6049,16 +6059,14 @@ function setCallToggle(connected) {
   setCallPreflightPending(false);
   try { CallKeepAwake.sync(); } catch (e) { console.warn('[keepAwake]', e); }
   const _b0 = $('#callToggle'); if (_b0) _b0.classList.remove('dialing');
-  // 在線狀態：撥通前「隨時可以聊」（靜止綠點）、撥通後「通話中」（綠點呼吸）
-  // 2026-12-02：以前寫「未在線」＋灰點，長輩會以為寧寧不在、不能打；其實按下去隨時都能聊。
-  const fn = document.querySelector('.face-name');
-  if (fn) {
-    fn.classList.toggle('off', !connected);
-    const st = fn.querySelector('.fn-status');
-    if (st) st.textContent = connected
-      ? muneaT('voice.call.online', '')
-      : muneaT('voice.call.offline', '');
+  // 新的一通從乾淨的狀態開始；掛斷後把這通的東西收乾淨：靜音歸零（不然下一通畫面寫著靜音、其實在收音）、
+  // 字幕框拿掉（不然待機畫面還留著上一通最後一句）。
+  chatSayState = ''; chatDone = null; clearTimeout(chatDoneTimer);
+  if (!connected) {
+    setMicMuted(false);
+    const box = document.querySelector('.face-caption-box'); if (box) box.remove();
   }
+  renderChatSay();
   const b = $('#callToggle');
   if (!b) return;
   b.classList.toggle('start', !connected);
@@ -6193,7 +6201,7 @@ async function openVoiceSession() {
 }
 
 // ===== 通話結束卡（2026-11-20 Edward 核可設計稿 P6）=====
-// 正常講完、回到聊聊畫面時，在人物下半部放一張半透明白卡：「今天聊了幾分鐘」＋下次還能聊多少＋一顆「好」。
+// 正常講完、回到聊聊畫面時：「今天聊了幾分鐘」＋下次還能聊多少＋一顆「好」（2026-12-20 起寫在上方那兩行的位置）。
 // 只是事後告知，收線本身一行都不改（completeChatSession 只多叫一次 queueCallEndCard）。
 // 刻意不放寧寧說的話：「明天再跟我說運動會的事」這種話我們保證不了她真的會做。
 // 失敗、取消、點數用完、免費體驗用完都有自己的提示，不出這張。
@@ -6238,6 +6246,7 @@ function hideCallEndCard() {
   _callEndState = null;
   const card = document.getElementById('callEndCard');
   if (card) card.hidden = true;
+  renderChatSay();
 }
 function renderCallEndCard(opts) {
   const card = document.getElementById('callEndCard');
@@ -6261,6 +6270,7 @@ function renderCallEndCard(opts) {
   if (next) next.textContent = headline;
   if (ok) ok.textContent = muneaT('callEnd.ok', 'OK');
   card.hidden = false;
+  renderChatSay();
 }
 window.__muneaRenderCallEndCard = renderCallEndCard;
 function showCallEndCard(sec) {
@@ -8484,13 +8494,11 @@ function startCallTimer() {
       if (_rem <= 0) { __muneaFreeChatOut(); return; }
     }
     _callSec++;
-    const m = String(Math.floor(_callSec / 60)).padStart(2, '0');
-    const s = String(_callSec % 60).padStart(2, '0');
-    if (el) el.textContent = m + ':' + s;
+    if (el) el.textContent = Math.floor(_callSec / 60) + ':' + String(_callSec % 60).padStart(2, '0');
   }, 1000);
 }
 function stopCallTimer() {
-  _lowWarned = false; _zeroSaid = false; _freeWarned = false; _brainDegraded = false; if (_callTimerInt) { clearInterval(_callTimerInt); _callTimerInt = null; } const el = $('#callTimer'); if (el) el.textContent = '00:00'; }
+  _lowWarned = false; _zeroSaid = false; _freeWarned = false; _brainDegraded = false; if (_callTimerInt) { clearInterval(_callTimerInt); _callTimerInt = null; } const el = $('#callTimer'); if (el) el.textContent = '0:00'; }
 // 字幕（逐字稿）預設「關」——依產品規劃，聊聊像視訊通話、只留必要狀態；字幕是給重聽長輩的可選輔助。
 let captionsOn = false;
 try { captionsOn = localStorage.getItem('munea.captions') === '1'; } catch (e) {}
@@ -8500,27 +8508,23 @@ function applyCaptionState() {
   if (b) { b.classList.toggle('off', !captionsOn); b.setAttribute('aria-pressed', captionsOn ? 'true' : 'false'); }
   if (chat) chat.classList.toggle('captions-on', captionsOn);
   if (!captionsOn) { const box = document.querySelector('.face-caption-box'); if (box) box.remove(); }
+  renderChatSay();
 }
 function localizeChatControls() {
   const captions = document.getElementById('captionToggle');
-  const captionsLabel = captions && captions.querySelector('span');
-  if (captionsLabel) captionsLabel.textContent = muneaT('voice.caption.label', '字幕');
   if (captions) captions.setAttribute('aria-label', muneaT('accessibility.toggleCaptions', '字幕開關'));
-
   const microphone = document.getElementById('chatMic');
-  const microphoneLabel = microphone && microphone.querySelector('span');
-  if (microphoneLabel) microphoneLabel.textContent = muneaT('voice.microphone.label', '麥克風');
   if (microphone) microphone.setAttribute('aria-label', muneaT('accessibility.toggleMicrophone', '麥克風開關'));
 
   // 通話鍵的字（2026-08-01）：它原本掛 data-i18n="voice.call.start"，於是通話中程式改成
-  // 「掛斷」之後，巡邏的翻譯層會把它打回「開始通話」——正在通話的人看到一顆寫著
-  // 「開始通話」的鍵。標籤拿掉了，換語言就由這裡重畫，並且要照當下是不是在通話講對的字。
+  // 「結束通話」之後，巡邏的翻譯層會把它打回「開始聊聊」——正在通話的人看到一顆寫著
+  // 「開始聊聊」的鍵。標籤拿掉了，換語言就由這裡重畫，並且要照當下是不是在通話講對的字。
   const callLabel = document.getElementById('callToggleLabel');
-  if (callLabel && typeof callDialing !== 'undefined' && !callDialing) {
-    callLabel.textContent = (typeof callConnected !== 'undefined' && callConnected)
-      ? muneaT('voice.call.end', '掛斷')
-      : muneaT('voice.call.start', '開始通話');
-  }
+  const phase = chatPhase();
+  if (callLabel) callLabel.textContent = (phase === 'call' || phase === 'dialing')
+    ? muneaT('voice.call.end', '結束通話')
+    : muneaT('voice.call.start', '開始聊聊');
+  renderChatSay();
 }
 function setCaption(text, hint) {
   if (!captionsOn) return;                 // 字幕關閉時不顯示逐字稿
@@ -8531,6 +8535,9 @@ function setCaption(text, hint) {
     document.getElementById('chat')?.appendChild(box);
   }
   box.innerHTML = muneaEscapeHtml(text) + (hint ? '<small>' + muneaEscapeHtml(hint) + '</small>' : '');   // 逐字稿與提示都是純文字：一律跳脫（2026-12-02）
+  box.classList.toggle('has-note', !!hint);
+  renderChatSay();
+  box.scrollTop = box.scrollHeight;   // 字幕最多三行，永遠停在最新那句；往上滑看得到前面
 }
 
 let _toastTimer = null;
@@ -14967,7 +14974,6 @@ function init() {
       showCallStatusCard('microphoneBlocked');
     }
   }
-  let micMuted = false;
   function startListening() {
     if (!SR2 || chatOn || micMuted || !callConnected) return;
     chatRec = new SR2(); chatRec.lang = muneaLocale(); chatRec.interimResults = false;
@@ -14983,12 +14989,11 @@ function init() {
     try { chatRec.start(); } catch (e) {}
   }
   window.__muneaStartListen = startListening;
-  window.__muneaStopListen = () => { micMuted = false; try { chatRec && chatRec.stop(); } catch (e) {} };
+  window.__muneaStopListen = () => { setMicMuted(false); try { chatRec && chatRec.stop(); } catch (e) {} };
   if (chatMic) chatMic.addEventListener('click', async () => {
     // 真即時語音模式（LiveVoice/Gemini）：麥克風鈕＝純靜音開關，絕不碰舊的打字/錄音備援（Edward 2026-07-10：不該有藍色狀態變打字）
     if (getLiveVoiceUrl() && typeof LiveVoice !== 'undefined' && LiveVoice.on) {
-      micMuted = !micMuted;
-      chatMic.classList.toggle('off', micMuted);
+      setMicMuted(!micMuted);
       try { LiveVoice.micOpen = !micMuted; } catch (e) {}   // 靜音＝停收音；開啟＝恢復（半雙工仍套用：她說話時本就靜音）
       setLocalizedRuntimeHint(micMuted ? 'microphoneMutedHint' : 'listening');
       return;
@@ -15004,8 +15009,7 @@ function init() {
       return;
     }
     // 通話中：麥克風＝靜音開關
-    micMuted = !micMuted;
-    chatMic.classList.toggle('off', micMuted);
+    setMicMuted(!micMuted);
     if (micMuted) { try { chatRec && chatRec.stop(); } catch (e) {} setLocalizedRuntimeHint('microphoneMuted'); }
     else { setLocalizedCallHint('ready'); startListening(); }
   });
@@ -15075,12 +15079,7 @@ function refreshLocalizedDynamicUi() {
   try { renderFamilyFeed(); } catch (e) {}
   try { syncCompanionUI(); } catch (e) {}
   try { renderHomeGreeting(); } catch (e) {}
-  try {
-    const presence = document.querySelector('.face-name .fn-status');
-    if (presence) presence.textContent = callConnected
-      ? muneaT('voice.call.online', '')
-      : muneaT('voice.call.offline', '');
-  } catch (e) {}
+  renderChatSay();
   try { updateMedCount(); } catch (e) {}
   try { renderDailyTasks(); } catch (e) {}
   try {

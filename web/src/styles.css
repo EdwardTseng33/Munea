@@ -817,13 +817,6 @@ html[lang="es"] #connect .cn-row .cn-btn {
 .chat-status .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--teal); animation: live 1.8s infinite; }
 .chat-caption { flex: 1; display: flex; align-items: center; text-align: center; font-family: var(--sans); font-size: 20px; font-weight: 500; line-height: 1.6; color: var(--ink); padding: 28px 6px; min-height: 130px; }
 .chat-controls { display: flex; align-items: center; gap: 30px; }
-.chat-mic { width: 86px; height: 86px; border-radius: 50%; background: var(--teal-d); display: grid; place-items: center; border: none; cursor: pointer; transition: transform .12s; }
-.chat-mic:active { transform: scale(.95); }
-.chat-mic .ic { width: 38px; height: 38px; color: #fff; }
-.chat-mic.recording { background: var(--coral-d); animation: rec 1.1s infinite; }
-.chat-end { width: 58px; height: 58px; border-radius: 50%; background: #fff; display: grid; place-items: center; border: none; cursor: pointer; box-shadow: var(--shadow-sm); color: var(--danger); }
-.chat-end .ic { width: 26px; height: 26px; }
-.chat-hint { font-size: 17px; color: var(--ink-2); margin-top: 16px; }
 
 /* ============================================================
    §6 單一全屏管家臉（S2S 視訊聊天感）
@@ -831,7 +824,7 @@ html[lang="es"] #connect .cn-row .cn-btn {
    ============================================================ */
 /* 底色改跟場景同色系（2026-07-16 治「第一通黑閃」）：iPhone 首通冷開機建影像圖層時偶爾會露出頁底色一格，
    近黑色看起來就是「黑色閃頻」；改暖底色後就算露出也不刺眼。上層立繪／照片都是不透明、平常看不到這層。 */
-.face-screen { position: relative; background: #C9AE96; overflow: hidden; }
+.face-screen { position: relative; background: var(--ground); overflow: hidden; }
 .face-screen.active { display: block; }
 .screen.face-screen { padding-bottom: 0; }
 
@@ -864,24 +857,22 @@ html[lang="es"] #connect .cn-row .cn-btn {
 }
 .face-bg.livevid video { opacity: 1; }
 
-/* ===== 扁平插畫寧寧（2026-09-30 · companion-face.js）=====
-   蓋在聊聊頁人物層最上面（仍在 .face-bg 裡、介面按鈕照樣在它上面）；底下的雲端擬真臉照跑但看不到。
-   頂部加一層淡暗漸層：原本白字靠照片暗處撐對比，換成亮底色就要自己補。 */
-.flat-face { position: absolute; inset: 0; z-index: 3; background: #CFEAE5; overflow: hidden; pointer-events: none; }
-/* 淺色背景上，頂部名字與計時改深色字：白字實測對比只有 2.2:1，深色約 6.7:1（WCAG AA 要 4.5） */
-.face-screen.flat-mode .face-name,
-.face-screen.flat-mode .hud-pill { color: #23302D; text-shadow: none; }
-.face-screen.flat-mode .face-name .fn-status { color: #34423F; }
-.face-screen.flat-mode .hud-pill.pts.low { color: #9C4A1F; }
+/* ===== 扁平插畫寧寧（companion-face.js；2026-12-20 新設計：去背、站在拱門前）=====
+   蓋在聊聊頁人物層最上面（仍在 .face-bg 裡）；底下的擬真臉照跑但看不到（.flat-mode 整層透明，不拆）。
+   她的位置用頭頂對齊：頭頂固定在上方那兩行字底下，畫面高矮只影響看得到多少身體。 */
+.face-screen.flat-mode .face-bg { background: none; }
+.face-screen.flat-mode .face-bg > :not(.flat-face) { opacity: 0 !important; }
 .face-screen.flat-mode #webVerStamp { color: rgba(35, 48, 45, .5) !important; text-shadow: none !important; }
-/* 人物層比畫面四邊各大 1.5%：呼吸縮放與左右晃動時畫面邊角不會露出底色細縫 */
-/* 人物舞台：照原圖比例、底邊貼齊畫面底、左右置中；兩側露出的地方就是同色背景，看不出邊 */
-.ff-stage { position: absolute; left: 50%; bottom: 0; height: 100%; aspect-ratio: 1536 / 2752; transform: translateX(-50%); }
-.ff-part { position: absolute; inset: 0; will-change: transform; }
-.ff-body { transform-origin: 50% 100%; }
+.flat-face { position: absolute; inset: 0; z-index: 3; overflow: hidden; pointer-events: none; container-type: size; }
+.flat-face::before { content: ""; position: absolute; left: 16px; right: 16px; top: calc(env(safe-area-inset-top, 0px) + 248px); bottom: 0; border-radius: 999px 999px 0 0; background: var(--tint-arch); }
+.flat-face.ff-solid::before { display: none; }   /* 去背圖載不到：退回整塊底色（顏色由 companion-face.js 給） */
+.ff-stage { position: absolute; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 201px); transform: translate(-50%, -20.86%); aspect-ratio: 1536 / 2752; visibility: hidden;   /* 20.86%＝原圖裡頭頂的高度；126.4% 那組＝剛好蓋到畫面底 */
+  height: max(208.1vw, calc((100vh - env(safe-area-inset-top, 0px) - 201px) * 1.264)); height: max(208.1cqw, calc((100cqh - env(safe-area-inset-top, 0px) - 201px) * 1.264));
+  -webkit-mask-size: 100% 100%; mask-size: 100% 100%; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; }
+.flat-face.ff-ready .ff-stage { visibility: inherit; }   /* 去背好了才亮出來，不會先閃一張方形底圖 */
+.ff-part { position: absolute; inset: 0; }
 .ff-img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; user-select: none; -webkit-user-drag: none; }
 .ff-half, .ff-open, .ff-eyes { visibility: hidden; }
-@media (prefers-reduced-motion: reduce) { .ff-part { transform: none !important; } }
 
 /* 撥號準備中以可互動的沐沐接住等待時間；只有 connecting 狀態收手勢。 */
 
@@ -939,18 +930,6 @@ html[lang="es"] #connect .cn-row .cn-btn {
 
 .face-screen .status-bar { position: relative; z-index: 5; }
 
-/* 左上 角色名牌 */
-/* 上排＝乾淨的視訊通話樣式：不用深色膠囊底，改頂部淡壓深＋白字陰影，名字靠左跟計時點數同一列對齊 */
-/* Edward 2026-07-11 拍板：通話畫面＝照片乾乾淨淨鋪滿全螢幕、不要上下漸層紗蓋畫面——
-   頂部壓深整片拿掉，名字/計時的可讀性交給各自的文字陰影（本來就有）。 */
-.face-topscrim { position: absolute; top: 0; left: 0; right: 0; height: 124px; z-index: 5; pointer-events: none;
-  background: none; }
-.face-name { position: absolute; left: 20px; top: calc(env(safe-area-inset-top, 0px) + 18px); z-index: 6;
-  display: inline-flex; align-items: center; gap: 8px;
-  color: #fff; font-family: var(--sans); font-weight: 700; font-size: 18px;
-  text-shadow: 0 1px 7px rgba(0,0,0,.5); }
-.face-name .dot { width: 9px; height: 9px; border-radius: 50%; background: #4ED6C4; box-shadow: 0 0 0 0 rgba(78,214,196,.6); animation: live 1.9s infinite; }
-.face-name.off .dot { background: #4ED6C4; animation: none; box-shadow: none; }
 
 .avatar-diagnostics { position: absolute; right: 18px; top: 52px; z-index: 6;
   max-width: calc(100% - 160px); padding: 7px 11px; border-radius: 999px;
@@ -958,85 +937,6 @@ html[lang="es"] #connect .cn-row .cn-btn {
   border: 1px solid rgba(255,255,255,.14); backdrop-filter: blur(8px);
   font-size: 13px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-/* ===== 狀態指示層（依 data-state 顯示其一）===== */
-/* 波頻／狀態點：移到畫面下方、靠近控制列（不擋臉、不佔中央），字幕在它上方往上長、永不重疊 */
-.face-cue { position: absolute; left: 0; right: 0; z-index: 6; bottom: calc(176px + env(safe-area-inset-bottom));
-  display: flex; justify-content: center; pointer-events: none; min-height: 26px; }
-.face-cue .cue { display: none; align-items: center; gap: 6px;
-  background: rgba(8,18,15,.34); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); border-radius: 999px; padding: 8px 15px; }
-
-/* 聆聽：柔和收音光點（呼吸放大） */
-.cue-listen span { width: 9px; height: 9px; border-radius: 50%; background: #4ED6C4; opacity: .55; animation: cueListen 1.3s ease-in-out infinite; }
-.cue-listen span:nth-child(2){ animation-delay: .18s; } .cue-listen span:nth-child(3){ animation-delay: .36s; }
-@keyframes cueListen { 0%,100% { transform: scale(.7); opacity: .45; } 50% { transform: scale(1.25); opacity: 1; } }
-
-/* 思考：三點律動（她在想、不是空轉圈） */
-.cue-think i { width: 8px; height: 8px; border-radius: 50%; background: #fff; opacity: .85; animation: cueThink 1.1s ease-in-out infinite; }
-.cue-think i:nth-child(2){ animation-delay: .16s; } .cue-think i:nth-child(3){ animation-delay: .32s; }
-@keyframes cueThink { 0%,100% { transform: translateY(0); opacity: .5; } 50% { transform: translateY(-5px); opacity: 1; } }
-
-/* 說話：聲波（跟著語音感） */
-.cue-speak b { display: block; width: 4px; height: 8px; border-radius: 2px; background: #4ED6C4; animation: cueSpeak .9s ease-in-out infinite; }
-.cue-speak b:nth-child(1){ animation-delay: 0s; } .cue-speak b:nth-child(2){ animation-delay: .12s; } .cue-speak b:nth-child(3){ animation-delay: .24s; } .cue-speak b:nth-child(4){ animation-delay: .36s; } .cue-speak b:nth-child(5){ animation-delay: .48s; }
-@keyframes cueSpeak { 0%,100% { transform: scaleY(.5); } 50% { transform: scaleY(2.4); } }
-
-/* 通話一開始（撥通中）就顯示，一路留到掛斷——接通後畫面不該是空的（Edward 2026-08-10）。
-   撥通中／她在說話時它是靜止的一排小點，只有長輩開口才起波。 */
-.face-screen[data-state="connecting"] .face-wave,
-.face-screen[data-state="listening"]  .face-wave,
-.face-screen[data-state="speaking"]   .face-wave { display: inline-flex; }
-.face-screen[data-state="thinking"]  .cue-think  { display: inline-flex; }
-/* 待命態：不顯 cue（臉靜靜呼吸眨眼即可）*/
-
-/* 收音波紋「點線」（2026-08-10 Edward 從三款提案挑的 C）：細長條配一排小點，畫在 canvas 上。
-   不放任何底色——墊底的暗影由 canvas 貼著形狀畫（見 app.js _paint），
-   底色會在臉上留一塊灰霧（8/10 合成實測）。 */
-.face-cue .cue.face-wave {
-  background: none !important;
-  -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
-  padding: 0 !important; gap: 0 !important; }
-.face-wave canvas { display: block; width: 236px; height: 46px; }
-
-/* Edward 2026-07-06：圖片不要有動態——移除說話時的臉部微動（改由下方聲波動態表達「在說」） */
-
-/* ===== S2S 狀態提示：不是字幕/文字稿，只告訴使用者現在是否在聽 ===== */
-.face-caption { position: absolute; left: 50%; bottom: 142px; z-index: 6;
-  transform: translateX(-50%);
-  width: max-content; max-width: calc(100% - 48px);
-  background: rgba(8,18,15,.58); backdrop-filter: blur(14px);
-  color: rgba(255,255,255,.92); font-family: var(--sans); font-weight: 700;
-  font-size: 17px; line-height: 1.35; text-align: center;
-  padding: 10px 15px; border-radius: 999px;
-  border: 1px solid rgba(255,255,255,.12);
-  transition: opacity .2s ease, transform .2s ease; }
-.face-screen[data-state="speaking"] .face-caption {
-  opacity: 0;
-  transform: translateX(-50%) translateY(8px);
-  pointer-events: none;
-}
-
-/* ===== 底部操作列：超大結束鈕（固定）＋ 麥克風 ===== */
-.face-bar { position: absolute; left: 0; right: 0; bottom: calc(98px + env(safe-area-inset-bottom)); z-index: 7;
-  display: flex; align-items: center; justify-content: center; gap: 22px;
-  padding: 12px 24px; }
-
-.face-mic { width: 78px; height: 78px; border-radius: 50%; flex-shrink: 0;
-  background: var(--teal-d);
-  display: grid; place-items: center; border: 3px solid rgba(255,255,255,.85); cursor: pointer;
- transition: transform .12s; }
-.face-mic:active { transform: scale(.94); }
-.face-mic .ic { width: 34px; height: 34px; color: #fff; }
-.face-mic.recording { background: var(--coral-d); animation: rec 1.1s infinite; }
-@keyframes rec { 0%,100% { box-shadow: 0 0 0 0 rgba(217,136,65,.6); } 50% { box-shadow: 0 0 0 14px rgba(217,136,65,0); } }
-
-/* 超大結束鈕：寬、字 ≥ 20px、紅、好點、容錯 */
-.face-end { display: inline-flex; align-items: center; justify-content: center; gap: 9px;
-  min-height: 66px; padding: 0 30px; border-radius: 999px; border: none; cursor: pointer;
-  background: var(--danger); color: #fff;
-  font-family: var(--sans); font-weight: 700; font-size: 20px;
- transition: transform .12s; }
-.face-end:active { transform: scale(.96); }
-.face-end .ic { width: 26px; height: 26px; color: #fff; }
 
 /* 全屏臉時隱藏底部分頁（沉浸、像通話中）—— showView 已加 .hidden，這裡兜底 */
 
@@ -1229,15 +1129,6 @@ button,
   * { animation: none !important; transition: none !important; }
 }
 
-/* 通話 HUD（時間/點數）＋常駐字幕框 */
-.face-hud { position: absolute; right: 20px; top: calc(env(safe-area-inset-top, 0px) + 18px); z-index: 6; display: flex; flex-direction: row; gap: 16px; align-items: center; }
-.hud-pill { display: inline-flex; align-items: center; gap: 6px; color: #FFF; font-family: var(--sans); font-size: 16px; font-weight: 700; text-shadow: 0 1px 7px rgba(0,0,0,.5); font-variant-numeric: tabular-nums; }
-.hud-pill .ic { width: 15px; height: 15px; }
-.face-caption-box { position: absolute; left: 16px; right: 16px; bottom: calc(228px + env(safe-area-inset-bottom)); z-index: 6; max-height: 34vh; overflow-y: auto; background: rgba(8,18,15,.58); backdrop-filter: blur(14px); color: #FFF; border-radius: 18px; padding: 13px 16px; font-size: 16px; line-height: 1.6; text-align: center; }
-.face-caption-box small { display: block; color: rgba(255,255,255,.62); font-size: 13px; margin-top: 3px; }
-
-/* 舊單行字幕退役（由常駐字幕框取代、避免疊字） */
-.face-screen .face-caption { display: none !important; }
 
 /* 訂閱與點數（商業模式進 App） */
 
@@ -1277,17 +1168,6 @@ button,
 /* 首頁寧寧頭像：頭靠上緣（Edward 拍板） */
 .bc-avatar img, .bc-avatar .ava-img { object-position: center 12% !important; } /* 跟選角色頭像同取景（Edward 7/9） */
 
-/* 通話鈕：像電話——綠色開始、紅色結束 */
-
-.call-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap;
-  min-height: 58px; padding: 12px 22px; border: none; border-radius: var(--r-pill);
-  font-family: var(--sans); font-size: 18px; font-weight: 700; color: #FFF; cursor: pointer; }
-.call-btn .ic { width: 24px; height: 24px; }
-.call-btn.start { background-color: var(--btn-1-bg); }
-.call-btn.start:active { transform: scale(.96); }
-.call-btn.end { background-color: var(--danger); }
-.call-btn.end .ic { transform: rotate(135deg); }
-.call-btn.end:active { transform: scale(.96); }
 
 /* 訂閱卡精緻版：價格不換行、按鈕整排 */
 .plan-title-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
@@ -1307,24 +1187,6 @@ button,
 /* 沒有全身圖的角色（方形素材）：滿版聰明裁切、臉保持偏上 */
 .face-bg img.sq { object-fit: cover; object-position: center 22%; }
 
-/* 通話控制列：三鈕一列 */
-.ctl-btn { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
-  width: 60px; height: 60px; border-radius: 50%; cursor: pointer;
-  background: rgba(16,22,20,.5); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
-  border: 1px solid rgba(255,255,255,.16); color: #fff; font-family: var(--sans); font-size: 11px; font-weight: 600; }
-.ctl-btn .ic { width: 22px; height: 22px; color: #fff; }
-.ctl-btn:active { transform: scale(.94); }
-/* 字幕關：變暗＋斜線 */
-#captionToggle.off { background: rgba(16,22,20,.3); }
-#captionToggle.off .ic, #captionToggle.off span { opacity: .5; }
-/* 麥克風 聽取中：薄荷光環（在聽） */
-#chatMic.recording { background: rgba(58,168,160,.55); border-color: rgba(78,214,196,.6); box-shadow: 0 0 0 3px rgba(78,214,196,.4); }
-/* 麥克風 靜音：通用紅＋斜線 */
-#chatMic.off { background: #E5544A; border-color: rgba(255,255,255,.3); }
-/* 關閉態的斜線（通用「關」符號） */
-#chatMic.off::after, #captionToggle.off::after { content: ''; position: absolute; left: 50%; top: 42%; width: 34px; height: 2.5px; background: #fff; border-radius: 2px; transform: translate(-50%,-50%) rotate(-45deg); box-shadow: 0 0 0 1.5px rgba(0,0,0,.22); }
-.call-btn.end { background-color: var(--danger); }
-.call-btn.end .ic { transform: rotate(135deg); }
 
 /* 子頁導覽頭（App 式返回：箭頭＋置中標題） */
 .nav-head { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; min-height: 48px; margin: 0 0 6px; }
@@ -1442,8 +1304,6 @@ html:lang(ja) .med-chips.fit-row .mchip { font-size: 13px; letter-spacing: -.2px
 .quiz-opt.bad { opacity: .45; }
 .quiz-score { font-family: var(--sans); font-size: 28px; font-weight: 700; color: var(--teal-dd); text-align: center; margin: 14px 0 6px; }
 
-/* 聊聊頁：提示視窗放在通話按鈕上方（不蓋住按鈕） */
-body:has(#chat.active) .toast { bottom: calc(236px + env(safe-area-inset-bottom)); }
 
 /* 設定 · 陪伴角色入口列 */
 .sr-ico.comp { overflow: hidden; padding: 0; }
@@ -1630,7 +1490,6 @@ body:has(#chat.active) .toast { bottom: calc(236px + env(safe-area-inset-bottom)
 /* ── 設計規範 v1 · 按鈕三階（2026 深研定案：互動只用深綠、一頁一顆主鈕）── */
 .video-btn, .modal-btn, .auth-primary { background: var(--btn-1-bg); border-radius: 999px; min-height: 50px; }
 .fam-call-btn { background: var(--mint); color: var(--teal-dd); border: none; border-radius: 16px; min-height: 48px; }
-.call-btn.start { background-color: var(--btn-1-bg); }
 
 /* 規範 v1.1 · 女巫把關修正 */
 .set-row .sr-main small { color: var(--ink-2); }
@@ -1671,7 +1530,6 @@ body:has(#chat.active) .toast { bottom: calc(236px + env(safe-area-inset-bottom)
 
 /* 低點數 · 溫柔提醒（不焦慮：講清楚基本陪伴不受影響） */
 
-.hud-pill.pts.low { color: #FFC98A; }
 
 .consent-body { font-size: 15px; line-height: 1.7; color: var(--ink-2); background: var(--mint); border-radius: 14px; padding: 14px 16px; margin: 10px 0 14px; }
 /* 跨境同意頁：清爽三點＋療癒綠主鈕＋低調連結（Edward 7/6：留著、重畫精緻） */
@@ -2665,18 +2523,8 @@ html[data-font-scale="xl"] :is(.health-row, .set-tile, #family .st-tile) { min-h
 
 .book-demo-note { font-size: 12.5px; color: var(--muted); margin: -2px 2px 12px; line-height: 1.5; }
 
-/* 聊聊待命態溫度（女巫 Top #2 · 2026-07-07） */
-.face-name .fn-status { font-size: 13px; font-weight: 600; color: rgba(255,255,255,.82); }
-html[lang="es"] .face-name { gap: 6px; }
-html[lang="es"] .face-name .fn-status { font-size: 12px; }
-/* .face-idle-hi 招呼字泡已拿掉（Edward 2026-07-16）——樣式一併清除 */
 .face-screen[data-state="idle"] .avatar-mouth { opacity: 0; }
 
-/* 聊聊沉浸式：左上離開鍵（navbar 收起後的出口） */
-/* 關閉聊聊 X：放在原本 navbar「聊聊」的底部中央位置，收掉通話回首頁 */
-.face-exit { position: absolute; left: 50%; bottom: calc(22px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 8; width: 56px; height: 56px; border-radius: 50%; border: 1px solid rgba(255,255,255,.18); cursor: pointer; background: rgba(0,0,0,.44); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); display: grid; place-items: center; }
-.face-exit .ic { width: 27px; height: 27px; color: #fff; }
-.face-exit:active { transform: translateX(-50%) scale(.9); }
 
 /* 個人資料頭像上傳（Edward 7/7） */
 .pf-avatar-row { display: flex; align-items: center; gap: 18px; margin: 2px 0 14px; }
@@ -2784,58 +2632,7 @@ input.ms-time:focus { outline: none; color: var(--teal-dd); }
 .busy-spin { pointer-events: none; opacity: .88; }
 .busy-spin::after { content: ''; display: inline-block; width: 14px; height: 14px; margin-left: 8px; vertical-align: -2px;
   border: 2.5px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: mn-spin .7s linear infinite; }
-/* 聊聊「接通中/接回來中」：提示字尾加轉圈（深色底跟字同色） */
-.cap-busy::after { content: ''; display: inline-block; width: 12px; height: 12px; margin-left: 7px; vertical-align: -1.5px;
-  border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: mn-spin .7s linear infinite; }
 
-/* ===== 通話狀態卡（2026-07-23 排隊／全滿 → 2026-07-24 Edward 拍板 P0 擴成通用失敗卡＋視覺修）=====
-   深色玻璃卡疊在人物畫面中央偏上，跟字幕框同一套視覺語言；字級放大給長輩看
-   2026-07-24 視覺修：大字色改用畫面既有的亮薄荷色（跟 .face-wave 收音波同色，不再是孤色）；
-   按鈕邊框拉到 3:1 以上；說明字級升到 16px（原 14.5px 是全卡最小字，關鍵行為說明反而最不顯眼）。*/
-.busy-card { position: absolute; left: 50%; top: 56%; transform: translate(-50%, -50%); z-index: 8;   /* 中央偏下：把人物的眼神留出來——她人在、只是忙 */
-  width: min(320px, calc(100% - 56px));
-  background: rgba(8,18,15,.72); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(255,255,255,.14); border-radius: 22px;
-  padding: 22px 20px; text-align: center; color: #FFF; font-family: var(--sans); }
-.busy-card[hidden] { display: none; }
-.bc-ring { width: 30px; height: 30px; margin: 0 auto 12px;
-  border: 3px solid rgba(255,255,255,.22); border-top-color: var(--teal);
-  border-radius: 50%; animation: mn-spin 1s linear infinite; }
-.busy-card[data-mode="full"] .bc-ring, .busy-card[data-mode="error"] .bc-ring { display: none; }   /* 全滿／失敗態不是「還在等」，不轉圈 */
-.bc-title { font-size: 19px; font-weight: 700; line-height: 1.45; }
-.bc-pos { margin-top: 10px; font-size: 17px; color: rgba(255,255,255,.9); }
-.bc-pos b { font-size: 30px; font-weight: 700; color: #3ED4C2; margin: 0 3px; }   /* 統一到畫面既有的亮薄荷色（.face-wave 同色），原 #7FD8CE 是孤色 */
-.bc-pos:empty { display: none; }
-.bc-note { margin-top: 10px; font-size: 16px; line-height: 1.6; color: rgba(255,255,255,.82); }   /* 14.5px→16px：關鍵行為說明不該是全卡最小字 */
-.bc-actions { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; }
-.bc-btn { width: 100%; padding: 12px 0; border-radius: 999px;
-  border: 1.5px solid rgba(255,255,255,.55); background: rgba(255,255,255,.14);
-  color: #FFF; font-size: 16px; font-weight: 700; font-family: var(--sans); margin-top: 0; }
-.bc-btn:active { background: rgba(255,255,255,.26); }
-.bc-btn.bc-btn-alt { background: transparent; border-color: rgba(255,255,255,.4); font-weight: 600; }   /* 次要出口：視覺退一階，主按鈕仍最顯眼 */
-.bc-btn.bc-btn-alt:active { background: rgba(255,255,255,.12); }
-.bc-btn[hidden] { display: none; }
-
-/* ===== 全滿出口：先用文字聊（2026-07-24 Edward 拍板 P0）=====
-   蓋在通話畫面上的簡單文字面板；不佔 Avatar／即時語音席位、走既有 /chat 文字管線，別新造頁面。*/
-.text-chat-panel { position: absolute; inset: 60px 18px 92px; z-index: 9;
-  display: flex; flex-direction: column; background: rgba(255,255,255,.97);
-  border-radius: 22px; overflow: hidden; }
-.text-chat-panel[hidden] { display: none; }
-.tc-log { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
-.tc-row { max-width: 84%; padding: 10px 14px; border-radius: 16px; font-size: 16px; line-height: 1.5; word-break: break-word; }
-.tc-row.tc-user { align-self: flex-end; background: var(--btn-green); color: #fff; border-bottom-right-radius: 4px; }
-.tc-row.tc-ai { align-self: flex-start; background: var(--mint); color: var(--ink); border-bottom-left-radius: 4px; }
-.tc-input-row { display: flex; align-items: flex-end; gap: 8px; padding: 12px; border-top: 1px solid var(--line); background: var(--surface); }
-.tc-input-row textarea { flex: 1; resize: none; border: 1px solid var(--line); border-radius: 14px;
-  padding: 10px 12px; font-size: 16px; font-family: var(--sans); max-height: 88px; color: var(--ink); }
-.tc-input-row button { flex: 0 0 auto; padding: 0 18px; height: 44px; border-radius: 14px; border: none;
-  background: var(--btn-green); color: #fff; font-weight: 700; font-size: 15px; }
-.tc-input-row button.busy-spin { color: rgba(255,255,255,.85); }
-
-/* 撥通中的波紋規則已改寫到上方 .face-wave 那段（2026-08-10）：
-   7/9 當時是「撥通中不顯示波紋」；8/10 Edward 反過來要求「接通就要看到靜止狀態」，
-   舊的 wave-boot 假 loading 動畫連同九根 <i> 一起退場，改由 canvas 畫真的靜止點線。 */
 
 /* 抽獎儀式（Edward 7/9：開獎要有動畫、中獎要有慶祝；全用自家色盤、不用外部素材） */
 .draw-stage { position: relative; overflow: hidden; text-align: center; padding: 20px 12px 22px; background: var(--gold-soft); border: 1.5px solid var(--gold); border-radius: 18px; margin-top: 10px; }
@@ -2862,20 +2659,6 @@ input.ms-time:focus { outline: none; color: var(--teal-dd); }
 .mood-grid { display: grid; grid-template-columns: repeat(10, 1fr); gap: 5px; }
 .mood-grid i { height: 22px; border-radius: 5px; display: block; }
 
-/* 撥通中：按鈕上三點循環（真的接通才變「結束通話」）*/
-#callToggle .dial-dots { display: inline-flex; gap: 1px; margin-left: 2px; }
-#callToggle .dial-dots i { font-style: normal; animation: dialDot 1.2s ease-in-out infinite; }
-#callToggle .dial-dots i:nth-child(2) { animation-delay: .2s; }
-#callToggle .dial-dots i:nth-child(3) { animation-delay: .4s; }
-@keyframes dialDot { 0%, 100% { opacity: .25; } 40% { opacity: 1; } }
-/* 通話鈕：長方形（Edward 2026-07-12：圓鈕不行、回原始長方形設計版）——但固定寬度＝三個文字狀態(開始通話/撥號中/結束通話)都同寬、
-   永遠不撐大擠掉左邊的字幕/麥克風；照設計系統的圓角(--radius-sm)/字體(--display)/色。不用太大。 */
-.face-bar .call-btn { flex: 0 0 auto; width: 138px; min-width: 138px; min-height: 52px; padding: 0 18px;
-  border-radius: var(--r-pill); gap: 9px; font-family: var(--sans); font-size: 16px; font-weight: 700;
-  justify-content: center; }
-.face-bar .call-btn .ic { width: 20px; height: 20px; flex-shrink: 0; }
-.face-bar .call-btn.dialing { background-color: var(--coral); cursor: progress; }
-#callToggle.dialing .dial-dots i { font-size: .85em; }   /* 撥號中的小三點（含在固定寬內、不撐大） */
 
 /* 揪一攤 RSVP + 一起運動進度（Edward 7/9：三種活動補完整） */
 .rsvp-btns { display: flex; gap: 10px; margin: 12px 0 4px; }
@@ -2915,15 +2698,6 @@ input.ms-time:focus { outline: none; color: var(--teal-dd); }
 .page-title, .greeting-big { font-size: 26px; }   /* 字體規範：頁面大標 26／700 */
 html:lang(en) .greeting-big, html:lang(es) .greeting-big { max-width: none; }
 
-/* 通話控制鈕：英文與西班牙文只留圖示，不放字（Edward 2026-08-01 拍板）。
- * Microphone / Subtitulos 這種長度不管怎麼縮都會頂到圓圈邊，縮到塞得下又小到看不清；
- * 麥克風與字幕的圖示本來就通用、看圖就懂。念螢幕的人不受影響——按鈕上的
- * aria-label 仍在（見 index.html 的 data-i18n-aria-label），只是畫面上不再印出來。
- * 中文「字幕／麥克風」與日文「字幕／マイク」都短、放得下，維持原樣。 */
-html:lang(en) .ctl-btn > span,
-html:lang(es) .ctl-btn > span { display: none; }
-html:lang(en) .ctl-btn .ic,
-html:lang(es) .ctl-btn .ic { width: 26px; height: 26px; }
 
 /* 設定頁列表：標題折行會把右邊的值擠掉 */
 html:lang(en) .set-row,
@@ -3280,15 +3054,106 @@ html:lang(ja) {
 #topUpModal .tu-buy, #subPoints #tuBuyBtn2 { margin: 0 !important; min-height: 56px; border-radius: 16px; background: var(--btn-green); font-family: var(--display); font-weight: 700; font-size: 19px; }
 #topUpModal .tu-buy:disabled, #subPoints #tuBuyBtn2:disabled { box-shadow: none; font-size: 17px; }
 
-/* ── P6 通話結束卡：蓋在人物下半部、通話鍵上方，不擋眼睛 ── */
-.call-end-card { position: absolute; left: 16px; right: 16px; bottom: calc(186px + env(safe-area-inset-bottom)); z-index: 9;
-  background: rgba(255,255,255,.96); border-radius: 22px; padding: 18px; display: flex; flex-direction: column; gap: 10px; }
-.call-end-card[hidden] { display: none; }
-.call-end-card .ce-today { font-size: 15.5px; color: var(--muted); }
-.call-end-card .ce-next { font-size: 21px; font-weight: 700; color: var(--ink); line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; }
-html:lang(en) .call-end-card .ce-next, html:lang(es) .call-end-card .ce-next { word-break: normal; }
-.call-end-card .ce-ok { width: 100%; min-height: 56px; border: none; border-radius: 999px; background: var(--btn-1-bg); color: #fff; cursor: pointer;
-  font-family: var(--sans); font-weight: 700; font-size: 19px; }
+/* ============ 聊聊頁（2026-12-20 新設計） ============
+   這一頁只有三樣：她、一句話、一顆按鈕。底是米白，她站在自己的拱門裡，整個人固定不動（12/19 Edward）。
+   data-phase＝ idle 還沒打｜dialing 撥號中｜call 通話中｜ended 剛講完，由 app.js renderChatSay() 寫。
+   返回與剩餘分鐘只在沒通話時出現；字幕與麥克風只在撥號和通話中出現。 */
+#chat { --safe-t: env(safe-area-inset-top, 0px); --safe-b: env(safe-area-inset-bottom, 0px);
+  --say: var(--t1); --say-lh: var(--t1-lh); --cap: var(--t2); --cap-lh: var(--t2-lh); --cap-lines: 3; --sm: var(--t4); --sm-lh: var(--t4-lh); --round: 56px; --btn: var(--btn-1-size); }
+#chatCaption { display: none; }   /* 舊提示框：程式仍寫進去（診斷用），畫面改由上方那句大字講 */
+
+/* 上排：返回、剩餘分鐘 */
+.face-exit { position: absolute; left: var(--sp-pad); top: calc(var(--safe-t) + 14px); z-index: 8; width: 44px; height: 44px; display: grid; place-items: center; border: none; border-radius: 50%; background: var(--card); color: var(--ink-1); cursor: pointer; transition: transform .12s; }
+.face-exit .ic { width: 20px; height: 20px; }
+.face-exit:active { transform: scale(.94); }
+.face-hud { position: absolute; right: var(--sp-pad); top: calc(var(--safe-t) + 14px); z-index: 6; height: 44px; display: flex; align-items: center; }
+.hud-pill { display: inline-flex; align-items: center; min-height: 36px; padding: 4px 14px; border-radius: var(--r-pill); background: var(--card); color: var(--ink-1); font-size: var(--sm); line-height: var(--sm-lh); font-weight: 500; font-variant-numeric: tabular-nums; }
+.hud-pill:empty { display: none; }
+.hud-pill.pts.low { background: var(--tint-you); }
+#chat:is([data-phase="dialing"], [data-phase="call"]) .face-exit, #chat:not([data-phase="idle"]) .face-hud { visibility: hidden; }
+
+/* 上方兩行：小字＝誰；大字＝一句話 */
+.face-name { position: absolute; left: var(--sp-pad); right: var(--sp-pad); top: calc(var(--safe-t) + 80px); z-index: 6; display: flex; flex-direction: column; gap: 4px; pointer-events: none; }
+.fn-who { font-size: var(--sm); line-height: var(--sm-lh); font-weight: 400; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.fn-role::before, .fn-time::before { content: "・"; }
+.fn-time, #chat[data-phase="call"] .fn-role { display: none; }
+#chat[data-phase="call"] .fn-time { display: inline; }
+.fn-say { display: flex; align-items: center; min-height: var(--say-lh); }
+.fn-say.in { animation: chatSay .45s cubic-bezier(.2, 1, .4, 1) both; }
+@keyframes chatSay { from { opacity: 0; transform: translateY(8px); } }
+.fn-status { min-width: 0; font-size: var(--say); line-height: var(--say-lh); font-weight: 700; color: var(--ink-1); text-wrap: balance; overflow-wrap: break-word; }
+html:lang(ja) :is(.fn-status, .ce-today) { word-break: keep-all; }
+.fn-check { display: none; width: 32px; height: 32px; padding: 7px; margin-right: 10px; border-radius: 50%; background: var(--ink-1); color: #fff; stroke-width: 3; }
+.say-done .fn-check { display: block; }
+.fn-dots { display: none; gap: 6px; margin-left: 10px; }
+.say-dots .fn-dots { display: inline-flex; }
+.fn-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--ink-1); animation: chatDot .9s ease-in-out infinite; }
+.fn-dots i:nth-child(2) { animation-delay: .15s; }
+.fn-dots i:nth-child(3) { animation-delay: .3s; }
+@keyframes chatDot { 0%, 100% { opacity: .3; } 40% { opacity: 1; } }
+.fn-detail { font-size: var(--sm); line-height: var(--sm-lh); font-weight: 400; color: var(--ink-2); }
+.fn-detail:empty { display: none; }
+
+/* 字幕：打開時寫在大字的位置，最多三行，停在最新那句 */
+.face-caption-box { position: absolute; left: var(--sp-pad); right: var(--sp-pad); top: calc(var(--safe-t) + 84px + var(--sm-lh)); z-index: 6; max-height: calc(var(--cap-lh) * var(--cap-lines)); overflow-y: auto; visibility: hidden; font-size: var(--cap); line-height: var(--cap-lh); font-weight: 700; color: var(--ink-1); overflow-wrap: break-word; }
+.face-caption-box.has-note { max-height: none; font-size: var(--t3); line-height: var(--t3-lh); }
+.face-caption-box small { display: block; font-size: var(--t4); line-height: var(--t4-lh); font-weight: 400; color: var(--ink-2); }
+#chat.show-caption .face-caption-box { visibility: visible; }
+#chat.show-caption :is(.fn-say, .fn-detail) { visibility: hidden; }
+
+/* 底下：平常一顆主按鈕；撥號與通話中，字幕與麥克風從它兩邊出來 */
+.face-bar { position: absolute; left: var(--sp-sec); right: var(--sp-sec); bottom: calc(var(--safe-b) + 36px); z-index: 7; display: flex; align-items: center; gap: var(--sp-in); }
+.call-btn { flex: 1 1 auto; min-width: 0; min-height: var(--round); display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 0 12px; border: none; border-radius: var(--r-pill); background: var(--btn-1-bg); color: #fff; font-size: var(--btn); line-height: 1.3; font-weight: 700; white-space: nowrap; cursor: pointer; transition: transform .12s; }
+.call-btn .ic { width: 22px; height: 22px; }
+.call-btn .cb-end { display: none; transform: rotate(135deg); }
+.call-btn:active, .ctl-btn:active { transform: scale(.96); }
+#chat:is([data-phase="dialing"], [data-phase="call"]) .call-btn { background: var(--danger); }
+#chat:is([data-phase="dialing"], [data-phase="call"]) .cb-start { display: none; }
+#chat:is([data-phase="dialing"], [data-phase="call"]) .cb-end { display: block; }
+.ctl-btn { position: relative; flex: 0 0 var(--round); width: var(--round); height: var(--round); display: none; place-items: center; overflow: hidden; border: none; border-radius: 50%; background: var(--card); color: var(--ink-1); cursor: pointer; transition: transform .12s; }
+.ctl-btn .ic { position: relative; width: 24px; height: 24px; }
+#chat:is([data-phase="dialing"], [data-phase="call"]) .ctl-btn { display: grid; animation: chatOut .4s cubic-bezier(.2, 1, .4, 1) both; }
+#captionToggle { --from: 40px; }
+#chatMic { --from: -40px; }
+@keyframes chatOut { from { opacity: 0; transform: translateX(var(--from)); } }
+/* 黑底＝現在是這個狀態：字幕開著、麥克風關著 */
+#captionToggle:not(.off), #chatMic.off { background: var(--ink-1); color: #fff; }
+#chatMic .mic-slash { display: none; }
+#chatMic.off .mic-slash { display: block; }
+/* 收到你的聲音：奶油黃透上來，深淺由 app.js FaceWave 給 */
+#chatMic::before { content: ""; position: absolute; inset: 0; background: var(--tint-you); opacity: var(--voice, 0); }
+#chatMic.off::before { opacity: 0; }
+
+/* 忙線、排隊、接不上：一張白卡放在按鈕的位置，不擋她的臉 */
+.busy-card { position: absolute; left: 16px; right: 16px; bottom: calc(var(--safe-b) + 36px); z-index: 9; padding: var(--sp-pad); border-radius: var(--r-card); background: var(--card); color: var(--ink-1); }
+.bc-ring { position: absolute; right: var(--sp-pad); top: var(--sp-pad); width: 26px; height: 26px; border: 3px solid var(--soft); border-top-color: var(--ink-1); border-radius: 50%; animation: mn-spin 1s linear infinite; }
+.busy-card:is([data-mode="full"], [data-mode="error"]) .bc-ring { display: none; }   /* 全滿／失敗不是「還在等」，不轉圈 */
+.busy-card[data-mode="queued"] .bc-title { padding-right: 38px; }
+.bc-title { font-size: var(--t3); line-height: var(--t3-lh); font-weight: 700; text-wrap: balance; }
+.bc-pos { margin-top: var(--sp-in); font-size: var(--sm); line-height: var(--sm-lh); color: var(--ink-2); }
+.bc-pos b { margin: 0 4px; font-size: var(--tn); line-height: var(--tn-lh); font-weight: 500; color: var(--ink-1); }
+.bc-pos:empty { display: none; }
+.bc-note { margin-top: 4px; font-size: var(--sm); line-height: var(--sm-lh); color: var(--ink-2); }
+.bc-actions { margin-top: var(--sp-block); }
+.bc-btn { width: 100%; min-height: var(--btn-1-height); padding: 8px 16px; border: none; border-radius: var(--r-pill); background: var(--btn-1-bg); color: #fff; font-size: var(--btn); line-height: 1.3; font-weight: 700; cursor: pointer; }
+#chat:has(#busyCard:not([hidden])) .face-bar { display: none; }
+#chat:has(#busyCard:not([hidden])) :is(.fn-say, .fn-detail) { visibility: hidden; }
+
+/* 講完了：用上方那兩行的位置講，底下一顆「好」 */
+.call-end-card { position: absolute; inset: 0; z-index: 7; padding: calc(var(--safe-t) + 80px) var(--sp-pad) 0; display: flex; flex-direction: column; gap: 4px; pointer-events: none; }
+.call-end-card .ce-next { min-height: var(--sm-lh); font-size: var(--sm); line-height: var(--sm-lh); color: var(--ink-2); }
+.call-end-card .ce-today { font-size: var(--say); line-height: var(--say-lh); font-weight: 700; color: var(--ink-1); text-wrap: balance; font-variant-numeric: tabular-nums; }
+.call-end-card .ce-ok { position: absolute; left: var(--sp-sec); right: var(--sp-sec); bottom: calc(var(--safe-b) + 36px); min-height: var(--round); border: none; border-radius: var(--r-pill); background: var(--btn-1-bg); color: #fff; font-size: var(--btn); font-weight: 700; cursor: pointer; pointer-events: auto; }
+#chat[data-phase="ended"] :is(.face-name, .face-bar) { display: none; }
+
+/* 提示條在按鈕上面，不蓋住按鈕 */
+body:has(#chat.active) .toast { bottom: calc(112px + env(safe-area-inset-bottom)); }
+/* 大／特大字：這一頁不整頁放大（她要站在同一個位置），只放大字和按鈕 */
+html[data-font-scale="lg"] #chat { --say: 30px; --say-lh: 38px; --cap: 26px; --cap-lh: 34px; --cap-lines: 2; --sm: 18px; --sm-lh: 26px; --round: 60px; --btn: 21px; }
+html[data-font-scale="xl"] #chat { --say: 33px; --say-lh: 41px; --cap: 29px; --cap-lh: 37px; --cap-lines: 2; --sm: 20px; --sm-lh: 28px; --round: 64px; --btn: 22px; }
+html[data-font-scale="xl"] #chat :is(.face-bar, .ce-ok) { left: var(--sp-pad); right: var(--sp-pad); }
+html:not(:lang(zh)) .say-done .fn-status { font-size: var(--cap); line-height: var(--cap-lh); }   /* 英日文字長，打勾那句小一級才放得進一行 */
+@media (max-width: 359px) { .face-bar { left: 16px; right: 16px; } #chat { --cap-lines: 2; } html[data-font-scale="xl"] #chat .face-bar .cb-end { display: none; } }
 
 /* ══ 長輩看得清楚：字級與按鈕下限（2026-11-21 · 接 11/20 付費與設計體檢「其他可以優化」）══════════
    依頂端字體規範表：按鈕字 19 粗、內文 17、副字 15；按鈕至少 48 高（11/17 全 App 標準）。
@@ -3301,11 +3166,7 @@ html:lang(en) .call-end-card .ce-next, html:lang(es) .call-end-card .ce-next { w
 
 /* 底部導覽的字級定在分頁列那一段（2026-12-19 新設計：16px）。
    （舊「2026-12-04：維持 12px、英文 11.5px」已被推翻——那是舊的搖籃式導覽列。） */
-/* 聊聊控制鈕的字（字幕／麥克風）：11px → 13px（60px 的圓再大「麥克風」會貼邊）；英文版本來就只顯示圖示 */
-.ctl-btn { font-size: 13px; }
 
-/* 聊聊：在線狀態 */
-html:lang(zh) .face-name .fn-status, html:lang(ja) .face-name .fn-status, html:lang(en) .face-name .fn-status { font-size: 15px; }
 /* 設定 */
 html:lang(zh) .set-section, html:lang(ja) .set-section, html:lang(en) .set-section { font-size: 15px; }
 html:lang(zh) .set-row .sr-main small, html:lang(ja) .set-row .sr-main small, html:lang(en) .set-row .sr-main small,
@@ -3424,11 +3285,6 @@ html:lang(en) #planModal .ppk-ln span, html:lang(es) #planModal .ppk-ln span { d
 .notification-inbox-entry { cursor: pointer; }
 
 /* ── 字體大小「大／特大」：整頁放大以外，另外要顧的地方（2026-12-09）── */
-/* 底部導覽與聊聊控制鍵：不跟著整頁放大，只放大字（分頁列的字在下面「底部導覽」那兩行）。 */
-html[data-font-scale="lg"] .ctl-btn { font-size: 14px; width: 66px; height: 66px; }
-html[data-font-scale="xl"] .ctl-btn { font-size: 15px; width: 72px; height: 72px; }
-html[data-font-scale="lg"] .face-caption { font-size: 115%; }
-html[data-font-scale="xl"] .face-caption { font-size: 128%; }
 /* 特大時版面變窄：家人動態那張卡的字不再截成「…」，按鈕換到文字下面。 */
 
 .notification-inbox-list { border-top: none; }
@@ -3444,16 +3300,6 @@ html[data-font-scale="lg"]:lang(zh) .tab-btn > span, html[data-font-scale="lg"]:
 html[data-font-scale="lg"]:lang(zh) .tab-ghost > span, html[data-font-scale="lg"]:lang(ja) .tab-ghost > span { font-size: 17px; }
 html[data-font-scale="xl"]:lang(zh) .tab-btn > span, html[data-font-scale="xl"]:lang(ja) .tab-btn > span,
 html[data-font-scale="xl"]:lang(zh) .tab-ghost > span, html[data-font-scale="xl"]:lang(ja) .tab-ghost > span { font-size: 18px; }
-/* 聊聊：主按鈕與上方名字、時間、剩餘分鐘也放大；特大字時右上兩項改成上下排，才不會跟名字撞在一起。 */
-html[data-font-scale="lg"] .face-bar .call-btn { font-size: 18px; }
-html[data-font-scale="xl"] .face-bar .call-btn { font-size: 20px; min-height: 58px; }
-html[data-font-scale="lg"] .face-name { font-size: 20px; }
-html[data-font-scale="xl"] .face-name { font-size: 21px; }
-html[data-font-scale="lg"] .face-name .fn-status { font-size: 16px; }
-html[data-font-scale="xl"] .face-name .fn-status { font-size: 17px; }
-html[data-font-scale="lg"] .hud-pill { font-size: 17px; }
-html[data-font-scale="xl"] .hud-pill { font-size: 18px; }
-html[data-font-scale="xl"] .face-hud { flex-direction: column; align-items: flex-end; gap: 2px; }
 
 /* 特大字：付費頁價格不頂到方案卡的邊。 */
 html[data-font-scale="xl"] #planModal .ppk .ppk-price, html[data-font-scale="xl"] #planModal .ppk.sel .ppk-price, html[data-font-scale="xl"] #planModal .ppk.sel.pro .ppk-price { font-size: 17px; }

@@ -219,7 +219,7 @@
     {
       "anchorId": "captionToggle",
       "renderer": "localizeChatControls",
-      "keys": ["voice.caption.enabled", "voice.caption.disabled", "voice.caption.label", "voice.microphone.label", "accessibility.toggleCaptions", "accessibility.toggleMicrophone"]
+      "keys": ["voice.caption.enabled", "voice.caption.disabled", "accessibility.toggleCaptions", "accessibility.toggleMicrophone"]
     },
     {
       "anchorId": "bcSlides",

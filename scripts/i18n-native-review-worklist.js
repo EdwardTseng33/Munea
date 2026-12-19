@@ -49,7 +49,6 @@ const JA_SHARED_SOURCE_KEYS = Object.freeze([
   'tab.settings',
   'version.subtitle',
   'weather.thunder',
-  'voice.caption.label',
 ]);
 
 function readCatalog(locale) {

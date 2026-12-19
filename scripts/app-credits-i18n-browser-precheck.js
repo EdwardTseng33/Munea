@@ -147,8 +147,8 @@ async function main() {
         balance: format(copy['settings.creditsBalance'], { credits: formattedCredits }),
         callStatus: copy['voice.call.offline'],
         callAction: copy['voice.call.start'],
-        captions: copy['voice.caption.label'],
-        microphone: copy['voice.microphone.label'],
+        captions: copy['accessibility.toggleCaptions'],
+        microphone: copy['accessibility.toggleMicrophone'],
         title: copy['credits.exhaustedTitle'],
         body: copy['credits.exhaustedBody'],
         primary: copy['settings.topUpCredits'],
@@ -225,8 +225,8 @@ async function main() {
           document.querySelector('.hud-pill.pts')?.textContent.trim() === labels.balance
           && document.querySelector('.fn-status')?.textContent.trim() === labels.callStatus
           && document.getElementById('callToggleLabel')?.textContent.trim() === labels.callAction
-          && document.querySelector('#captionToggle span')?.textContent.trim() === labels.captions
-          && document.querySelector('#chatMic span')?.textContent.trim() === labels.microphone
+          && document.getElementById('captionToggle')?.getAttribute('aria-label') === labels.captions
+          && document.getElementById('chatMic')?.getAttribute('aria-label') === labels.microphone
         ),
         expectedLabels,
       );
@@ -256,7 +256,7 @@ async function main() {
           bottom: Math.ceil(rect.bottom),
         };
       });
-      const headerGapPixels = balanceLayout.left - nameLayout.right;
+      const headerGapPixels = nameLayout.top - balanceLayout.bottom;   // 2026-12-20 起分鐘在上、名字在下
       await page.waitForTimeout(500);
 
       const balancePath = path.join(
@@ -357,8 +357,8 @@ async function main() {
         balance: document.querySelector('.hud-pill.pts')?.textContent.trim() || '',
         callStatus: document.querySelector('.fn-status')?.textContent.trim() || '',
         callAction: document.getElementById('callToggleLabel')?.textContent.trim() || '',
-        captions: document.querySelector('#captionToggle span')?.textContent.trim() || '',
-        microphone: document.querySelector('#chatMic span')?.textContent.trim() || '',
+        captions: document.getElementById('captionToggle')?.getAttribute('aria-label') || '',
+        microphone: document.getElementById('chatMic')?.getAttribute('aria-label') || '',
         title: element.querySelector('[data-points-copy="title"]')?.textContent.trim() || '',
         body: element.querySelector('[data-points-copy="body"]')?.textContent.trim() || '',
         primary: element.querySelector('[data-points-action="top-up"]')?.textContent.trim() || '',

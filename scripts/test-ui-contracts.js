@@ -133,7 +133,7 @@ assert(css.includes('--danger-d: #B0392D;'), 'Accessible danger color token must
   // 主按鈕＝黑；付費頁與買分鐘的主按鈕維持 7/30 拍板的薄荷綠與 19px 粗體
   assert(css.includes('--btn-1-bg: var(--ink-1);'), 'The primary button fill must be the ink token');
   assert(/\.video-btn, \.modal-btn, \.auth-primary \{[^}]*background: var\(--btn-1-bg\)/.test(css)
-    && /\.call-btn\.start \{ background-color: var\(--btn-1-bg\); \}/.test(css),
+    && /\.call-btn \{[^}]*background: var\(--btn-1-bg\)/.test(css),
     'Primary actions (start chat, modal confirm, sign in, start call) must use the black primary fill');
   assert(/\.sub-cta \{[^}]*background: var\(--btn-green\)/.test(css)
     && /#planModal \.sub-cta \{[^}]*font-weight: 700; font-size: 19px/.test(css)
@@ -271,22 +271,21 @@ assert(app.includes("preparing = position <= 1") && busyCardFallbackBody.include
   'Position 1 must use a preparing narrative instead of the misleading "you are #1 in line" framing');
 assert(busyCardFallbackBody.includes("'voice.queue.note'"), 'The queue note must use the localized softened stay-on-screen phrasing instead of the old "leaving cancels the queue" warning');
 
-// 收音波紋（2026-08-10 Edward 拍板「點線」）：三條規矩，缺一條使用者就會看到不對的東西。
-//   ① 結構：波紋畫在 canvas 上（舊的九根 <i> 已退場，JS 找不到 canvas 就整條不見）
-//   ② 一接通就看得見：撥通中也要顯示，不能再等到聽/說狀態才出現
-//   ③ 只有長輩的聲音會讓它動：她出聲時歸零（反向守門——舊寫法 playLevel 必須永遠消失）
-assert(/<div class="cue face-wave"><canvas id="faceWaveCanvas"><\/canvas><\/div>/.test(html),
-  'The listening wave must be a canvas (#faceWaveCanvas) inside .face-wave — the renderer draws nothing without it');
-assert(/\[data-state="connecting"\][^{]*\.face-wave[^{]*\{[^}]*display:\s*inline-flex/.test(css.replace(/\s*\n\s*/g, ' ')),
-  'The wave must already be visible while connecting, so a connected call never shows an empty cue area');
+// 收音回饋（2026-12-20 新設計；前身是 8/10 的「點線」波紋）：長輩開口，麥克風鍵透出奶油黃。三條規矩：
+//   ① 顏色的深淺由 #chatMic 的 --voice 控制，樣式要真的接著它（少一邊就整個沒反應）
+//   ② 關著麥克風時一律不亮，不能畫面寫「我聽不到」又亮起來
+//   ③ 只有長輩的聲音會讓它亮：她出聲時歸零（反向守門——舊寫法 playLevel 必須永遠消失）
+assert(/getElementById\('chatMic'\)[\s\S]{0,120}setProperty\('--voice'/.test(app) && /#chatMic::before \{[^}]*opacity: var\(--voice, 0\)/.test(css),
+  'The microphone button must show the caller\'s voice: FaceWave writes --voice on #chatMic and the stylesheet must use it');
+assert(/#chatMic\.off::before \{ opacity: 0; \}/.test(css), 'A muted microphone button must never light up');
 const faceWaveStarts = app.match(/FaceWave\.start\(/g) || [];
 const faceWaveStartsNoArgs = app.match(/FaceWave\.start\(\s*\)/g) || [];
 assert(faceWaveStarts.length > 0 && faceWaveStarts.length === faceWaveStartsNoArgs.length,
-  'FaceWave.start() must take no audio source — passing one (e.g. LiveVoice.playLevel) lets her own voice drive the listening wave');
+  'FaceWave.start() must take no audio source — passing one (e.g. LiveVoice.playLevel) lets her own voice light the microphone button');
 assert(/gate\(micLevel, herVoiceOn\) \{\s*if \(herVoiceOn\) return 0;/.test(app),
-  'FaceWave.gate must zero the wave whenever she is speaking');
+  'FaceWave.gate must return zero whenever she is speaking');
 assert(app.includes('this.gate(mic, her)') && app.includes('speechActive()'),
-  'The wave level must be gated through speechActive(), the single source of truth for "is she speaking right now"');
+  'The voice level must be gated through speechActive(), the single source of truth for "is she speaking right now"');
 
 // 無聲失敗全部接上看得見的卡（2026-07-24 Edward 拍板 P0）：登入失效／帳號未就緒／服務設定異常／暖機超時／
 // 斷線重連失敗／連線逾時／影像席位全滿／拿不到麥克風，過去全部只寫進被藏起來的 #chatCaption，等於零回饋。
@@ -296,7 +295,19 @@ statusCardKeys.forEach(key => assert(zhCatalog[key], `Failure card catalog key m
 assert(rendererCopySource.includes("action: 'reopen-auth'") && app.includes("action === 'reopen-auth'") && app.includes('openAuthSheet()'),
   'An expired session must offer a one-tap re-login action on the visible card, not just a hidden caption');
 assert(app.includes("showCallStatusCard('activationPending')"), 'The gateway activation timeout must also surface a visible localized card, matching the other silent-failure fixes');
-assert(app.includes("muneaT('voice.call.dialing'") && app.includes("muneaT('voice.call.online'") && app.includes("muneaT('voice.call.offline'"), 'Call control labels and presence state must use the locale catalog');
+assert(app.includes("muneaT('voice.call.dialing'") && app.includes("muneaT('voice.call.offline'"), 'Call control labels and presence state must use the locale catalog');
+// 聊聊頁上方那句大字（2026-12-20）：只准 renderChatSay() 一個地方寫，而且要說實話——
+// 沒接通不寫「我在聽」、麥克風關著一律寫聽不到、掛斷後靜音歸零、重接時不准偷偷打開麥克風。
+{
+  const say = app.match(/function renderChatSay\(\) \{[\s\S]*?\n\}/)?.[0] || '';
+  assert((app.match(/\.fn-status/g) || []).length === 1 && say.includes("querySelector('.fn-status')"), 'Only renderChatSay() may write the headline on the call screen');
+  assert(/else if \(inCall && micMuted\) text = voiceRuntimeCopy\('microphoneMutedHint'\);\s*else if \(inCall && CHAT_SAY_KEYS/.test(say), 'A muted microphone must win over "I am listening", and call states may only show during a call');
+  assert(/if \(!connected\) \{\s*setMicMuted\(false\);/.test(app), 'Hanging up must clear the muted state');
+  assert(app.includes('this.micOpen = !!open && !micMuted;'), 'Reconnecting must not silently re-open a microphone the caller turned off');
+  // 她固定在同一個位置（12/19 Edward）：只有眨眼和嘴型，不准縮放、上下動、歪頭。
+  const face = fs.readFileSync('web/src/companion-face.js', 'utf8');
+  assert(!/style\.(transform|scale|translate|rotate|top|left)\s*=/.test(face), 'The companion must stay still: no code may move or scale her');
+}
 ['auth.chatSignInRequired', 'voice.caption.enabled', 'voice.caption.disabled', 'accessibility.markComplete'].forEach(key => {
   assert(zhCatalog[key], `Dynamic App catalog key missing for: ${key}`);
 });
