@@ -10211,6 +10211,67 @@ function init() {
     FaceWave.stop();
     showView('home');
   });
+  // Android 返回鍵（2026-12-15）：原本在 App 裡完全沒作用——關不了彈窗、退不了子頁，
+  // Android 的人會以為 App 當掉。規矩＝「關掉最上面那一層」，而且一律去按那一層自己的關閉鍵，
+  // 讓各頁原本的收尾（例如條款看完回同意窗、聊聊離開先結算）照跑，不另寫一套。
+  // 由上到下：置中小窗 → 藥品大圖 → 底部彈窗 → 全螢幕子頁 → 家人子頁 → 連接裝置／聊聊 → 其他分頁回首頁 → 首頁才把 App 收到背景。
+  // 通話中按返回不掛斷（誤觸一次就斷線太傷），畫面上的 X 才是離開。iPhone 沒有這顆鍵，不受影響。
+  function handleBackKey() {
+    const shown = el => !!el && el.getClientRects().length > 0;
+    const press = el => { if (shown(el)) { el.click(); return true; } return false; };
+    for (const id of ['mm-pts', 'mm-upsell', 'mm-popup']) {
+      const pop = document.getElementById(id);
+      if (pop) { pop.click(); if (document.getElementById(id)) pop.remove(); return 'popup'; }
+    }
+    const lightbox = document.getElementById('medLightbox');   // 動態建立的，不在 index.html 裡
+    if (lightbox && lightbox.classList.contains('show')) { if (!press(lightbox.querySelector('.mlb-close'))) lightbox.classList.remove('show'); return 'lightbox'; }
+    const masks = $$('.modal-mask.show');
+    if (masks.length) {
+      const mask = masks[masks.length - 1];
+      const closer = [...mask.querySelectorAll('.mx-close, .auth-close, [id$="Close"], [id$="CloseX"], [id$="CloseBtn"]')].find(shown);
+      if (closer) closer.click();
+      if (mask.classList.contains('show')) mask.dispatchEvent(new MouseEvent('click', { bubbles: true }));   // 沒有關閉鍵的，等同點外面
+      if (mask.classList.contains('show')) mask.classList.remove('show');
+      return 'sheet';
+    }
+    const pages = $$('.reader-page.show');
+    if (pages.length) {
+      const page = pages[pages.length - 1];
+      const closer = [...page.querySelectorAll('.nav-back, .sub-x')].find(shown);
+      if (closer) closer.click();
+      if (page.classList.contains('show')) { page.classList.remove('show'); page.setAttribute('aria-hidden', 'true'); }
+      return 'page';
+    }
+    const onboarding = document.getElementById('onboarding');
+    if (onboarding && !onboarding.hidden) return 'minimize';
+    const active = document.querySelector('.screen.active');
+    const id = active ? active.id : 'home';
+    if (id === 'chat') {
+      if (callConnected || callDialing || callPreflightPending) return 'in-call';
+      return press($('#chatExit')) ? 'chat' : 'minimize';
+    }
+    if (id === 'connect') return press($('#connectBack')) ? 'connect' : 'minimize';
+    if (id === 'family') {
+      if (press(document.querySelector('#viewMood.active #moodBack'))) return 'family-sub';
+      if (press(document.querySelector('#viewPerson.active #personBack'))) return 'family-sub';
+      if (press(document.querySelector('#viewBook.active #bookBack'))) return 'family-sub';
+    }
+    if (id !== 'home') { showView('home'); return 'home'; }
+    return 'minimize';
+  }
+  window.__muneaHandleBackKey = handleBackKey;   // 給檢查與網頁預覽實走用；不是使用者入口
+  try {
+    const cap = window.Capacitor;
+    const appPlugin = cap && cap.Plugins && cap.Plugins.App;
+    const isAndroid = !!(cap && typeof cap.getPlatform === 'function' && cap.getPlatform() === 'android');
+    if (isAndroid && appPlugin && typeof appPlugin.addListener === 'function') {
+      appPlugin.addListener('backButton', () => {
+        let result = 'minimize';
+        try { result = handleBackKey(); } catch (e) { console.warn('[backKey]', e); }
+        if (result === 'minimize' && typeof appPlugin.minimizeApp === 'function') { try { appPlugin.minimizeApp(); } catch (e) {} }
+      });
+    }
+  } catch (e) {}
   // iOS WebView 在音訊路由／系統面板切換時可能短暫 hidden。舊版立刻 click 掛斷，會把
   // 短暫切換誤當成使用者離開。改成穩定背景 5 秒才收線；回前景就取消。
   let _hangupOnLeaveT = null;
