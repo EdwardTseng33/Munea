@@ -45,6 +45,13 @@ def parse_bounds(bounds):
     return (x1 + x2) // 2, (y1 + y2) // 2
 
 
+def has_area(bounds):
+    # 捲到畫面外的網頁元素也會出現在清單裡，但範圍是 [0,0][0,0]——點下去等於點到左上角，不能算找到
+    # （2026-12-20 PR #850：同意鍵在畫面外，這裡回報「已點下去 (0,0)」，後面才莫名其妙找不到通話鈕）。
+    nums = [int(n) for n in bounds.replace('][', ',').strip('[]').split(',')]
+    return nums[2] > nums[0] and nums[3] > nums[1]
+
+
 def collect_nodes(xml_text):
     root = ET.fromstring(xml_text)
     nodes = []
@@ -174,7 +181,10 @@ def main():
         if dismiss_anr_dialog(nodes):
             time.sleep(1.0)
             continue
-        target, match_kind = find_target(nodes, queries)
+        target, match_kind = find_target([n for n in nodes if has_area(n['bounds'])], queries)
+        if target is None and find_target(nodes, queries)[0] is not None:
+            print(f'[WAIT] 第 {attempt} 次：候選「{queries}」在畫面外，往上滑一段再找')
+            adb('shell', 'input', 'swipe', '540', '1500', '540', '900', '300')
         if target is not None:
             x, y = parse_bounds(target['bounds'])
             print(f'[OK] 第 {attempt} 次撈畫面找到候選「{queries}」中的「{match_kind}」bounds={target["bounds"]} 中心=({x},{y})')
