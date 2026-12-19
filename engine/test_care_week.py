@@ -237,6 +237,13 @@ def test_org_report_keeps_input_order_and_counts_each_type():
     assert (t["people"], t["withAnomaly"], t["noContact"], t["guardian"], t["moodDrop"]) == (3, 2, 1, 1, 0)
 
 
+def test_early_morning_call_counts_on_the_taiwan_day():
+    """台灣早上 6:30 通話，資料庫存的是前一天 22:30（世界標準時間）；要算在當天（2026-12-20）。"""
+    w = cw.build_person_week({"id": "p1"}, [], [{"createdAt": "2026-10-12T22:30:00+00:00"}], [], today=TODAY)
+    assert w["contact"]["daysWithCall"] == ["2026-10-13"], w["contact"]
+    assert w["contact"]["daysSinceLastCall"] == 0
+
+
 def test_every_anomaly_also_carries_plain_data_for_other_languages():
     """守護提醒的句子是中文；App 介面是英文、日文時用 factData 自己組句，少帶一種就會冒出中文（2026-12-20）。"""
     low = cw.build_person_week({"id": "p1"}, [], [_call("2026-10-09")], [_ev("2026-10-12", "high", ["x"])], today=TODAY)

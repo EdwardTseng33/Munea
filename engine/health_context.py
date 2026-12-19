@@ -18,6 +18,8 @@ AI 站在水管外面——她的說明書每一輪都告訴她「你看得到�
 一個以為自己看得到數據的模型，會很樂意生一個數據出來。
 """
 
+import datetime
+
 # 每項數據的「雜訊地板」：低於這個差距就當量測誤差、不值得她知道。
 # 這不是醫學閾值、跟正常值無關——純粹是「今天跟他自己平常比，差到值不值得注意」。
 # 判定高低是醫生的事，這裡只決定要不要把這條擺到她面前。
@@ -29,6 +31,22 @@ NOISE_FLOOR = {
     "sleepHours": 1.0,  # 小時
     "steps": 0.4,       # 相對值：差 40% 以上才算（步數天天差很大）
 }
+
+TW_TZ = datetime.timezone(datetime.timedelta(hours=8))
+
+
+def local_day_text(value):
+    """時間 → 台灣日期 'YYYY-MM-DD'。資料庫的時間是世界標準時間，直接切前十個字，
+    台灣早上 8 點前聊的會被記成前一天（2026-12-20）。純日期、沒帶時區的照原樣。"""
+    text = str(value or "").strip()
+    if len(text) <= 10:
+        return text
+    try:
+        moment = datetime.datetime.fromisoformat(text[:-1] + "+00:00" if text.endswith(("Z", "z")) else text)
+    except ValueError:
+        return text[:10]
+    return (moment.astimezone(TW_TZ) if moment.tzinfo else moment).date().isoformat()
+
 
 FIELD_LABEL = {
     "bpSys": "血壓",

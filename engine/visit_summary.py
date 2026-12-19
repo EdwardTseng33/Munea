@@ -59,7 +59,7 @@ def _parse_day(value):
     """吃 'YYYY-MM-DD' 或 ISO 時間戳，回 date；壞資料回 None（不炸、不猜）。"""
     if not value:
         return None
-    text = str(value)[:10]
+    text = health_context.local_day_text(value)
     try:
         return datetime.date(int(text[0:4]), int(text[5:7]), int(text[8:10]))
     except (ValueError, IndexError):

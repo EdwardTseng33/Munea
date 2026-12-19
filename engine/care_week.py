@@ -21,6 +21,8 @@
 """
 import datetime as _dt
 
+import health_context
+
 DEFAULT_DAYS = 7
 BASELINE_DAYS = 14
 NO_CONTACT_DAYS_DEFAULT = 3
@@ -36,7 +38,7 @@ FORBIDDEN_WORDS = ("可能因為", "導致", "造成", "引起", "相關", "分�
 def _parse_date(value):
     if not value:
         return None
-    text = str(value)[:10]
+    text = health_context.local_day_text(value)
     try:
         return _dt.date.fromisoformat(text)
     except ValueError:

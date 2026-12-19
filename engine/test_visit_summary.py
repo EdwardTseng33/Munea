@@ -68,6 +68,12 @@ class SymptomTest(unittest.TestCase):
         row = [e for e in out["timeline"] if e["kind"] == "symptom"][0]
         self.assertEqual(row["text"], said)
 
+    def test_early_morning_words_keep_the_taiwan_date(self):
+        item = memory("膝蓋痠", 1)
+        item["createdAt"] = day(1) + "T22:30:00+00:00"   # 台灣隔天早上 6:30
+        out = visit_summary.build(14, memories=[item], today=TODAY)
+        self.assertEqual(out["timeline"][0]["date"], day(0))
+
     def test_symptom_marked_as_self_reported(self):
         out = visit_summary.build(14, memories=[memory("膝蓋痠", 3)], today=TODAY)
         row = [e for e in out["timeline"] if e["kind"] == "symptom"][0]
