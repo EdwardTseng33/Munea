@@ -1083,8 +1083,10 @@ html[lang="es"] #connect .cn-row .cn-btn {
 
 /* 底部分頁列（2026-12-19 新設計）：白色膠囊；選中那格是黑色膠囊、圖示與字橫排，其餘四格圖示在上、字在下。
    聊聊跟其他四格同款，不再是凸出來的圓鈕。（舊「搖籃式 navbar：SVG 凹槽包住聊聊鈕」已被推翻。）
-   黑膠囊是獨立的一層 .tab-pill：app.js 的 syncTabPill() 量出選中那格的位置與寬度，寫進 --pill-x／--pill-w，
-   換頁時由這裡的 transition 滑過去。腳本還沒跑到（或跑不了）時沒有 .pill-on，選中那格自己塗黑，字不會消失。 */
+   黑膠囊是蓋在上面的一層 .tab-pill：整層黑底、裡面照樣排一份白色的圖示與字（.tab-ghost，跟底下五格同位置），
+   再用 clip-path 裁成膠囊的形狀。app.js 的 syncTabPill() 量出選中那格的位置與寬度寫進 --pill-x／--pill-w，
+   換頁時裁切範圍由這裡的 transition 滑過去——滑到哪一格，那一格在膠囊範圍內的部分就是白的，途中不會有看不見的字。
+   腳本還沒跑到（或跑不了）時沒有 .pill-on，這一層不顯示，選中那格自己塗黑。 */
 .tab-bar {
   position: absolute;
   left: 16px;
@@ -1106,56 +1108,63 @@ body:has(#chat.active) .tab-bar { display: none; }
 .tab-pill {
   display: none;
   position: absolute;
-  z-index: 0;
-  top: 8px;
-  bottom: 8px;
-  left: 0;
-  width: var(--pill-w, 0px);
-  transform: translateX(var(--pill-x, 0px));
-  border-radius: var(--r-pill);
+  inset: 0;
+  z-index: 2;
+  align-items: center;
+  gap: 2px;
+  padding: 8px;
   background: var(--ink-1);
-  pointer-events: none;
-  transition: transform .36s cubic-bezier(.3,.9,.25,1), width .36s cubic-bezier(.3,.9,.25,1);
+  color: #fff;
+  pointer-events: none;   /* 點擊穿過去，落在底下真正的按鈕上 */
+  clip-path: inset(8px calc(100% - var(--pill-x, 0px) - var(--pill-w, 0px)) 8px var(--pill-x, 0px) round 999px);
+  transition: clip-path .36s cubic-bezier(.3,.9,.25,1);
 }
-.tab-bar.pill-on .tab-pill { display: block; }
+.tab-bar.pill-on .tab-pill { display: flex; }
 .tab-btn {
   position: relative;
   z-index: 1;
-  flex: 1 1 auto;
-  min-width: 0;
-  height: 60px;
   border: none;
   border-radius: var(--r-pill);
   background: transparent;
+  padding: 0;
+  color: var(--ink-1);
+  cursor: pointer;
+  touch-action: manipulation;   /* iOS 觸控更靈敏 */
+  transition: transform .12s ease;
+}
+/* 底下的按鈕與膠囊裡那份白色的，排法要一模一樣（位置才對得起來），所以寫在同一組規則裡。 */
+.tab-btn, .tab-ghost {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 60px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 5px;
-  padding: 0;
-  color: var(--ink-1);
-  cursor: pointer;
-  touch-action: manipulation;   /* iOS 觸控更靈敏 */
-  transition: color .16s ease, transform .12s ease;
 }
 .tab-btn:active { transform: scale(.96); }
-.tab-btn .ic { width: 24px; height: 24px; stroke-width: 1.9; }
-.tab-btn > span { font-size: 16px; font-weight: 500; line-height: 20px; letter-spacing: 0; white-space: nowrap; }
-.tab-btn.active { flex: 0 0 auto; flex-direction: row; gap: 9px; padding: 0 28px 0 24px; color: #fff; background: var(--ink-1); }
-.tab-btn.active > span { font-weight: 700; }
-/* 黑膠囊滑過來的那一小段時間，新選中那格的字晚一點才變白（膠囊到了才看得見白字）。 */
-.tab-bar.pill-on .tab-btn.active { background: transparent; transition: color .18s ease .12s, transform .12s ease; }
+.tab-btn .ic, .tab-ghost .ic { width: 24px; height: 24px; stroke-width: 1.9; }
+.tab-btn > span, .tab-ghost > span { font-size: 16px; font-weight: 500; line-height: 20px; letter-spacing: 0; white-space: nowrap; }
+.tab-btn.active, .tab-ghost.active { flex: 0 0 auto; flex-direction: row; gap: 9px; padding: 0 28px 0 24px; }
+.tab-btn.active > span, .tab-ghost.active > span { font-weight: 700; }
+.tab-btn.active { color: #fff; background: var(--ink-1); }
+/* 黑膠囊那一層在的時候，底下選中那格不用自己塗黑（白字由上面那一層負責）。 */
+.tab-bar.pill-on .tab-btn.active { background: transparent; color: var(--ink-1); }
 /* 英文、西班牙文的標籤是整個單字，五格 16px 的字會擠在一起：英文 15、西班牙文 14，選中那格的內距也收一點。 */
-html:lang(en) .tab-btn > span { font-size: 15px; }
-html:lang(es) .tab-btn > span { font-size: 14px; }
-html:lang(en) .tab-btn.active, html:lang(es) .tab-btn.active { padding: 0 22px 0 18px; gap: 7px; }
+html:lang(en) .tab-btn > span, html:lang(en) .tab-ghost > span { font-size: 15px; }
+html:lang(es) .tab-btn > span, html:lang(es) .tab-ghost > span { font-size: 14px; }
+html:lang(en) .tab-btn.active, html:lang(es) .tab-btn.active,
+html:lang(en) .tab-ghost.active, html:lang(es) .tab-ghost.active { padding: 0 22px 0 18px; gap: 7px; }
 @media (max-width: 374px) {
-  .tab-btn.active { padding: 0 20px 0 16px; gap: 7px; }
-  html:lang(en) .tab-btn > span, html:lang(es) .tab-btn > span { font-size: 14px; }
-  html:lang(en) .tab-btn.active, html:lang(es) .tab-btn.active { padding: 0 16px 0 12px; }
+  .tab-btn.active, .tab-ghost.active { padding: 0 20px 0 16px; gap: 7px; }
+  html:lang(en) .tab-btn > span, html:lang(es) .tab-btn > span,
+  html:lang(en) .tab-ghost > span, html:lang(es) .tab-ghost > span { font-size: 14px; }
+  html:lang(en) .tab-btn.active, html:lang(es) .tab-btn.active,
+  html:lang(en) .tab-ghost.active, html:lang(es) .tab-ghost.active { padding: 0 16px 0 12px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .tab-pill, .tab-btn, .tab-bar.pill-on .tab-btn.active { transition: none; }
+  .tab-pill, .tab-btn { transition: none; }
 }
 
 
@@ -3616,8 +3625,10 @@ html[data-font-scale="lg"] .reader-page, html[data-font-scale="lg"] .modal { zoo
 html[data-font-scale="xl"] .reader-page, html[data-font-scale="xl"] .modal { zoom: 1.3; }
 /* 底部導覽：字在按鈕裡面那一層，放大要指到那一層。標準 16 → 大 17 → 特大 18；
    英文、西班牙文的標籤長，五格放不下更大的字，維持標準字級。 */
-html[data-font-scale="lg"]:lang(zh) .tab-btn > span, html[data-font-scale="lg"]:lang(ja) .tab-btn > span { font-size: 17px; }
-html[data-font-scale="xl"]:lang(zh) .tab-btn > span, html[data-font-scale="xl"]:lang(ja) .tab-btn > span { font-size: 18px; }
+html[data-font-scale="lg"]:lang(zh) .tab-btn > span, html[data-font-scale="lg"]:lang(ja) .tab-btn > span,
+html[data-font-scale="lg"]:lang(zh) .tab-ghost > span, html[data-font-scale="lg"]:lang(ja) .tab-ghost > span { font-size: 17px; }
+html[data-font-scale="xl"]:lang(zh) .tab-btn > span, html[data-font-scale="xl"]:lang(ja) .tab-btn > span,
+html[data-font-scale="xl"]:lang(zh) .tab-ghost > span, html[data-font-scale="xl"]:lang(ja) .tab-ghost > span { font-size: 18px; }
 /* 聊聊：主按鈕與上方名字、時間、剩餘分鐘也放大；特大字時右上兩項改成上下排，才不會跟名字撞在一起。 */
 html[data-font-scale="lg"] .face-bar .call-btn { font-size: 18px; }
 html[data-font-scale="xl"] .face-bar .call-btn { font-size: 20px; min-height: 58px; }

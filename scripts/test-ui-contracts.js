@@ -143,20 +143,36 @@ assert(css.includes('--danger-d: #B0392D;'), 'Accessible danger color token must
   const allowedDisplay = /^\.brand$|^\.boot-word$|#planModal|#topUpModal|#subPoints|^\.ppk|^\.tu-|^\.sub-cta|^\.plan-confirm/;
   assert(displayUsers.every(selector => allowedDisplay.test(selector)),
     `Poppins (--display) is reserved for the wordmark; UI text uses --sans: ${displayUsers.filter(s => !allowedDisplay.test(s)).slice(0, 3).join(' | ')}`);
-  // 新分頁列：白色膠囊＋會滑的黑膠囊；聊聊不再是凸出圓鈕；沒有腳本也看得到選中那格；尊重「減少動態」
-  assert(/<nav class="tab-bar" id="tabBar">\s*<span class="tab-pill" aria-hidden="true"><\/span>/.test(html),
-    'The tab bar must carry the sliding pill layer as its first child');
+  // 新分頁列：白色膠囊＋會滑的黑膠囊（滑到哪一格、那格的字就是白的）；聊聊不再是凸出圓鈕；
+  // 沒有腳本也看得到選中那格；尊重「減少動態」
+  assert(/<nav class="tab-bar" id="tabBar">\s*<span class="tab-pill" aria-hidden="true">/.test(html),
+    'The tab bar must carry the sliding pill layer as its first child, hidden from screen readers');
   assert(!html.includes('class="navbg"') && !html.includes('center-fab') && !/class="tab-btn center"/.test(html),
     'The cradle nav background and the raised centre chat button are retired');
-  assert((html.match(/<button class="tab-btn[^"]*" data-view="(home|status|chat|family|settings)">/g) || []).length === 5,
+  const tabButtons = [...html.matchAll(/<button class="tab-btn[^"]*" data-view="(\w+)">(.*?)<\/button>/g)].map(m => [m[1], m[2]]);
+  assert(tabButtons.length === 5 && tabButtons.map(t => t[0]).join() === 'home,status,chat,family,settings',
     'The tab bar must keep its five destinations');
-  assert(/\.tab-pill \{[^}]*background: var\(--ink-1\);[^}]*transition: transform [^;]*, width [^;]*;/s.test(css),
-    'The selected-tab pill must be black and slide (transform + width transition)');
-  assert(/\.tab-btn\.active \{[^}]*color: #fff;[^}]*background: var\(--ink-1\)/.test(css)
-    && /\.tab-bar\.pill-on \.tab-btn\.active \{ background: transparent;/.test(css),
+  // 黑膠囊裡那份白色的圖示與字，要跟底下五格一模一樣（同順序、同圖示、同文案鍵），位置才對得起來
+  const tabGhosts = [...html.matchAll(/<span class="tab-ghost[^"]*" data-view="(\w+)">(.*?)<\/span>\n/g)].map(m => [m[1], m[2]]);
+  assert(JSON.stringify(tabGhosts) === JSON.stringify(tabButtons),
+    'The white layer inside the pill must mirror the five tab buttons exactly (same order, icon and copy key)');
+  const pillRule = (css.match(/\n\.tab-pill \{[^}]*\}/) || [''])[0];
+  assert(/background: var\(--ink-1\);/.test(pillRule) && /color: #fff;/.test(pillRule) && /pointer-events: none;/.test(pillRule)
+    && /clip-path: inset\(8px calc\(100% - var\(--pill-x, 0px\) - var\(--pill-w, 0px\)\) 8px var\(--pill-x, 0px\) round 999px\);/.test(pillRule)
+    && /transition: clip-path /.test(pillRule),
+    'The pill is a black layer with white content, cut to the selected tab by clip-path, sliding by transition, and never eats taps');
+  assert(!/mix-blend-mode/.test(cssNoComments), 'The tab bar (and the rest of the App) must not rely on mix-blend-mode');
+  assert(/\.tab-btn, \.tab-ghost \{[^}]*flex: 1 1 auto;[^}]*flex-direction: column;/.test(css)
+    && /\.tab-btn\.active, \.tab-ghost\.active \{ flex: 0 0 auto; flex-direction: row;/.test(css)
+    && /\.tab-btn > span, \.tab-ghost > span \{ font-size: 16px;/.test(css),
+    'Buttons and their white mirror must share one set of layout rules');
+  assert(/\.tab-btn\.active \{ color: #fff; background: var\(--ink-1\); \}/.test(css)
+    && /\.tab-bar\.pill-on \.tab-btn\.active \{ background: transparent; color: var\(--ink-1\); \}/.test(css),
     'Without the script the selected tab paints its own black fill; with the pill on, the pill carries it');
-  assert(/@media \(prefers-reduced-motion: reduce\) \{\s*\.tab-pill, \.tab-btn, \.tab-bar\.pill-on \.tab-btn\.active \{ transition: none; \}/.test(css),
+  assert(/@media \(prefers-reduced-motion: reduce\) \{\s*\.tab-pill, \.tab-btn \{ transition: none; \}/.test(css),
     'Reduced-motion users must get an instant tab switch');
+  assert(/pill\.querySelectorAll\('\.tab-ghost'\)\.forEach\(g => g\.classList\.toggle\('active', g\.dataset\.view === activeView\)\);/.test(app),
+    'The white mirror must follow whichever tab is selected');
   assert(/function syncTabPill\(\) \{/.test(app)
     && /b\.classList\.toggle\('active', b\.dataset\.view === id\)\);\s*syncTabPill\(\);/.test(app)
     && /new ResizeObserver\(\(\) => syncTabPill\(\)\)/.test(app),

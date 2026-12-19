@@ -6359,6 +6359,7 @@ function showBackgroundReleaseNotice() {
 
 // 底部分頁列的黑色膠囊（2026-12-19 新設計）：量出選中那一格的位置與寬度寫給 .tab-pill，
 // 滑過去的動態由 styles.css 的 transition 負責（系統開「減少動態」時那邊會關掉，直接切）。
+// 膠囊裡那份白色的圖示與字（.tab-ghost）要跟底下的按鈕排得一模一樣，所以「哪一格是選中的」也在這裡同步過去。
 // 分頁列藏起來的時候（聊聊頁、連接裝置頁）量不到；下次露出來直接落在定位，不從舊位置滑過去。
 let _tabPillSnap = true;
 function syncTabPill() {
@@ -6366,6 +6367,8 @@ function syncTabPill() {
   const pill = bar && bar.querySelector('.tab-pill');
   if (!pill) return;
   const active = bar.querySelector('.tab-btn.active');
+  const activeView = active ? active.dataset.view : '';
+  pill.querySelectorAll('.tab-ghost').forEach(g => g.classList.toggle('active', g.dataset.view === activeView));
   if (!active || !active.offsetWidth) { _tabPillSnap = true; return; }
   if (_tabPillSnap) pill.style.transition = 'none';
   pill.style.setProperty('--pill-x', active.offsetLeft + 'px');
