@@ -6114,7 +6114,8 @@ async def handle(ws):
 
                 def _persist_call_memory(turns=turns_snapshot, call_id=cid,
                                          call_char=char, scope=memory_scope,
-                                         crisis_seen=crisis_seen):
+                                         crisis_seen=crisis_seen,
+                                         crisis_reason=str(recap_crisis_reason or "")):
                     # 正式路線（B）優先：交給 Brain 代存（進東京正式庫、認得用戶）；
                     # Brain 沒設定或這通沒有已驗證用戶 → 退回 Voice 本機模式；
                     # Brain 呼叫失敗也退回本機，這通至少不白聊。
@@ -6125,7 +6126,8 @@ async def handle(ws):
                                 brain_url, brain_secret, "/voice/call-memory",
                                 {"userId": scope[len("voice-"):], "turns": turns,
                                  "char": call_char, "voiceSessionId": f"live-{call_id}",
-                                 "guardianCrisisSeen": bool(crisis_seen)},
+                                 "guardianCrisisSeen": bool(crisis_seen),
+                                 "guardianCrisisReason": crisis_reason},
                                 timeout=CALL_MEMORY_BRAIN_TIMEOUT_S,
                                 app_key=os.environ.get("MUNEA_APP_KEY", "").strip())
                             _diag(call_id, "node.call_memory_saved", via="brain",
@@ -6139,7 +6141,8 @@ async def handle(ws):
                     try:
                         result = server.persist_voice_call_turns(
                             turns, call_char, f"live-{call_id}", person_id=scope,
-                            guardian_crisis_seen=bool(crisis_seen))
+                            guardian_crisis_seen=bool(crisis_seen),
+                            guardian_crisis_reason=crisis_reason)
                         _diag(call_id, "node.call_memory_saved", via="local",
                               turns=len(turns), stored=bool(result))
                     except Exception as exc:

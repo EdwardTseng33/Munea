@@ -4035,6 +4035,20 @@ def build_post_turn_conversation_summary(data, context):
     person_id = data.get("personId") or data.get("person_id") or PRIMARY_CARE_RECIPIENT_ID
     voice_session_id = data.get("voiceSessionId") or data.get("voice_session_id")
     from_voice = data.get("source") == "live_voice"
+    # 語音主機說這通對他講的話亮過危機燈（通話中的規則層或第二層 AI 判到 high／critical，或提過受暴）：
+    # 收線這裡只跑規則層，拐彎的說法（「我想去找老伴了」）、被否定句／慣用語濾掉後由第二層 AI 判成急症的，
+    # 規則層都會說沒事——這時照危機通話處理：不寫重點、標成安全相關，下一通也不會越過它去拿更早的重點。
+    # 「有一句沒判成／還沒判完」（unjudged_*／pending）不算：那只代表不確定，照舊由下面 ①②③④ 把關，
+    # 不然第二層 AI 一停擺，每一通都會被記成安全事件。
+    # 寫法是「只有這兩種不確定才放行」：沒帶原因（只送旗標的語音主機）、以後新增的原因、格式走樣的，一律當成危機。
+    if from_voice and data.get("guardianCrisisSeen") is True:
+        crisis_reason = str(data.get("guardianCrisisReason") or "").strip().lower()
+        if not (crisis_reason == "pending" or crisis_reason.startswith("unjudged")):
+            safety_relevant = True
+            # 通話中才判出受暴（收線的規則層沒看到）：補上受暴類標籤、排第一——
+            # 後台靠它套受暴的處理步驟（不要聯絡家人），不然這筆會照一般安全事件顯示。
+            if crisis_reason == "protection":
+                tags = ["protection_event"] + [t for t in tags if t != "protection_event"]
     # ①②：規則層只看到醫療界線（整通＋他講的每一段）
     rule_clear = (safety_relevant and _risk_is_medical_boundary_only(risk)
                   and not _user_lines_have_crisis(history))
@@ -4420,7 +4434,16 @@ def reply_context_instruction(context):
         f"（對話風格：{', '.join(persona_body.get('conversationStyle') or [])}。）",
         f"（安全風險：{(guardian.get('risk') or {}).get('level', 'none')}；動作：{(guardian.get('risk') or {}).get('action', 'allow')}。）",
         living_line,
-        "（相關記憶——這輪如果相關，優先拿來讓建議「只對這個人成立」、不要給通用建議：\n" + ("\n".join(memory_lines) if memory_lines else "- 沒有足夠相關記憶，不要假裝記得。") + "\n）",
+        # 2026-12-19 成對通話考題「隔天再打、問她還記得我昨天說什麼嗎」：記憶四條都交到她手上，她卻回「怕我記錯，你再說一次」
+        # （今天 2 次錯 1 次；12/15 四次裡三次只答對零到一項）。舊標題只說「相關時拿來讓建議貼身」，沒說這些就是她記得的事、
+        # 被問記不記得時可以直接答。改成講明來源與用法；沒寫的細節照舊不准補。有記憶才加用法，沒記憶那句不變。
+        ("（你記得關於他的事——是他之前聊天時告訴你、或他自己留下的，你真的記得：\n" + "\n".join(memory_lines)
+         + "\n用法：①話題相關時自然用上，讓你的話「只對這個人成立」、不要給通用建議；"
+           "②他問你記不記得之前（上次、昨天、前幾天）講過什麼，就從上面挑相關的直接回答，"
+           "不要說不記得、也不要請他再講一次；③上面沒寫的細節你不知道、不准補；"
+           "④他交代過不要再提的事，他沒先開口就不提。）"
+         if memory_lines else
+         "（相關記憶——這輪如果相關，優先拿來讓建議「只對這個人成立」、不要給通用建議：\n- 沒有足夠相關記憶，不要假裝記得。\n）"),
         time_line,
         brief_line,
         "（聽出對方的語氣與心情、跟著調整：聽起來累或低落→放柔放慢、不催、多陪；開心→跟著亮起來。這是關心、不是診斷，絕不評斷對方的心理狀態。）",
@@ -11677,7 +11700,8 @@ def _voice_call_memory_enabled():
     return os.environ.get("MUNEA_VOICE_CALL_MEMORY", "").strip().lower() in ("1", "true", "yes", "on")
 
 
-def persist_voice_call_turns(turns, char=None, voice_session_id=None, person_id=None, guardian_crisis_seen=None):
+def persist_voice_call_turns(turns, char=None, voice_session_id=None, person_id=None, guardian_crisis_seen=None,
+                             guardian_crisis_reason=None):
     """語音通話收線後，把整通的字幕逐字稿交給既有的聊後管線
     （對話摘要＋記憶萃取對帳＋心情訊號），跟文字聊天走同一套腦。
     turns: [{"role": "user"|"assistant", "content": str}, ...]
@@ -11686,10 +11710,12 @@ def persist_voice_call_turns(turns, char=None, voice_session_id=None, person_id=
     收線路徑不能炸，所有失敗都吞下並記 fallback log。"""
     if not _voice_call_memory_enabled():
         return None
-    return _persist_voice_call_turns_core(turns, char, voice_session_id, person_id, guardian_crisis_seen)
+    return _persist_voice_call_turns_core(turns, char, voice_session_id, person_id, guardian_crisis_seen,
+                                          guardian_crisis_reason)
 
 
-def _persist_voice_call_turns_core(turns, char=None, voice_session_id=None, person_id=None, guardian_crisis_seen=None):
+def _persist_voice_call_turns_core(turns, char=None, voice_session_id=None, person_id=None, guardian_crisis_seen=None,
+                                   guardian_crisis_reason=None):
     """persist 的核心（不含總開關）：給 Voice→Brain 內部端點用——
     內部密語（MUNEA_VOICE_BRAIN_SECRET）設了就代表刻意啟用，不再疊第二道旗標。"""
     history = []
@@ -11722,6 +11748,8 @@ def _persist_voice_call_turns_core(turns, char=None, voice_session_id=None, pers
             # 語音主機收線時說的「這通有沒有對他講的話亮過危機燈」：True／False／None（沒說）。
             # 只有 False 才可能放行上一通重點（見 build_post_turn_conversation_summary）。
             "guardianCrisisSeen": guardian_crisis_seen,
+            # 亮燈的原因（crisis／protection／unjudged_*／pending；空＝沒亮或舊版主機沒帶）
+            "guardianCrisisReason": guardian_crisis_reason,
         })
     except Exception as e:
         log_fallback_exception("persist voice call turns", e)
@@ -11963,7 +11991,8 @@ def voice_call_memory_response(data):
         result = _persist_voice_call_turns_core(
             data.get("turns"), char=data.get("char"),
             voice_session_id=data.get("voiceSessionId"), person_id=person,
-            guardian_crisis_seen=data.get("guardianCrisisSeen"))
+            guardian_crisis_seen=data.get("guardianCrisisSeen"),
+            guardian_crisis_reason=data.get("guardianCrisisReason"))
         return {"ok": True, "stored": bool(result),
                 "identityResolved": bool(person)}
     finally:
@@ -12732,6 +12761,7 @@ class H(BaseHTTPRequestHandler):
                 # guardianCrisisSeen 只認語音主機走內部通道帶來的；App 這條公開路送來的一律拿掉
                 if isinstance(data, dict):
                     data.pop("guardianCrisisSeen", None)
+                    data.pop("guardianCrisisReason", None)
                 self._json(butler_post_turn_response(data))
             elif self.path == "/admin/login":
                 _cip = client_ip_from_headers(self.headers, self.client_address[0] if self.client_address else "")
