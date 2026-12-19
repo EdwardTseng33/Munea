@@ -26,7 +26,7 @@ assert(order.every((at) => at >= 0), '每一層都要處理到：' + order.join(
 assert.deepEqual([...order].sort((a, b) => a - b), order, '由上到下的順序不能亂');
 
 // 3＋4. 用假畫面實跑畫面層的判斷
-function run({ screen, inCall = false, famSub = null }) {
+function run({ screen, inCall = false, famSub = null, consent = false }) {
   const clicked = [];
   const el = (name) => ({ click() { clicked.push(name); }, getClientRects() { return [1]; } });
   const sandbox = {
@@ -36,7 +36,11 @@ function run({ screen, inCall = false, famSub = null }) {
     $$: () => [],
     $: (sel) => el(sel),
     document: {
-      getElementById: (id) => (id === 'onboarding' ? { hidden: true } : null),
+      getElementById: (id) => {
+        if (id === 'onboarding') return { hidden: true };
+        if (id === 'dataConsentSheet') return { classList: { contains: () => consent, remove() { clicked.push('consent-closed'); } } };
+        return null;
+      },
       querySelector(sel) {
         if (sel === '#medLightbox.show') return null;
         if (sel === '.screen.active') return { id: screen };
@@ -60,5 +64,6 @@ assert.deepEqual(run({ screen: 'family' }), { result: 'home', clicked: ['showVie
 assert.deepEqual(run({ screen: 'status' }), { result: 'home', clicked: ['showView:home'] });
 assert.deepEqual(run({ screen: 'settings' }), { result: 'home', clicked: ['showView:home'] });
 assert.deepEqual(run({ screen: 'home' }), { result: 'minimize', clicked: [] }, '首頁＝收到背景');
+assert.deepEqual(run({ screen: 'settings', consent: true }), { result: 'minimize', clicked: [] }, '資料同意視窗不能被返回鍵關掉');
 
 console.log('Android back key PASS：只在 Android 註冊、由上到下一層一層關、通話中不掛斷、首頁才收到背景');

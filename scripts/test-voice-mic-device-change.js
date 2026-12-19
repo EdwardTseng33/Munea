@@ -89,8 +89,9 @@ const settle = async () => {
   for (let i = 0; i < 6; i++) await new Promise(resolve => setImmediate(resolve));
 };
 
-function makeWorld({ module = true } = {}) {
+function makeWorld({ module = true, micMuted = false } = {}) {
   const world = {
+    micMuted,
     now: 1000000, timers: [], nextTimer: 1, framesFlowing: true,
     gumCalls: 0, gumFail: false, gumGate: null, attached: 0, contextsMade: 0,
     events: [], marks: [], hints: [], deviceListeners: [], chatClicks: [], visibility: 'visible',
@@ -149,7 +150,7 @@ function makeWorld({ module = true } = {}) {
   };
   const build = new Function(
     'window', 'navigator', 'document', 'CallChime', 'voiceCallMark', 'voiceCallFail', 'trackProductEvent',
-    'setLocalizedRuntimeHint', 'AudioContext', 'setTimeout', 'clearTimeout', 'Date',
+    'setLocalizedRuntimeHint', 'AudioContext', 'setTimeout', 'clearTimeout', 'Date', 'micMuted',
     `return ({\n${RESUME_BLOCK}\n${WAIT_BLOCK}\n${MIC_OPEN_BLOCK}\n${RECOVERY_BLOCK}\n${UPLINK_WATCH_BLOCK}\n});`,
   );
   const voice = build(
@@ -161,7 +162,7 @@ function makeWorld({ module = true } = {}) {
     (stage, error, details) => world.marks.push({ stage, status: 'fail', error, details }),
     (name, props) => { world.events.push({ name, props }); return Promise.resolve(null); },
     state => world.hints.push(state),
-    FakeAudioContext, fakeSetTimeout, fakeClearTimeout, fakeDate,
+    FakeAudioContext, fakeSetTimeout, fakeClearTimeout, fakeDate, world.micMuted,
   );
   // 真正的 _attachMicProcessor 牽涉整套插話判斷，這裡換成只做跟這次有關的三件事；
   // 「真的那一支有做這三件事」由 C 段的原始碼守門看。
@@ -400,6 +401,19 @@ async function sectionB() {
     world.visibility = 'visible';
     await world.advance(Clock.MIC_RECOVERY.minGapMs + 50);
     assert.strictEqual(world.gumCalls, 1, 'once the page is visible again the microphone must come back');
+  }
+
+  {
+    // 9b. 他按了靜音，這時耳機被拿下：收音管可以換新的，但不可以自己把麥克風打開（2026-12-20 與新聊聊頁合在一起後補）
+    const world = makeWorld({ micMuted: true });
+    world.voice.micOpen = false;
+    world.track().systemEnd();
+    await settle();
+    assert.strictEqual(world.gumCalls, 1, 'a muted call still replaces the dead track');
+    assert.strictEqual(world.voice.micOpen, false, 'recovery must never unmute the user');
+    assert.deepStrictEqual(world.hints, [], 'and must not claim to be listening');
+    world.voice._setMicOpen(true);
+    assert.strictEqual(world.voice.micOpen, false, 'opening the mic while muted stays muted');
   }
 
   {

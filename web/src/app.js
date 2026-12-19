@@ -10233,6 +10233,9 @@ function init() {
   function handleBackKey() {
     const shown = el => !!el && el.getClientRects().length > 0;
     const press = el => { if (shown(el)) { el.click(); return true; } return false; };
+    // 資料同意只能選「同意」或「不同意」，返回鍵不可以繞過去（那一頁本來就沒有關閉鍵）：照首頁的做法收到背景
+    const consent = document.getElementById('dataConsentSheet');
+    if (consent && consent.classList.contains('show')) return 'minimize';
     for (const id of ['mm-pts', 'mm-upsell', 'mm-popup']) {
       const pop = document.getElementById(id);
       if (pop) { pop.click(); if (document.getElementById(id)) pop.remove(); return 'popup'; }
@@ -10281,7 +10284,7 @@ function init() {
     if (isAndroid && appPlugin && typeof appPlugin.addListener === 'function') {
       appPlugin.addListener('backButton', () => {
         let result = 'minimize';
-        try { result = handleBackKey(); } catch (e) { console.warn('[backKey]', e); }
+        try { result = handleBackKey(); } catch (e) {}   // 出錯就當首頁處理（收到背景），不寫系統日誌
         if (result === 'minimize' && typeof appPlugin.minimizeApp === 'function') { try { appPlugin.minimizeApp(); } catch (e) {} }
       });
     }
