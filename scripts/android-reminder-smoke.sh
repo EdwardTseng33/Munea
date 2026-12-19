@@ -138,18 +138,30 @@ else
   OVERALL_OK=0
 fi
 shot "00-launch"
-# 2026-12-20：新裝的 App 會先請人同意資料使用；沒同意之前，點通知不會跳過同意畫面直接進內頁（刻意的）。
-# 真人一定先按同意才用得到提醒，這裡照做；漏了這一步，「點通知」會停在首頁。
-if tap_text "同意，開始使用,Agree and start" "00-consent" 90; then
+# 2026-12-20：新裝的 App 先播三頁開場介紹，按了「開始使用」才出現資料使用同意畫面；沒同意之前，
+# 點通知不會跳過同意畫面直接進內頁（刻意的）。以前這裡用程式把介紹藏起來，同意畫面就永遠不會出現，
+# 「點通知」因此停在首頁。改成照真人的順序真的點過去。
+INTRO_OK=0
+for i in 1 2 3 4 5 6; do
+  if tap_text "開始使用,Get started" "00-intro-start" 4; then INTRO_OK=1; break; fi
+  tap_text "下一步,Next" "00-intro-next" 20 || true
   sleep 2
-  record "資料使用同意畫面" "出現同意畫面、按「同意，開始使用」" "成功" "00-home.png"
+done
+if [ "$INTRO_OK" -eq 1 ]; then
+  record "開場三頁介紹" "一頁一頁看完、按「開始使用」" "成功" "00-launch.png"
 else
-  record "資料使用同意畫面" "出現同意畫面、按「同意，開始使用」" "沒等到（後面的「點通知」會停在首頁）" "00-launch.png"
+  record "開場三頁介紹" "一頁一頁看完、按「開始使用」" "沒走完（後面的同意畫面不會出現）" "00-launch.png"
 fi
-# 新裝的 App 第一次打開會先播三頁開場介紹，蓋在所有畫面上面（第一輪 CI 說明卡就是被它蓋住）。
-# 真人是看完介紹、設定好用藥之後才會遇到說明卡，這裡記成「介紹看過了」再往下。
-js "localStorage.setItem('munea.onboardingIntroSeen.v1', 'true'); const intro = document.getElementById('onboarding'); if (intro) intro.hidden = true; return true" > /dev/null
+sleep 1
+shot "00-consent"
+tap_text "同意，開始使用,Agree and start" "00-consent" 30 || true
 sleep 2
+if js "return !!localStorage.getItem('munea.consent.data.v1')" | grep -q true; then
+  record "資料使用同意畫面" "按「同意，開始使用」後有記下來" "成功" "00-consent.png"
+else
+  OVERALL_OK=0
+  record "資料使用同意畫面" "按「同意，開始使用」後有記下來" "失敗：手機裡沒有同意紀錄（後面的「點通知」會停在首頁）" "00-consent.png"
+fi
 shot "00-home"
 
 echo "== 1. App 自己的說明卡（設定提醒時才問，不是一開 App 就問）=="
