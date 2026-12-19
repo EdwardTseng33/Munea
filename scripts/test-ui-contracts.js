@@ -490,6 +490,13 @@ assert(css.includes('--fs-action-primary: 19px;') && !css.includes('--fs-action-
   'Primary action typography token must be defined once, at the 19px set on 2026-11-21');
 assert((css.replace(/\/\*[\s\S]*?\*\//g, '').match(/:root\s*\{/g) || []).length === 1,
   'Design tokens live in a single :root at the top of styles.css; do not reopen :root further down to patch values');
+// 2026-12-20：清舊樣式時「本週摘要」的基底樣式一起被清掉，畫面上露出瀏覽器原始的灰框按鈕，自動檢查都沒抓到。
+assert(css.includes(':where(button) { border: none; background: none;'),
+  'Keep the zero-specificity button base so a button without its own styles never shows the raw browser look');
+// 2026-12-20：iPhone 算「剛好包住內容」的寬度時，不看 flex 的基準寬，只看 width。圓點沒寫 width，
+// 標籤就少算 8px，「你還沒開始走」明明放得下卻斷成兩行；電腦瀏覽器看不出來，只能靠這條擋。
+assert(!/flex: 0 0 \d+px; height:/.test(css),
+  'A fixed-size dot or badge must set width as well as flex-basis (WebKit ignores flex-basis when sizing fit-content parents)');
 assert(/\.auth-primary\s*\{[^}]*font-size:\s*var\(--fs-action-primary\)/s.test(css), 'Sign-in button must use the primary action typography token');
 assert(/class="ic auth-ava-placeholder"[^>]*>[\s\S]*?<circle cx="12" cy="7" r="4"\/>[\s\S]*?<path d="M6 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"\/>/.test(html), 'Guest avatar must use the latest centered account-person icon');
 assert(/\.auth-ava \{[^}]*background: var\(--tint-ning\);[^}]*color: var\(--ink-1\);/s.test(css), 'The account avatar must keep a dark icon on the lavender circle');
@@ -904,7 +911,8 @@ assert(!/strip\.style\.display = ptsLeft\(\) < LOW_PTS/.test(app), 'The plan-bli
 const renderPointsBody = app.match(/function renderPoints\(\) \{[\s\S]*?\n\}/)?.[0] || '';
 assert(renderPointsBody.includes("muneaT('settings.creditsBalance'") && renderPointsBody.includes('Intl.NumberFormat(muneaLocale())'), 'The live credit balance must use compact locale copy and number formatting');
 const callBudgetTickBody = app.match(/function callBudgetTick\(\) \{[\s\S]*?\n\}/)?.[0] || '';
-assert(callBudgetTickBody.includes("muneaT('credits.lowTitle'") && callBudgetTickBody.includes("muneaT('credits.lowBody'"), 'The low-credit call warning must be localized without changing the budget gate');
+// 2026-12-20：預告只用提示條講一句（標題已說清楚還剩幾分鐘），不再另外寫進字幕框
+assert(callBudgetTickBody.includes("muneaT('credits.lowTitle'") && callBudgetTickBody.includes('toast(title'), 'The low-credit call warning must be localized without changing the budget gate');
 const pointsPopupCopyBody = app.match(/function renderPointsPopupCopy\(root\) \{[\s\S]*?\n\}/)?.[0] || '';
 assert(pointsPopupCopyBody && app.includes("'credits.exhaustedTitle'") && app.includes("'credits.exhaustedBody'"), 'The exhausted-credit dialog must render localized title and body copy');
 assert(app.includes("muneaT('settings.topUpCredits'") && app.includes("muneaT('common.notNow'"), 'The exhausted-credit dialog actions must use shared localized labels');
@@ -1057,6 +1065,11 @@ assert(/function renderActCard\(act\) \{[\s\S]{0,220}?if \(actHidden\(act\)\) re
 assert(/localStorage\.setItem\(HIDDEN_ACTS_KEY/.test(app) && !/syncPush\('hiddenActs'/.test(app),
   '「我不看」是這台手機的畫面偏好，不該同步出去');
 
+// 2026-12-20：子頁是直排的彈性盒，內容一長，標題列會被壓扁、標題跟下面的內容疊在一起（就診摘要有資料時就中）。
+for (const bar of ['.nav-head', '.sub-top']) {
+  const rule = new RegExp('^\\' + bar + ' \\{([^}]*)\\}', 'm').exec(fs.readFileSync('web/src/styles.css', 'utf8'));
+  assert(rule && /flex: none;/.test(rule[1]), bar + ' must keep its height (flex: none) when the sub-page is long');
+}
 console.log('UI contracts OK: version SSOT, critical consent controls, Tokyo privacy disclosure, billing credit rules, medication data chain, social auth, quiet keyboard, latest account card, challenge controls, real family activities, draw ownership, delete-vs-hide, and the App Store review chain');
 
 // Multilingual catalogs stay development-only until their UI, Voice, regional,
@@ -1074,13 +1087,16 @@ require('./test-companion-profile-localization.js');
 require('./test-medication-schedule-i18n.js');
 require('./test-i18n-surface-inventory.js');
 require('./test-debug-diagnostics-gated.js');
+require('./test-android-back-key.js');
 require('./test-i18n-deferred-buckets.js');
 require('./test-purchase-flow-localizations.js');
 require('./test-purchase-flow-view-model.js');
+require('./test-paid-low-minutes-notice.js');
 require('./test-app-screen-localizations.js');
 require('./test-app-binding-runtime.js');
 require('./test-bundle-no-app-key.js');
 require('./test-topics-sheet-skip.js');
+require('./test-notification-open-closes-subpages.js');
 require('./test-app-i18n-binding-manifest.js');
 require('./test-app-surface-manifest.js');
 require('./test-app-hardening.js');

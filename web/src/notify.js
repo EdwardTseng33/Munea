@@ -97,6 +97,7 @@ window.MuneaNotify = (function () {
   }
 
   async function api(path, body, retried) {
+    if (dataConsentPending()) return null;   // 跟 app.js 的總出口同一條規矩：沒同意就不送（4.1.2.1.2）
     var auth = window.MuneaAuth;
     if (!auth || typeof auth.getAccessToken !== 'function') return null;
     var token = await auth.getAccessToken();
@@ -655,6 +656,7 @@ window.MuneaNotify = (function () {
       if (key === 'pushEnabled') {
         var enable = !notificationMasterOn();
         if (enable) {
+          setEnableIntent();   // 先記下再跳系統視窗：視窗開著時 App 被系統收掉，重開才接得上（見 boot）
           if (!_permission.granted && _permission.status !== 'denied') await requestPermission();
           if (!_permission.granted) {
             setEnableIntent();
@@ -747,9 +749,33 @@ window.MuneaNotify = (function () {
     if (button) button.click();
   }
 
+  // 通知要帶人去的地方，不能被還開著的全螢幕子頁蓋住（2026-12-15 實測）：
+  // 在「通知中心 → 收到的通知」點一則，清單收了、目的頁也在底下打開了，
+  // 但通知中心那一頁還蓋在最上面——看起來就是「按了沒反應」。
+  // 方案頁、條款、就診摘要開著時點推播進來也一樣。換頁前先把這些子頁收掉。
+  var DEEP_LINK_ROUTES = ['munea://medications', 'munea://visits', 'munea://relay', 'munea://family', 'munea://health'];
+  function closeFullScreenPages() {
+    var pages = document.querySelectorAll('.reader-page.show');
+    for (var i = 0; i < pages.length; i += 1) {
+      pages[i].classList.remove('show');
+      pages[i].setAttribute('aria-hidden', 'true');
+    }
+  }
+
+  // 還沒按「資料使用同意」之前：不換頁、不收掉他正在看的隱私說明、也不送任何請求（2026-12-20 信任關卡）。
+  // 以前在同意視窗點「先看完整隱私說明」，這時點一則通知，條款頁被直接收掉，同意視窗也不會回來，等於沒同意就進了 App。
+  function dataConsentPending() {
+    try { return typeof window.__muneaDataConsentPending === 'function' && window.__muneaDataConsentPending() === true; }
+    catch (e) { return false; }
+  }
+
   function routeDeepLink(url) {
     if (!url || String(url).indexOf('munea://') !== 0) return false;
     var value = String(url);
+    var known = DEEP_LINK_ROUTES.some(function (prefix) { return value.indexOf(prefix) === 0; });
+    if (!known) return false;   // 不認得的連結不動畫面
+    if (dataConsentPending()) return false;   // 先留著（_pendingOpen），他按了同意再帶過去
+    closeFullScreenPages();
     if (value.indexOf('munea://medications') === 0) clickView('status');
     else if (value.indexOf('munea://visits') === 0) {
       // 就診推播點開＝直接看摘要（Edward 2026-07-29：跟就診提醒連動）。
@@ -902,9 +928,11 @@ window.MuneaNotify = (function () {
     return true;
   }
 
+  var _permissionRequestBusy = false;
   async function requestPermission() {
     var native = plugin();
     if (!native) return _permission;
+    _permissionRequestBusy = true;
     // 2026-11-08 修：native.requestPermission() 以前沒包 try/catch，一旦 reject
     // 就會變成 changeNotificationSetting() 裡吞不到的 unhandled rejection——使用者
     // 按下開關後畫面什麼都沒發生、也完全查不到原因。現在失敗一律當「沒拿到授權」
@@ -920,7 +948,7 @@ window.MuneaNotify = (function () {
       }
     } catch (e) {
       reportPushDiagnostic('push_permission_request_failed', { message: String((e && e.message) || e || '') });
-    }
+    } finally { _permissionRequestBusy = false; }
     return _permission;
   }
 
@@ -931,7 +959,8 @@ window.MuneaNotify = (function () {
     _resumeSyncBusy = true;
     try {
       var status = await refreshPermission();
-      if (status.granted && !_notificationSettings.pushEnabled && hasEnableIntent()) {
+      // 系統視窗剛關、原本那條流程還在跑的時候不插手，免得同一次按下存兩遍
+      if (status.granted && !_notificationSettings.pushEnabled && hasEnableIntent() && !_permissionRequestBusy) {
         await enablePushNow(document.getElementById('notificationSaveState'));
         sync();
       }
@@ -971,6 +1000,11 @@ window.MuneaNotify = (function () {
       status = await refreshPermission();
     }
     await loadNotificationSettings();
+    // 他按了「好，開通知」也在系統視窗按了「允許」，但 App 剛好在那幾秒被系統收掉（2026-12-20 雲端模擬器
+    // 抓到：Google Play 服務更新時 Android 會順手收掉 App）：總開關沒存到，提醒不會響、他也不會知道。重開就替他接上。
+    if (native && status.granted && !_notificationSettings.pushEnabled && hasEnableIntent() && !_permissionRequestBusy) {
+      await enablePushNow();
+    }
     if (native) {
       if (_notificationSettings.pushEnabled && status.granted && typeof native.registerRemoteNotifications === 'function') {
         var registration = await native.registerRemoteNotifications();
@@ -990,6 +1024,11 @@ window.MuneaNotify = (function () {
       var badge = document.getElementById('notificationUnreadCount');
       if (badge) badge.textContent = '';
     }
+  });
+  // 按了同意：同意前點的那則通知現在帶他過去，通知設定也補讀一次（已登入的人 app.js 會整頁重新載入）。
+  window.addEventListener('munea:data-consent-given', function () {
+    if (_pendingOpen) void handleOpen(_pendingOpen);
+    else void boot();
   });
   window.addEventListener('munea:locale-ready', function () {
     renderSettingsRows();
@@ -1099,6 +1138,7 @@ window.MuneaNotify = (function () {
       closeAskInContextModal();
       reportPushDiagnostic('push_ask_accepted', { reason: reasonKey });
       if (_permission.granted) { await enablePushNow(); return; }
+      setEnableIntent();   // 同上：先記下他想開
       await requestPermission();
       if (_permission.granted) await enablePushNow();
       else setEnableIntent();

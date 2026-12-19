@@ -163,6 +163,19 @@ class AdminFamilyHealthTests(unittest.TestCase):
         self.assertEqual(unwatched[0]["memberCount"], 1)
         self.assertIsNone(unwatched[0]["lastFamilyActionAt"])
 
+    def test_daily_chart_counts_early_morning_on_the_taiwan_day(self):
+        # 22:30（世界標準時間）＝台灣隔天早上 6:30，要畫在隔天那一格（2026-12-20）
+        stamp = datetime.now(timezone.utc) - timedelta(days=2)
+        self._seed_relays([{
+            "id": "relay-early", "familyGroupId": "fg-a", "accountId": "acct-a",
+            "senderPersonId": "fam-a1", "recipientPersonId": "elder-a",
+            "content": "早安", "createdAt": stamp.strftime("%Y-%m-%dT22:30:00Z"),
+        }])
+        with patch.object(server, "load_admin_family_membership_rows", return_value=[]):
+            response = server.admin_family_health({"days": 30, "limit": 50})
+        expected = (stamp + timedelta(days=1)).strftime("%Y-%m-%d")
+        self.assertEqual([d["date"] for d in response["daily"]], [expected])
+
     def test_elder_own_action_does_not_count_as_guarded(self):
         membership_rows = [
             {"familyGroupId": "fg-e", "accountId": "acct-e", "personId": "elder-e", "role": "primary_user"},

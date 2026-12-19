@@ -19,8 +19,7 @@
        | 內文、標籤（不小於 16）| --t4 16／24       | 400 或 500 |
        | 大數字                 | --tn 36／40       | 500  |
      粗細只有 700／500／400，一行只有一種粗細。字色只有 --ink-1／--ink-2。
-     ⚠ 還沒搬完：各頁的字級仍是舊的 --fs-*（26／20／17／15）與散落的固定值，照頁分批換成 --t*；
-       --teal 系列是舊主色，各頁分批退場，新東西不要再用。
+     2026-12-20 全部搬完：舊字級 --fs-*、舊間距 --sp-1～7、舊圓角 --radius* 已刪。
      （舊「字體規範 2026-11-20：頁標 26、數字英文用 Poppins」「主按鈕薄荷綠」「卡片帶綠調陰影」已被推翻。） */
   --ground: #F7F7F3; --card: #FFFFFF;
   --ink-1: #17171A; --ink-2: #4F4B57;
@@ -37,27 +36,18 @@
   --r-card: 28px; --r-pill: 999px;
   /* 主按鈕＝黑底白字（付費頁例外，見 --btn-green）。 */
   --btn-1-bg: var(--ink-1); --btn-1-fg: #FFFFFF;
-  /* 按鈕三級（2026-11-21 定的字級與高度，沿用）：① 主要 ② 次要 ③ 輔助——差別只在「字級 × 粗細 × 高度」。
-     加新按鈕時挑一級套用，不要自己寫字級。 */
-  --btn-1-size: 19px;  --btn-1-weight: 700; --btn-1-height: 50px;
-  --btn-2-size: 17px;  --btn-2-weight: 700; --btn-2-height: 48px;
-  --btn-3-size: 15px;  --btn-3-weight: 600; --btn-3-height: 48px;
-  /* 舊字級（分批換成 --t*，換完刪掉） */
-  --fs-page: 26px; --fs-section: 20px; --fs-card: 16px; --fs-body: 17px; --fs-sub: 14px; --fs-note: 12.5px;
+  --btn-1-size: 19px;  --btn-1-weight: 700; --btn-1-height: 50px;   /* 主按鈕的字級、粗細、高度（2026-11-21 定） */
   --fs-action-primary: 19px;
-  --fw-title: 700; --fw-em: 600; --fw-body: 400; --fw-action-primary: 700;
-  /* 舊間距刻度（8px 基礎；分批換成 --sp-*） */
-  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 24px; --sp-6: 36px; --sp-7: 48px;
   /* 品牌色（2026-07-30 定色：薄荷綠不是深綠；橘＝Logo 上的那個橘）。值不變、後台 admin.css 同值。
-     2026-12-19 起它們不再是 App 的主色與主按鈕色：--teal 系列只剩還沒換到新設計的畫面在用，
+     2026-12-19 起它們不再是 App 的主色與主按鈕色：--teal 系列只剩商標字，與隱私／支援／條款三頁在用。
      --btn-green 只留給付費頁主按鈕（7/30 拍板的顏色，未重新定之前不動）。 */
   --teal: #3AA8A0;          /* 薄荷綠（舊主色） */
   --teal-d: #2E8A83;        /* 薄荷綠·深（按下/文字級） */
   --teal-dd: #236C66;       /* 深綠·僅文字強調用 */
   --btn-green: #37A099;     /* 付費頁主按鈕薄荷綠（2026-07-30 拍板；白字 3.16:1 只到 AA 大字級） */
-  --mint: #E8F2EE; --mint-2: #D9EFE8;
-  /* 舊名字接到新值，讓還沒改寫的規則直接換皮；新規則請用 --ground／--card／--ink-1／--ink-2。 */
-  --cream: var(--ground); --cream-2: var(--card); --surface: var(--card);
+  --mint: #E8F2EE;
+  /* 舊名字只留給隱私／支援／條款三頁與列印用的就診摘要；App 裡請用 --ground／--card／--ink-1／--ink-2。 */
+  --cream: var(--ground); --surface: var(--card);
   --ink: var(--ink-1); --muted: var(--ink-2);
   --coral: #F4A261; --coral-d: #E08B45; --coral-soft: #F8E9D8;   /* Logo 橘（-d＝圖示/圖形深階·非文字色） */
   /* 小字點綴專用的暖橘（Edward 2026-07-31：「整個畫面都綠色會單調失衡，橘色要暖一點不要太暗」）。
@@ -69,14 +59,11 @@
      只有 4.45、差一點點沒過 AA 小字門檻（4.5）——我們的用戶是長輩，讀得清楚比
      好看更優先。壓深到 #AB6119＝4.71，肉眼幾乎看不出差別，暖色點綴照樣成立。 */
   --coral-text: #AB6119;
-  --gold: #E0B354; --gold-soft: #F6EAD0;
+  --gold-soft: #F6EAD0;
   --line: #ECE9E2;          /* 分隔線、淡框（平塗後靠它分層，不靠陰影） */
-  --deep: #36423E; --deep-2: #3F4C47; --deep-card: #485751;      /* 石墨綠模板色（官網深色塊 · 7/4 提亮一階） */
   --danger: #E5584A;        /* 結束通話紅 */
   --danger-d: #B0392D;      /* 危險動作·深（白底紅字 6.05:1 · 破壞性按鈕文字/框線用） */
-  /* 舊圓角名字：卡片級一律接到 28；--radius-sm 是輸入框、小按鈕那一級，照頁分批改成全圓或 28。 */
-  --radius: var(--r-card); --radius-lg: var(--r-card); --radius-md: var(--r-card); --radius-xl: var(--r-card); --radius-sm: 14px;
-  /* 不用陰影。舊名字留著只是讓還沒改寫的規則失效，新規則不要寫 box-shadow。 */
+  /* 不用陰影，新規則不要寫 box-shadow。 */
   --shadow: none; --shadow-sm: none; --shadow-lg: none;
   --sans: "Noto Sans TC", -apple-system, "PingFang TC", sans-serif;
   --display: "Poppins", "Noto Sans TC", sans-serif;   /* 只給商標（Munea 字標）用 */
@@ -90,19 +77,21 @@ html, body { width: 100%; min-height: 100%; }
    同類寫法在本檔還有好幾處（.sec-head / .chal-actions / .care-* 等都設了 display），
    與其逐一補 [hidden] 規則，不如在這裡一次擋住，之後誰新增元件都不會再踩。 */
 [hidden] { display: none !important; }
-body { font-family: var(--sans); background: var(--ground); color: var(--ink); -webkit-font-smoothing: antialiased; line-height: 1.5; }
+body { font-family: var(--sans); background: var(--ground); color: var(--ink-1); -webkit-font-smoothing: antialiased; line-height: 1.5; }
 /* 按鈕與輸入框預設「不會」繼承字體，會掉回作業系統的預設字
    （實測有 83 個元素跑成 Arial，而整份樣式檔沒有任何一條寫過 Arial）。
    結果就是畫面上有些字照規範、有些字掉回系統字，看起來「沒有規則」。
    這裡只把字體家族接回設計系統；字級與字重仍由各元件自己的樣式決定。 */
 button, input, select, textarea, optgroup { font-family: inherit; }
+/* 底線：沒寫樣式的按鈕是一段普通文字，不露出瀏覽器的灰框。:where 沒有權重，不會蓋掉任何已寫好的樣式 */
+:where(button) { border: none; background: none; font-size: inherit; color: inherit; }
 
 .ic { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; display: block; flex-shrink: 0; }
 
 .app-shell {
-  width: 100%; max-width: 400px; margin: 0 auto; height: 100vh; max-height: 866px; min-height: 640px; position: relative; overflow: hidden; border-radius: var(--radius-xl);
+  width: 100%; max-width: 400px; margin: 0 auto; height: 100vh; max-height: 866px; min-height: 640px; position: relative; overflow: hidden; border-radius: var(--r-card);
   display: flex; flex-direction: column;
-  background: var(--cream); /* 單一米黃底色（Edward 6/27：不要兩色漸層、薄荷綠留作點綴/其他模板底） */
+  background: var(--ground);
 }
 /* 真的在手機上就填滿整個螢幕（Edward 2026-07-29 在 iPhone 16 Pro Max 上抓到）。
    上面那組 max-width 400 / max-height 866 / 圓角是給電腦瀏覽器預覽用的「手機外框」外觀，
@@ -162,7 +151,7 @@ button, input, select, textarea, optgroup { font-family: inherit; }
 .butler-card[data-mood="0"] { --bc-mood: var(--mood-t0); } .butler-card[data-mood="1"] { --bc-mood: var(--mood-t1); } .butler-card[data-mood="2"] { --bc-mood: var(--mood-t2); }
 .butler-card[data-mood="3"] { --bc-mood: var(--mood-t3); } .butler-card[data-mood="4"] { --bc-mood: var(--mood-t4); } .butler-card[data-mood="5"] { --bc-mood: var(--mood-t5); }
 .bc-row { display: flex; align-items: center; gap: var(--sp-in); width: 100%; min-height: 48px; }
-.bc-avatar { flex: 0 0 60px; width: 60px; height: 60px; margin: -6px; border: 6px solid rgba(255,255,255,.55); border-radius: 50%; background: var(--mint) padding-box; overflow: hidden; }
+.bc-avatar { flex: 0 0 60px; width: 60px; height: 60px; margin: -6px; border: 6px solid rgba(255,255,255,.55); border-radius: 50%; background: var(--tint-med) padding-box; overflow: hidden; }
 .bc-avatar .ava-img { display: block; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; object-position: center 12%; }
 .bc-name { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 4px; font-family: var(--sans); font-size: var(--t4); line-height: var(--t4-lh); font-weight: 400; color: var(--ink-2); }
 .bc-role::before { content: "・"; }
@@ -258,12 +247,12 @@ html[data-font-scale="lg"] .task-check, html[data-font-scale="xl"] .task-check {
 .ava-img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .bc-avatar{ overflow: hidden; }
 
-.auth-primary { min-width: 72px; padding: 0 18px; border: none; color: #fff; font-size: var(--fs-action-primary); font-weight: var(--fw-action-primary); white-space: nowrap; cursor: pointer; }
+.auth-primary { min-width: 72px; padding: 0 18px; border: none; color: #fff; font-size: var(--fs-action-primary); font-weight: 700; white-space: nowrap; cursor: pointer; }
 
       /* 緊急聯絡人小窗要蓋在通知中心子頁（z-index 60）上面 */
 /* 這一行只有存好設定時才會出現字。沒字的時候原本仍佔 20px 高＋8px 間距＝
    頁尾平白多出 28px 空白，看起來像版面沒收乾淨。沒字就整個收起來。 */
-.ai-dev-panel { margin-top: 16px; background: #17231F; color: #EAF4F0; border-radius: var(--radius-md); padding: 16px; box-shadow: var(--shadow-sm); border: 1px solid rgba(255,255,255,.08); }
+.ai-dev-panel { margin-top: 16px; background: #17231F; color: #EAF4F0; border-radius: var(--r-card); padding: 16px; border: 1px solid rgba(255,255,255,.08); }
 .ai-dev-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 13px; }
 .ai-dev-kicker { font-family: var(--sans); font-size: 13px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: #8FD4CC; margin-bottom: 2px; }
 .ai-dev-head h2 { font-family: var(--sans); font-size: 17px; line-height: 1.15; color: #fff; }
@@ -565,7 +554,7 @@ button,
 .rank-row { display: flex; align-items: center; gap: var(--sp-in); min-height: 52px; font-size: var(--t4); line-height: var(--t4-lh); color: var(--ink-1); }
 .rank-row + .rank-row { border-top: 1px solid var(--line); }
 .rank-row b { flex: 1; min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
-.rank-no { flex: 0 0 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-weight: 500; background: var(--soft); color: var(--ink-1); }
+.rank-no { flex: 0 0 30px; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-weight: 500; background: var(--soft); color: var(--ink-1); }
 .rank-no.n1 { background: var(--mood-0); }
 .rank-av { display: none; }   /* 名字已經寫在旁邊，不再重複一個字 */
 .rank-score { color: var(--ink-2); }
@@ -735,6 +724,7 @@ body:not(.debug) .ai-dev-panel { display: none !important; }
 .modal h2:not(.set-section) { margin: 0 0 4px; padding-right: 56px; font-size: var(--t2); line-height: var(--t2-lh); font-weight: 700; text-wrap: balance; }
 .modal-sub { margin: 0 0 var(--sp-block); font-size: var(--t4); line-height: var(--t4-lh); color: var(--ink-2); text-wrap: balance; }
 .modal-sub:empty { display: none; }
+.cname { white-space: nowrap; }   /* 她的名字不拆成兩行 */
 .modal h2:not(.set-section):not(:has(+ .modal-sub)) { margin-bottom: 16px; }   /* 沒有說明字的小視窗：標題別貼著下面的卡 */
 /* 圓形白底的小按鈕：關閉、返回、右上角動作 */
 .auth-close, .nav-back, .nav-act, .sub-x, .tu-x, .rc-nav { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: none; border-radius: 50%; background: var(--card); font-size: var(--t2); line-height: 1; color: var(--ink-1); cursor: pointer; }
@@ -796,6 +786,8 @@ html:not(:lang(zh)) .med-chips.fit-row, html[data-font-scale="xl"] .med-chips.fi
 .chal-types { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 8px; }
 .chal-type, .fb-types .topic-chip { position: relative; display: flex; flex-direction: column; justify-content: space-between; gap: var(--sp-in); min-width: 0; min-height: 96px; padding: 16px 14px; border: none; border-radius: 20px; background: var(--card); font-family: var(--sans); font-size: var(--t4); line-height: 20px; font-weight: 500; text-align: left; color: var(--ink-1); cursor: pointer; transition: background .2s, transform .12s; }
 .chal-type span { max-width: 100%; overflow-wrap: anywhere; text-wrap: balance; }
+/* 按鈕上的字先在空格斷行，不把「評分」「分鐘」拆成兩行；真的放不下才拆 */
+:is(.modal-btn, .consent-go, .fc-link, .inv-copy, .consent-link, .topic-chip, .tu-card b) { word-break: keep-all; overflow-wrap: anywhere; }
 :is(.chal-type, .fb-types .topic-chip) .ic { flex: 0 0 24px; width: 24px; height: 24px; }
 .chal-type.active, .fb-types .topic-chip.on { background: var(--pick); box-shadow: none; }
 :is(.chal-type.active, .fb-types .topic-chip.on)::after { content: ""; position: absolute; right: 12px; top: 14px; width: 24px; height: 24px; border-radius: 50%; background: var(--ink-1) var(--tick) center / 15px no-repeat; animation: pickPop .34s cubic-bezier(.3, 1.4, .5, 1); }
@@ -807,7 +799,7 @@ html:not(:lang(zh)) .med-chips.fit-row, html[data-font-scale="xl"] .med-chips.fi
 .chal-type[data-kind="draw"], .ad-tags [data-k="draw"], .topic-chip[data-t="idea"] { --pick: var(--tint-you); }
 .fb-types { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; }
 #fbCats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 1fr; }
-#fbCats .topic-chip { padding: 6px 8px; line-height: 20px; text-align: center; overflow-wrap: anywhere; }
+#fbCats .topic-chip { padding: 6px 4px; line-height: 20px; text-align: center; overflow-wrap: anywhere; }
 #fbCats .topic-chip.on { background: var(--ink-1); box-shadow: none; color: #fff; }
 
 /* 整列的選項：夥伴、字體大小。右邊一個圈，選中變黑勾 */
@@ -843,7 +835,7 @@ html:not(:lang(zh)) .med-chips.fit-row, html[data-font-scale="xl"] .med-chips.fi
 /* ── 全螢幕子頁 ── */
 .reader-page { position: fixed; inset: 0; z-index: 60; display: none; flex-direction: column; background: var(--ground); font-size: var(--t4); line-height: var(--t4-lh); color: var(--ink-1); }
 .reader-page.show { display: flex; animation: mnFadeIn .2s ease-out both; }
-.nav-head { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; gap: 8px; min-height: 44px; margin: 0 0 var(--sp-block); }
+.nav-head { flex: none; display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; gap: 8px; min-height: 44px; margin: 0 0 var(--sp-block); }
 .reader-page .nav-head { position: sticky; top: 0; z-index: 3; margin: 0; padding: calc(env(safe-area-inset-top, 0px) + 10px) var(--sp-pad) 10px; background: var(--ground); }
 .nav-title { font-size: var(--t3); line-height: var(--t3-lh); font-weight: 700; text-align: center; text-wrap: balance; }
 .reader-scroll { flex: 1; overflow-y: auto; padding: 10px var(--sp-pad) calc(var(--sp-sec) + env(safe-area-inset-bottom)); }
@@ -932,7 +924,7 @@ html:not(:lang(zh)) .med-chips.fit-row, html[data-font-scale="xl"] .med-chips.fi
 .vs-pend .ic { flex: 0 0 20px; width: 20px; height: 20px; }
 .vs-legend { display: flex; flex-wrap: wrap; gap: 0 16px; }
 .vs-legend span { white-space: nowrap; }
-.vs-dot { flex: 0 0 8px; height: 8px; border-radius: 50%; background: var(--ink-1); animation: vsPulse 1.4s ease-in-out infinite; }
+.vs-dot { flex: 0 0 8px; width: 8px; height: 8px; border-radius: 50%; background: var(--ink-1); animation: vsPulse 1.4s ease-in-out infinite; }
 @keyframes vsPulse { 0%, 100% { opacity: .3; } 50% { opacity: 1; } }
 .mood-mini { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
 .mm-day { display: grid; justify-items: center; gap: 6px; color: var(--ink-2); }
@@ -1091,24 +1083,26 @@ html:not(:lang(zh)) .med-chips.fit-row, html[data-font-scale="xl"] .med-chips.fi
 .st-ic.hr { background: var(--tint-heart); }
 .st-ic.ox { background: var(--tint-you); }
 .sf-step { align-items: flex-start; }
-.sf-step b { flex: 0 0 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; background: var(--soft); font-weight: 500; }
+.sf-step b { flex: 0 0 24px; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; background: var(--soft); font-weight: 500; }
 
 /* ── 同意書、版本更新 ── */
 .consent-points { display: grid; gap: 16px; margin: 0; padding: var(--sp-block); list-style: none; border-radius: var(--r-card); background: var(--card); }
 .consent-points li { display: flex; gap: var(--sp-in); }
-.cp-dot { flex: 0 0 8px; height: 8px; margin-top: 8px; border-radius: 50%; background: var(--ink-1); }
+.cp-dot { flex: 0 0 8px; width: 8px; height: 8px; margin-top: 8px; border-radius: 50%; background: var(--ink-1); }
 .consent-points b { display: block; font-weight: 700; text-wrap: pretty; }
 .consent-points small { display: block; margin-top: 2px; font-size: var(--t4); line-height: var(--t4-lh); color: var(--ink-2); text-wrap: pretty; }
 .consent-note { margin: var(--sp-block) 0; color: var(--ink-2); text-wrap: pretty; }
 .consent-note b { font-weight: 500; color: var(--ink-1); }
 /* 說明比畫面長時，選擇鍵固定在視窗底部、一打開就看得到；說明在上面滑 */
 .consent-acts { position: sticky; bottom: calc(-1 * (var(--sp-pad) + env(safe-area-inset-bottom))); z-index: 4; margin: var(--sp-block) calc(-1 * var(--sp-pad)) calc(-1 * (var(--sp-pad) + env(safe-area-inset-bottom))); padding: var(--sp-in) var(--sp-pad) calc(var(--sp-pad) + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--ground); }
-.consent-acts .consent-link { margin-top: 8px; }
+/* 隱私說明跟「不同意」收進同一排，一直看得到、不用往下捲；英文日文放不下就自己換行 */
+.consent-more { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.consent-more .consent-link { flex: 1 1 auto; width: auto; margin-top: 0; }
 .changelog { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-in); margin-bottom: var(--sp-block); }
 .cl-rel { padding: var(--sp-block); border-radius: var(--r-card); background: var(--card); }
 .cl-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; margin-bottom: 8px; }
 .cl-head b, .cl-title { font-size: var(--t3); line-height: var(--t3-lh); font-weight: 700; }
-.cl-title { order: 1; flex: 1 0 100%; text-wrap: pretty; }
+.cl-title { order: 1; flex: 1 0 100%; text-wrap: balance; }
 .cl-date { margin-left: auto; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .changelog ul { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin: 0; padding-left: 18px; color: var(--ink-2); }
 .changelog li { overflow-wrap: anywhere; text-wrap: pretty; }
@@ -1134,8 +1128,8 @@ html:not(:lang(zh)) .med-chips.fit-row, html[data-font-scale="xl"] .med-chips.fi
 .topic-skip { display: none; width: 100%; min-height: 48px; margin-top: 4px; border: none; background: none; font-family: var(--sans); font-size: var(--t4); font-weight: 500; color: var(--ink-1); cursor: pointer; }
 
 /* ── 連接裝置 ── */
-.cn-head { display: flex; align-items: center; gap: var(--sp-in); margin: 4px 0 var(--sp-block); }
-.cn-head h1 { flex: 1; min-width: 0; font-size: var(--t2); line-height: var(--t2-lh); font-weight: 700; color: var(--ink-1); }
+.cn-head { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; gap: var(--sp-in); margin: 4px 0 var(--sp-block); }
+.cn-head h1 { min-width: 0; font-size: var(--t3); line-height: var(--t3-lh); font-weight: 700; text-align: center; text-wrap: balance; color: var(--ink-1); }
 .cn-intro { margin-bottom: var(--sp-block); font-size: var(--t4); line-height: var(--t4-lh); color: var(--ink-2); }
 .cn-intro > .ic { display: none; }
 .cn-intro b { font-weight: 500; color: var(--ink-1); }
@@ -1332,7 +1326,7 @@ html:not(:lang(zh)) .med-chips.fit-row, html[data-font-scale="xl"] .med-chips.fi
 /* ── 付費頁與買分鐘 ──
    版面照 11/20、11/26 看過的：標題 → 月繳年繳 → 兩張方案卡並排、分鐘數字最大 → 訂閱鈕黏在底下。
    只有「付錢」那一顆是薄荷綠（7/30 拍板、白字 19 粗），其他選中一律黑。 */
-.sub-top { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-in); padding: calc(env(safe-area-inset-top, 0px) + 10px) var(--sp-pad) 10px; background: var(--ground); }
+.sub-top { flex: none; position: sticky; top: 0; z-index: 3; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-in); padding: calc(env(safe-area-inset-top, 0px) + 10px) var(--sp-pad) 10px; background: var(--ground); }
 .sub-x { flex: 0 0 44px; }
 .sub-status { min-height: 36px; padding: 6px 14px; border-radius: 18px; background: var(--card); font-weight: 500; }
 .sub-status[hidden] { display: none; }
@@ -1566,7 +1560,7 @@ html[data-font-scale="xl"] .prize-row .pz-name { flex: 1 1 100%; }
 .st-sub { margin-top: 4px; font-size: var(--t4); line-height: var(--t4-lh); color: var(--ink-2); }
 /* 判斷的標籤：一個點加一個詞。要他留意的（偏高、偏低、注意）點是紅的、字是粗一階的黑 */
 .st-judge { display: flex; align-items: center; gap: 8px; margin-top: 4px; font-size: var(--t4); line-height: var(--t4-lh); font-weight: 400; color: var(--ink-2); }
-.st-judge::before { content: ""; flex: 0 0 8px; height: 8px; border-radius: 50%; background: #6DB58C; }
+.st-judge::before { content: ""; flex: 0 0 8px; width: 8px; height: 8px; border-radius: 50%; background: #6DB58C; }
 .st-judge.warn { font-weight: 500; color: var(--ink-1); }
 .st-judge.warn::before { background: #E5584A; }
 .st-go { position: absolute; top: 16px; right: 16px; width: 46px; height: 46px; display: grid; place-items: center; border: none; border-radius: 50%; background: var(--card); color: var(--ink-1); cursor: pointer; }
@@ -1678,7 +1672,7 @@ html[data-font-scale="xl"] .st-chart .st-n b { font-size: var(--t1); }
 
 #family .sec-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--sp-in); margin: var(--sp-sec) 0 var(--sp-in); }
 #family .sec-head h2 { font-size: var(--t3); line-height: var(--t3-lh); font-weight: 700; color: var(--ink-1); }
-#family .sec-head .more { white-space: nowrap; min-height: 44px; margin: -9px 0; padding: 0; font-size: var(--t4); line-height: var(--t4-lh); font-weight: 500; color: var(--ink-1); }
+#family .sec-head .more { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; white-space: nowrap; min-height: 44px; margin: -9px 0; padding: 0; font-size: var(--t4); line-height: var(--t4-lh); font-weight: 500; color: var(--ink-1); }
 
 /* 家庭活動 */
 .chal-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-in); margin-bottom: var(--sp-in); }
@@ -1693,7 +1687,7 @@ html[data-font-scale="xl"] .st-chart .st-n b { font-size: var(--t1); }
 .quest-card .qc-days { flex: 0 0 auto; margin-left: auto; padding: 4px var(--sp-in); border-radius: var(--r-pill); background: var(--soft); color: var(--ink-1); white-space: nowrap; }
 .quest-card .qc-goal { margin-top: 8px; font-size: var(--t3); line-height: var(--t3-lh); font-weight: 700; color: var(--ink-1); overflow-wrap: anywhere; }
 .qc-state { display: flex; align-items: center; gap: 8px; width: fit-content; max-width: 100%; margin-top: var(--sp-in); padding: 4px var(--sp-in); border-radius: var(--r-pill); background: var(--soft); color: var(--ink-1); }
-.qc-state::before { content: ""; flex: 0 0 8px; height: 8px; border-radius: 50%; background: var(--ink-1); }
+.qc-state::before { content: ""; flex: 0 0 8px; width: 8px; height: 8px; border-radius: 50%; background: var(--ink-1); }
 .qc-state.got::before { background: #6DB58C; }
 .qc-state:is(.miss, .over)::before { background: #A9A6B0; }
 .qc-bar { height: 10px; margin-top: var(--sp-in); border-radius: var(--r-pill); background: var(--soft); overflow: hidden; }
@@ -1726,7 +1720,7 @@ html[data-font-scale="xl"] .st-chart .st-n b { font-size: var(--t1); }
 .hr-mood small { display: block; font-size: inherit; }
 .hr-name { margin-top: auto; padding-top: var(--sp-in); font-size: var(--t3); line-height: var(--t3-lh); font-weight: 500; overflow-wrap: anywhere; }
 .hr-status { display: flex; align-items: flex-start; gap: 8px; margin-top: 2px; font-size: var(--t4); line-height: var(--t4-lh); color: var(--ink-2); }
-.hr-status::before { content: ""; flex: 0 0 8px; height: 8px; margin-top: 8px; border-radius: 50%; background: #A9A6B0; }
+.hr-status::before { content: ""; flex: 0 0 8px; width: 8px; height: 8px; margin-top: 8px; border-radius: 50%; background: #A9A6B0; }
 .hr-status.ok::before { background: #4FA374; }
 .hr-status.watch::before { background: #E5584A; }
 .hr-status.watch { font-weight: 500; color: var(--ink-1); }
@@ -1934,7 +1928,7 @@ html:lang(ja) {
 /* 啟動頁要疊在開場三頁「上面」。兩層本來同高，而開場頁在畫面檔裡排比較後面＝蓋住啟動頁；
    啟動頁淡出那半秒露出來的就會是 App 首頁，看起來像閃了一下（Edward 2026-08-10 真機回報）。
    把啟動頁墊高一階，淡出時露出的才是已經鋪在下面的開場頁。 */
-.boot-splash { background: var(--cream); z-index: 91; }
+.boot-splash { background: var(--ground); z-index: 91; }
 .boot-splash.is-leaving { animation: bootLeave .5s ease-in both; }
 @keyframes bootLeave { to { opacity: 0; visibility: hidden; } }
 
