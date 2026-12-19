@@ -144,6 +144,8 @@ def vital_events(health_log, start, end):
             out.append({
                 "date": _iso(day), "kind": "vital", "source": "量測",
                 "text": f"血壓 {int(sys_v)}/{int(dia_v)}", "detail": detail,
+                "field": "bp", "value": f"{int(sys_v)}/{int(dia_v)}",
+                "usual": f"{int(sys_base)}/{int(dia_base)}" if sys_base and dia_base else "",
             })
 
         for field in ("hr", "spo2", "sleepHours", "steps"):
@@ -158,7 +160,44 @@ def vital_events(health_log, start, end):
             out.append({
                 "date": _iso(day), "kind": "vital", "source": "量測",
                 "text": f"{label} {health_context._fmt(value, field)}", "detail": detail,
+                "field": field, "value": _plain_number(value, field),
+                "usual": _plain_number(baseline, field) if baseline else "",
             })
+    return out
+
+
+def _plain_number(value, field):
+    """只有數字、不帶單位與文字。App 介面不是中文時，拿這個自己組句（2026-12-20）。"""
+    return f"{value:.1f}" if field == "sleepHours" else str(int(round(value)))
+
+
+def vital_facts(health_log, end):
+    """跟 health_context.summarize_vitals 同一批事實，但只給欄位與數字、不組句子。
+
+    為什麼要多這份：那邊的句子是中文（寧寧講話也用它），英文、日文介面的就診摘要直接印出來就是中文。
+    兩邊取值規則一定要一樣——test_visit_summary 逐條比對，改一邊沒改另一邊會被擋。
+    """
+    out = []
+    if not isinstance(health_log, dict) or not health_log:
+        return out
+    bp_day, sys_v = health_context._latest_day_with(health_log, "bpSys")
+    _, dia_v = health_context._latest_day_with(health_log, "bpDia")
+    if sys_v and dia_v:
+        sys_base, _ = health_context.baseline_and_recent(health_log, "bpSys")
+        dia_base, _ = health_context.baseline_and_recent(health_log, "bpDia")
+        out.append({
+            "field": "bp", "value": f"{int(sys_v)}/{int(dia_v)}", "date": str(bp_day or ""),
+            "usual": f"{int(sys_base)}/{int(dia_base)}" if sys_base and dia_base else "",
+        })
+    for field in ("hr", "spo2", "sleepHours", "steps"):
+        day, latest = health_context._latest_day_with(health_log, field)
+        if latest is None:
+            continue
+        baseline, _ = health_context.baseline_and_recent(health_log, field)
+        out.append({
+            "field": field, "value": _plain_number(latest, field), "date": str(day or ""),
+            "usual": _plain_number(baseline, field) if baseline else "",
+        })
     return out
 
 
@@ -203,6 +242,7 @@ def medication_events(medication, start, end):
             "date": _iso(end), "kind": "med", "source": "用藥紀錄",
             "text": f"{row['name']} 這段期間漏吃 {row['missed']} 次",
             "detail": f"共排 {row['scheduled']} 次",
+            "name": row["name"], "missed": row["missed"], "scheduled": row["scheduled"],
         })
     return out
 
@@ -261,6 +301,9 @@ def build(period_days=DEFAULT_PERIOD, memories=None, health_log=None, doses=None
         "timeline": timeline,
         "timelineOmitted": omitted,
         "vitals": vitals.get("facts", []),
+        # 同一批事實的純數字版：App 介面不是中文時自己組句，不直接印上面那些中文句子
+        "vitalFacts": vital_facts(health_log or {}, end),
+        "baselineDays": health_context.BASELINE_WINDOW,
         "medication": medication,
         # 這句一定要跟著資料走：60 天的摘要裡「平常」仍是近兩週的平常，
         # 不標的話醫師會以為那是整段期間的平均值。

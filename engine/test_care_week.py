@@ -237,6 +237,17 @@ def test_org_report_keeps_input_order_and_counts_each_type():
     assert (t["people"], t["withAnomaly"], t["noContact"], t["guardian"], t["moodDrop"]) == (3, 2, 1, 1, 0)
 
 
+def test_every_anomaly_also_carries_plain_data_for_other_languages():
+    """守護提醒的句子是中文；App 介面是英文、日文時用 factData 自己組句，少帶一種就會冒出中文（2026-12-20）。"""
+    low = cw.build_person_week({"id": "p1"}, [], [_call("2026-10-09")], [_ev("2026-10-12", "high", ["x"])], today=TODAY)
+    codes = {a["factData"]["code"] for a in cw.detect_anomalies(low)}
+    assert {"noContact", "urgentConcern"} <= codes, codes
+    empty = cw.build_person_week({"id": "p2"}, [], [], [], today=TODAY)
+    assert [a["factData"]["code"] for a in cw.detect_anomalies(empty)] == ["noCallsAtAll"]
+    assert cw._low_streak_data(["2026-10-10", "2026-10-11", "2026-10-12"], 2)["code"] == "lowMoodDays"
+    assert cw._low_streak_data(["2026-10-08", "2026-10-10", "2026-10-12"], 2)["code"] == "lowMoodRecords"
+
+
 def test_forbidden_words_list_covers_judgement_and_causality():
     for word in ("可能因為", "導致", "診斷", "分數", "憂鬱症"):
         assert word in cw.FORBIDDEN_WORDS

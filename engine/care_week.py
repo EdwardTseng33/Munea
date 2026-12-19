@@ -258,6 +258,13 @@ def _low_streak_fact(days, low_level):
     return "心情連續 %d 次有紀錄都在 %d 級以下（%s，中間幾天沒有紀錄）。" % (len(days), low_level, listed)
 
 
+def _low_streak_data(days, low_level):
+    """_low_streak_fact 的純資料版：App 介面不是中文時自己組句（2026-12-20）。"""
+    parsed = [_parse_date(d) for d in days]
+    consecutive = all(a and b and (b - a).days == 1 for a, b in zip(parsed, parsed[1:]))
+    return {"code": "lowMoodDays" if consecutive else "lowMoodRecords", "count": len(days), "level": low_level, "dates": list(days)}
+
+
 def detect_anomalies(week, settings=None):
     """三條規則、每條附「為什麼亮」。settings: {noContactDays, lowMoodLevel, lowMoodStreak, moodDropLevels}."""
     settings = settings or {}
@@ -280,6 +287,7 @@ def detect_anomalies(week, settings=None):
                     "type": "mood_drop",
                     "when": x["date"],
                     "fact": _low_streak_fact(streak_days[-streak:], int(low_level)),
+                    "factData": _low_streak_data(streak_days[-streak:], int(low_level)),
                     "lastSaid": x["said"],
                     "suggestion": "打個電話問候；這是觀察，不是判定。",
                 })
@@ -297,6 +305,8 @@ def detect_anomalies(week, settings=None):
                 "type": "mood_drop",
                 "when": daily[-1]["date"],
                 "fact": "最近 3 天心情平均 %.1f 級，比自己前 %d 天的 %.1f 級低了 %.1f 級。" % (recent_avg, week["mood"]["baselineDays"], base, base - recent_avg),
+                "factData": {"code": "moodBelowUsual", "recent": "%.1f" % recent_avg, "days": week["mood"]["baselineDays"],
+                             "usual": "%.1f" % base, "drop": "%.1f" % (base - recent_avg)},
                 "lastSaid": daily[-1]["said"],
                 "suggestion": "打個電話問候；這是跟他自己比，不是跟量表比。",
             })
@@ -309,9 +319,11 @@ def detect_anomalies(week, settings=None):
         if c["lastCallDate"]:
             fact = "最後一次通話是 %s，到 %s 已經 %s 天沒聯絡（設定：%d 天提醒）。" % (
                 c["lastCallDate"], week["period"]["end"], since if since is not None else c["longestGapDays"], n_days)
+            fact_data = {"code": "noContact", "last": c["lastCallDate"], "days": since if since is not None else c["longestGapDays"], "limit": n_days}
         else:
             fact = "這段期間沒有任何通話紀錄（設定：%d 天提醒）。" % n_days
-        out.append({"type": "no_contact", "when": week["period"]["end"], "fact": fact, "suggestion": "確認一下人在不在、電話通不通。"})
+            fact_data = {"code": "noCallsAtAll", "limit": n_days}
+        out.append({"type": "no_contact", "when": week["period"]["end"], "fact": fact, "factData": fact_data, "suggestion": "確認一下人在不在、電話通不通。"})
 
     # guardian：這週通話中提到需要馬上關心的事（high／critical）。
     # 2026-11-18（#717）改寫：①不再寫「即時通知已另外送出」——寧寧自己的話、提到受暴、沒設緊急聯絡人都不會通知，
@@ -324,6 +336,7 @@ def detect_anomalies(week, settings=None):
             "type": "guardian",
             "when": s["items"][-1]["time"] if s["items"] else week["period"]["end"],
             "fact": "這週通話中有 %d 次提到需要馬上關心的事（%s）。" % (s["highOrCritical"], levels),
+            "factData": {"code": "urgentConcern", "count": s["highOrCritical"]},
             "suggestion": "打個電話，關心一下現在好不好。",
         })
     return out

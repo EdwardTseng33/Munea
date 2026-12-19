@@ -246,5 +246,34 @@ class EmptyStateTest(unittest.TestCase):
         self.assertEqual(out["from"], "2026-05-30")
 
 
+class PlainNumberTest(unittest.TestCase):
+    """介面不是中文時，App 用純數字自己組句（2026-12-20）。數字要跟中文句子是同一批，不能兩邊各算各的。"""
+
+    def test_vital_facts_match_the_chinese_sentences(self):
+        log = steady_log(hr=71, spo2=97, steps=6200)
+        log[day(1)] = {"bpSys": 151, "bpDia": 92, "hr": 88, "spo2": 94, "sleepHours": 4.5, "steps": 1200}
+        out = visit_summary.build(14, health_log=log, today=TODAY)
+        self.assertEqual(len(out["vitalFacts"]), len(out["vitals"]))
+        self.assertEqual([f["field"] for f in out["vitalFacts"]], ["bp", "hr", "spo2", "sleepHours", "steps"])
+        for fact, sentence in zip(out["vitalFacts"], out["vitals"]):
+            self.assertIn(fact["value"], sentence)
+            self.assertIn(fact["date"], sentence)
+            self.assertIn(fact["usual"], sentence)
+        self.assertIn(str(out["baselineDays"]), out["baselineNote"])
+
+    def test_every_generated_timeline_row_carries_plain_numbers(self):
+        log = steady_log()
+        log[day(2)] = {"bpSys": 160, "bpDia": 96, "hr": 99, "sleepHours": 3.5}
+        out = visit_summary.build(14, health_log=log, doses=[dose("脈優", i, "missed") for i in range(1, 5)], today=TODAY)
+        rows = [e for e in out["timeline"] if e["kind"] != "symptom"]
+        self.assertTrue({"vital", "med"} <= {e["kind"] for e in rows})
+        for e in rows:
+            if e["kind"] == "vital":
+                self.assertIn(e["value"], e["text"])
+                self.assertIn(e["usual"], e["detail"])
+            else:
+                self.assertEqual((e["name"], e["missed"]), ("脈優", 4))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

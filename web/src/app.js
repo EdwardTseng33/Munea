@@ -1956,7 +1956,7 @@ function loadVisitSummarySnapshot(days) {
   try {
     const all = JSON.parse(localStorage.getItem(VISIT_SUMMARY_SNAP_KEY) || '{}') || {};
     const snap = all[String(days)];
-    return (snap && snap.summary) ? snap : null;
+    return (snap && snap.summary) ? Object.assign({}, snap, { summary: localizeVisitSummary(snap.summary) }) : null;
   } catch (e) { return null; }
 }
 function saveVisitSummarySnapshot(days, summary) {
@@ -1968,8 +1968,86 @@ function saveVisitSummarySnapshot(days, summary) {
 }
 async function fetchVisitSummary(days) {
   const r = await brainPost('/visit-summary', { periodDays: days });
-  if (r && r.ok && r.summary) { saveVisitSummarySnapshot(days, r.summary); return r.summary; }
+  if (r && r.ok && r.summary) { saveVisitSummarySnapshot(days, r.summary); return localizeVisitSummary(r.summary); }   // 存原始那份：之後換語言還能重新組句
   return null;
+}
+
+/* 主機組好的句子是中文，而且是一整句。這裡改拿主機一起給的純數字，在手機上用介面的語言組
+   （2026-12-20：英文、日文介面登入後，手機先組好的那份會被主機回來的中文句子整份換掉；
+   PDF 拿整句去切兩欄，英文會切成「Blood｜pressure: latest…」）。畫面、複製的文字、PDF 三處同一種排法。
+   舊快照或舊主機沒有純數字：非中文介面改用這支手機自己的量測；手機也沒有才留原句——
+   不能因為翻不出來就少給醫生一筆。 */
+/* 補充用的括號與冒號：中日文用全形，英文、西文用半形 */
+function vsParen(s) { return !s ? '' : (/^(zh|ja)/.test(muneaLocale() || 'zh-TW') ? '（' + s + '）' : ' (' + s + ')'); }
+function vsColon() { return /^(zh|ja)/.test(muneaLocale() || 'zh-TW') ? '：' : ': '; }
+function usesServerWording() { return (muneaLocale() || 'zh-TW').startsWith('zh'); }
+function vsFieldLabel(field) {
+  if (field === 'bp') return muneaT('health.bloodPressure', '血壓');
+  if (field === 'hr') return muneaT('health.heartRate', '心率');
+  if (field === 'spo2') return muneaT('health.bloodOxygen', '血氧');
+  return field === 'steps' ? muneaT('health.steps', '步數') : muneaT('health.sleep', '睡眠');
+}
+function vsFieldValue(field, value) {
+  if (field === 'hr') return muneaT('visit.heartValue', '{n} 下', { n: value });
+  if (field === 'spo2') return value + '%';
+  if (field === 'steps') return Number(value).toLocaleString('en-US');   // 名稱已經是「步數」，後面不再跟一次單位
+  if (field === 'sleepHours') return muneaT('status.hoursValue', '{hours} 小時', { hours: value });
+  return String(value);
+}
+// 週摘要「守護提醒」同一個道理：中文介面用主機原句，其他語言用 factData 組句；認不得的種類留原句，不漏掉提醒。
+function localizeCareAnomaly(a) {
+  const d = a && a.factData;
+  if (!d || usesServerWording()) return a || {};
+  const call = muneaT('careWeek.suggestCall', '打個電話問候；這是觀察，不是判定。');
+  if (d.code === 'lowMoodDays' || d.code === 'lowMoodRecords') {
+    const vars = { count: d.count, level: d.level, dates: (d.dates || []).map(rptShortDate).join(muneaListSeparator()) };
+    return { suggestion: call, fact: d.code === 'lowMoodDays'
+      ? muneaT('careWeek.lowMoodDays', '心情連續 {count} 天在 {level} 級以下（{dates}）。', vars)
+      : muneaT('careWeek.lowMoodRecords', '心情連續 {count} 次有紀錄都在 {level} 級以下（{dates}，中間幾天沒有紀錄）。', vars) };
+  }
+  if (d.code === 'moodBelowUsual') {
+    return { suggestion: call, fact: muneaT('careWeek.moodBelowUsual', '最近 3 天心情平均 {recent} 級，比自己前 {days} 天的 {usual} 級低了 {drop} 級。', d) };
+  }
+  if (d.code === 'noContact' || d.code === 'noCallsAtAll') {
+    return { suggestion: muneaT('careWeek.suggestReach', '確認一下人在不在、電話通不通。'), fact: d.code === 'noContact'
+      ? muneaT('careWeek.noContact', '最後一次通話是 {last}，已經 {days} 天沒聯絡（設定：{limit} 天提醒）。', { last: rptShortDate(d.last), days: d.days, limit: d.limit })
+      : muneaT('careWeek.noCallsAtAll', '這段期間沒有任何通話紀錄（設定：{limit} 天提醒）。', { limit: d.limit }) };
+  }
+  if (d.code === 'urgentConcern') {
+    return { suggestion: muneaT('careWeek.suggestCheck', '打個電話，關心一下現在好不好。'),
+      fact: muneaT('careWeek.urgentConcern', '這週通話中有 {count} 次提到需要馬上關心的事。', { count: d.count }) };
+  }
+  return a;
+}
+/* 一筆量測＝名稱、數字、一行補充。舊快照存的是整句，就整句當名稱，不硬切。 */
+function vsVitalRow(v) {
+  return v && typeof v === 'object' ? v : { label: String(v || ''), value: '', detail: '' };
+}
+function localizeVisitSummary(summary) {
+  if (!summary) return summary;
+  const usual = e => (e.usual ? muneaT('visit.usualValue', '平常 {value}', { value: vsFieldValue(e.field, e.usual) }) : '');
+  const timeline = (summary.timeline || []).map(e => {
+    if (e.kind === 'vital' && e.field) return Object.assign({}, e, { text: vsFieldLabel(e.field) + ' ' + vsFieldValue(e.field, e.value), detail: usual(e) });
+    if (e.kind === 'med' && e.name) {
+      return Object.assign({}, e, {
+        text: muneaT('visit.medMissedEvent', '{name} 這段期間漏吃 {missed} 次', { name: e.name, missed: e.missed }),
+        detail: muneaT('visit.medScheduledDetail', '共排 {scheduled} 次', { scheduled: e.scheduled }),
+      });
+    }
+    return e;
+  });
+  if (Array.isArray(summary.vitalFacts)) {
+    return Object.assign({}, summary, {
+      timeline,
+      vitals: summary.vitalFacts.map(f => ({ label: vsFieldLabel(f.field),
+        value: vsFieldValue(f.field, f.value) + vsParen(rptShortDate(f.date)), detail: usual(f) })),
+      baselineNote: summary.vitalFacts.some(f => f.usual)
+        ? muneaT('visit.baselineNote', '「平常」＝他自己最近 {n} 天的數字，不做任何醫學比對', { n: summary.baselineDays || 14 }) : '',
+    });
+  }
+  if (usesServerWording()) return summary;
+  const local = summary.from && summary.to ? vsLocalVitals(summary) : [];
+  return Object.assign({}, summary, { timeline }, local.length ? { vitals: local, baselineNote: '' } : {});
 }
 
 function rptEsc(text) {
@@ -2056,8 +2134,7 @@ function vsLocalVitals(range) {
       if (value) { latest = value; count += 1; }
     }
     if (count) {
-      out.push(field.label() + ' ' + latest + ' · '
-        + muneaT('visit.measuredDays', '量了 {n} 天', { n: count }));
+      out.push({ label: field.label(), value: vsFieldValue(field.key, latest), detail: muneaT('visit.measuredDays', '量了 {n} 天', { n: count }) });
     }
   }
   return out;
@@ -2211,8 +2288,10 @@ function renderVisitSummary(summary) {
   if (summary.vitals && summary.vitals.length) {
     parts.push(sec(muneaT('visit.vitalsTitle', '在家量的')));
     parts.push('<div class="set-list">');
-    summary.vitals.forEach(line => {
-      parts.push('<div class="set-row"><span class="sr-main">' + rptEsc(line) + '</span></div>');
+    summary.vitals.map(vsVitalRow).forEach(v => {
+      parts.push('<div class="set-row"><span class="sr-main">' + rptEsc(v.label)
+        + (v.detail ? '<small>' + rptEsc(v.detail) + '</small>' : '') + '</span>'
+        + (v.value ? '<span class="sr-on">' + rptEsc(v.value) + '</span>' : '') + '</div>');
     });
     parts.push('</div>');
     if (summary.baselineNote) parts.push('<p class="vs-note">' + rptEsc(summary.baselineNote) + '</p>');
@@ -2434,7 +2513,7 @@ function visitSummaryAsText(summary) {
   if (summary && summary.timeline && summary.timeline.length) {
     lines.push('', '【' + muneaT('visit.timelineTitle', '這段期間發生的事') + '】');
     summary.timeline.forEach(e => {
-      lines.push(rptShortDate(e.date) + ' ' + (VISIT_SUMMARY_MARK[e.kind] || '·') + ' ' + e.text + (e.detail ? '（' + e.detail + '）' : ''));
+      lines.push(rptShortDate(e.date) + ' ' + (VISIT_SUMMARY_MARK[e.kind] || '·') + ' ' + e.text + vsParen(e.detail));
     });
     lines.push(muneaT('visit.legend', '● 本人說的　▲ 在家量的　✕ 用藥紀錄'));
     if (summary.timelineOmitted > 0) {
@@ -2443,12 +2522,12 @@ function visitSummaryAsText(summary) {
   }
   if (summary && summary.vitals && summary.vitals.length) {
     lines.push('', '【' + muneaT('visit.vitalsTitle', '在家量的') + '】');
-    summary.vitals.forEach(v => lines.push(v));
+    summary.vitals.map(vsVitalRow).forEach(v => lines.push(v.label + (v.value ? vsColon() + v.value : '') + (v.detail ? ' · ' + v.detail : '')));
     if (summary.baselineNote) lines.push(summary.baselineNote);
   }
   if (summary && summary.medication && summary.medication.length) {
     lines.push('', '【' + muneaT('visit.medTitle', '藥實際吃了沒') + '】');
-    summary.medication.forEach(m => lines.push(m.name + '：'
+    summary.medication.forEach(m => lines.push(m.name + vsColon()
       + muneaT('visit.medCounts', '排 {scheduled} 次 · 吃了 {taken} 次', { scheduled: m.scheduled, taken: m.taken })
       + (m.missed ? '　' + muneaT('visit.medMissed', '其中 {n} 次沒吃', { n: m.missed }) : '')));
   }
@@ -2561,11 +2640,10 @@ function visitSummaryAsHTML(summary) {
     rows.push('<div class="cols">');
     if (hasVitals) {
       rows.push('<section>' + sec(muneaT('visit.vitalsTitle', '在家量的')) + '<table class="kv">');
-      summary.vitals.forEach(v => {
-        // 「血壓 128/82 · 量了 14 天」→ 拆成項目／數值兩欄
-        const cut = String(v).indexOf(' ');
-        rows.push('<tr><th>' + rptEsc(cut > 0 ? v.slice(0, cut) : v) + '</th>'
-          + '<td>' + rptEsc(cut > 0 ? v.slice(cut + 1) : '') + '</td></tr>');
+      summary.vitals.map(vsVitalRow).forEach(v => {
+        rows.push(v.value
+          ? '<tr><th>' + rptEsc(v.label) + '</th><td>' + rptEsc(v.value) + (v.detail ? '<span class="det">' + rptEsc(v.detail) + '</span>' : '') + '</td></tr>'
+          : '<tr><td colspan="2" style="text-align:left">' + rptEsc(v.label) + '</td></tr>');
       });
       rows.push('</table>');
       if (summary.baselineNote) rows.push('<p class="note">' + rptEsc(summary.baselineNote) + '</p>');
@@ -2655,7 +2733,7 @@ function visitSummaryAsHTML(summary) {
     + '.logo-zh{font-family:"Noto Sans TC","PingFang TC",sans-serif;font-size:.78em;'
     +   'font-weight:700;letter-spacing:.04em;margin-left:.41em}'
     + '.title{display:flex;align-items:baseline;justify-content:space-between;gap:12pt}'
-    + 'h1{font-family:"Songti TC","Noto Serif TC",Georgia,serif;font-size:18pt;font-weight:700;'
+    + 'h1{font-size:18pt;font-weight:700;'
     +   'margin:0;line-height:1.2}'
     // 姓名比期間顯眼（它是身分不是註記），但比標題小——標題仍是文件主角。
     // margin-right:auto 把期間推到最右，姓名留在標題旁邊。
@@ -10896,9 +10974,9 @@ function init() {
   }
   function cwPersonContext() {
     const name = cwActivePersonName();
-    if (!name) return { personId: null, label: circleSelfMember().name };
+    if (!name) return { personId: null, self: true, label: circleSelfMember().name };
     const member = loadCircle().find(m => m.name === name);
-    if (!member || member.self || !member.personId) return { personId: null, label: name };
+    if (!member || member.self || !member.personId) return { personId: null, self: !!(member && member.self), label: name };
     return { personId: member.personId, label: name };
   }
   function cwWeekdayShort(dateISO) {
@@ -10968,8 +11046,9 @@ function init() {
       parts.push('<p class="vs-empty">' + rptEsc(muneaT('careWeek.anomaliesEmpty', '這週沒有要特別留意的。')) + '</p>');
     } else {
       anomalies.forEach(a => {
-        parts.push('<div class="vs-line"><span class="q">' + rptEsc(a.fact || '')
-          + (a.suggestion ? '<em>' + rptEsc(a.suggestion) + '</em>' : '') + '</span></div>');
+        const said = localizeCareAnomaly(a);
+        parts.push('<div class="vs-line"><span class="q">' + rptEsc(said.fact || '')
+          + (said.suggestion ? '<em>' + rptEsc(said.suggestion) + '</em>' : '') + '</span></div>');
       });
     }
     parts.push(partialLine('safety'));
@@ -10983,20 +11062,20 @@ function init() {
     const ctx = cwPersonContext();
     modal.classList.add('show');
     const sub = $('#cwSubtitle'), body = $('#cwBody');
-    if (sub) sub.textContent = muneaT('careWeek.subtitleLoading', '正在整理{name}這週的狀況…', { name: ctx.label });
+    if (sub) sub.textContent = ctx.self ? '' : muneaT('careWeek.subtitleLoading', '正在整理{name}這週的狀況…', { name: ctx.label });   // 看自己時不寫名字（日文會變成「私さん」）
     if (body) body.innerHTML = '<div class="vs-pend">'
       + '<i class="vs-dot"></i>' + rptEsc(muneaT('careWeek.loading', '整理中…')) + '</div>';
     try { trackProductEvent('care_week_opened', { hasPersonId: !!ctx.personId }); } catch (e) {}
     const data = await brainPost('/care-week', ctx.personId ? { days: 7, personId: ctx.personId } : { days: 7 });
     if (!data || !data.ok || !data.week) {
-      if (sub) sub.textContent = ctx.label;
+      if (sub) sub.textContent = ctx.self ? '' : ctx.label;
       if (body) body.innerHTML = '<p class="vs-empty">' + rptEsc(muneaT('careWeek.loadFailed', '這次沒讀到，待會再開一次看看。')) + '</p>';
       return;
     }
     const week = data.week;
     const name = week.displayName || ctx.label;
-    if (sub) sub.textContent = muneaT('careWeek.subtitlePeriod', '{name}｜{from} – {to}',
-      { name, from: rptShortDate(week.period.start), to: rptShortDate(week.period.end) });
+    const from = rptShortDate(week.period.start), to = rptShortDate(week.period.end);
+    if (sub) sub.textContent = ctx.self ? from + ' – ' + to : muneaT('careWeek.subtitlePeriod', '{name}｜{from} – {to}', { name, from, to });
     if (body) body.innerHTML = cwSectionsHTML(data);
   }
   function closeCareWeekModal() {

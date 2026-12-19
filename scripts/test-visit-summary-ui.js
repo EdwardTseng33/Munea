@@ -329,6 +329,7 @@ expect(app.includes('sharePdf'), '⑧ 沒有走原生外掛的 PDF＋系統分�
 expect(!/jspdf|html2canvas|pdfmake/i.test(app), '⑧ 引入了外部 PDF 套件——違反零支出與零新依賴');
 // window.print() 在 iOS WKWebView 完全無效，App 內絕不能走那條
 expect(!exportBlock.includes('window.print()'), '⑧ App 內又走了 window.print()——在 WKWebView 按了沒反應');
+expect(!/Songti|Noto Serif|Georgia/.test(app), '⑧ 標題一律黑體（Edward 2026-11-20），PDF 也不用襯線字');
 ok('⑧ 匯出一鍵到系統分享、零套件、無多餘問答');
 
 /* ⑨ 後端契約對得上 */
@@ -336,5 +337,35 @@ expect(app.includes("brainPost('/visit-summary'"), '⑨ 前端沒有呼叫 /visi
 expect(server.includes('self.path == "/visit-summary"'), '⑨ 後端沒有這條路由');
 expect(app.includes("'/visit-summary': 15000"), '⑨ 沒給摘要足夠的等待時間（要撈三路資料）');
 ok('⑨ 前後端契約對得上');
+
+/* ⑩ 主機組的句子是中文：英文、日文、西文介面要用純數字重新組句，中文介面一個字都不動（2026-12-20） */
+{
+  const vm = require('vm');
+  const grab = name => { const hit = new RegExp('^function ' + name + '\\([\\s\\S]*?\\n\\}', 'm').exec(app) || new RegExp('^function ' + name + '\\(.*\\}$', 'm').exec(app); expect(hit, '⑩ 找不到 ' + name); return hit[0]; };
+  const code = ['usesServerWording', 'vsFieldLabel', 'vsFieldValue', 'vsParen', 'vsColon', 'vsVitalRow', 'localizeCareAnomaly', 'localizeVisitSummary', 'rptShortDate'].map(grab).join('\n');
+  const summary = { from: '2026-12-08', to: '2026-12-21', baselineDays: 14, baselineNote: '「平常」＝他自己最近 14 天的數字，不做任何醫學比對',
+    timeline: [{ date: '2026-12-18', kind: 'vital', field: 'bp', value: '154/93', usual: '131/80', text: '血壓 154/93', detail: '平常 131/80' },
+      { date: '2026-12-17', kind: 'vital', field: 'sleepHours', value: '3.5', usual: '6.8', text: '睡眠 3.5 小時', detail: '平常 6.8 小時' },
+      { date: '2026-12-21', kind: 'med', name: 'Amlodipine', missed: 4, scheduled: 14, text: 'Amlodipine 這段期間漏吃 4 次', detail: '共排 14 次' },
+      { date: '2026-12-16', kind: 'symptom', text: 'My knee feels stiff' }],
+    vitals: ['血壓：最近一次量到 128/79'], vitalFacts: ['bp', 'hr', 'spo2', 'sleepHours', 'steps'].map((field, i) => ({ field, value: ['128/79', '71', '97', '6.8', '6200'][i], usual: ['131/80', '72', '', '6.8', '6000'][i], date: '2026-12-20' })) };
+  const anomalies = [{ code: 'lowMoodDays', count: 3, level: 2, dates: ['2026-12-18', '2026-12-19'] }, { code: 'lowMoodRecords', count: 3, level: 2, dates: ['2026-12-15', '2026-12-19'] }, { code: 'moodBelowUsual', recent: '2.1', days: 14, usual: '4.2', drop: '2.1' },
+    { code: 'noContact', last: '2026-12-15', days: 5, limit: 3 }, { code: 'noCallsAtAll', limit: 3 }, { code: 'urgentConcern', count: 2 }].map(factData => ({ fact: '中文原句', suggestion: '中文建議', factData }));
+  const serverWords = /平常|最近一次|量到|漏吃|共排|小時|心情連續|沒聯絡|中文原句|中文建議|他自己/;
+  for (const locale of ['zh-TW', 'en', 'ja', 'es']) {
+    const words = JSON.parse(fs.readFileSync(path.join(root, 'web/src/i18n', locale + '.json'), 'utf8'));
+    const box = { muneaLocale: () => locale, muneaListSeparator: () => ', ', vsLocalVitals: () => [{ label: 'LOCAL', value: '1', detail: '' }],
+      muneaT: (key, fallback, vars) => { expect(words[key], '⑩ ' + locale + ' 少了 ' + key); return words[key].replace(/\{(\w+)\}/g, (m, name) => { expect(vars && vars[name] !== undefined, '⑩ ' + key + ' 少帶 ' + name); return vars[name]; }); } };
+    vm.createContext(box); vm.runInContext(code + '\nthis.go = localizeVisitSummary; this.care = localizeCareAnomaly;', box);
+    const out = box.go(summary);
+    if (locale === 'zh-TW') { expect(out.timeline[0].text === '血壓 154/93' && out.timeline[0].detail === '平常 131/80', '⑩ 中文的發生的事要跟主機原句同一個意思'); expect(out.vitals[0].value === '128/79（12/20）' && out.vitals[0].detail === '平常 131/80', '⑩ 中文的在家量的要拆成名稱、數字、平常'); expect(box.go({ from: 'a', to: 'b', vitals: ['舊句子'] }).vitals[0] === '舊句子', '⑩ 中文的舊快照照原句'); expect(box.care(anomalies[0]).fact === '中文原句', '⑩ 中文介面的守護提醒不可以改'); continue; }
+    const said = [...out.timeline.flatMap(e => [e.text, e.detail || '']), ...out.vitals.flatMap(v => [v.label, v.value, v.detail]), out.baselineNote, ...anomalies.flatMap(a => [box.care(a).fact, box.care(a).suggestion])];
+    said.forEach(line => { expect(!serverWords.test(line), '⑩ ' + locale + ' 還看得到中文：' + line); if (locale !== 'ja') expect(!/[\u4e00-\u9fff]/.test(line), '⑩ ' + locale + ' 還有漢字：' + line); });
+    expect(out.vitals.length === 5 && out.timeline.length === 4 && out.timeline[3].text === 'My knee feels stiff', '⑩ 換語言不可以少列或改寫他自己說的話');
+    const old = box.go({ from: summary.from, to: summary.to, timeline: [], vitals: ['血壓：最近一次量到 128/79'], baselineNote: 'x' });
+    expect(old.vitals[0].label === 'LOCAL' && old.baselineNote === '', '⑩ 舊快照沒有純數字時要改用手機自己的量測');
+  }
+  ok('⑩ 就診摘要與週摘要的主機句子，英日西都用自己的語言');
+}
 
 console.log(`\n✅ 就診摘要 UI：${passed} 項契約全過`);
