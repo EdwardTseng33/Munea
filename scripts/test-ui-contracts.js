@@ -80,14 +80,108 @@ assert(css.includes('--coral-text: #AB6119;'),
   'The warm text orange must stay the AA-passing step, not drift back to a low-contrast tint');
 assert(contrastRatio('#AB6119', '#FFFFFF') >= 4.5,
   'Warm orange text must keep WCAG AA small-text contrast on white — our readers are seniors');
-assert(/\.task-time \{[^}]*color: var\(--coral-text\)/s.test(css) && /\.set-section \{ color: var\(--coral-text\); \}/.test(css),
-  'Task time labels and settings section kickers must use the pinned orange text step (Edward 2026-07-31 ruling)');
-// 「寧寧幫你留意」是區塊名、下面接待辦清單，染橘會跟卡片內容搶戲——同日拍板留深綠。
-assert(/\.care-head \{[^}]*color: var\(--teal-dd\)/s.test(css),
-  'The home care-carousel heading must stay on the mint deep tier, not the orange accent');
+// 2026-12-19 新設計（12/18 文字規範：整個 App 只有主要／次要兩個字色）：首頁任務時間改回次要字色。
+// 這條守的仍是同一件事——讀得清楚：只准用 --ink-2，不准自己挑顏色。設定頁 2026-12-20 換成新設計，跟著同一條。
+assert(/\.task-time \{[^}]*color: var\(--ink-2\)/s.test(css) && contrastRatio('#4F4B57', '#FFFFFF') >= 7
+  && /\.set-more \{[^}]*color: var\(--ink-2\)/s.test(css),
+  'Home task times and the settings group label use the secondary ink step (AAA on white)');
+// 家人的動態是卡片標題，跟其他卡片標題同一級、同一個主要字色；舊的「寧寧幫你留意」卡片已經退場。
+assert(/\.ff-h \{[^}]*color: var\(--ink-1\)/s.test(css) && !/\.care-(?:card|head|item)\b/.test(css) && !/care-(?:card|head)/.test(html),
+  'The family feed heading uses the primary ink; the retired care carousel must not come back');
 assert(!/\.(?:task-time|set-section|tier-tag|mem-badge|md-status|low-strip)[^{]*\{[^}]*color:\s*var\(--coral-d\)/s.test(css),
   'Status labels and badges must not use orange as a text color (Edward 2026-07-30 evening ruling)');
 assert(css.includes('--danger-d: #B0392D;'), 'Accessible danger color token must stay pinned');
+
+// ── 新設計語言守門（2026-12-19）：米白平塗、黑色主按鈕、不用陰影與漸層、新分頁列 ──
+// 上面那幾條品牌色的鎖值照舊（薄荷綠、Logo 橘的值沒變）；變的是「誰是主按鈕色」——
+// 主按鈕改黑，薄荷綠 --btn-green 只留給付費頁與買分鐘的主按鈕（2026-07-30 拍板的顏色與 19px 粗體先不動）。
+{
+  const cssNoComments = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  assert(css.includes('--ground: #F7F7F3;') && css.includes('--card: #FFFFFF;')
+    && css.includes('--ink-1: #17171A;') && css.includes('--ink-2: #4F4B57;'),
+    'New design base tokens must stay pinned: off-white ground, white card, near-black ink, grey secondary ink');
+  assert(css.includes('--tint-ning: #DDD5F5;') && css.includes('--tint-you: #F8E9A8;')
+    && css.includes('--tint-mute: #D5DCE5;') && css.includes('--tint-arch: #BADDD6;'),
+    'Meaning-carrying pastels must stay pinned: companion lavender, your-voice butter, mute grey, chat arch mint');
+  assert(css.includes('--r-card: 28px;') && css.includes('--sp-in: 12px; --sp-block: 20px; --sp-sec: 32px; --sp-pad: 24px;'),
+    'The new radius and the four-step spacing scale must stay pinned');
+  assert(contrastRatio('#17171A', '#FFFFFF') >= 7 && contrastRatio('#4F4B57', '#F7F7F3') >= 4.5
+    && contrastRatio('#4F4B57', '#DDD5F5') >= 4.5 && contrastRatio('#4F4B57', '#F8E9A8') >= 4.5,
+    'Both ink colours must stay readable (AA small text) on the ground and on the pastel tiles');
+  // 平塗：不用陰影
+  assert(css.includes('--shadow: none; --shadow-sm: none; --shadow-lg: none;'),
+    'The legacy shadow tokens must resolve to none — the new design is flat');
+  const blurredShadows = [];
+  cssNoComments.replace(/box-shadow:\s*([^;}]+)/g, (whole, value) => {
+    value.split(/,(?![^(]*\))/).forEach((layer) => {
+      const lengths = layer.replace(/rgba?\([^)]*\)|var\([^)]*\)|#[0-9a-fA-F]{3,8}|inset/g, ' ')
+        .trim().split(/\s+/).filter(token => /^-?[\d.]+(px)?$/.test(token));
+      // 第三個長度＝模糊半徑；純色的環（0 0 0 2px）與內框線不算陰影
+      if (lengths.length >= 3 && parseFloat(lengths[2]) !== 0) blurredShadows.push(whole.trim());
+    });
+    return whole;
+  });
+  assert(blurredShadows.length === 0,
+    `The App stylesheet must not paint blurred drop shadows (flat design): ${blurredShadows.slice(0, 3).join(' | ')}`);
+  // 平塗：不用漸層。只准留功能性的那幾個——擬真臉疊圖邊緣的淡出遮罩（那套只關不拆）、橫向捲動「右邊還有」的提示、
+  // 付費頁固定按鈕上方的淡出、滑桿「已填／未填」兩段色（硬切、不是漸變）。
+  const gradientRules = cssNoComments.split('}').filter(rule => /gradient\(/.test(rule)).map(rule => rule.trim().split('{')[0].trim());
+  const allowedGradient = /^\.fh-overlay$|hscroll-wrap::after|#subCta::before|input\[type=range\]|\.nps-slider/;
+  const strayGradients = gradientRules.filter(selector => !allowedGradient.test(selector));
+  assert(strayGradients.length === 0,
+    `Decorative gradients are not part of the new design: ${strayGradients.slice(0, 3).join(' | ')}`);
+  // 主按鈕＝黑；付費頁與買分鐘的主按鈕維持 7/30 拍板的薄荷綠與 19px 粗體
+  assert(css.includes('--btn-1-bg: var(--ink-1);'), 'The primary button fill must be the ink token');
+  assert(/\.video-btn, \.modal-btn, \.auth-primary \{[^}]*background: var\(--btn-1-bg\)/.test(css)
+    && /\.call-btn\.start \{ background-color: var\(--btn-1-bg\); \}/.test(css),
+    'Primary actions (start chat, modal confirm, sign in, start call) must use the black primary fill');
+  assert(/\.sub-cta \{[^}]*background: var\(--btn-green\)/.test(css)
+    && /#planModal \.sub-cta \{[^}]*font-weight: 700; font-size: 19px/.test(css)
+    && /#topUpModal \.tu-buy, #subPoints #tuBuyBtn2 \{[^}]*background: var\(--btn-green\);[^}]*font-weight: 700; font-size: 19px/.test(css),
+    'Paywall and top-up primary buttons keep the 2026-07-30 mint fill and 19px bold until that ruling is revisited');
+  // 一套字：Poppins 只留給商標
+  const displayUsers = cssNoComments.split('}').filter(rule => /font-family:\s*var\(--display\)/.test(rule))
+    .map(rule => rule.trim().split('{')[0].trim());
+  // 付費頁與買分鐘那幾塊（.ppk／.tu-／.sub-cta）這一批沒動，等付費頁那一批一起換
+  const allowedDisplay = /^\.brand$|^\.boot-word$|#planModal|#topUpModal|#subPoints|^\.ppk|^\.tu-|^\.sub-cta|^\.plan-confirm/;
+  assert(displayUsers.every(selector => allowedDisplay.test(selector)),
+    `Poppins (--display) is reserved for the wordmark; UI text uses --sans: ${displayUsers.filter(s => !allowedDisplay.test(s)).slice(0, 3).join(' | ')}`);
+  // 新分頁列：白色膠囊＋會滑的黑膠囊（滑到哪一格、那格的字就是白的）；聊聊不再是凸出圓鈕；
+  // 沒有腳本也看得到選中那格；尊重「減少動態」
+  assert(/<nav class="tab-bar" id="tabBar">\s*<span class="tab-pill" aria-hidden="true">/.test(html),
+    'The tab bar must carry the sliding pill layer as its first child, hidden from screen readers');
+  assert(!html.includes('class="navbg"') && !html.includes('center-fab') && !/class="tab-btn center"/.test(html),
+    'The cradle nav background and the raised centre chat button are retired');
+  const tabButtons = [...html.matchAll(/<button class="tab-btn[^"]*" data-view="(\w+)">(.*?)<\/button>/g)].map(m => [m[1], m[2]]);
+  assert(tabButtons.length === 5 && tabButtons.map(t => t[0]).join() === 'home,status,chat,family,settings',
+    'The tab bar must keep its five destinations');
+  // 黑膠囊裡那份白色的圖示與字，要跟底下五格一模一樣（同順序、同圖示、同文案鍵），位置才對得起來
+  const tabGhosts = [...html.matchAll(/<span class="tab-ghost[^"]*" data-view="(\w+)">(.*?)<\/span>\n/g)].map(m => [m[1], m[2]]);
+  assert(JSON.stringify(tabGhosts) === JSON.stringify(tabButtons),
+    'The white layer inside the pill must mirror the five tab buttons exactly (same order, icon and copy key)');
+  const pillRule = (css.match(/\n\.tab-pill \{[^}]*\}/) || [''])[0];
+  assert(/background: var\(--ink-1\);/.test(pillRule) && /color: #fff;/.test(pillRule) && /pointer-events: none;/.test(pillRule)
+    && /clip-path: inset\(8px calc\(100% - var\(--pill-x, 0px\) - var\(--pill-w, 0px\)\) 8px var\(--pill-x, 0px\) round 999px\);/.test(pillRule)
+    && /transition: clip-path /.test(pillRule),
+    'The pill is a black layer with white content, cut to the selected tab by clip-path, sliding by transition, and never eats taps');
+  assert(!/mix-blend-mode/.test(cssNoComments), 'The tab bar (and the rest of the App) must not rely on mix-blend-mode');
+  assert(/\.tab-btn, \.tab-ghost \{[^}]*flex: 1 1 auto;[^}]*flex-direction: column;/.test(css)
+    && /\.tab-btn\.active, \.tab-ghost\.active \{ flex: 0 0 auto; flex-direction: row;/.test(css)
+    && /\.tab-btn > span, \.tab-ghost > span \{ font-size: 16px;/.test(css),
+    'Buttons and their white mirror must share one set of layout rules');
+  assert(/\.tab-btn\.active \{ color: #fff; background: var\(--ink-1\); \}/.test(css)
+    && /\.tab-bar\.pill-on \.tab-btn\.active \{ background: transparent; color: var\(--ink-1\); \}/.test(css),
+    'Without the script the selected tab paints its own black fill; with the pill on, the pill carries it');
+  assert(/@media \(prefers-reduced-motion: reduce\) \{\s*\.tab-pill, \.tab-btn \{ transition: none; \}/.test(css),
+    'Reduced-motion users must get an instant tab switch');
+  assert(/pill\.querySelectorAll\('\.tab-ghost'\)\.forEach\(g => g\.classList\.toggle\('active', g\.dataset\.view === activeView\)\);/.test(app),
+    'The white mirror must follow whichever tab is selected');
+  assert(/function syncTabPill\(\) \{/.test(app)
+    && /b\.classList\.toggle\('active', b\.dataset\.view === id\)\);\s*syncTabPill\(\);/.test(app)
+    && /new ResizeObserver\(\(\) => syncTabPill\(\)\)/.test(app),
+    'The pill must be repositioned on every view switch and whenever the tab labels change width');
+  assert(/body:has\(#chat\.active\) \.tab-bar \{ display: none; \}/.test(css), 'The chat screen stays immersive: no tab bar');
+}
 assert(/class="modal-btn danger" id="dataDeleteBtn"/.test(html), 'Data deletion must use the danger style instead of the primary action style');
 assert(/\.modal-btn\.danger\[data-arm="1"\]\s*\{[^}]*background:\s*var\(--danger-d\);[^}]*color:\s*#fff;/s.test(css), 'Armed deletion must render as a solid danger action');
 assert(/b\.dataset\.arm = '1'/.test(app), 'Data deletion must retain the two-step armed confirmation behavior');
@@ -331,8 +425,8 @@ assert(app.includes("muneaLocale() === 'zh-TW'")
   && app.includes("sub.removeAttribute('data-i18n')")
   && app.includes("chip.removeAttribute('data-i18n')"),
   'Multilingual medicine names must not be truncated at the first word, and state-owned walking output must not be overwritten by static DOM localization');
-assert(app.includes('function muneaIsCleanDisplayText(raw)')
-  && /function muneaSafeDisplayText[\s\S]*?muneaIsCleanDisplayText\(s\)/.test(app),
+assert(app.includes('function muneaIsCleanDisplayText(raw, maxLength = 160)')
+  && /function muneaSafeDisplayText[\s\S]*?muneaIsCleanDisplayText\(s, maxLength\)/.test(app),
   'Stored user-visible names must accept safe multilingual text instead of applying the Chinese-only ASR guard');
 assert(app.includes("!/[\u005cp{L}\u005cp{N}]/u.test(meaningful)")
   && app.includes('https?:\\/\\/'),
@@ -371,26 +465,35 @@ assert(!familyActivitySection.includes('class="quest-card'), 'Family activities 
 assert(!html.includes('id="demoEventDate"') && !app.includes('fixDemoEventDate'), 'Retired demo activity dates must stay removed');
 assert(app.includes('function updateActEmpty()') && app.includes('empty.parentNode.insertBefore(card, empty.nextSibling)'), 'Real activity cards must render from the empty-state anchor');
 assert((app.match(/updateActEmpty\(\);/g) || []).length >= 4, 'Family activity empty state must update after render, delete, restore, and expiry');
-assert(/\.quest-empty\s*\{[^}]*border:[^}]*dashed/s.test(css), 'Family activity empty state must remain visibly styled');
+assert(/\.quest-empty[^{}]*\{[^}]*background: var\(--card\)/s.test(css), 'Family activity empty state must remain visibly styled (a white card like every other block)');
+// 家人頁（2026-12-20 新設計）：手指在柱圖上滑是看每一天，不能同時換成下一位家人；今天的不寫「今天」，舊的一定要寫是哪天的
+assert(/const onChart = e => [^\n]*closest\('\.st-bars'\)/.test(app) && /touchstart', e => \{ if \(onChart\(e\)\) return;/.test(app),
+  'Dragging on a family trend chart must not also switch to the next family member');
+assert(app.includes("rv.day !== '今天' ? ' · ' + muneaEscapeHtml(famDayLabel(rv))"),
+  'A family status that is not from today must say which day it is from');
 
 assert(!html.includes('id="authProviderText"'), 'Account card subtitle must stay removed');
-assert(css.includes('--fs-action-primary: 16px;'), 'Primary action typography token must stay at 16px');
+// 2026-12-19：樣式檔後面補值的 :root 併回最上面的正本（變數只准在一處定義）。這個變數實際生效的值
+// 從 2026-11-21「長輩看得清楚」那次起就是 19px（當時是後面那個 :root 把 16px 蓋掉），併回去之後正本直接寫 19px。
+assert(css.includes('--fs-action-primary: 19px;') && !css.includes('--fs-action-primary: 16px;'),
+  'Primary action typography token must be defined once, at the 19px set on 2026-11-21');
+assert((css.replace(/\/\*[\s\S]*?\*\//g, '').match(/:root\s*\{/g) || []).length === 1,
+  'Design tokens live in a single :root at the top of styles.css; do not reopen :root further down to patch values');
 assert(/\.auth-primary\s*\{[^}]*font-size:\s*var\(--fs-action-primary\)/s.test(css), 'Sign-in button must use the primary action typography token');
 assert(/class="ic auth-ava-placeholder"[^>]*>[\s\S]*?<circle cx="12" cy="7" r="4"\/>[\s\S]*?<path d="M6 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"\/>/.test(html), 'Guest avatar must use the latest centered account-person icon');
-assert(/\.auth-ava\.guest\s*\{[^}]*background:\s*var\(--mint\);[^}]*color:\s*var\(--teal-d\);/s.test(css), 'Guest avatar must keep visible mint contrast');
+assert(/\.auth-ava \{[^}]*background: var\(--tint-ning\);[^}]*color: var\(--ink-1\);/s.test(css), 'The account avatar must keep a dark icon on the lavender circle');
 assert(/\.auth-ava \.auth-ava-placeholder\s*\{[^}]*width:\s*26px;[^}]*height:\s*26px;[^}]*stroke-width:\s*2;/s.test(css), 'Guest avatar icon size and stroke must remain aligned');
 assert(/\.auth-ava-img\[hidden\]\s*\{\s*display:\s*none(?:\s*!important)?;\s*\}/s.test(css), 'Hidden account image must not displace the centered guest icon');
 assert((html.match(/id="memBadge"/g) || []).length === 1 && !html.includes('authDevBadge'), 'Account card must render exactly one plan or TEST badge');
 assert(app.includes('function authDisplayName(state)') && /name:\s*userMetadata\.name/.test(auth), 'Signed-in account card must receive and display the Google or Apple name');
 assert(/\.auth-title\s*\{[^}]*white-space:\s*normal;[^}]*overflow-wrap:\s*anywhere;/s.test(css), 'Long account names and translated guest labels must wrap instead of truncating');
-// 2026-07-31 #463 Edward「登出改次要鍵」：從薄荷填色改成白底細框，比原本更不搶眼——
-// 那正是次要鍵該有的樣子。所以守門改成守**意圖**而不是守某一版的顏色：
-// ①仍是 40px 的實體按鍵 ②不得使用主要動作的填色（不能長得像主要按鈕）③字要讀得清楚。
-assert(/\.auth-secondary\s*\{[^}]*height:\s*40px;[^}]*border:\s*1px solid var\(--line\);/s.test(css),
-  'Sign-out must stay a real 40px secondary button with a hairline border');
-assert(!/\.auth-secondary\s*\{[^}]*background:\s*var\(--btn-green\)/s.test(css),
+// 2026-07-31 #463 Edward「登出改次要鍵」：守的是意圖，不是某一版的顏色——
+// ①是一顆好按的實體按鍵（2026-12-20 新設計：48px、白底膠囊）②不得使用主要動作的填色 ③字要讀得清楚。
+assert(/\.set-signout \.auth-secondary \{[^}]*min-height: 48px;[^}]*background: var\(--card\);[^}]*color: var\(--ink-1\);/s.test(css),
+  'Sign-out must stay a real, easy-to-tap secondary button');
+assert(!/\.auth-secondary\s*\{[^}]*background:\s*var\(--btn-(?:green|1-bg)\)/s.test(css),
   'Sign-out must never take the primary action fill — it is a secondary action');
-assert(contrastRatio('#5A6963', '#FFFFFF') >= 4.5,
+assert(contrastRatio('#17171A', '#FFFFFF') >= 4.5,
   'Sign-out label must keep AA small-text contrast — our readers are seniors');
 /* 首頁那張卡要轉達「真的家人帶話」（Edward 2026-07-31）
  *
@@ -415,15 +518,20 @@ assert(/async function syncHomeFamilyRelay\(\)[\s\S]{0,1200}?finishFamilyRelayCl
   'Showing the relay must report delivery back to the cloud, otherwise it will be re-sent forever');
 assert(/function loadHomeRelay\(\)[\s\S]{0,600}?HOME_RELAY_TTL_MS[\s\S]{0,300}?munea\.lastChatAt/.test(app),
   'A shown relay must fade on its own: superseded by a chat, by a newer message, or by the next day');
-assert(/if \(!_relayOnButlerCard && _relayClean\) items\.push\(familyItem\)/.test(app),
-  '留意輪播不能重複講管家卡已經在轉達的那則傳話；動態牆是空的時候也不能推——'
-  + '它的備援文案是「家人說週末回去看你」那種示範句子，新使用者會以為真的有人這樣說');
-// 輪播那格也不准再猜（2026-07-31 收尾）：它只負責唸出動態牆最新的一則。
-// 用中文句型撈「哪一則是傳話」，換成英日西就整條認不出來——真傳話已經由上面那張卡直接拿了。
-assert(!/feed\.find\([^)]*要我提醒你/.test(app) && !/match\(\/\^\(\.\+\?\)要我提醒你/.test(app),
-  'The care carousel must not sniff the family feed for relays by matching Chinese sentence patterns');
-assert(/const feedTop = feed\.length \? feed\[0\] : null/.test(app),
-  'The care carousel should simply surface the newest family-feed entry');
+// 2026-12-19 新設計：首頁「幫你留意」輪播拿掉，家人帶話只在寧寧卡講一次、而且永遠是第一則；
+// 家人動態（含蘋果審核要求的移除／檢舉）搬到家人頁。動態牆是空的就整張收起來——不准編示範句子當真。
+const homeSlides = app.match(/function buildHomeSlides\([\s\S]*?\n\}/)?.[0] || '';
+const familyFeed = app.match(/function renderFamilyFeed\([\s\S]*?\n\}/)?.[0] || '';
+assert(/const slides = \[\];\s*const relayText = homeRelayText\(_muneaHomeRelay\);\s*if \(relayText\) slides\.push\(\{ kind: 'relay'/.test(homeSlides),
+  '家人帶話一定要排在寧寧卡第一則，其他提醒都讓路');
+assert(/HOME_SLIDE_MAX = 3;/.test(app) && /slides\.slice\(0, HOME_SLIDE_MAX\)/.test(homeSlides),
+  '寧寧卡最多三則，不能越疊越多');
+assert(!homeSlides.includes('loadFeed(') && !homeSlides.includes('demoRelay') && !familyFeed.includes('demoRelay'),
+  '寧寧卡不能拿家人動態猜傳話，也不能拿「家人說週末回去看你」那種示範句子當真');
+assert(/card\.hidden = !rows\.length/.test(familyFeed) && familyFeed.includes('data-remove=') && familyFeed.includes('data-report='),
+  '家人動態空的要收起來；有的時候每一則都要能移除與檢舉（蘋果審核要求）');
+assert(!/要我提醒你/.test(homeSlides + familyFeed),
+  'Neither the home card nor the family feed may sniff relays by matching Chinese sentence patterns');
 assert(/\.butler-card\.has-relay \.bc-msg-t \{[^}]*-webkit-line-clamp: 4/s.test(css)
   && /\.butler-card\.has-relay\.relay-open \.bc-msg-t \{[^}]*-webkit-line-clamp: unset/s.test(css),
   'Relay text must show up to four lines and stay fully readable via the show-all control');
@@ -432,12 +540,13 @@ assert(/\.butler-card\.has-relay \.bc-msg-t \{[^}]*-webkit-line-clamp: 4/s.test(
 // 送出提示不能再說「下次聊聊時轉達」——傳話現在一開 App 就看得到，那句話已經不是事實
 assert(!/下次聊聊/.test(zhCatalog['familyCircle.relayQueuedToast'] || ''),
   'The relay-sent confirmation must match the new behaviour: the message shows on home, not only during the next call');
-// 方案標籤跟著頭像走、右欄只留按鍵並垂直置中（同日）——右欄再塞回標籤就會重心偏頭重腳輕。
-assert(/<div class="auth-id">[\s\S]{0,400}?id="authAvatar"[\s\S]{0,600}?id="memBadge"[\s\S]{0,80}?<\/div>/.test(html),
-  'The plan badge must sit under the avatar inside .auth-id, not in the action column');
+// 方案標籤跟著方案名走（2026-12-20 新設計：帳號與方案同一張卡）；左邊已經寫方案名，所以只有開發測試帳號才亮出來。
+assert(/<div class="pc-head[^"]*">[\s\S]{0,120}?id="pcHeadTitle"[\s\S]{0,80}?id="memBadge"[^>]*>[^<]*<\/span><\/div>/.test(html)
+  && /\.pc-head \.mem-badge:not\(\.test\) \{ display: none; \}/.test(css),
+  'The plan badge sits next to the plan name and only shows for development test accounts');
 assert(/\.auth-actions\s*\{[^}]*justify-content:\s*center/s.test(css),
   'With only one button left, the account-card action column must stay vertically centered');
-assert(/\.mem-badge\.test\s*\{[^}]*background:\s*var\(--coral-soft\);[^}]*color:\s*var\(--ink\);/s.test(css), 'Development account must use the single TEST badge design (soft orange chip, ink text — orange is not a text color)');
+assert(/\.mem-badge \{[^}]*background: var\(--soft\);[^}]*color: var\(--ink-1\);/s.test(css), 'Plan and TEST badges share one quiet grey chip with ink text');
 
 /* 程式會依狀態改寫的文字，不可以同時掛 data-i18n（2026-08-01 同一天踩兩次）
  *
@@ -450,10 +559,11 @@ assert(/\.mem-badge\.test\s*\{[^}]*background:\s*var\(--coral-soft\);[^}]*color:
  *
  * 這類元素的翻譯要走程式裡的 t()／muneaUiT()，切語言時靠 munea:locale-ready 重畫。 */
 [
-  ['moodLabel', '情緒卡的心情名稱（decorate 依他今天記的心情算）'],
-  ['moodNote', '情緒卡的陪伴語（跟著心情換）'],
-  ['moodPeriodLabel', '情緒卡的「今天／寧寧從聊天感覺到的」'],
-  ['moodChip', '情緒卡右上角的狀態籤'],
+  ['bcSlides', '首頁寧寧卡的內容（家人帶話／心情回話／看診／用藥，依現況算）'],
+  ['taskProgress', '首頁「今天的計畫」做完幾件'],
+  ['greetBig', '首頁問候（時段＋他的稱呼）'],
+  ['stConnectMsg', '狀態頁連線卡（沒連／連了讀不到／只讀到一部分，三種說法）'],
+  ['medSub', '狀態頁用藥卡的下一次要吃什麼'],
   ['cnHealthHelp', '蘋果健康的說明（依連線狀態四選一）'],
 ].forEach(([id, why]) => assert(
   new RegExp(`id="${id}"(?![^>]*data-i18n)`).test(html),
@@ -590,8 +700,8 @@ companionCards.forEach(([, ava, typeKey, typeFallback, traitKey, traitFallback])
   });
 });
 assert(
-  html.includes('<small id="settingsTemplateLabel" data-i18n="companion.nening.label">' + zhCatalog['companion.nening.label'] + '</small>'),
-  '設定頁角色說明的預設字必須跟文案表一致、且綁定同一個文案 key（不然沒載到翻譯時又會兩邊不一樣）',
+  html.includes('<span class="tl-s" data-i18n="home.companionRole">' + zhCatalog['home.companionRole'] + '</span>'),
+  '設定頁「寧寧」那一格的第二行要跟首頁同一句（AI 健康管家），預設字也要跟文案表一致',
 );
 
 // 健康數據誠實層：蘋果不會告訴 App 讀取被拒絕，所以「有沒有資料」只能看真的讀到什麼，
@@ -600,7 +710,9 @@ const healthSource = fs.readFileSync('web/src/health.js', 'utf8');
 const mmdev = html.match(/window\.MMDEV = function\(\)\{[\s\S]*?\n\};/)?.[0] || '';
 assert(mmdev, 'Status page must keep the health honesty layer (MMDEV)');
 assert(/metricStates/.test(mmdev) && /metricStates/.test(healthSource), 'Health honesty layer must render from per-metric read results');
-assert(/hide\('bpChip'\)/.test(mmdev) && /hide\('hrChip'\)/.test(mmdev), 'Blood-pressure and heart-rate chips must be hidden when the metric was not read');
+assert(/var KEYS = \['bp','hr','spo2','sleep','steps'\];/.test(mmdev) && /if\(st\[k\] === 'ok'\) return;[\s\S]*?window\.MMJUDGE\(k\+'Chip',''\)/.test(mmdev),
+  'Every health chip (blood pressure, heart rate, SpO2) must be cleared when that metric was not read');
+assert(/window\.MMJUDGE = function\(id,txt,warn\)\{[^\n]*el\.hidden=!txt;/.test(html), 'A health chip without a judgement must be hidden');
 assert(!/^\s*var has = !!localStorage\.getItem\('munea\.devicesOn'\);[\s\S]*?if\(has\)\{[^}]*forEach\(show\)/m.test(mmdev), 'Health chips must not be shown just because the connect button was tapped');
 assert(/hasAnyValue/.test(healthSource) && /r\.empty/.test(app), 'Connecting Apple Health with nothing readable must be reported honestly, not promised as syncing');
 assert(!/predicate: nil/.test(fs.readFileSync('ios/App/App/HealthPlugin.swift', 'utf8')), 'Latest vitals must be time-bounded so stale readings are not shown as today');
@@ -848,10 +960,13 @@ assert(askReviewBody.indexOf('reviewAlreadyAsked()') !== -1, 'The timing gate mu
 // 剛下載的使用者不能看到任何示範資料（Edward 2026-08-02 送審前抓到）。
 // 以前「一個活動都沒有」時，首頁會硬塞一張「家人發起的走路活動，還差 5000 步就達標」——
 // 新使用者根本還沒有家人，第一次打開就看到一件沒發生的事。
-assert(/\} else if \(false\) \{[\s\S]{0,400}?gap: 5000/.test(app),
+// 2026-12-19 起首頁不放活動卡（活動在家人頁），那張示範卡連同輪播一起拿掉了：守它不准回來。
+assert(!/gap: 5000/.test(app) && !/home\.care\.(?:walk|activity)/.test(homeSlides),
   '沒有活動時不能塞那張寫死的示範走路卡（新使用者會以為真的有家人發起了活動）');
-assert(/if \(!items\.length\) \{[\s\S]{0,400}?home\.care\.emptyTitle/.test(app),
-  '留意輪播沒東西時要誠實說沒有，不能整格空白、更不能編一則填版面');
+assert(/if \(!lastAt\) \{\s*slides\.push\(\{\s*kind: 'greeting'/.test(homeSlides) && /if \(lastAt\) \{[\s\S]*?kind: 'greeting'/.test(homeSlides),
+  '寧寧卡不管聊過沒聊過都要有一則問候墊底：沒有別的事要說時不能整格空白，更不能編一則填版面');
+assert(/empty\.hidden = items\.length > 0/.test(app) && /tp\.hidden = !items\.length/.test(app),
+  '今天沒有任務時要誠實說沒有，不能顯示 0／0');
 // 開獎是發起人的事（Edward 2026-08-01）。以前那顆「現在開獎」沒有任何身分檢查——
 // 任何家人打開卡片就能替全家結束抽獎，其他人連參加的機會都沒有。
 // 這裡守三件事：建活動有記發起人／開獎鍵有問是不是我／判斷用 ownerId 不是用名字。

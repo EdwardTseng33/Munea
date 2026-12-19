@@ -468,8 +468,7 @@ window.MuneaNotify = (function () {
     // 於是只有這一列的標題在外語版會折行（Edward 2026-08-01 連指兩次都還在）。
     row.innerHTML = settingsIcon()
       + '<span class="sr-main"><span>' + escapeHtml(t('notification.centerTitle', '通知中心'))
-      + '</span><small>' + escapeHtml(t('notification.centerSubtitle', '選擇這支手機要收到哪些提醒'))
-      + '</small></span><span class="sr-arrow"><b id="notificationCenterState"></b> ›</span>';
+      + '</span></span><span class="sr-arrow"><b id="notificationCenterState"></b> ›</span>';
     if (row.dataset.notificationBound !== '1') {
       row.dataset.notificationBound = '1';
       row.addEventListener('click', function () { void openNotificationSettings(); });
