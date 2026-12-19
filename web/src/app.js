@@ -8544,18 +8544,32 @@ function refreshMembershipFromServer() {
 }
 
 let _callTimerInt = null, _callSec = 0;
-let _lowWarned = false, _zeroSaid = false, _freeWarned = false;
+let _lowWarned = false, _zeroSaid = false, _freeWarned = false, _lastMinuteWarned = false;
 let _brainDegraded = false;
 function callBudgetTick() {
   if (window.MMPLAN && window.MMPLAN.isFree()) return;   // 免費用「單次時間試用」、不吃點數
   const left = ptsLeft() - Math.floor(_callSec / 60);
+  // 預告要讓每個人都看得到（2026-12-15）：原本只寫進字幕框，而字幕預設是關的——
+  // 付費的人等於完全沒預告就被切斷。改成一律用畫面上那條提示講（跟免費體驗剩 1 分鐘同一條、同一個樣子）。
+  // 2026-12-20 新的聊聊頁把字幕放在大字的位置：不再同時寫進字幕，免得同一句話在畫面上出現兩次。
+  const sayLow = (minutesLeft) => {
+    const minutes = new Intl.NumberFormat(muneaLocale()).format(minutesLeft);
+    const title = muneaT('credits.lowTitle', '點數快用完了，大概還能聊 {minutes} 分鐘', { minutes });
+    toast(title, 4200);
+  };
+  // 最後一分鐘：再講一次，並悄悄請她自然收尾——跟免費體驗同一個做法，不再講到一半被切。
+  if (!_lastMinuteWarned && left <= 1 && left > 0) {
+    _lastMinuteWarned = true; _lowWarned = true;
+    sayLow(left);
+    try {
+      if (LiveVoice && LiveVoice.on && LiveVoice.ws && LiveVoice.ws.readyState === 1) {
+        LiveVoice.ws.send(JSON.stringify({ type: 'text', text: '（系統悄悄話，請不要唸出這段、也不要提到系統或倒數：這通電話只剩大約一分鐘，請自然地把話題暖心收尾，溫柔說今天先聊到這。）' }));
+      }
+    } catch (e) {}
+  }
   if (!_lowWarned && left <= 15 && left > 0) {
     _lowWarned = true;
-    const minutes = new Intl.NumberFormat(muneaLocale()).format(left);
-    setCaption(
-      muneaT('credits.lowTitle', '點數快用完了，大概還能聊 {minutes} 分鐘', { minutes }),
-      muneaT('credits.lowBody', '用完聊天會先停，補點數就能繼續'),
-    );
+    sayLow(left);
   }
   if (!_zeroSaid && left <= 0) {
     _zeroSaid = true;
@@ -8647,7 +8661,7 @@ function startCallTimer() {
   }, 1000);
 }
 function stopCallTimer() {
-  _lowWarned = false; _zeroSaid = false; _freeWarned = false; _brainDegraded = false; if (_callTimerInt) { clearInterval(_callTimerInt); _callTimerInt = null; } const el = $('#callTimer'); if (el) el.textContent = '0:00'; }
+  _lowWarned = false; _zeroSaid = false; _freeWarned = false; _lastMinuteWarned = false; _brainDegraded = false; if (_callTimerInt) { clearInterval(_callTimerInt); _callTimerInt = null; } const el = $('#callTimer'); if (el) el.textContent = '0:00'; }
 // 字幕（逐字稿）預設「關」——依產品規劃，聊聊像視訊通話、只留必要狀態；字幕是給重聽長輩的可選輔助。
 let captionsOn = false;
 try { captionsOn = localStorage.getItem('munea.captions') === '1'; } catch (e) {}
@@ -13148,7 +13162,7 @@ function init() {
       ? '<div class="qc-prize"><span class="qp-ico"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="8" r="6"/><path d="M15.5 12.9 17 22l-5-3-5 3 1.5-9.1"/></svg></span><div class="qp-txt">' + act.rewards.map((r, i2) => r ? muneaT('activity.prizeRankItem', '第 {rank} 名 {prize}', { rank: i2 + 1, prize: muneaEscapeHtml(r) }) : '').filter(Boolean).join(muneaListSeparator()) + '<small>' + muneaT('activity.prizeGiver', '獎品提供：{owner}', { owner: muneaEscapeHtml(act.owner || muneaT('common.you', '你')) }) + '</small></div></div>'
       : '';
     if (act._rankHtml) {
-      card.innerHTML = '<div class="qc-kicker"><svg class="ic" viewBox="0 0 24 24"><path d="M8 21h8M12 17v4M17 5H7v5a5 5 0 0 0 10 0V5z"/><path d="M17 6h3a1 1 0 0 1 1 1c0 2-1.5 3.5-3.5 3.8M7 6H4a1 1 0 0 0-1 1c0 2 1.5 3.5 3.5 3.8"/></svg>' + muneaT('activity.rankKicker', '機智問答 · 排名出來了') + '<span class="qc-days">' + muneaT('activity.questionsChip', '{count} 題', { count: act.q || 5 }) + '</span></div>' + act._rankHtml + rwLine;
+      card.innerHTML = '<div class="qc-kicker"><svg class="ic" viewBox="0 0 24 24"><path d="M8 21h8M12 17v4M17 5H7v5a5 5 0 0 0 10 0V5z"/><path d="M17 6h3a1 1 0 0 1 1 1c0 2-1.5 3.5-3.5 3.8M7 6H4a1 1 0 0 0-1 1c0 2 1.5 3.5 3.5 3.8"/></svg>' + muneaT('activity.rankKicker', '機智問答 · 排名出來了') + '<span class="qc-days">' + muneaT('activity.questionsChip', '{count} 題', { count: Number(act.q) || 5 }) + '</span></div>' + act._rankHtml + rwLine;
       delete act._rankHtml;
     } else {
       card.innerHTML = '<div class="qc-kicker"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>' +
@@ -13156,7 +13170,7 @@ function init() {
         '<span class="qc-days">' + muneaEscapeHtml(chip) + '</span></div>' +
         (goal ? '<div class="qc-goal">' + muneaEscapeHtml(goal) + '</div>' : '') +
         (act._stateTag ? '<div class="qc-state ' + act._stateTag.cls + '">' + muneaEscapeHtml(act._stateTag.text) + '</div>' : '') +
-        (act._pct != null ? '<div class="qc-bar" aria-hidden="true"><i style="width:' + act._pct + '%"></i></div>' : '') +
+        (act._pct != null ? '<div class="qc-bar" aria-hidden="true"><i style="width:' + Math.max(0, Math.min(100, Number(act._pct) || 0)) + '%"></i></div>' : '') +
         (note ? '<div class="qc-num">' + muneaEscapeHtml(note) + '</div>' : '') + rwLine;
       delete act._stateTag;
       delete act._pct;

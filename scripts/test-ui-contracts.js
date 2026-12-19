@@ -1078,6 +1078,7 @@ require('./test-android-back-key.js');
 require('./test-i18n-deferred-buckets.js');
 require('./test-purchase-flow-localizations.js');
 require('./test-purchase-flow-view-model.js');
+require('./test-paid-low-minutes-notice.js');
 require('./test-app-screen-localizations.js');
 require('./test-app-binding-runtime.js');
 require('./test-bundle-no-app-key.js');
