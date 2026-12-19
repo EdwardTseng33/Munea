@@ -1081,6 +1081,7 @@ require('./test-app-screen-localizations.js');
 require('./test-app-binding-runtime.js');
 require('./test-bundle-no-app-key.js');
 require('./test-topics-sheet-skip.js');
+require('./test-notification-open-closes-subpages.js');
 require('./test-app-i18n-binding-manifest.js');
 require('./test-app-surface-manifest.js');
 require('./test-app-hardening.js');
