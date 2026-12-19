@@ -1,6 +1,6 @@
 # 沐寧 Munea · 雙 AI 協作看板
 
-### 2026-12-19 蘇菲｜🧪 兩支測試檔靜靜少跑 10 題：收尾段搬到檔案最後＋上線前測試多一條防再犯（Draft PR · 分支 `claude/unruffled-morse-4e9d0b` · call-path risk 無：只動測試檔與檢查小工具）
+### 2026-12-19 蘇菲｜🧪 兩支測試檔靜靜少跑 10 題：收尾段搬到檔案最後＋上線前測試多一條防再犯（Draft PR #843 · 分支 `claude/unruffled-morse-4e9d0b` · call-path risk 無：只動測試檔與檢查小工具）
 
 - **為什麼**：`npm run test:launch` 是用 `python 檔名` 一支一支跑。`engine/test_enterprise_seats.py` 與 `engine/test_worker_clock_patrol.py` 的 `if __name__ == "__main__": unittest.main()` 寫在檔案中間，跑到那裡就開始測、測完就結束，後面的類別（`CrossModuleInvoicePaidConsistencyTests`、`BillingSettingsTests`、`BrainKnowsTheGatewayTests`）從來沒被跑到。整組跑（`python -m unittest`）41 題、單檔跑只有 23＋8＝31 題。少跑的 10 題目前都是過的。
 - **改法**：兩個檔把那一段搬到最後、上面加一行註解說明要留在最後；其他一個字沒動、換行格式不變。`scripts/test-launch-covers-ui-contracts.js`（本來就在 test:launch 裡，所以不用動 `package.json`）多一段：掃 `engine/` 與 `scripts/` 底下所有 `test_*.py`，最後一個 `__main__` 段後面還有 `class …(…TestCase…)` 或 `def test_` 就亮紅燈並列出檔名行號。
