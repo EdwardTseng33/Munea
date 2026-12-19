@@ -493,6 +493,10 @@ assert((css.replace(/\/\*[\s\S]*?\*\//g, '').match(/:root\s*\{/g) || []).length 
 // 2026-12-20：清舊樣式時「本週摘要」的基底樣式一起被清掉，畫面上露出瀏覽器原始的灰框按鈕，自動檢查都沒抓到。
 assert(css.includes(':where(button) { border: none; background: none;'),
   'Keep the zero-specificity button base so a button without its own styles never shows the raw browser look');
+// 2026-12-20：iPhone 算「剛好包住內容」的寬度時，不看 flex 的基準寬，只看 width。圓點沒寫 width，
+// 標籤就少算 8px，「你還沒開始走」明明放得下卻斷成兩行；電腦瀏覽器看不出來，只能靠這條擋。
+assert(!/flex: 0 0 \d+px; height:/.test(css),
+  'A fixed-size dot or badge must set width as well as flex-basis (WebKit ignores flex-basis when sizing fit-content parents)');
 assert(/\.auth-primary\s*\{[^}]*font-size:\s*var\(--fs-action-primary\)/s.test(css), 'Sign-in button must use the primary action typography token');
 assert(/class="ic auth-ava-placeholder"[^>]*>[\s\S]*?<circle cx="12" cy="7" r="4"\/>[\s\S]*?<path d="M6 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"\/>/.test(html), 'Guest avatar must use the latest centered account-person icon');
 assert(/\.auth-ava \{[^}]*background: var\(--tint-ning\);[^}]*color: var\(--ink-1\);/s.test(css), 'The account avatar must keep a dark icon on the lavender circle');

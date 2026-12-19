@@ -554,7 +554,7 @@ button,
 .rank-row { display: flex; align-items: center; gap: var(--sp-in); min-height: 52px; font-size: var(--t4); line-height: var(--t4-lh); color: var(--ink-1); }
 .rank-row + .rank-row { border-top: 1px solid var(--line); }
 .rank-row b { flex: 1; min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
-.rank-no { flex: 0 0 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-weight: 500; background: var(--soft); color: var(--ink-1); }
+.rank-no { flex: 0 0 30px; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-weight: 500; background: var(--soft); color: var(--ink-1); }
 .rank-no.n1 { background: var(--mood-0); }
 .rank-av { display: none; }   /* 名字已經寫在旁邊，不再重複一個字 */
 .rank-score { color: var(--ink-2); }
@@ -724,6 +724,7 @@ body:not(.debug) .ai-dev-panel { display: none !important; }
 .modal h2:not(.set-section) { margin: 0 0 4px; padding-right: 56px; font-size: var(--t2); line-height: var(--t2-lh); font-weight: 700; text-wrap: balance; }
 .modal-sub { margin: 0 0 var(--sp-block); font-size: var(--t4); line-height: var(--t4-lh); color: var(--ink-2); text-wrap: balance; }
 .modal-sub:empty { display: none; }
+.cname { white-space: nowrap; }   /* 她的名字不拆成兩行 */
 .modal h2:not(.set-section):not(:has(+ .modal-sub)) { margin-bottom: 16px; }   /* 沒有說明字的小視窗：標題別貼著下面的卡 */
 /* 圓形白底的小按鈕：關閉、返回、右上角動作 */
 .auth-close, .nav-back, .nav-act, .sub-x, .tu-x, .rc-nav { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: none; border-radius: 50%; background: var(--card); font-size: var(--t2); line-height: 1; color: var(--ink-1); cursor: pointer; }
@@ -923,7 +924,7 @@ html:not(:lang(zh)) .med-chips.fit-row, html[data-font-scale="xl"] .med-chips.fi
 .vs-pend .ic { flex: 0 0 20px; width: 20px; height: 20px; }
 .vs-legend { display: flex; flex-wrap: wrap; gap: 0 16px; }
 .vs-legend span { white-space: nowrap; }
-.vs-dot { flex: 0 0 8px; height: 8px; border-radius: 50%; background: var(--ink-1); animation: vsPulse 1.4s ease-in-out infinite; }
+.vs-dot { flex: 0 0 8px; width: 8px; height: 8px; border-radius: 50%; background: var(--ink-1); animation: vsPulse 1.4s ease-in-out infinite; }
 @keyframes vsPulse { 0%, 100% { opacity: .3; } 50% { opacity: 1; } }
 .mood-mini { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
 .mm-day { display: grid; justify-items: center; gap: 6px; color: var(--ink-2); }
@@ -1082,12 +1083,12 @@ html:not(:lang(zh)) .med-chips.fit-row, html[data-font-scale="xl"] .med-chips.fi
 .st-ic.hr { background: var(--tint-heart); }
 .st-ic.ox { background: var(--tint-you); }
 .sf-step { align-items: flex-start; }
-.sf-step b { flex: 0 0 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; background: var(--soft); font-weight: 500; }
+.sf-step b { flex: 0 0 24px; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; background: var(--soft); font-weight: 500; }
 
 /* ── 同意書、版本更新 ── */
 .consent-points { display: grid; gap: 16px; margin: 0; padding: var(--sp-block); list-style: none; border-radius: var(--r-card); background: var(--card); }
 .consent-points li { display: flex; gap: var(--sp-in); }
-.cp-dot { flex: 0 0 8px; height: 8px; margin-top: 8px; border-radius: 50%; background: var(--ink-1); }
+.cp-dot { flex: 0 0 8px; width: 8px; height: 8px; margin-top: 8px; border-radius: 50%; background: var(--ink-1); }
 .consent-points b { display: block; font-weight: 700; text-wrap: pretty; }
 .consent-points small { display: block; margin-top: 2px; font-size: var(--t4); line-height: var(--t4-lh); color: var(--ink-2); text-wrap: pretty; }
 .consent-note { margin: var(--sp-block) 0; color: var(--ink-2); text-wrap: pretty; }
@@ -1557,7 +1558,7 @@ html[data-font-scale="xl"] .prize-row .pz-name { flex: 1 1 100%; }
 .st-sub { margin-top: 4px; font-size: var(--t4); line-height: var(--t4-lh); color: var(--ink-2); }
 /* 判斷的標籤：一個點加一個詞。要他留意的（偏高、偏低、注意）點是紅的、字是粗一階的黑 */
 .st-judge { display: flex; align-items: center; gap: 8px; margin-top: 4px; font-size: var(--t4); line-height: var(--t4-lh); font-weight: 400; color: var(--ink-2); }
-.st-judge::before { content: ""; flex: 0 0 8px; height: 8px; border-radius: 50%; background: #6DB58C; }
+.st-judge::before { content: ""; flex: 0 0 8px; width: 8px; height: 8px; border-radius: 50%; background: #6DB58C; }
 .st-judge.warn { font-weight: 500; color: var(--ink-1); }
 .st-judge.warn::before { background: #E5584A; }
 .st-go { position: absolute; top: 16px; right: 16px; width: 46px; height: 46px; display: grid; place-items: center; border: none; border-radius: 50%; background: var(--card); color: var(--ink-1); cursor: pointer; }
@@ -1684,7 +1685,7 @@ html[data-font-scale="xl"] .st-chart .st-n b { font-size: var(--t1); }
 .quest-card .qc-days { flex: 0 0 auto; margin-left: auto; padding: 4px var(--sp-in); border-radius: var(--r-pill); background: var(--soft); color: var(--ink-1); white-space: nowrap; }
 .quest-card .qc-goal { margin-top: 8px; font-size: var(--t3); line-height: var(--t3-lh); font-weight: 700; color: var(--ink-1); overflow-wrap: anywhere; }
 .qc-state { display: flex; align-items: center; gap: 8px; width: fit-content; max-width: 100%; margin-top: var(--sp-in); padding: 4px var(--sp-in); border-radius: var(--r-pill); background: var(--soft); color: var(--ink-1); }
-.qc-state::before { content: ""; flex: 0 0 8px; height: 8px; border-radius: 50%; background: var(--ink-1); }
+.qc-state::before { content: ""; flex: 0 0 8px; width: 8px; height: 8px; border-radius: 50%; background: var(--ink-1); }
 .qc-state.got::before { background: #6DB58C; }
 .qc-state:is(.miss, .over)::before { background: #A9A6B0; }
 .qc-bar { height: 10px; margin-top: var(--sp-in); border-radius: var(--r-pill); background: var(--soft); overflow: hidden; }
@@ -1717,7 +1718,7 @@ html[data-font-scale="xl"] .st-chart .st-n b { font-size: var(--t1); }
 .hr-mood small { display: block; font-size: inherit; }
 .hr-name { margin-top: auto; padding-top: var(--sp-in); font-size: var(--t3); line-height: var(--t3-lh); font-weight: 500; overflow-wrap: anywhere; }
 .hr-status { display: flex; align-items: flex-start; gap: 8px; margin-top: 2px; font-size: var(--t4); line-height: var(--t4-lh); color: var(--ink-2); }
-.hr-status::before { content: ""; flex: 0 0 8px; height: 8px; margin-top: 8px; border-radius: 50%; background: #A9A6B0; }
+.hr-status::before { content: ""; flex: 0 0 8px; width: 8px; height: 8px; margin-top: 8px; border-radius: 50%; background: #A9A6B0; }
 .hr-status.ok::before { background: #4FA374; }
 .hr-status.watch::before { background: #E5584A; }
 .hr-status.watch { font-weight: 500; color: var(--ink-1); }
