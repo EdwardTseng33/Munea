@@ -62,6 +62,8 @@ const RAW_FORMS = [
   ["'<b>' + act.title + '</b>'", '揪一攤的標題'],
   ["'</b>' + (act.place ? ' · ' + act.place : '')", '揪一攤的地點'],
   ["'<br>' + act.dateLabel : ''", '揪一攤的日期'],
+  ["'<b>' + act.dateLabel + '</b>'", '揪一攤的日期（新寫法）'],
+  ["'<span>' + act.place + '</span>'", '揪一攤的地點（新寫法）'],
   [".map(actDisplayName).join(", '名單直接接成一句'],
   ["{due}結算。', { due: act.dueLabel ||", '一起運動的截止標籤'],
   ["'<span class=\"qc-days\">' + chip + '</span>'", '活動卡片的標籤'],
@@ -100,7 +102,9 @@ const ESCAPED_FORMS = [
   '{ day: muneaEscapeHtml(famDayLabel(rv)) }',
   "' · ' + muneaEscapeHtml(famDayLabel(rv))",   // 家人方塊的「· 昨天」
   "muneaEscapeHtml(state.email).replace('@', '<wbr>@')",   // 設定頁的信箱
-  "<b>' + muneaEscapeHtml(act.title) + '</b>'",
+  "<b>' + muneaEscapeHtml(act.dateLabel) + '</b>'",   // 揪一攤的日期（2026-12-20 起詳情卡只寫日期和地點，標題在上面寫過了）
+  "<span>' + muneaEscapeHtml(act.place) + '</span>'",   // 揪一攤的地點
+  "<div class=\"ad-title\">' + muneaEscapeHtml(title) + '</div>'",   // 活動詳情的標題
   "muneaEscapeHtml(chip) + '</span></div>'",
   "data-o=\"' + muneaEscapeHtml(o) + '\"",
   "data-id=\"' + muneaEscapeHtml(v.id) + '\"",

@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self' capacitor:; script-src 'self' capacitor: 'sha256-8mLbqHU5nYmtG/tfpVzFGN63uQcM6wC24FzcBMVviAY=' 'sha256-5n8Y1Q8BMnHWvxquNM719ncr+vSsRAgb6gguNvxSsy0=' 'sha256-TkWcHgPSi1wkH0/p7GyryJybD/hus295ubTdsAaCsow=' 'sha256-RWOCNzp1+1jRQgloW28YID2m83tnSzJp42js2hCVsiU=' 'sha256-p5wk1sCPjRg1173vbS37QVyIgBzUtoSxtpSyG0Ff3es=' 'sha256-GwInfspmZSYUM+Ye1CewSNOp9ZQtEzP44xQwiPZQwYA='; style-src 'self' capacitor: 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' capacitor: data: https://fonts.gstatic.com; img-src 'self' capacitor: data: blob: https:; media-src 'self' capacitor: data: blob: https:; connect-src 'self' capacitor: data: blob: https://*.run.app wss://*.run.app https://*.supabase.co wss://*.supabase.co https://api.open-meteo.com https://geocoding-api.open-meteo.com https://*.glows.ai:* wss://*.glows.ai:* https://*.proxy.runpod.net wss://*.proxy.runpod.net https://*.modal.run wss://*.modal.run http://127.0.0.1:* ws://127.0.0.1:* http://localhost:* ws://localhost:*; worker-src 'self' capacitor: blob:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' capacitor:; script-src 'self' capacitor: 'sha256-8mLbqHU5nYmtG/tfpVzFGN63uQcM6wC24FzcBMVviAY=' 'sha256-UChQErcTRHvMr7/xYP5tNXxLig33tXXLniiv2UsXaaI=' 'sha256-ON4nI9/KrzAYMqLWHRvn5gozTrWCGFU4DEl64mctLtY=' 'sha256-RWOCNzp1+1jRQgloW28YID2m83tnSzJp42js2hCVsiU=' 'sha256-p5wk1sCPjRg1173vbS37QVyIgBzUtoSxtpSyG0Ff3es=' 'sha256-GwInfspmZSYUM+Ye1CewSNOp9ZQtEzP44xQwiPZQwYA='; style-src 'self' capacitor: 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' capacitor: data: https://fonts.gstatic.com; img-src 'self' capacitor: data: blob: https:; media-src 'self' capacitor: data: blob: https:; connect-src 'self' capacitor: data: blob: https://*.run.app wss://*.run.app https://*.supabase.co wss://*.supabase.co https://api.open-meteo.com https://geocoding-api.open-meteo.com https://*.glows.ai:* wss://*.glows.ai:* https://*.proxy.runpod.net wss://*.proxy.runpod.net https://*.modal.run wss://*.modal.run http://127.0.0.1:* ws://127.0.0.1:* http://localhost:* ws://localhost:*; worker-src 'self' capacitor: blob:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'" />
   <!-- 手機端本機資料加密儲存（資安檢測 4.1.2.3.6）：一定要是整頁第一支程式，才接得住後面每一次 localStorage 讀寫 -->
   <script src="src/secure-store.js?v=20261216-vault1"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
@@ -346,7 +346,7 @@ setTimeout(function () {
           </article>
         </div>
 
-        <div class="react-row" id="reactRow">
+        <div class="react-row" id="reactRow" hidden>
           <button class="react-btn" data-react="送上愛心"><span class="re-ic coral"><svg class="ic" viewBox="0 0 24 24"><path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7Z"/></svg></span><span data-i18n="interaction.heart">愛心</span></button>
           <button class="react-btn" data-react="畫了張塗鴉"><span class="re-ic"><svg class="ic" viewBox="0 0 24 24"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="M2 2l7.586 7.586"/><circle cx="11" cy="11" r="2"/></svg></span><span data-i18n="interaction.doodle">塗鴉</span></button>
           <button class="react-btn" data-react="留了語音"><span class="re-ic"><svg class="ic" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></svg></span><span data-i18n="interaction.voice">語音</span></button>
@@ -582,8 +582,7 @@ setTimeout(function () {
   <!-- ===== 連接裝置（狀態頁引導串接三方裝置）===== -->
   <section class="screen" id="connect">
     <div class="pad">
-      <button class="cn-back" id="connectBack"><svg class="ic" viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg><span data-i18n="tab.status">狀態</span></button>
-      <div class="page-head"><h1 class="page-title" data-i18n="connect.title">連接裝置</h1></div>
+      <div class="cn-head"><button class="pt-nav" id="connectBack" type="button" aria-label="返回" data-i18n-aria-label="accessibility.back"><svg class="ic" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button><h1 data-i18n="connect.title">連接裝置</h1></div>
 
       <div class="cn-intro">
         <svg class="ic" viewBox="0 0 24 24"><path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7Z"/></svg>
@@ -620,7 +619,7 @@ setTimeout(function () {
   <div class="modal-mask" id="quizModal">
     <div class="modal">
       <div class="modal-grab"></div>
-      <button class="auth-close" id="quizCloseX" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close" style="position:absolute;right:16px;top:16px"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      <button class="auth-close" id="quizCloseX" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       <h2 data-i18n="activity.quiz">機智問答</h2>
       <p class="modal-sub" id="quizProgress" data-i18n="activity.quizProgressInitial" data-i18n-live>第 1 題／共 5 題</p>
       <div class="quiz-q" id="quizQ">—</div>
@@ -631,7 +630,7 @@ setTimeout(function () {
   <div class="modal-mask" id="chalModal">
     <div class="modal">
       <div class="modal-grab"></div>
-      <button class="auth-close mx-close" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close" style="position:absolute;right:16px;top:16px"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      <button class="auth-close mx-close" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       <h2 data-i18n="activity.startTitle">發起活動</h2>
       <p class="modal-sub" data-i18n="legacyUi.activitySubtitle">找一件事，全家一起做做看。</p>
       <div class="field-label" data-i18n="activity.type">活動類型</div>
@@ -727,7 +726,7 @@ setTimeout(function () {
   <div class="modal-mask" id="actDetailModal">
     <div class="modal">
       <div class="modal-grab"></div>
-      <button class="auth-close mx-close" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close" style="position:absolute;right:16px;top:16px"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      <button class="auth-close mx-close" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       <div id="actDetailBody"></div>
     </div>
   </div>
@@ -736,7 +735,7 @@ setTimeout(function () {
   <div class="modal-mask" id="feedbackModal">
     <div class="modal">
       <div class="modal-grab"></div>
-      <button class="auth-close mx-close" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close" style="position:absolute;right:16px;top:16px"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      <button class="auth-close mx-close" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       <h2 data-i18n="settings.feedback">給開發者的建議</h2>
       <p class="modal-sub" data-i18n="legacyUi.feedbackSubtitle">你的每一句話我們都會看。挑一種，說給我們聽。</p>
       <div class="topic-chips fb-types" id="fbTypes">
@@ -766,11 +765,11 @@ setTimeout(function () {
       </div>
       <div class="field-label" id="fbTextLabel" data-i18n="legacyUi.feedbackDetailLabel" data-i18n-live>想說的話（越具體我們修得越快）</div>
       <textarea class="chal-input" id="fbText" rows="4" maxlength="1000" placeholder="例：聊聊講到一半沒聲音了／希望可以幫我記血糖" data-i18n-placeholder="feedback.placeholder" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
-      <div class="field-label" id="fbPhotoLabel" style="margin-top:14px"><span data-i18n="feedback.photoLabel">附上圖片（選填）</span><span style="font-weight:400;color:var(--muted)" data-i18n="legacyUi.feedbackPhotoHint">　說不清楚時，拍個畫面給我們看</span></div>
+      <div class="field-label" id="fbPhotoLabel"><span data-i18n="feedback.photoLabel">附上圖片（選填）</span><span data-i18n="legacyUi.feedbackPhotoHint">　說不清楚時，拍個畫面給我們看</span></div>
       <input type="file" id="fbPhotoInput" accept="image/*" style="display:none">
       <div id="fbPhotoWrap">
-        <button type="button" class="fb-photo-add" id="fbPhotoAdd"><svg class="ic" viewBox="0 0 24 24" style="width:20px;height:20px"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="11" r="2"/><path d="M3 17l5-4 4 3 3-2 6 5"/></svg><span data-i18n="feedback.choosePhoto">選一張圖片</span></button>
-        <div id="fbPhotoPreview" style="display:none;position:relative;margin-top:10px"><img id="fbPhotoImg" alt="附圖預覽" data-i18n-alt="feedback.photoPreviewAlt" style="max-width:100%;max-height:180px;border-radius:12px;border:1px solid var(--line)"><button type="button" id="fbPhotoRemove" aria-label="移除圖片" data-i18n-aria-label="accessibility.removeImage" style="position:absolute;top:8px;right:8px;width:30px;height:30px;border-radius:50%;border:none;background:rgba(0,0,0,.55);color:#fff;font-size:16px;cursor:pointer">✕</button></div>
+        <button type="button" class="fb-photo-add" id="fbPhotoAdd"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="11" r="2"/><path d="M3 17l5-4 4 3 3-2 6 5"/></svg><span data-i18n="feedback.choosePhoto">選一張圖片</span></button>
+        <div class="fb-photo-preview" id="fbPhotoPreview" style="display:none"><img id="fbPhotoImg" alt="附圖預覽" data-i18n-alt="feedback.photoPreviewAlt"><button type="button" id="fbPhotoRemove" aria-label="移除圖片" data-i18n-aria-label="accessibility.removeImage"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
       </div>
       <button class="modal-btn" id="fbSend" data-i18n="feedback.submit">送出回饋</button>
     </div>
@@ -779,7 +778,7 @@ setTimeout(function () {
   <div class="modal-mask" id="interestsModal">
     <div class="modal">
       <div class="modal-grab"></div>
-      <button class="auth-close mx-close" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close" style="position:absolute;right:16px;top:16px"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      <button class="auth-close mx-close" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       <h2 data-i18n="settings.interests">想聊的話題</h2>
       <p class="modal-sub" id="interestsPickHint"></p>
       <div class="topic-chips" id="interestPicks"></div>
@@ -791,7 +790,7 @@ setTimeout(function () {
   <div class="modal-mask" id="safetyModal">
     <div class="modal">
       <div class="modal-grab"></div>
-      <button class="auth-close mx-close" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close" style="position:absolute;right:16px;top:16px"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      <button class="auth-close mx-close" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       <h2 data-i18n="legacyUi.safetyTitle">安全通知</h2>
       <p class="modal-sub" data-i18n="legacyUi.safetyDescription">當你開啟沐寧並同步到超出留意範圍的健康數據時，事件會保留在通知中心。這不是即時或醫療用的量測。</p>
       <div class="field-label" data-i18n="legacyUi.safetyContacts">誰來當緊急聯絡人（最多 3 位）</div>
@@ -814,9 +813,9 @@ setTimeout(function () {
   <div class="modal-mask" id="companionSheet">
     <div class="modal">
       <div class="modal-grab"></div>
-      <button class="auth-close" id="companionCloseBtn" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close" style="position:absolute;right:16px;top:16px"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      <button class="auth-close" id="companionCloseBtn" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       <h2 data-i18n="companion.modalTitle">陪伴角色</h2>
-      <p class="modal-sub"><span data-i18n="companion.pickIntro">名字由你決定，個性、外觀和聲音不會變。</span><br><b style="color:var(--teal-dd)" data-i18n="legacyUi.companionMemory">換名字不會忘記你們聊過的事</b><span data-i18n="companion.memoryTail">，記憶一直都在。</span></p>
+      <p class="modal-sub"><span data-i18n="companion.pickIntro">名字由你決定，個性、外觀和聲音不會變。</span><br><b data-i18n="legacyUi.companionMemory">換名字不會忘記你們聊過的事</b><span data-i18n="companion.memoryTail">，記憶一直都在。</span></p>
       <label class="companion-name-label" for="companionNameInput" data-i18n="companion.nameLabel">幫角色取名稱</label>
       <input class="companion-name-input" id="companionNameInput" value="寧寧" data-i18n-value="companion.nening.name" maxlength="12" autocomplete="off" placeholder="例：寧寧、小美、阿香" data-i18n-placeholder="companion.namePlaceholder" />
       <!-- 2026-10-28：沐沐回歸，選角清單重新打開（寧寧／沐沐）。 -->
@@ -862,11 +861,11 @@ setTimeout(function () {
       <h2 data-i18n="font.title">字體與顯示</h2>
       <p class="modal-sub" data-i18n="font.subtitle">選一個看得舒服的大小，全 App 一起變。</p>
       <div class="font-opts">
-        <button class="font-opt" data-f="std"><b style="font-size:16px" data-i18n="font.standard">標準</b><span data-i18n="font.standardBody">目前手機常用大小</span></button>
-        <button class="font-opt" data-f="lg"><b style="font-size:18px" data-i18n="font.large">大</b><span data-i18n="font.largeBody">看得更輕鬆</span></button>
-        <button class="font-opt" data-f="xl"><b style="font-size:20px" data-i18n="font.extraLarge">特大</b><span data-i18n="font.extraLargeBody">給眼睛最大的照顧</span></button>
+        <button class="font-opt" data-f="std"><b data-i18n="font.standard">標準</b><span data-i18n="font.standardBody">目前手機常用大小</span></button>
+        <button class="font-opt" data-f="lg"><b data-i18n="font.large">大</b><span data-i18n="font.largeBody">看得更輕鬆</span></button>
+        <button class="font-opt" data-f="xl"><b data-i18n="font.extraLarge">特大</b><span data-i18n="font.extraLargeBody">給眼睛最大的照顧</span></button>
       </div>
-      <button class="auth-close" id="fontClose" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close" style="position:absolute;right:16px;top:16px"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      <button class="auth-close" id="fontClose" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
     </div>
   </div>
 
@@ -878,19 +877,19 @@ setTimeout(function () {
   <div class="modal-mask" id="dataModal">
     <div class="modal">
       <div class="modal-grab"></div>
-      <button class="auth-close" id="dataClose" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close" style="position:absolute;right:16px;top:16px"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      <button class="auth-close" id="dataClose" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       <h2 data-i18n="data.title">我的資料</h2>
       <p class="modal-sub" data-i18n="data.description">對話摘要、提醒與紀錄都是你的：登入後可以立即建立只屬於你的 JSON 資料副本，或永久刪除帳號與雲端資料。若有 Apple 訂閱，刪除帳號不會自動取消續訂，請先到「訂閱與點數」管理。</p>
       <button class="modal-btn" id="dataExportBtn" data-i18n="report.exportButton">匯出一份給我</button>
-      <button class="modal-btn danger" id="dataDeleteBtn" style="margin-top:10px" data-i18n="data.delete" data-i18n-live>刪除我的資料</button>
-      <p class="modal-sub" style="margin-top:12px" data-i18n="data.policyHint">詳細規則在「隱私權政策」頁（設定裡可開）。</p>
+      <button class="modal-btn danger" id="dataDeleteBtn" data-i18n="data.delete" data-i18n-live>刪除我的資料</button>
+      <p class="modal-sub data-hint" data-i18n="data.policyHint">詳細規則在「隱私權政策」頁（設定裡可開）。</p>
     </div>
   </div>
 
   <div class="modal-mask" id="profileModal">
     <div class="modal">
       <div class="modal-grab"></div>
-      <button class="auth-close" id="profileClose" type="button" aria-label="關閉個人資料" data-i18n-aria-label="profile.close" style="position:absolute;right:16px;top:16px"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      <button class="auth-close" id="profileClose" type="button" aria-label="關閉個人資料" data-i18n-aria-label="profile.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       <h2 data-i18n="profile.title">個人資料</h2>
       <p class="pf-first-run-banner" id="pfFirstRunBanner" hidden></p>
       <div class="pf-form">
@@ -915,23 +914,23 @@ setTimeout(function () {
           <span class="pf-hint" id="pfLocationHint"></span></div>
       </div>
       <p class="pf-first-run-disclosure" id="pfFirstRunDisclosure" hidden data-i18n="profile.firstRunDisclosure">你填的稱呼、出生年月、所在縣市會安全同步到雲端（主機在國外），換手機登入也找得到；隨時能在這裡修改或清空。照片只留在這支手機、不會上傳。</p>
-      <button class="modal-btn" id="pfSaveBtn" style="margin-top:14px" data-i18n="profile.saveButton">存好</button>
-      <button class="modal-btn quiet" id="pfSkipBtn" type="button" style="margin-top:8px" hidden data-i18n="profile.skip">先跳過</button>
+      <button class="modal-btn" id="pfSaveBtn" data-i18n="profile.saveButton">存好</button>
+      <button class="modal-btn quiet" id="pfSkipBtn" type="button" hidden data-i18n="profile.skip">先跳過</button>
     </div>
   </div>
 
   <div class="modal-mask" id="famCircleModal">
     <div class="modal">
       <div class="modal-grab"></div>
-      <button class="auth-close" id="famCircleClose" type="button" aria-label="關閉全家健康圈" data-i18n-aria-label="familyCircle.close" style="position:absolute;right:16px;top:16px"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      <button class="auth-close" id="famCircleClose" type="button" aria-label="關閉全家健康圈" data-i18n-aria-label="familyCircle.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       <h2 data-i18n="settings.careCircle">全家健康圈</h2>
       <div class="fc-top">
-        <span class="fc-recip-av init-ava" style="background:var(--teal);color:#fff"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:22px;height:22px"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg></span>
+        <span class="fc-recip-av"><svg class="ic" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg></span>
         <div class="fc-recip-info"><b data-i18n="legacyUi.familyTogether">全家一起</b><span data-i18n="legacyUi.familyTogetherBody">互相看著彼此的狀態</span></div>
         <span class="fc-count" id="fcCount">—</span>
       </div>
       <div class="rl-wrap" id="fcRoster"></div>
-      <button class="modal-btn" id="fcInviteBtn" style="margin-top:14px" data-i18n="legacyUi.familyInvite" data-i18n-live>邀請家人加入</button>
+      <button class="modal-btn" id="fcInviteBtn" data-i18n="legacyUi.familyInvite" data-i18n-live>邀請家人加入</button>
       <button class="fc-link" id="fcJoinBtn" type="button" data-i18n="legacyUi.familyJoin">我有邀請碼 · 加入別人的健康圈</button>
       <button class="fc-leave" id="fcLeaveBtn" type="button" data-i18n="legacyUi.familyLeave" data-i18n-live>退出這個健康圈</button>
       <p class="fc-privacy" data-i18n="legacyUi.familyPrivacy">互相看得到狀態與關懷摘要；對話內容不會給任何人看。</p>
@@ -945,7 +944,7 @@ setTimeout(function () {
   <div class="modal-mask" id="careWeekModal">
     <div class="modal">
       <div class="modal-grab"></div>
-      <button class="auth-close" id="careWeekClose" type="button" aria-label="關閉本週摘要" data-i18n-aria-label="careWeek.close" style="position:absolute;right:16px;top:16px"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      <button class="auth-close" id="careWeekClose" type="button" aria-label="關閉本週摘要" data-i18n-aria-label="careWeek.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       <h2 data-i18n="careWeek.title">本週摘要</h2>
       <p class="modal-sub" id="cwSubtitle"></p>
       <div id="cwBody"></div>
@@ -955,7 +954,7 @@ setTimeout(function () {
   <div class="modal-mask" id="inviteFamModal">
     <div class="modal">
       <div class="modal-grab"></div>
-      <button class="auth-close" id="inviteCloseX" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close" style="position:absolute;right:16px;top:16px"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      <button class="auth-close" id="inviteCloseX" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       <h2 data-i18n="legacyUi.inviteTitle">邀請家人</h2>
       <p class="modal-sub" data-i18n="legacyUi.inviteDescription">家人加入後，互相看得到狀態、關懷摘要與家人動態；聊天內容永遠不會公開。把你的專屬邀請碼傳給家人，他在沐寧的「家人 → 加入全家健康圈」輸入，你們就連上了。</p>
       <div class="inv-code" id="invCode">MUNEA-····</div>
@@ -970,11 +969,11 @@ setTimeout(function () {
   <div class="modal-mask" id="joinCircleModal">
     <div class="modal">
       <div class="modal-grab"></div>
-      <button class="auth-close" id="joinCircleClose" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close" style="position:absolute;right:16px;top:16px"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      <button class="auth-close" id="joinCircleClose" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       <h2 data-i18n="legacyUi.joinTitle">加入全家健康圈</h2>
       <p class="modal-sub" data-i18n="legacyUi.joinDescription">把家人給你的邀請碼打在這裡，對上就直接進圈——之後你們的動態、關懷摘要都會互相看得到。</p>
       <input class="chal-input jc-code" id="joinCodeInput" placeholder="例：MUNEA-2847" data-i18n-placeholder="join.codePlaceholder" maxlength="16" autocomplete="off" />
-      <button class="modal-btn" id="joinCircleBtn" style="margin-top:14px" data-i18n="legacyUi.joinTitle" data-i18n-live>加入全家健康圈</button>
+      <button class="modal-btn" id="joinCircleBtn" data-i18n="legacyUi.joinTitle" data-i18n-live>加入全家健康圈</button>
     </div>
   </div>
 
@@ -984,7 +983,7 @@ setTimeout(function () {
   <div class="modal-mask" id="seatCodeModal">
     <div class="modal">
       <div class="modal-grab"></div>
-      <button class="auth-close" id="seatCodeClose" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close" style="position:absolute;right:16px;top:16px"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      <button class="auth-close" id="seatCodeClose" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       <h2 class="sc-title" data-i18n="seatCode.title">輸入機構開通碼</h2>
       <p class="modal-sub" data-i18n="seatCode.body">機構給你的 8 個數字，輸入後就能用機構提供的方案。</p>
       <input class="chal-input jc-code sc-code" id="seatCodeInput" type="text" inputmode="numeric" autocomplete="off" maxlength="24" placeholder="例：1234-5678" data-i18n-placeholder="seatCode.placeholder" aria-label="開通碼" data-i18n-aria-label="seatCode.inputLabel" />
@@ -1101,7 +1100,7 @@ setTimeout(function () {
           <button class="tu-card" data-p="600" type="button"><b>600 minutes</b><span class="tu-price">—</span></button>
           <button class="tu-card" data-p="1000" type="button"><b>1,000 minutes</b><span class="tu-price">—</span></button>
         </div>
-        <button class="sub-cta" id="tuBuyBtn2" type="button" style="margin-top:14px">Buy 300 minutes</button>
+        <button class="sub-cta" id="tuBuyBtn2" type="button">Buy 300 minutes</button>
         <details class="sub-more">
           <summary><span data-i18n="subscription.minutesHelp">How minutes work and what happens when they run out</span><span class="sub-more-chev" aria-hidden="true">›</span></summary>
         <div class="credit-rules points-rules" aria-label="Minute rules" data-i18n-aria-label="subscription.topUpCreditRulesTitle">
@@ -1131,7 +1130,7 @@ setTimeout(function () {
   <div class="modal-mask" id="visitModal">
     <div class="modal">
       <div class="modal-grab"></div>
-      <button class="auth-close" id="visitClose" type="button" aria-label="關閉就診提醒" data-i18n-aria-label="appointment.close" style="position:absolute;right:16px;top:16px"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      <button class="auth-close" id="visitClose" type="button" aria-label="關閉就診提醒" data-i18n-aria-label="appointment.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       <h2 data-i18n="appointment.title">就診提醒</h2>
       <p class="modal-sub" data-i18n="legacyUi.appointmentSubtitle">記下就診時間，我會在當天提醒你、就診摘要也先準備好。可以記好幾筆。</p>
       <div class="visit-list" id="visitList"></div>
@@ -1167,10 +1166,10 @@ setTimeout(function () {
   <div class="modal-mask" id="historyModal">
     <div class="modal">
       <div class="modal-grab"></div>
-      <button class="auth-close" id="historyClose" type="button" aria-label="關閉紀錄" data-i18n-aria-label="history.close" style="position:absolute;right:16px;top:16px"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      <button class="auth-close" id="historyClose" type="button" aria-label="關閉紀錄" data-i18n-aria-label="history.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       <h2 data-i18n="history.title">過去紀錄</h2>
       <p class="modal-sub" id="retentionNotice"></p>
-      <div class="seg" id="histSeg" style="margin-bottom:14px">
+      <div class="seg" id="histSeg">
         <button class="seg-btn on" data-v="months" data-i18n="history.monthly">每月整理</button>
         <button class="seg-btn" data-v="range" data-i18n="history.dateRange">自選日期</button>
       </div>
@@ -1181,7 +1180,7 @@ setTimeout(function () {
         <button class="hist-row dim"><b data-i18n="demo.history.monthMar2026">2026 年 3 月</b><span data-i18n="demo.history.savedHint">已保存 · 點開看當月整理</span></button>
         <button class="hist-row dim"><b data-i18n="demo.history.monthFeb2026">2026 年 2 月</b><span data-i18n="demo.history.savedHint">已保存 · 點開看當月整理</span></button>
         <button class="hist-row dim"><b data-i18n="demo.history.monthJan2026">2026 年 1 月</b><span data-i18n="demo.history.savedHint">已保存 · 點開看當月整理</span></button>
-        <p class="modal-sub" style="margin-top:6px" data-i18n="demo.history.earlierHint">更早的（到 2025 年 8 月）也都在，往下會自動接著列。</p>
+        <p class="modal-sub" data-i18n="demo.history.earlierHint">更早的（到 2025 年 8 月）也都在，往下會自動接著列。</p>
       </div>
       <div id="histRange" style="display:none">
         <div class="rc-head">
@@ -1200,7 +1199,7 @@ setTimeout(function () {
   <div class="modal-mask" id="consentSheet">
     <div class="modal">
       <div class="modal-grab"></div>
-      <button class="auth-close mx-close" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close" style="position:absolute;right:16px;top:16px"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      <button class="auth-close mx-close" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       <div class="mr-say"><img class="mr-face" src="avatars/ningning-face.webp" alt="" /><span data-i18n="consent.title">開始聊之前，先跟你說一聲</span></div>
       <ul class="consent-points">
         <li><i class="cp-dot"></i><div><b data-i18n="consent.point1Title">你說的話會加密後送到國外的雲端處理</b><small data-i18n="consent.point1Body">全程加密傳輸，只用來聽懂你、記得你，你也能隨時查看——不外流、不販售、不做廣告</small></div></li>
@@ -1216,7 +1215,7 @@ setTimeout(function () {
   <!-- 資料使用同意（資安檢測 L3：4.1.2.1.1／4.1.2.1.2／4.1.2.3.1／4.1.2.3.2）。
        沿用上面聊聊說明卡的樣式；沒有把手、沒有關閉鍵——只能選同意或不同意。 -->
   <div class="modal-mask" id="dataConsentSheet">
-    <div class="modal" style="padding-top:20px">
+    <div class="modal">
       <div id="dataConsentAsk">
         <div class="mr-say"><img class="mr-face" src="avatars/ningning-face.webp" alt="" /><span data-i18n="consent.dataTitle">開始使用前，先跟你說清楚</span></div>
         <ul class="consent-points">
@@ -1242,7 +1241,7 @@ setTimeout(function () {
   <div class="modal-mask" id="versionSheet">
     <div class="modal">
       <div class="modal-grab"></div>
-      <button class="auth-close mx-close" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close" style="position:absolute;right:16px;top:16px"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      <button class="auth-close mx-close" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       <h2 data-i18n="version.title">版本更新</h2>
       <p class="modal-sub"><span data-i18n="app.shortName">沐寧</span> <span id="verCurrent">—</span><span id="verChannel"></span></p>
       <div id="changelogList" class="changelog"></div>
@@ -1252,16 +1251,16 @@ setTimeout(function () {
   <div class="modal-mask" id="medRemindModal">
     <div class="modal">
       <div class="modal-grab"></div>
-      <button class="auth-close mx-close" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close" style="position:absolute;right:16px;top:16px"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      <button class="auth-close mx-close" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       <div class="mr-say"><img class="mr-face" src="avatars/ningning-face.webp" alt="" /><span id="medDueSay"></span></div>
       <div class="med-pill-card">
         <div class="mpc-row">
-          <div class="mpc-photo"><svg class="ic" viewBox="0 0 24 24" style="width:28px;height:28px"><path d="M10.5 20.5 3.5 13.5a5 5 0 0 1 7-7l7 7a5 5 0 0 1-7 7z"/><path d="M8.5 8.5l7 7"/></svg></div>
+          <div class="mpc-photo"><svg class="ic" viewBox="0 0 24 24"><path d="M10.5 20.5 3.5 13.5a5 5 0 0 1 7-7l7 7a5 5 0 0 1-7 7z"/><path d="M8.5 8.5l7 7"/></svg></div>
           <div><div class="mpc-name" id="medDueName"></div><div class="mpc-desc" id="medDueDesc"></div></div>
         </div>
         <div class="mpc-streak" hidden><svg class="ic" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg></div>
       </div>
-      <div class="med-actions" style="margin-top:14px">
+      <div class="med-actions">
         <button class="taken" id="medTaken"><svg class="ic" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg><span data-i18n="medicationReminder.taken">我吃過了</span></button>
         <button class="snooze" id="medSnooze"><span data-i18n="medicationReminder.snoozeTenMinutes">等 10 分鐘</span><br><span data-i18n="medicationReminder.snoozeButton">再提醒</span></button>
       </div>
@@ -1305,7 +1304,7 @@ setTimeout(function () {
         <button class="mchip on" data-d="長期" data-i18n="medication.duration.longTerm">長期</button>
       </div>
       <button class="modal-btn" id="medAddBtn" data-i18n="medicationManager.add">加入提醒</button>
-      <button class="auth-close" id="medMgrClose" type="button" aria-label="關閉" data-i18n-aria-label="medicationManager.close" style="position:absolute;right:16px;top:16px"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      <button class="auth-close" id="medMgrClose" type="button" aria-label="關閉" data-i18n-aria-label="medicationManager.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
     </div>
   </div>
 
@@ -1313,13 +1312,9 @@ setTimeout(function () {
   <div class="modal-mask auth-sheet" id="authSheet" aria-hidden="true">
     <div class="modal auth-modal" role="dialog" aria-modal="true" aria-labelledby="authSheetTitle">
       <div class="modal-grab"></div>
-      <div class="auth-modal-head">
-        <div>
-          <h2 id="authSheetTitle" data-i18n="auth.sheetTitle">登入 Munea</h2>
-          <p class="modal-sub" data-i18n="auth.sheetSubtitle">同步陪伴角色、全家健康圈與訂閱權益</p>
-        </div>
-        <button class="auth-close" id="authCloseBtn" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
-      </div>
+      <button class="auth-close" id="authCloseBtn" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      <h2 id="authSheetTitle" data-i18n="auth.sheetTitle">登入 Munea</h2>
+      <p class="modal-sub" data-i18n="auth.sheetSubtitle">同步陪伴角色、全家健康圈與訂閱權益</p>
       <div class="auth-provider-list">
         <!-- Apple 官方商標（取自 Apple 官方 Sign in with Apple 元件、不可自繪——2026-07-22 送審 Guideline 4 退件後改）--><button class="auth-provider" id="authAppleBtn" type="button"><svg class="apple-mark" viewBox="20.5 16 15 19" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"><path fill="currentColor" fill-rule="nonzero" d="M28.2226562,20.3846154 C29.0546875,20.3846154 30.0976562,19.8048315 30.71875,19.0317864 C31.28125,18.3312142 31.6914062,17.352829 31.6914062,16.3744437 C31.6914062,16.2415766 31.6796875,16.1087095 31.65625,16 C30.7304687,16.0362365 29.6171875,16.640178 28.9492187,17.4494596 C28.421875,18.06548 27.9414062,19.0317864 27.9414062,20.0222505 C27.9414062,20.1671964 27.9648438,20.3121424 27.9765625,20.3604577 C28.0351562,20.3725366 28.1289062,20.3846154 28.2226562,20.3846154 Z M25.2929688,35 C26.4296875,35 26.9335938,34.214876 28.3515625,34.214876 C29.7929688,34.214876 30.109375,34.9758423 31.375,34.9758423 C32.6171875,34.9758423 33.4492188,33.792117 34.234375,32.6325493 C35.1132812,31.3038779 35.4765625,29.9993643 35.5,29.9389701 C35.4179688,29.9148125 33.0390625,28.9122695 33.0390625,26.0979021 C33.0390625,23.6579784 34.9140625,22.5588048 35.0195312,22.474253 C33.7773438,20.6382708 31.890625,20.5899555 31.375,20.5899555 C29.9804688,20.5899555 28.84375,21.4596313 28.1289062,21.4596313 C27.3554688,21.4596313 26.3359375,20.6382708 25.1289062,20.6382708 C22.8320312,20.6382708 20.5,22.5950413 20.5,26.2911634 C20.5,28.5861411 21.3671875,31.013986 22.4335938,32.5842339 C23.3476562,33.9129053 24.1445312,35 25.2929688,35 Z"/></svg><span data-i18n="auth.apple">使用 Apple 登入</span></button>
         <button class="auth-provider" id="authGoogleBtn" type="button"><svg class="ic" viewBox="0 0 24 24"><path d="M21.6 12.2c0-.7-.1-1.3-.2-1.9H12v3.6h5.4a4.6 4.6 0 0 1-2 3v2.5h3.2c1.9-1.7 3-4.3 3-7.2z"/><path d="M12 22c2.7 0 5-0.9 6.6-2.5l-3.2-2.5c-.9.6-2 .9-3.4.9-2.6 0-4.8-1.8-5.6-4.1H3.1v2.6A10 10 0 0 0 12 22z"/><path d="M6.4 13.8a6 6 0 0 1 0-3.6V7.6H3.1a10 10 0 0 0 0 8.8l3.3-2.6z"/><path d="M12 6.1c1.5 0 2.8.5 3.8 1.5l2.9-2.9A9.7 9.7 0 0 0 12 2 10 10 0 0 0 3.1 7.6l3.3 2.6C7.2 7.9 9.4 6.1 12 6.1z"/></svg><span data-i18n="auth.google">使用 Google 登入</span></button>
@@ -1417,14 +1412,11 @@ setTimeout(function () {
       var d=MSG(values)[feature]||{t:window.muneaUiT('paywall.fallbackTitle','升級解鎖更多'),m:window.muneaUiT('paywall.fallbackBody','升級方案就能使用這個功能。')};
       var old=document.getElementById('mm-upsell'); if(old) old.remove();
       var m=document.createElement('div'); m.id='mm-upsell';
-      m.style.cssText='position:fixed;inset:0;z-index:10050;display:flex;align-items:center;justify-content:center;background:rgba(30,26,22,.5);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)';
-      m.innerHTML='<div style="width:min(322px,84vw);background:#F4F0E8;border-radius:24px;padding:26px 22px 18px;text-align:center;box-shadow:0 24px 60px -14px rgba(0,0,0,.5)">'
-        +'<div style="width:54px;height:54px;border-radius:16px;margin:0 auto 16px;background:linear-gradient(135deg,#3AA8A0,#2E8A83);display:grid;place-items:center"><svg viewBox="0 0 24 24" width="27" height="27" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l2.4 7.4H22l-6 4.6 2.3 7.4L12 17l-6.3 4.4L8 14 2 9.4h7.6z"/></svg></div>'
-        +'<div style="font-family:var(--sans,\'Noto Sans TC\',sans-serif);font-weight:700;font-size:20px;color:#3A352E;margin-bottom:10px">'+d.t+'</div>'
-        +'<div style="font-size:14px;line-height:1.75;color:#5A6963;margin-bottom:20px">'+d.m+'</div>'
-        +'<button id="mm-upsell-go" style="width:100%;border:none;background:#3AA8A0;color:#fff;font-weight:700;font-size:15.5px;padding:14px;border-radius:14px;cursor:pointer;margin-bottom:6px">'+window.muneaUiT('paywall.seePlans','看看方案')+'</button>'
-        +'<button id="mm-upsell-no" style="width:100%;border:none;background:none;color:#8A9691;font-weight:600;font-size:14px;padding:9px;cursor:pointer">'+window.muneaUiT('paywall.notNow','先不用')+'</button>'
-        +'</div>';
+      m.className='pts-pop';
+      m.innerHTML='<div class="pts-card" role="dialog" aria-modal="true"><span class="pts-ico star"><svg class="ic" viewBox="0 0 24 24"><path d="M12 2l2.4 7.4H22l-6 4.6 2.3 7.4L12 17l-6.3 4.4L8 14 2 9.4h7.6z"/></svg></span>'
+        +'<h3>'+d.t+'</h3><p>'+d.m+'</p>'
+        +'<button class="modal-btn" type="button" id="mm-upsell-go">'+window.muneaUiT('paywall.seePlans','看看方案')+'</button>'
+        +'<button class="modal-btn quiet" type="button" id="mm-upsell-no">'+window.muneaUiT('paywall.notNow','先不用')+'</button></div>';
       document.body.appendChild(m);
       m.addEventListener('click',function(e){ if(e.target===m||e.target.id==='mm-upsell-no') m.remove(); });
       var go=document.getElementById('mm-upsell-go');
@@ -1593,7 +1585,7 @@ setTimeout(function () {
   // 選中的那張臉：加 .on（樣式把它放大一號）＋ aria-pressed；其他五張照舊。
   function markFaces(i){ [].slice.call(document.querySelectorAll('#moodFaces .moodface')).forEach(function(ff,j){ var on=(j===i); ff.classList.toggle('on',on); ff.setAttribute('aria-pressed',on?'true':'false'); }); }
   function registerSpit(){ var now=Date.now(); spitTimes.push(now); spitTimes=spitTimes.filter(function(t){return now-t<PWIN;}); if(spitTimes.length>=PN && now-lastPopup>PCOOL){ lastPopup=now; spitTimes=[]; showPopup(); } }
-  function showPopup(){ if(document.getElementById('mm-popup')) return; var m=document.createElement('div'); m.id='mm-popup'; m.style.cssText='position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;background:rgba(23,23,26,.42);animation:mmFade .2s ease'; m.innerHTML='<div style="width:min(300px,82vw);background:var(--card,#fff);border-radius:28px;padding:24px;text-align:center"><div style="font-weight:700;font-size:18px;line-height:26px;color:var(--ink-1,#17171A);margin-bottom:12px">'+window.muneaUiT('mood.limitTitle','我知道你現在心情很滿')+'</div><div style="font-size:16px;line-height:24px;color:var(--ink-2,#4F4B57);margin-bottom:20px">'+window.muneaUiT('mood.limitBody','記一顆就好——記太多反而看不出真正的你。想抒發的話，隨時跟我聊聊都可以。')+'</div><button id="mm-popok" style="width:100%;border:none;background:var(--ink-1,#17171A);color:#fff;font-weight:700;font-size:17px;min-height:48px;border-radius:999px;cursor:pointer">'+window.muneaUiT('common.gotIt','好，我知道了')+'</button></div>'; document.body.appendChild(m); m.addEventListener('click',function(e){ if(e.target===m||e.target.id==='mm-popok') m.remove(); }); }
+  function showPopup(){ if(document.getElementById('mm-popup')) return; var m=document.createElement('div'); m.id='mm-popup'; m.className='pts-pop'; m.innerHTML='<div class="pts-card" role="dialog" aria-modal="true"><h3>'+window.muneaUiT('mood.limitTitle','我知道你現在心情很滿')+'</h3><p>'+window.muneaUiT('mood.limitBody','記一顆就好——記太多反而看不出真正的你。想抒發的話，隨時跟我聊聊都可以。')+'</p><button class="modal-btn" type="button" id="mm-popok">'+window.muneaUiT('common.gotIt','好，我知道了')+'</button></div>'; document.body.appendChild(m); m.addEventListener('click',function(e){ if(e.target===m||e.target.id==='mm-popok') m.remove(); }); }
 
   var burstTimes=[], lastNote=0;
   function registerBurst(){ var now=Date.now(); burstTimes.push(now); burstTimes=burstTimes.filter(function(t){return now-t<15000;}); if(burstTimes.length>=12 && now-lastNote>60000){ lastNote=now; burstTimes=[]; gentleNote(); } }

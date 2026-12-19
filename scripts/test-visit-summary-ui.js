@@ -213,7 +213,8 @@ FORBIDDEN.forEach(word => expect(!summaryCode.includes(word), `② 摘要畫面�
 const modalHtml = stripDisclaimers(stripHtmlComments(html.slice(html.indexOf('id="reportModal"'), html.indexOf('id="fontModal"'))));
 FORBIDDEN.forEach(word => expect(!modalHtml.includes(word), `② 摘要版型出現判定字眼「${word}」`));
 // 白名單本身要被用到——免責聲明不見了也是問題
-expect(html.includes('非醫療診斷') && app.includes('非醫療診斷'), '② 頁尾與匯出文字缺少免責聲明');
+expect(html.includes('id="rptFoot"') && app.split('非醫療診斷').length > 3,   // 頁尾那句由程式依夥伴名字寫進 #rptFoot（畫面、純文字、紙面各一處）
+  '② 頁尾與匯出文字缺少免責聲明');
 ok(`② 畫面與版型都沒有判定字眼（掃 ${FORBIDDEN.length} 個禁字）`);
 
 /* ②-i18n 四語系目錄也要掃。

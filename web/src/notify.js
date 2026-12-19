@@ -497,10 +497,10 @@ window.MuneaNotify = (function () {
     var familyTitle = escapeHtml(t('notification.family', '家人消息'));
     var safetyTitle = escapeHtml(t('notification.safety', '安全通知'));
     page.innerHTML = '<div class="nav-head"><button class="nav-back" id="notificationSettingsBack" type="button" aria-label="' + escapeHtml(t('common.close', '關閉')) + '"><svg class="ic" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button><span class="nav-title">' + centerTitle + '</span><span></span></div>' +
-      '<div class="reader-scroll notification-page-scroll"><p class="notification-page-sub">' + escapeHtml(t('notification.centerSubtitle', '選擇這支手機要收到哪些提醒')) + '</p>' +
+      '<div class="reader-scroll"><p class="notification-page-sub">' + escapeHtml(t('notification.centerSubtitle', '選擇這支手機要收到哪些提醒')) + '</p>' +
       '<div class="notification-setting-list">' +
-      '<div class="notification-setting-row notification-master-row"><span><b>' + pushTitle + '</b><small id="notificationPermissionMessage">' + escapeHtml(t('notification.pushOff', '開啟後才會收到提醒')) + '</small></span><button class="notification-switch" type="button" role="switch" data-notification-setting="pushEnabled" aria-label="' + pushTitle + '"><i></i></button></div>' +
-      '<p class="notification-setting-heading">' + escapeHtml(t('notification.reminderTypes', '提醒類型')) + '</p>' +
+      '<div class="notification-setting-row"><span><b>' + pushTitle + '</b><small id="notificationPermissionMessage">' + escapeHtml(t('notification.pushOff', '開啟後才會收到提醒')) + '</small></span><button class="notification-switch" type="button" role="switch" data-notification-setting="pushEnabled" aria-label="' + pushTitle + '"><i></i></button></div>' +
+      '</div><h2 class="notification-setting-heading">' + escapeHtml(t('notification.reminderTypes', '提醒類型')) + '</h2><div class="notification-setting-list">' +
       '<div class="notification-setting-row"><span><b>' + medicationTitle + '</b><small>' + escapeHtml(t('settings.medicationRemindersSubtitle', '到時間通知你，打開就能確認')) + '</small></span><button class="notification-switch" type="button" role="switch" data-notification-setting="medication" aria-label="' + medicationTitle + '"><i></i></button></div>' +
       '<div class="notification-setting-row"><span><b>' + clinicTitle + '</b><small>' + escapeHtml(t('settings.appointmentRemindersSubtitle', '回診前一天提醒你')) + '</small></span><button class="notification-switch" type="button" role="switch" data-notification-setting="clinic" aria-label="' + clinicTitle + '"><i></i></button></div>' +
       '<div class="notification-setting-row"><span><b>' + familyTitle + '</b></span><button class="notification-switch" type="button" role="switch" data-notification-setting="family" aria-label="' + familyTitle + '"><i></i></button></div>' +
@@ -795,13 +795,14 @@ window.MuneaNotify = (function () {
     mask.className = 'modal-mask';
     mask.id = 'notificationInboxModal';
     mask.setAttribute('aria-hidden', 'true');
-    mask.innerHTML = '<div class="modal" role="dialog" aria-modal="true" aria-labelledby="notificationInboxTitle"><div class="modal-grab"></div><div class="auth-modal-head"><div><h2 id="notificationInboxTitle">'
+    mask.innerHTML = '<div class="modal" role="dialog" aria-modal="true" aria-labelledby="notificationInboxTitle"><div class="modal-grab"></div><h2 id="notificationInboxTitle">'
       + escapeHtml(t('notification.inboxEntry', '收到的通知'))
       + '</h2><p class="modal-sub">' + escapeHtml(t('notification.inboxSubtitle', '推播沒有送達時，重要事件仍會保留在這裡。'))
-      + '</p></div><button class="auth-close" id="notificationInboxClose" type="button" aria-label="'
+      + '</p><button class="auth-close" id="notificationInboxClose" type="button" aria-label="'
       + escapeHtml(t('notification.close', '關閉通知中心'))
-      + '">×</button></div><div id="notificationInboxList" style="display:grid;gap:10px;padding-bottom:12px"></div></div>';
+      + '"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button><div class="inbox-list" id="notificationInboxList"></div></div>';
     document.body.appendChild(mask);
+    try { if (window.__muneaApplyFontScale) window.__muneaApplyFontScale(); } catch (e) {}   // 這個視窗是後來才長出來的，要補套一次使用者選的字級
     function close() {
       mask.classList.remove('show');
       mask.setAttribute('aria-hidden', 'true');
@@ -814,21 +815,18 @@ window.MuneaNotify = (function () {
   function notificationCard(item) {
     var button = document.createElement('button');
     button.type = 'button';
-    button.style.cssText = 'width:100%;border:1px solid var(--line);border-radius:18px;background:#fff;padding:14px;text-align:left;color:var(--ink);font:inherit;display:grid;gap:5px;cursor:pointer;opacity:' + (item.readAt ? '.72' : '1');
+    button.className = 'inbox-item' + (item.readAt ? ' read' : '');
     var head = document.createElement('span');
-    head.style.cssText = 'display:flex;justify-content:space-between;gap:12px;font-size:13px;color:var(--muted)';
+    head.className = 'inbox-head';
     var type = document.createElement('b');
-    type.style.color = item.readAt ? 'var(--muted)' : 'var(--teal-d)';
     type.textContent = notificationTypeLabel(item.eventType);
     var time = document.createElement('span');
     time.textContent = notificationTimeLabel(item.createdAt);
     head.appendChild(type);
     head.appendChild(time);
     var title = document.createElement('strong');
-    title.style.fontSize = '16px';
     title.textContent = item.title || t('notification.defaultTitle', '你的照護提醒到了');
     var body = document.createElement('span');
-    body.style.cssText = 'font-size:14px;line-height:1.5;color:var(--ink-2)';
     body.textContent = item.body || '';
     button.appendChild(head);
     button.appendChild(title);
@@ -1053,9 +1051,10 @@ window.MuneaNotify = (function () {
       + '<h2 id="pushAskTitle">' + escapeHtml(t('notification.askInContext.title', '開啟通知')) + '</h2>'
       + '<p class="modal-sub" id="pushAskBody"></p>'
       + '<button class="modal-btn" id="pushAskAccept" type="button"></button>'
-      + '<button class="modal-btn quiet" id="pushAskDecline" type="button" style="margin-top:10px"></button>'
+      + '<button class="modal-btn quiet" id="pushAskDecline" type="button"></button>'
       + '</div>';
     document.body.appendChild(mask);
+    try { if (window.__muneaApplyFontScale) window.__muneaApplyFontScale(); } catch (e) {}   // 這個視窗是後來才長出來的，要補套一次使用者選的字級
     mask.addEventListener('click', function (event) { if (event.target === mask) closeAskInContextModal(); });
     return mask;
   }

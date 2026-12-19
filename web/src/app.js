@@ -151,17 +151,7 @@ function localizeCanonicalLegacyPanels() {
   // （「Informar de un problemaInformar de un problema」，Edward 2026-08-01 抓到）。
   // 中文版不受影響——localizeCanonicalLegacyPanels 開頭就對 zh-TW 直接 return，
   // 所以這個 bug 只有外語看得到，中文走查永遠測不出來。
-  const feedbackPhotoLabel = $('#fbPhotoLabel');
-  if (feedbackPhotoLabel) {
-    [...feedbackPhotoLabel.childNodes]
-      .filter((node) => node.nodeType === Node.TEXT_NODE)
-      .forEach((node) => node.remove());
-    feedbackPhotoLabel.insertBefore(
-      document.createTextNode(muneaT('feedback.photoLabel', 'Add an image (optional)')),
-      feedbackPhotoLabel.firstChild,
-    );
-  }
-  setText('#fbPhotoLabel span', 'feedback.photoHint', 'Add a screenshot when words are not enough.');
+  // 「附上圖片（選填）＋說明」兩段字也一樣：index.html 已經各自有 data-i18n，這裡再補就會印兩次。
   setDirectText('#fbPhotoAdd', 'feedback.choosePhoto', 'Choose an image');
   const feedbackText = $('#fbText');
   if (feedbackText) feedbackText.placeholder = muneaT(
@@ -2184,8 +2174,9 @@ function renderVisitSummary(summary) {
         + '<span class="q">' + rptEsc(e.text)
         + (e.detail ? '<em>' + rptEsc(e.detail) + '</em>' : '') + '</span></div>');
     });
-    parts.push('<p class="vs-note">'
-      + rptEsc(muneaT('visit.legend', '● 長輩自己說的　▲ 在家量的　✕ 用藥紀錄')) + '</p>');
+    // 三個圖例一個一段，換行只會換在圖例之間，不會把「用藥紀錄」從中間切開
+    parts.push('<p class="vs-note vs-legend">' + muneaT('visit.legend', '● 長輩自己說的　▲ 在家量的　✕ 用藥紀錄')
+      .split('　').map(s => '<span>' + rptEsc(s) + '</span>').join('') + '</p>');
     // 截斷一定要說出來——悄悄少幾筆會讓醫師以為這就是全部
     if (summary.timelineOmitted > 0) {
       parts.push('<p class="vs-note">'
@@ -2194,13 +2185,13 @@ function renderVisitSummary(summary) {
     }
   } else if (summary.timelinePending) {
     // 還在讀 ≠ 沒事發生。這兩件事講反了，醫師會以為這段期間他都好好的。
-    parts.push('<div class="vs-pend" style="border-top:0;margin-top:0;padding-top:0">'
+    parts.push('<div class="vs-pend">'
       + '<i class="vs-dot"></i>' + rptEsc(muneaT('visit.timelineLoading', '聊天中提到的還在讀…')) + '</div>');
   } else if (summary.timelineFailed) {
-    parts.push('<div class="vs-pend" style="border-top:0;margin-top:0;padding-top:0">'
+    parts.push('<div class="vs-pend">'
       + '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 2l20 20"/><path d="M5.8 5.8A7 7 0 0 0 7 19h11.5c.5 0 1-.1 1.4-.2"/><path d="M21.5 16.4A4.5 4.5 0 0 0 17.5 10h-1.8A7 7 0 0 0 9.2 5.4"/></svg>' + rptEsc(muneaT('visit.timelineOffline', '這次沒連上，聊天中提到的沒有列進來')) + '</div>');
   } else {
-    parts.push('<p class="vs-empty" style="padding:0">'
+    parts.push('<p class="vs-empty">'
       + rptEsc(muneaT('visit.timelineEmpty', '這段期間沒有記錄到特別的變化。')) + '</p>');
   }
   parts.push('</div>');
@@ -2230,7 +2221,7 @@ function renderVisitSummary(summary) {
 
   // 部分資料沒讀到要講——一份少了血壓的摘要看起來就像「他都沒量」
   if (summary.partial && summary.partial.length) {
-    parts.push('<p class="vs-note">⌛ '
+    parts.push('<p class="vs-note">'
       + rptEsc(muneaT('visit.partialNote', '{names}這次沒有讀到，這一頁不是完整的。連上網路後再開一次。',
         { names: visitPartialNames(summary.partial) })) + '</p>');
   }
@@ -7938,10 +7929,10 @@ function renderMedSlots() {
     );
     const reminderTime = medSlotTime(k, off);
     return '<div class="ms-group"><div class="ms-head"><b>' + muneaEscapeHtml(localizedMedicationSlot(slot)) + '</b>' +
-      '<span class="ms-time-wrap"><button type="button" class="ms-tbtn" data-k="' + k + '" data-m="-15">−</button>' +
+      '<span class="ms-time-wrap"><button type="button" class="ms-tbtn" data-k="' + k + '" data-m="-15" aria-label="−15"><svg class="ic" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>' +
       '<label class="ms-time-control"><span class="ms-time-display" aria-hidden="true">' + reminderTime + '</span>' +
       '<input type="time" class="ms-time" data-k="' + k + '" data-off="' + off + '" value="' + reminderTime + '" aria-label="' + muneaEscapeHtml(reminderTimeLabel) + '" /></label>' +
-      '<button type="button" class="ms-tbtn" data-k="' + k + '" data-m="15">＋</button></span>' +
+      '<button type="button" class="ms-tbtn" data-k="' + k + '" data-m="15" aria-label="+15"><svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button></span>' +
       '<span class="ms-count">' + muneaEscapeHtml(countCopy) + '</span></div>' + rows + '</div>';
   }).join('');
 }
@@ -8428,14 +8419,11 @@ function renderPointsPopupCopy(root) {
 function __muneaShowPointsPopup(){
   var old=document.getElementById('mm-pts'); if(old) old.remove();
   var m=document.createElement('div'); m.id='mm-pts';
-  m.style.cssText='position:fixed;inset:0;z-index:10060;display:flex;align-items:center;justify-content:center;background:rgba(30,26,22,.5);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)';
-  m.innerHTML='<div style="width:min(320px,84vw);background:#F4F0E8;border-radius:24px;padding:26px 22px 18px;text-align:center;box-shadow:0 24px 60px -14px rgba(0,0,0,.5)">'
-    +'<div style="width:54px;height:54px;border-radius:16px;margin:0 auto 16px;background:linear-gradient(135deg,#E0B354,#C79A3B);display:grid;place-items:center"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v9M9 10h4.5a1.5 1.5 0 0 1 0 3h-3a1.5 1.5 0 0 0 0 3H15"/></svg></div>'
-    +'<div data-points-copy="title" style="font-family:var(--sans,\'Noto Sans TC\',sans-serif);font-weight:700;font-size:20px;color:#3A352E;margin-bottom:10px"></div>'
-    +'<div data-points-copy="body" style="font-size:14px;line-height:1.75;color:#5A6963;margin-bottom:20px"></div>'
-    +'<button data-points-action="top-up" style="width:100%;border:none;background:#3AA8A0;color:#fff;font-weight:700;font-size:15.5px;padding:14px;border-radius:14px;cursor:pointer;margin-bottom:6px"></button>'
-    +'<button data-points-action="dismiss" style="width:100%;border:none;background:none;color:#8A9691;font-weight:600;font-size:14px;padding:9px;cursor:pointer"></button>'
-    +'</div>';
+  m.className='pts-pop';
+  m.innerHTML='<div class="pts-card" role="dialog" aria-modal="true"><span class="pts-ico"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>'
+    +'<h3 data-points-copy="title"></h3><p data-points-copy="body"></p>'
+    +'<button class="modal-btn" type="button" data-points-action="top-up"></button>'
+    +'<button class="modal-btn quiet" type="button" data-points-action="dismiss"></button></div>';
   document.body.appendChild(m);
   renderPointsPopupCopy(m);
   m.addEventListener('click',function(e){ if(e.target===m||e.target.closest('[data-points-action="dismiss"]')) m.remove(); });
@@ -8813,7 +8801,9 @@ function openVersionSheet() {
   const ch = document.getElementById('verChannel'); if (ch) ch.textContent = V.channel || '';
   const list = document.getElementById('changelogList');
   if (list) {
-    list.innerHTML = (V.changelog || []).map(rel =>
+    // 只列這一版的內容（外語版本來就是這樣）。整份紀錄是給開發用的：裡面有內部用語，
+    // 舊版的收費說明也跟現在不一樣，不能拿給使用者看。
+    list.innerHTML = (V.changelog || []).slice(0, 1).map(rel =>
       '<div class="cl-rel"><div class="cl-head"><b>v' + rel.version + '</b>' +
       (rel.title ? '<span class="cl-title">' + rel.title + '</span>' : '') +
       '<span class="cl-date">' + (rel.date || '') + '</span></div><ul>' +
@@ -10667,10 +10657,10 @@ function init() {
     return Number.isNaN(d.getTime()) ? '' : wd[d.getDay()];
   }
   function cwMoodDotColor(level) {
-    if (level == null) return 'var(--line)';
-    if (level >= 4) return 'var(--teal)';
-    if (level >= 3) return 'var(--gold)';
-    return 'var(--coral)';
+    if (level == null) return 'var(--soft)';
+    if (level >= 4) return 'var(--mood-0)';   // 跟首頁六張臉同一組顏色：好＝黃、普通＝藍、低＝橘
+    if (level >= 3) return 'var(--mood-2)';
+    return 'var(--mood-4)';
   }
   // 四段跟 /care-week 回的事實一一對應，不多加一句解讀；partial 寫到哪一段就在那一段老實說沒讀到
   // （mood 這個 key 同時蓋「心情」跟「他自己提到的身體狀況」——兩段都是從同一次撈心情訊號來的）。
@@ -10678,7 +10668,7 @@ function init() {
     const week = data.week, anomalies = data.anomalies || [], partial = data.partial || [];
     const sec = title => '<h2 class="set-section">' + rptEsc(title) + '</h2>';
     const partialLine = key => partial.includes(key)
-      ? '<p class="vs-note">⌛ ' + rptEsc(muneaT('careWeek.partial', '這一段這次沒讀到，不是沒事發生。')) + '</p>'
+      ? '<p class="vs-note">' + rptEsc(muneaT('careWeek.partial', '這一段這次沒讀到，不是沒事發生。')) + '</p>'
       : '';
     const parts = [];
 
@@ -10687,7 +10677,7 @@ function init() {
     const c = week.contact || {};
     parts.push(c.empty
       ? '<p class="vs-empty">' + rptEsc(muneaT('careWeek.contactEmpty', '這週沒有通話紀錄。')) + '</p>'
-      : '<p class="vs-note" style="margin:0">' + rptEsc(muneaT('careWeek.contactBody',
+      : '<p class="vs-note">' + rptEsc(muneaT('careWeek.contactBody',
         '這週通了 {calls} 次話；最長 {gap} 天沒聯絡；最後一次是 {last}。',
         { calls: c.calls, gap: c.longestGapDays, last: rptShortDate(c.lastCallDate) || '—' })) + '</p>');
     parts.push(partialLine('contact'));
@@ -10715,7 +10705,7 @@ function init() {
     parts.push(sec(muneaT('careWeek.spokenHealthTitle', '他自己提到的身體狀況')));
     parts.push('<div class="reader-card">');
     const h = week.spokenHealth || {};
-    parts.push('<p class="' + (h.empty ? 'vs-empty' : 'vs-note') + '" style="margin:0">'
+    parts.push('<p class="' + (h.empty ? 'vs-empty' : 'vs-note') + '">'
       + rptEsc(h.empty ? muneaT('careWeek.spokenHealthEmpty', '這週沒特別提。') : (h.items || []).join(muneaListSeparator())) + '</p>');
     parts.push(partialLine('mood'));
     parts.push('</div>');
@@ -10742,7 +10732,7 @@ function init() {
     modal.classList.add('show');
     const sub = $('#cwSubtitle'), body = $('#cwBody');
     if (sub) sub.textContent = muneaT('careWeek.subtitleLoading', '正在整理{name}這週的狀況…', { name: ctx.label });
-    if (body) body.innerHTML = '<div class="vs-pend" style="border-top:0;margin-top:0;padding-top:0">'
+    if (body) body.innerHTML = '<div class="vs-pend">'
       + '<i class="vs-dot"></i>' + rptEsc(muneaT('careWeek.loading', '整理中…')) + '</div>';
     try { trackProductEvent('care_week_opened', { hasPersonId: !!ctx.personId }); } catch (e) {}
     const data = await brainPost('/care-week', ctx.personId ? { days: 7, personId: ctx.personId } : { days: 7 });
@@ -12610,7 +12600,7 @@ function init() {
     let locked = false;
     try { if (act.dateISO) { const dt = new Date(act.dateISO + 'T' + (act.time || '23:59')); if (!isNaN(dt) && dt < new Date()) locked = true; } } catch (e) {}
     box.innerHTML =
-      '<div class="ad-note"><b>' + muneaEscapeHtml(act.title) + '</b>' + (act.place ? ' · ' + muneaEscapeHtml(act.place) : '') + (act.dateLabel ? '<br>' + muneaEscapeHtml(act.dateLabel) : '') + '</div>' +
+      '<div class="ad-note">' + (act.dateLabel ? '<b>' + muneaEscapeHtml(act.dateLabel) + '</b>' : '') + (act.place ? '<span>' + muneaEscapeHtml(act.place) + '</span>' : '') + '</div>' +
       '<div class="rsvp-btns"><button type="button" class="rsvp-btn go' + (my === 'go' ? ' on' : '') + '" data-r="go"' + (locked ? ' disabled' : '') + '>' + muneaT('activity.rsvpGo', '我要去') + '</button>' +
       '<button type="button" class="rsvp-btn no' + (my === 'no' ? ' on' : '') + '" data-r="no"' + (locked ? ' disabled' : '') + '>' + muneaT('activity.rsvpNo', '我沒空') + '</button></div>' +
       '<div class="qc-num">' + (going.length ? muneaT('activity.rsvpGoing', '要去的：{names}', { names: going.map(n => muneaEscapeHtml(actDisplayName(n))).join(muneaListSeparator()) }) : muneaT('activity.rsvpNoneYet', '還沒有人回「要去」')) + (no.length ? '　·　' + muneaT('activity.rsvpBusy', '沒空：{names}', { names: no.map(n => muneaEscapeHtml(actDisplayName(n))).join(muneaListSeparator()) }) : '') +
@@ -13112,7 +13102,7 @@ function init() {
   function avaTintMap(names) {
     const used = new Set();
     const map = {};
-    (names || []).forEach(n => {
+    new Set(names || []).forEach(n => {   // 名單裡同一個人可能出現兩次（參加的人＋投過票的人），重複的不再配一次色
       const [, preferred] = avaPartsFor(n);
       let tint = preferred;
       if (used.has(tint)) {
@@ -13149,9 +13139,8 @@ function init() {
       ? (actPrizes(act).length > 1 ? (act.title || muneaT('activity.defaultDrawTitle', '家庭抽獎')) : (act.prize || act.title))
       : (act.title || kindName);
     body.innerHTML =
-      '<div class="ad-kind">' + kindName + '</div>' +
+      '<div class="ad-tags"><span data-k="' + muneaEscapeHtml(act.kind || '') + '">' + kindName + '</span><span class="ad-chip">' + muneaEscapeHtml(chip) + '</span></div>' +
       '<div class="ad-title">' + muneaEscapeHtml(title) + '</div>' +
-      '<div><span class="ad-chip">' + muneaEscapeHtml(chip) + '</span></div>' +
       '<div class="ad-sec"><div class="ad-lbl">' + muneaT('activity.participantsLabel', '一起的人（{count} 人）', { count: actParts(act).length }) + '</div><div class="ad-avs">' + avatarsHtml(actParts(act)) + '</div></div>' +
       '<div class="ad-interact"></div>';
     const box = body.querySelector('.ad-interact');
@@ -13161,7 +13150,7 @@ function init() {
       if (act.myDone && act.answers && act.answers['你'] !== undefined) { box.innerHTML = '<div class="ad-note">' + muneaT('activity.quizWaitDetail', '你答對 {score} / {total} 題，等 {names} 答完看排名。', { score: act.answers['你'], total: act.q, names: (act.names || []).map(n => muneaEscapeHtml(n)).join(muneaListSeparator()) }) + '</div>'; }
       else {
         box.innerHTML = '<div class="ad-note">' + muneaT('activity.quizReadyDetail', '你的 {count} 題準備好了，點下面開始作答；其他人打開 App 也能玩，都答完看排名。', { count: act.q, companion: cname() }) + '</div>';
-        const qb = document.createElement('button'); qb.className = 'modal-btn'; qb.style.marginTop = '14px'; qb.textContent = muneaT('activity.quizStart', '開始作答');
+        const qb = document.createElement('button'); qb.className = 'modal-btn'; qb.textContent = muneaT('activity.quizStart', '開始作答');
         qb.addEventListener('click', () => { sheet.classList.remove('show'); startQuiz(act, card || document.querySelector('[data-act-id="' + act.id + '"]')); });
         box.appendChild(qb);
       }
@@ -13267,7 +13256,7 @@ function init() {
     const wrap = document.createElement('div');
     wrap.className = 'draw-body';
     const all = ['你'].concat(act.names || []);
-    const AWARD = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:26px;height:26px"><circle cx="12" cy="8" r="6"/><path d="M15.5 13 17 22l-5-3-5 3 1.5-9"/></svg>';
+    const AWARD = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="24" height="24"><circle cx="12" cy="8" r="6"/><path d="M15.5 13 17 22l-5-3-5 3 1.5-9"/></svg>';
     const GIFT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:100%;height:100%"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M5 12v9h14v-9"/><path d="M7.5 8a2.5 2.5 0 1 1 0-5C10 3 12 5.5 12 8c0-2.5 2-5 4.5-5a2.5 2.5 0 1 1 0 5"/></svg>';
     // 抽獎鍵的圖示＝一張票（兩側內凹＋中間撕線）。刻意不用禮物盒——禮物盒留給開獎那一刻，
     // 兩個地方用同一個圖，「抽」跟「開」就分不出來了。
@@ -13309,7 +13298,7 @@ function init() {
     function throwConfetti() {
       const conf = wrap.querySelector('.draw-confetti');
       if (!conf) return;
-      const colors = ['#E0B354', '#F4A261', '#3AA8A0', '#D9EFE8'];   // 暖金/Logo橘/療癒綠/薄荷（自家色盤）
+      const colors = ['var(--mood-0)', 'var(--mood-5)', 'var(--mood-1)', 'var(--mood-2)', 'var(--tint-ning)'];   // 彩帶用心情那一組粉彩
       for (let k = 0; k < 26; k++) {
         const p = document.createElement('i');
         p.style.left = (4 + Math.random() * 92) + '%';
@@ -14074,7 +14063,7 @@ function init() {
       '<button type="button" class="safety-pick' + (sel.includes(m.personId) ? ' on' : '') + '" data-id="' + muneaEscapeHtml(m.personId) + '">' +
       '<span class="init-ava ' + muneaSafeTint(m.tint, m.name) + '">' + muneaEscapeHtml(m.init || (m.name || '')[0] || '') + '</span><span class="sp-name">' + muneaEscapeHtml(m.name) + '</span>' +
       '<span class="sp-check"><svg class="ic" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg></span></button>').join('')
-      : '<p class="modal-sub" style="margin:4px 0 0">' + muneaT('familyCircle.emptyContactPick', '圈裡還沒有家人。先到「家人」頁邀請家人加入，就能選緊急聯絡人。') + '</p>';
+      : '<p class="iv-empty">' + muneaT('familyCircle.emptyContactPick', '圈裡還沒有家人。先到「家人」頁邀請家人加入，就能選緊急聯絡人。') + '</p>';
     updateSafetyCount();
     refreshSafetyReadiness();
   }
@@ -14298,6 +14287,7 @@ function init() {
   if ($('#privacyPolicyRow')) $('#privacyPolicyRow').addEventListener('click', () => openInAppReader('privacy'));
   if ($('#versionRow')) $('#versionRow').addEventListener('click', openVersionSheet);
   if ($('#verClose')) $('#verClose').addEventListener('click', () => $('#versionSheet').classList.remove('show'));
+  if ($('#versionSheet')) $('#versionSheet').addEventListener('click', e => { if (e.target === $('#versionSheet')) $('#versionSheet').classList.remove('show'); });
   applyAppVersion();
   // 設定頁「就診摘要」：點了就打開，外層不顯示天數（Edward 2026-07-28）。
   // 天數在摘要裡面用 7／14／30／60 四顆膠囊選——外層再標一次是重複資訊。
@@ -14625,7 +14615,7 @@ function init() {
     $('#quizProgress').textContent = muneaT('activity.quizDone', '完成！');
     $('#quizQ').textContent = '';
     $('#quizOpts').innerHTML = '<div class="quiz-score">' + muneaT('activity.quizScoreLine', '答對 {score} / {total} 題', { score: st.score, total: st.n }) + '</div>' +
-      '<p class="modal-sub" style="text-align:center">' + muneaT('activity.quizAskOthers', '{names} 打開 App 也能玩，都答完就看排名', { companion: cname(), names: st.act.names.map(n => muneaEscapeHtml(n)).join(muneaListSeparator()) }) + '</p>' +
+      '<p class="modal-sub quiz-after">' + muneaT('activity.quizAskOthers', '{names} 打開 App 也能玩，都答完就看排名', { companion: cname(), names: st.act.names.map(n => muneaEscapeHtml(n)).join(muneaListSeparator()) }) + '</p>' +
       '<button class="modal-btn quiz-close-btn" type="button">' + muneaT('common.ok', '好') + '</button>';
     const closeBtn = $('#quizOpts .quiz-close-btn');
     if (closeBtn) closeBtn.addEventListener('click', () => $('#quizModal').classList.remove('show'));
@@ -14687,12 +14677,9 @@ function init() {
       const day = (when.getMonth() + 1) + '/' + when.getDate();
       // 頭像要照範例卡那層包裝（.be-members > .be-mem > .init-ava）——少包一層 .be-mem，
       // 那排頭像就會被擠成直的一條（Edward 2026-08-01 一眼看出來）
-      const faces = (item.people || []).map(n => {
-        const av = FAM_AVA[n] || [(n || '')[0] || '', 'p-me'];
-        const init = typeof av[0] === 'function' ? av[0]() : av[0];
-        return '<span class="be-mem"><span class="init-ava ' + av[1] + '">'
-          + muneaEscapeHtml(init) + '</span></span>';
-      }).join('');
+      const tints = avaTintMap(item.people);   // 跟活動詳情同一套配色，一個人一個顏色
+      const faces = (item.people || []).map(n => '<span class="be-mem"><span class="init-ava ' + tints[n] + '">'
+        + muneaEscapeHtml(avaPartsFor(n)[0]) + '</span></span>').join('');
       return '<div class="book-entry">'
         + '<div class="be-head"><div class="be-title"><span class="be-medal">' + icon + '</span>'
         + muneaEscapeHtml(item.title || muneaT('activity.defaultTitle', '活動')) + '</div>'
