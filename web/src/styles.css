@@ -83,6 +83,8 @@ body { font-family: var(--sans); background: var(--ground); color: var(--ink-1);
    結果就是畫面上有些字照規範、有些字掉回系統字，看起來「沒有規則」。
    這裡只把字體家族接回設計系統；字級與字重仍由各元件自己的樣式決定。 */
 button, input, select, textarea, optgroup { font-family: inherit; }
+/* 底線：沒寫樣式的按鈕是一段普通文字，不露出瀏覽器的灰框。:where 沒有權重，不會蓋掉任何已寫好的樣式 */
+:where(button) { border: none; background: none; font-size: inherit; color: inherit; }
 
 .ic { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; display: block; flex-shrink: 0; }
 
@@ -1095,7 +1097,7 @@ html:not(:lang(zh)) .med-chips.fit-row, html[data-font-scale="xl"] .med-chips.fi
 .cl-rel { padding: var(--sp-block); border-radius: var(--r-card); background: var(--card); }
 .cl-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; margin-bottom: 8px; }
 .cl-head b, .cl-title { font-size: var(--t3); line-height: var(--t3-lh); font-weight: 700; }
-.cl-title { order: 1; flex: 1 0 100%; text-wrap: pretty; }
+.cl-title { order: 1; flex: 1 0 100%; text-wrap: balance; }
 .cl-date { margin-left: auto; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .changelog ul { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin: 0; padding-left: 18px; color: var(--ink-2); }
 .changelog li { overflow-wrap: anywhere; text-wrap: pretty; }
@@ -1665,7 +1667,7 @@ html[data-font-scale="xl"] .st-chart .st-n b { font-size: var(--t1); }
 
 #family .sec-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--sp-in); margin: var(--sp-sec) 0 var(--sp-in); }
 #family .sec-head h2 { font-size: var(--t3); line-height: var(--t3-lh); font-weight: 700; color: var(--ink-1); }
-#family .sec-head .more { white-space: nowrap; min-height: 44px; margin: -9px 0; padding: 0; font-size: var(--t4); line-height: var(--t4-lh); font-weight: 500; color: var(--ink-1); }
+#family .sec-head .more { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; white-space: nowrap; min-height: 44px; margin: -9px 0; padding: 0; font-size: var(--t4); line-height: var(--t4-lh); font-weight: 500; color: var(--ink-1); }
 
 /* 家庭活動 */
 .chal-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-in); margin-bottom: var(--sp-in); }

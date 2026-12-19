@@ -490,6 +490,9 @@ assert(css.includes('--fs-action-primary: 19px;') && !css.includes('--fs-action-
   'Primary action typography token must be defined once, at the 19px set on 2026-11-21');
 assert((css.replace(/\/\*[\s\S]*?\*\//g, '').match(/:root\s*\{/g) || []).length === 1,
   'Design tokens live in a single :root at the top of styles.css; do not reopen :root further down to patch values');
+// 2026-12-20：清舊樣式時「本週摘要」的基底樣式一起被清掉，畫面上露出瀏覽器原始的灰框按鈕，自動檢查都沒抓到。
+assert(css.includes(':where(button) { border: none; background: none;'),
+  'Keep the zero-specificity button base so a button without its own styles never shows the raw browser look');
 assert(/\.auth-primary\s*\{[^}]*font-size:\s*var\(--fs-action-primary\)/s.test(css), 'Sign-in button must use the primary action typography token');
 assert(/class="ic auth-ava-placeholder"[^>]*>[\s\S]*?<circle cx="12" cy="7" r="4"\/>[\s\S]*?<path d="M6 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"\/>/.test(html), 'Guest avatar must use the latest centered account-person icon');
 assert(/\.auth-ava \{[^}]*background: var\(--tint-ning\);[^}]*color: var\(--ink-1\);/s.test(css), 'The account avatar must keep a dark icon on the lavender circle');
