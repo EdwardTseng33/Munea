@@ -24,6 +24,20 @@ assert.strictEqual(sandbox.esc(`<img src=x onerror="a('b')">&`), '&lt;img src=x 
 assert.strictEqual(sandbox.esc(null), '');
 assert.strictEqual(sandbox.esc(12), '12');
 
+// ---- 1b) 顯示守門不能把正常的長句當雜訊 ----
+// 英文只有 26 個字母，句子一長「不重複的字」比例一定低；以前英文超過約 60 個字母的家人帶話整則不顯示（2026-12-19）。
+const cleanSource = (app.match(/function muneaIsCleanDisplayText\(raw, maxLength = 160\) \{[\s\S]*?\n\}/) || [])[0];
+assert.ok(cleanSource, '找不到 muneaIsCleanDisplayText()');
+const cleanBox = { muneaLocale: () => 'en' };
+vm.runInNewContext(`${cleanSource}; this.clean = muneaIsCleanDisplayText;`, cleanBox);
+[
+  'It gets cold tonight, take a coat. The pills are in the second drawer in the living room. I will be there Saturday at ten.',
+  '夜は冷えるから上着を持ってね。薬はリビングの二段目の引き出しです。土曜の朝十時に着きます。想吃什麼先說。',
+  '晚上降溫，出門記得帶外套。藥放在客廳第二個抽屜，睡前那顆不要忘記了，我週六早上十點到。',
+].forEach((text) => assert.strictEqual(cleanBox.clean(text), true, `正常的家人帶話被當成雜訊：${text.slice(0, 20)}`));
+['哈哈哈哈哈哈哈哈', 'lalalalalalalalalalalalalalalalalalalalalalala', '<b>x</b>', 'javascript:alert(1)'].forEach((text) => assert.strictEqual(cleanBox.clean(text), false, `雜訊或標籤不該放行：${text}`));
+assert.strictEqual(cleanBox.clean('a long but ordinary family message. '.repeat(6), 240), true, '家人帶話上限要跟伺服器一樣 240 字');
+
 // ---- 2) 字幕實際跑一次 ----
 const capSource = (app.match(/function setCaption\(text, hint\) \{[\s\S]*?\n\}/) || [])[0];
 assert.ok(capSource, '找不到 setCaption()');
@@ -36,8 +50,8 @@ assert.ok(box.innerHTML.includes('&lt;img') && box.innerHTML.includes('<small>&l
 // ---- 3) 22 處：沒跳脫的寫法不准回來 ----
 const RAW_FORMS = [
   ["box.innerHTML = text + (hint ?", '字幕（AI 逐字稿）'],
-  ["'<p class=\"bc-title\">' + slide.title", '首頁寧寧卡標題'],
-  ["'<p class=\"bc-body\">' + slide.body", '首頁寧寧卡內文'],
+  ["'<p class=\"bc-h\">' + slide.title", '首頁寧寧卡標題'],
+  ["'<p class=\"bc-p\">' + slide.body", '首頁寧寧卡內文'],
   ["'<div class=\"feed-item\"><p>' + row.text", '家人動態原文'],
   ["'<span>' + (typeof c.t === 'function' ? c.t() : c.t) + '</span>'", '心情日詳情的一句話'],
   ["'健康數據就會出現在這裡', { name: p ||", '家人頁空狀態的暱稱'],
@@ -78,7 +92,7 @@ assert.deepStrictEqual(back.map(([, label]) => label), [], '這些地方又把�
 
 const ESCAPED_FORMS = [
   'box.innerHTML = muneaEscapeHtml(text) +',
-  "<p class=\"bc-title\">' + esc(slide.title) + '</p>'",   // 首頁寧寧卡：看診標題、藥名、他的稱呼都會進這裡
+  "<p class=\"bc-h\">' + esc(slide.title) + '</p>'",   // 首頁寧寧卡：看診標題、藥名、他的稱呼都會進這裡
   "esc(slide.body).replace(",
   "id=\"bcMsg\">' + esc(slide.text) + '</span></div>'",   // 家人帶話原文
   "<div class=\"feed-item\"><p>' + muneaEscapeHtml(row.text) + '</p>'",   // 家人頁的家人動態

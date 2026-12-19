@@ -498,24 +498,26 @@ function muneaIsCleanSpeechText(raw, locale) {
   if (new Set(s).size / s.length < rule.minUnique) return false;
   return true;
 }
-function muneaIsCleanDisplayText(raw) {
+function muneaIsCleanDisplayText(raw, maxLength = 160) {
   const s = String(raw == null ? '' : raw).trim();
-  if (!s || s.length > 160) return false;
+  if (!s || s.length > maxLength) return false;
   if (/[\u0000-\u001f\u007f\ufffd<>]/u.test(s)) return false;
   if (/[\u202a-\u202e\u2066-\u2069]/u.test(s)) return false;
   if (/(?:javascript|data)\s*:|https?:\/\//iu.test(s)) return false;
   const meaningful = s.replace(/[\p{P}\p{S}\p{Z}\p{M}]/gu, '');
   if (!meaningful || !/[\p{L}\p{N}]/u.test(meaningful)) return false;
   const characters = [...meaningful.toLocaleLowerCase(muneaLocale())];
-  if (characters.length >= 6 && new Set(characters).size / characters.length < 0.35) return false;
+  // 「同幾個字一直重複＝雜訊」：英文只有 26 個字母、日文假名約 50 個，句子一長比例一定會掉下來，
+  // 所以分母最多算 40。以前直接除以全長，英文超過約 60 個字母的家人帶話整則不顯示（2026-12-19 截圖抓到）。
+  if (characters.length >= 6 && new Set(characters).size / Math.min(characters.length, 40) < 0.35) return false;
   return true;
 }
 // 顯示前再守一次門（Edward 2026-07-15 事故：首頁招呼卡以外，用藥/看診/留意卡都還在印未過濾的存檔文字）
 // 存檔時就算漏接、或手機裡已經存著舊的髒資料，畫面上都不該印出來——不乾淨就退回 fallback，不留原文
-function muneaSafeDisplayText(raw, fallback) {
+function muneaSafeDisplayText(raw, fallback, maxLength) {
   const s = String(raw == null ? '' : raw).trim();
   if (!s) return fallback;
-  return muneaIsCleanDisplayText(s) ? s : fallback;
+  return muneaIsCleanDisplayText(s, maxLength) ? s : fallback;
 }
 // 頭像底色的唯一清單——這八個色號在 styles.css 裡真的存在。
 // 以前分配顏色的地方寫了 p-ma / p-ba / p-jie 這種 CSS 沒有的名字，
@@ -6992,7 +6994,7 @@ const HOME_RELAY_TTL_MS = 24 * 60 * 60 * 1000;
 let _muneaHomeRelay = null;
 function homeRelayText(relay) {
   if (!relay) return '';
-  const body = muneaSafeDisplayText(relay.content, '');
+  const body = muneaSafeDisplayText(relay.content, '', 240);   // 伺服器最多收 240 字，這裡要跟它一樣長，不然長的那則會整則不見
   if (!body) return '';
   const who = muneaSafeDisplayText(relay.senderLabel, '') || muneaT('familyCircle.someoneInFamily', '家人');
   return muneaT('familyCircle.relayLine', '{name}要我提醒你：{body}', { name: who, body });
@@ -7047,7 +7049,8 @@ function _muneaNextPillToday() {
     const slot = open[0].slot;
     const names = open.filter(event => event.slot === slot)
       .map(event => muneaSafeDisplayText(event.medicationName, '')).filter(Boolean);
-    return { slot, names };
+    const time = (medScheduleTimes({ time: canonicalMedicationSlot(slot) })[0] || {}).time || '';
+    return { slot, names, time };
   } catch (e) { return null; }
 }
 // 3 天內（含今天）最近一筆回診
@@ -7107,11 +7110,12 @@ function _muneaChattedTodayLine(now) {
 }
 
 // ===== 寧寧卡：她今天要跟你說的事，一疊最多三則（2026-12-19 新設計）=====
-// 順位：家人帶話 > 剛點的心情她回一句 > 第一次見面的自我介紹 > 3 天內的看診 > 下一次的藥 > 個人資料還沒填 > 連續吃藥 > 平常的問候。
+// 順位：家人帶話 > 剛點的心情她回一句 > 第一次見面的自我介紹 > 今明兩天的看診 > 下一次的藥 > 後天起的看診 > 個人資料還沒填 > 連續吃藥 > 平常的問候。
 // 每一則都是手機裡真的有的資料；沒有就少一則，不拿示範句子補滿。
 const HOME_SLIDE_MAX = 3;
 const HOME_CARD_MS = 6000;          // 多久自己換下一則
 const HOME_CARD_RELAY_MS = 12000;   // 家人帶話字多、也最重要，停久一點
+let _homeCardTurned = false;        // 他翻過、或已經自動換過：之後重算才停在原來那一則
 const HOME_CARD_HINT_KEY = 'munea.homeCardHinted';
 const _homeCard = { at: 0, slides: [], html: '', timer: 0, startedAt: 0, left: HOME_CARD_MS, held: false, busy: false };
 let _homeMoodReply = null;          // { i, text, day, locale }：只在今天、同一個語言下有效
@@ -7123,34 +7127,46 @@ function buildHomeSlides(now = new Date()) {
   const relayText = homeRelayText(_muneaHomeRelay);
   if (relayText) slides.push({ kind: 'relay', text: relayText });
   if (_homeMoodReply && _homeMoodReply.day === _todayISO() && _homeMoodReply.locale === muneaLocale()) {
-    slides.push({ kind: 'mood', title: _homeMoodReply.text, mood: _homeMoodReply.i });
+    slides.push({ kind: 'mood', title: _homeMoodReply.text, body: muneaT('home.cheer.mood', '今天的心情記好了，謝謝你願意照顧自己的感受。'), mood: _homeMoodReply.i });
   }
   const lastAt = +(localStorage.getItem('munea.lastChatAt') || 0);
   if (!lastAt) {
-    slides.push({ kind: 'greeting', title: muneaT('home.introFirst', '我是{companion}，來陪你說說話的——點下面，跟我認識一下？', { companion: cname() }) });
+    slides.push({
+      kind: 'greeting',
+      title: muneaT('home.hero.introTitle', '你好，我是{companion}', { companion: cname() }),
+      body: muneaT('home.hero.introBody', '平常陪你聊聊，也幫你記著吃藥和回診。點下面，跟我認識一下？'),
+    });
   }
-  const visit = _muneaVisitWithinDays(3);
-  if (visit) {
+  const pushVisit = visit => {
     // 招呼卡引用看診標題前守門（Edward 2026-07-15 事故）
     const title = muneaSafeDisplayText(visit.title, '') || muneaSafeDisplayText(visit.label, '') || muneaT('visit.defaultTitle', '回診');
     const date = [_visitDayShort(visit), _clock24(visit.time)].filter(Boolean).join(' ');
     slides.push({
       kind: 'visit',
       title: muneaT('home.care.visitSoon', '{title}快到了', { title }),
-      body: muneaT('home.care.visitNote', '{date} · 想問醫生的，{companion}都幫你記著。', { date, companion: cname() }),
+      body: date + '\n' + muneaT('home.hero.visitNote', '想問醫生的，{companion}都幫你記著。', { companion: cname() }),
       link: muneaT('home.care.open', '去看看'),
     });
-  }
+  };
+  const soonVisit = _muneaVisitWithinDays(1), laterVisit = soonVisit ? null : _muneaVisitWithinDays(3);
+  if (soonVisit) pushVisit(soonVisit);
   const pill = _muneaNextPillToday();
   const streak = realMedStreak();
   if (pill) {
     const names = pill.names.join(muneaListSeparator());
-    const lines = [names
-      ? muneaT('home.hero.pillBody', '{names}。吃完跟我說一聲。', { names })
-      : muneaT('home.hero.pillBodyPlain', '吃完跟我說一聲。')];
-    if (streak >= 3) lines.push(streakLine(streak));
-    slides.push({ kind: 'pill', title: muneaT('home.hero.pillTitle', '接下來，{slot}的藥', { slot: medSlotLabel(pill.slot) }), body: lines.join('\n') });
+    // 提醒時間已經過了就不說「接下來」，改成問一聲；時間跟右下「今天的計畫」那一列是同一個
+    const clock = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+    const late = !!pill.time && clock > pill.time;
+    const slot = medSlotLabel(pill.slot);
+    const lines = [names, late
+      ? muneaT('home.hero.pillLateBody', '吃過了，就在下面打個勾。')
+      : muneaT('home.hero.pillBody', '吃完跟我說一聲。')].filter(Boolean);
+    if (streak >= 3 && !late) lines.push(streakLine(streak));   // 這次還沒吃就先別誇
+    slides.push({ kind: 'pill', title: late
+      ? muneaT('home.hero.pillLateTitle', '{slot}的藥，吃了嗎？', { slot })
+      : muneaT('home.hero.pillTitle', '接下來，{slot}的藥', { slot }), body: lines.join('\n') });
   }
+  if (laterVisit) pushVisit(laterVisit);
   if (shouldShowProfileNudge()) {
     slides.push({
       kind: 'profile',
@@ -7164,12 +7180,14 @@ function buildHomeSlides(now = new Date()) {
     slides.push({ kind: 'streak', title: muneaT('home.care.medicationRhythm', '準時吃藥有節奏'), body: streakLine(streak) });
   }
   if (lastAt) {
-    slides.push({
-      kind: 'greeting',
-      title: _muneaSameCalendarDate(new Date(lastAt), now)
-        ? _muneaChattedTodayLine(now)
-        : _muneaNotChattedTodayLine(now, _muneaAskByHour(now.getHours())),
-    });
+    if (_muneaSameCalendarDate(new Date(lastAt), now)) {
+      slides.push({ kind: 'greeting', title: _muneaChattedTodayLine(now) });
+    } else {
+      // 問候句在文字檔裡是「一句話＋邀請」連在一起寫的；卡片上拆成兩行：大字說事、小字邀他聊
+      const ask = _muneaAskByHour(now.getHours());
+      const lead = _muneaNotChattedTodayLine(now, '\u0001').split('\u0001')[0].replace(/[\s，、,。：:—–-]+$/, '');
+      slides.push(lead ? { kind: 'greeting', title: lead, body: ask } : { kind: 'greeting', title: ask });
+    }
   }
   return slides.slice(0, HOME_SLIDE_MAX);
 }
@@ -7181,8 +7199,8 @@ function homeSlideHtml(slide) {
     inner = '<div class="bc-msg"><span class="bc-msg-t" id="bcMsg">' + esc(slide.text) + '</span></div>' +
       '<button class="bc-relay-more" id="bcRelayMore" type="button" hidden>' + esc(muneaT('home.relayMore', '看全部')) + '</button>';
   } else {
-    inner = '<p class="bc-title">' + esc(slide.title) + '</p>' +
-      (slide.body ? '<p class="bc-body">' + esc(slide.body).replace(/\n/g, '<br>') + '</p>' : '') +
+    inner = '<p class="bc-h">' + esc(slide.title) + '</p>' +
+      (slide.body ? '<p class="bc-p">' + esc(slide.body).replace(/\n/g, '<br>') + '</p>' : '') +
       (slide.link ? '<button class="bc-link" type="button" data-go="' + slide.kind + '">' + esc(slide.link) + '</button>' : '');
   }
   return '<div class="bc-slide" data-kind="' + slide.kind + '">' + inner + '</div>';
@@ -7200,7 +7218,7 @@ function renderCompanionGreeting(now = new Date(), focusKind = '') {
     // 內容真的變了才重畫；正在看的那一則還在就停在那一則，不把人切走。新的家人帶話例外：直接翻到它。
     const hadRelay = _homeCard.slides.find(x => x.kind === 'relay');
     const newRelay = slides[0].kind === 'relay' && (!hadRelay || hadRelay.text !== slides[0].text);
-    const keep = before ? slides.findIndex(x => x.kind === before.kind) : -1;
+    const keep = before && _homeCardTurned ? slides.findIndex(x => x.kind === before.kind) : -1;
     _homeCard.at = newRelay ? 0 : Math.max(0, keep);
     _homeCard.slides = slides;
     _homeCard.html = html;
@@ -7209,7 +7227,7 @@ function renderCompanionGreeting(now = new Date(), focusKind = '') {
   }
   if (focusKind) {
     const i = slides.findIndex(x => x.kind === focusKind);
-    if (i >= 0) _homeCard.at = i;
+    if (i >= 0) { _homeCard.at = i; _homeCardTurned = true; }
   }
   paintHomeCard();
   armHomeCard();
@@ -7266,6 +7284,9 @@ function homeCardGhost(card, face) {
   ghost.querySelectorAll('[id]').forEach(el => el.removeAttribute('id'));
   ghost.classList.add('bc-ghost');
   ghost.style.cssText = 'background:' + getComputedStyle(face).backgroundColor;
+  // 心情色那一層照它當下的樣子定住：卡片一換成別則，底下的心情標記就拿掉了，不定住會在半空中突然變色
+  const wash = ghost.querySelector('.bc-wash');
+  if (wash) wash.style.cssText = card.classList.contains('mood-on') ? 'clip-path:none;background:' + getComputedStyle(face.querySelector('.bc-wash')).backgroundColor : 'display:none';
   ghost.setAttribute('aria-hidden', 'true');
   ghost.setAttribute('inert', '');
   card.appendChild(ghost);
@@ -7277,6 +7298,7 @@ function moveHomeCard(step, fromTransform = 'none') {
   clearTimeout(_homeCard.timer);
   _homeCard.startedAt = 0;
   card.classList.remove('relay-open');
+  _homeCardTurned = true;
   const go = () => { _homeCard.at = (_homeCard.at + step + n) % n; paintHomeCard(); };
   if (homeCardCalm() || !face.animate) { go(); armHomeCard(); return; }
   _homeCard.busy = true;
@@ -7290,26 +7312,25 @@ function moveHomeCard(step, fromTransform = 'none') {
     face.animate([{ transform: HOME_CARD_P1 }, { transform: 'none' }], { duration: 460, easing: HOME_CARD_SPRING });
     if (n > 2) back1.animate([{ transform: HOME_CARD_P2 }, { transform: HOME_CARD_P1 }], { duration: 460, easing: HOME_CARD_SPRING });
     lastBack.style.opacity = '0';
-    Array.from(ghost.children).forEach(el => el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 240, delay: 220, fill: 'forwards' }));
+    ghost.querySelectorAll(':scope > :not(.bc-wash)').forEach(el => el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 240, delay: 220, fill: 'forwards' }));
     anim = ghost.animate([
-      { transform: fromTransform, easing: 'cubic-bezier(.3,0,.5,1)' },
-      { transform: 'translate(-84%,-3%) rotate(-12deg)', offset: .42, easing: 'cubic-bezier(.3,0,.2,1)' },
-      { transform: last }], { duration: D, fill: 'forwards' });
-    setTimeout(() => { if (ghost) ghost.style.zIndex = '-4'; }, D * .44);
+      { transform: fromTransform, zIndex: 2, easing: 'cubic-bezier(.3,0,.5,1)' },
+      { transform: 'translate(-84%,-3%) rotate(-12deg)', zIndex: 2, offset: .42, easing: 'cubic-bezier(.3,0,.2,1)' },
+      { transform: 'translate(-84%,-3%) rotate(-12deg)', zIndex: -4, offset: .42, easing: 'cubic-bezier(.3,0,.2,1)' },
+      { transform: last, zIndex: -4 }], { duration: D, fill: 'forwards' });   // 甩到最外面那一刻才換到最底層，跟動作綁在一起
   } else {
     // 抽出來的那張就是「上一則」：先換好內容、拍下它的樣子，再讓它從後面繞到前面
     const old = homeCardGhost(card, face);
     go();
     ghost = homeCardGhost(card, face);
     face.style.visibility = 'hidden';
-    ghost.style.zIndex = '-4';
     old.animate([{ transform: fromTransform }, { transform: 'none', offset: .3 }, { transform: HOME_CARD_P1 }], { duration: D, fill: 'forwards', easing: 'cubic-bezier(.4,0,.2,1)' });
-    Array.from(old.children).forEach(el => el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 240, delay: D * .4, fill: 'forwards' }));
+    old.querySelectorAll(':scope > :not(.bc-wash)').forEach(el => el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 240, delay: D * .4, fill: 'forwards' }));
     anim = ghost.animate([
-      { transform: last, easing: 'cubic-bezier(.3,0,.5,1)' },
-      { transform: 'translate(84%,-3%) rotate(12deg)', offset: .46, easing: 'cubic-bezier(.3,0,.2,1)' },
-      { transform: 'none' }], { duration: D, fill: 'forwards' });
-    setTimeout(() => { if (ghost) ghost.style.zIndex = '3'; }, D * .46);
+      { transform: last, zIndex: -4, easing: 'cubic-bezier(.3,0,.5,1)' },
+      { transform: 'translate(84%,-3%) rotate(12deg)', zIndex: -4, offset: .46, easing: 'cubic-bezier(.3,0,.2,1)' },
+      { transform: 'translate(84%,-3%) rotate(12deg)', zIndex: 3, offset: .46, easing: 'cubic-bezier(.3,0,.2,1)' },
+      { transform: 'none', zIndex: 3 }], { duration: D, fill: 'forwards' });
     anim.finished.then(() => old.remove(), () => old.remove());
   }
   const done = () => {
@@ -7550,6 +7571,9 @@ function renderPillTask() {
   const total = slots.length;
   const doneN = slots.filter(s => s.status === 'taken').length;
   const next = slots.find(s => s.status !== 'taken' && s.status !== 'skipped');
+  // 右邊的時間＝下一次提醒的時間，跟提醒通知同一個來源；以前畫面檔寫死 14:00，每個人都看到一樣的假時間（2026-12-19 查到）
+  const pillTime = $('#pillTime');
+  if (pillTime) pillTime.textContent = next ? ((medScheduleTimes({ time: canonicalMedicationSlot(next.slot) })[0] || {}).time || '') : '';
   if (next) {
     const genericName = muneaT('medication.genericName', '藥');
     const rawName = String(next.name || '').trim();
@@ -7633,7 +7657,7 @@ function renderVisitTask() {
   if (!v) { card.style.display = 'none'; card.classList.remove('done'); if (typeof refreshTaskProgress === 'function') refreshTaskProgress(); return; }
   card.style.display = '';
   const t = $('#visitTaskTitle'), s = $('#visitTaskSub'), tm = $('#visitTaskTime');
-  if (t) t.textContent = muneaSafeDisplayText(v.title, '') || muneaSafeDisplayText(v.label, '') || muneaT('visit.defaultTitle', '回診');   // 今天一起完成的回診卡標題守門（Edward 2026-07-15 事故）
+  if (t) t.textContent = muneaSafeDisplayText(v.title, '') || muneaSafeDisplayText(v.label, '') || muneaT('visit.defaultTitle', '回診');   // 今天的計畫：回診列標題守門（Edward 2026-07-15 事故）
   // 副標給一個點開的理由——有記問題就講幾題，沒有就回到原本的提醒（M1 PR-4c）
   let sub = _visitDayShort(v) || muneaT('visit.defaultNote', '記得帶健保卡與用藥資料');
   try {

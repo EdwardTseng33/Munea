@@ -78,7 +78,7 @@ assert.deepEqual(
 );
 assert.ok(
   profilePromptBinding?.keys.includes('home.care.familyRelayFrom')
-    && profilePromptBinding?.keys.includes('home.care.visitNote')
+    && profilePromptBinding?.keys.includes('home.hero.visitNote')
     && profilePromptBinding?.keys.includes('home.hero.pillTitle')
     && manifest.dynamicBindings.find(({ anchorId }) => anchorId === 'famFeedBody')?.keys.includes('home.care.report'),
   'Home companion card templates and family-feed moderation labels must stay in the renderer contract',
