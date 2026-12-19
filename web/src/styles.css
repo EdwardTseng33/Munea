@@ -3153,7 +3153,7 @@ html[data-font-scale="lg"] #chat { --say: 30px; --say-lh: 38px; --cap: 26px; --c
 html[data-font-scale="xl"] #chat { --say: 33px; --say-lh: 41px; --cap: 29px; --cap-lh: 37px; --cap-lines: 2; --sm: 20px; --sm-lh: 28px; --round: 64px; --btn: 22px; }
 html[data-font-scale="xl"] #chat :is(.face-bar, .ce-ok) { left: var(--sp-pad); right: var(--sp-pad); }
 html:not(:lang(zh)) .say-done .fn-status { font-size: var(--cap); line-height: var(--cap-lh); }   /* 英日文字長，打勾那句小一級才放得進一行 */
-@media (max-width: 359px) { .face-bar { left: 16px; right: 16px; } #chat { --cap-lines: 2; } }
+@media (max-width: 359px) { .face-bar { left: 16px; right: 16px; } #chat { --cap-lines: 2; } html[data-font-scale="xl"] #chat .face-bar .cb-end { display: none; } }
 
 /* ══ 長輩看得清楚：字級與按鈕下限（2026-11-21 · 接 11/20 付費與設計體檢「其他可以優化」）══════════
    依頂端字體規範表：按鈕字 19 粗、內文 17、副字 15；按鈕至少 48 高（11/17 全 App 標準）。

@@ -163,7 +163,7 @@
   "voice.runtime.didNotHear": "Sorry, could you say that again?",
   "voice.runtime.recordingTapWhenDone": "I'm listening. Tap again when you're done.",
   "voice.runtime.microphoneMuted": "Microphone off.",
-  "voice.runtime.microphoneMutedHint": "Mic is off. I can't hear you.",
+  "voice.runtime.microphoneMutedHint": "Mic is off. I can't hear you.",
   "voice.runtime.recoveredTitle": "We're back. I remember what you just said.",
   "voice.runtime.recoveredBody": "Let's continue.",
   "voice.runtime.degradedTitle": "The signal is weak, so I'll keep you company in a simpler mode.",
