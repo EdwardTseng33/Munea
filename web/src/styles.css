@@ -1095,7 +1095,9 @@ html:not(:lang(zh)) .med-chips.fit-row, html[data-font-scale="xl"] .med-chips.fi
 .consent-note b { font-weight: 500; color: var(--ink-1); }
 /* 說明比畫面長時，選擇鍵固定在視窗底部、一打開就看得到；說明在上面滑 */
 .consent-acts { position: sticky; bottom: calc(-1 * (var(--sp-pad) + env(safe-area-inset-bottom))); z-index: 4; margin: var(--sp-block) calc(-1 * var(--sp-pad)) calc(-1 * (var(--sp-pad) + env(safe-area-inset-bottom))); padding: var(--sp-in) var(--sp-pad) calc(var(--sp-pad) + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--ground); }
-.consent-acts .consent-link { margin-top: 8px; }
+/* 隱私說明跟「不同意」收進同一排，一直看得到、不用往下捲；英文日文放不下就自己換行 */
+.consent-more { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.consent-more .consent-link { flex: 1 1 auto; width: auto; margin-top: 0; }
 .changelog { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-in); margin-bottom: var(--sp-block); }
 .cl-rel { padding: var(--sp-block); border-radius: var(--r-card); background: var(--card); }
 .cl-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; margin-bottom: 8px; }

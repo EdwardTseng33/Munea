@@ -97,6 +97,7 @@ window.MuneaNotify = (function () {
   }
 
   async function api(path, body, retried) {
+    if (dataConsentPending()) return null;   // 跟 app.js 的總出口同一條規矩：沒同意就不送（4.1.2.1.2）
     var auth = window.MuneaAuth;
     if (!auth || typeof auth.getAccessToken !== 'function') return null;
     var token = await auth.getAccessToken();
@@ -760,11 +761,19 @@ window.MuneaNotify = (function () {
     }
   }
 
+  // 還沒按「資料使用同意」之前：不換頁、不收掉他正在看的隱私說明、也不送任何請求（2026-12-20 信任關卡）。
+  // 以前在同意視窗點「先看完整隱私說明」，這時點一則通知，條款頁被直接收掉，同意視窗也不會回來，等於沒同意就進了 App。
+  function dataConsentPending() {
+    try { return typeof window.__muneaDataConsentPending === 'function' && window.__muneaDataConsentPending() === true; }
+    catch (e) { return false; }
+  }
+
   function routeDeepLink(url) {
     if (!url || String(url).indexOf('munea://') !== 0) return false;
     var value = String(url);
     var known = DEEP_LINK_ROUTES.some(function (prefix) { return value.indexOf(prefix) === 0; });
     if (!known) return false;   // 不認得的連結不動畫面
+    if (dataConsentPending()) return false;   // 先留著（_pendingOpen），他按了同意再帶過去
     closeFullScreenPages();
     if (value.indexOf('munea://medications') === 0) clickView('status');
     else if (value.indexOf('munea://visits') === 0) {
@@ -1006,6 +1015,11 @@ window.MuneaNotify = (function () {
       var badge = document.getElementById('notificationUnreadCount');
       if (badge) badge.textContent = '';
     }
+  });
+  // 按了同意：同意前點的那則通知現在帶他過去，通知設定也補讀一次（已登入的人 app.js 會整頁重新載入）。
+  window.addEventListener('munea:data-consent-given', function () {
+    if (_pendingOpen) void handleOpen(_pendingOpen);
+    else void boot();
   });
   window.addEventListener('munea:locale-ready', function () {
     renderSettingsRows();

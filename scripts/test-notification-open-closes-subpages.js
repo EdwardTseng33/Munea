@@ -20,10 +20,11 @@ const pieces = [
   grab(/  function clickView\(view\) \{[\s\S]*?\n  \}/, 'clickView'),
   grab(/  var DEEP_LINK_ROUTES = \[[^\]]*\];/, 'DEEP_LINK_ROUTES'),
   grab(/  function closeFullScreenPages\(\) \{[\s\S]*?\n  \}/, 'closeFullScreenPages'),
+  grab(/  function dataConsentPending\(\) \{[\s\S]*?\n  \}/, 'dataConsentPending'),
   grab(/  function routeDeepLink\(url\) \{[\s\S]*?\n  \}/, 'routeDeepLink'),
 ].join('\n');
 
-function makeWorld({ openPages = ['notificationSettingsPage'], withVisitSummary = true } = {}) {
+function makeWorld({ openPages = ['notificationSettingsPage'], withVisitSummary = true, consentPending = false } = {}) {
   const log = [];
   const pages = openPages.map((id) => ({
     id,
@@ -45,7 +46,7 @@ function makeWorld({ openPages = ['notificationSettingsPage'], withVisitSummary 
       },
       getElementById() { return null; },
     },
-    window: {},
+    window: { __muneaDataConsentPending: () => consentPending },
     setTimeout: (fn) => fn(),
   };
   if (withVisitSummary) sandbox.window.__muneaOpenVisitSummary = (from) => { log.push('visit-summary:' + from); };
@@ -95,6 +96,22 @@ function makeWorld({ openPages = ['notificationSettingsPage'], withVisitSummary 
   assert.equal(route(''), false);
   assert.deepEqual(log, []);
   assert.equal(pages[0].shown, true);
+}
+
+// 4. 還沒按資料使用同意（2026-12-20）：他正在看隱私說明，這時點通知 → 什麼都不動，留著等他同意再帶過去。
+//    以前條款頁會被直接收掉，同意視窗也不回來，等於沒同意就進了 App。
+for (const link of ['munea://medications/today', 'munea://visits/next', 'munea://relay/abc', 'munea://family', 'munea://health/alert']) {
+  const { route, log, pages } = makeWorld({ openPages: ['readerPage'], consentPending: true });
+  assert.equal(route(link), false, link + '：沒同意前不可以換頁');
+  assert.deepEqual(log, [], link + '：沒同意前畫面不可以動');
+  assert.equal(pages[0].shown, true);
+}
+assert(/async function api\(path, body, retried\) \{\n    if \(dataConsentPending\(\)\) return null;/.test(source), '通知這條線的雲端請求也要先過同意');
+assert(/addEventListener\('munea:data-consent-given'[\s\S]{0,120}handleOpen\(_pendingOpen\)/.test(source), '按了同意要把剛才那則通知補帶過去');
+{
+  const app = fs.readFileSync('web/src/app.js', 'utf8');
+  assert(/window\.__muneaDataConsentPending = \(\) => !isStaticPreview\(\) && !hasDataConsent\(\);/.test(app), 'app.js 要把同意狀態交給 notify.js');
+  assert(app.includes("new CustomEvent('munea:data-consent-given')"), '按同意時要通知 notify.js');
 }
 
 // 沒有子頁開著 → 行為跟以前一樣

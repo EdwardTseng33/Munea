@@ -213,7 +213,7 @@
   "auth.signInAgain": "もう一度ログイン",
   "auth.signOut": "ログアウト",
   "auth.sheetTitle": "Muneaにログイン",
-  "auth.sheetSubtitle": "ログインすると5分間お話しできます。家族サークルとプランも引き継げます。",
+  "auth.sheetSubtitle": "はじめてのログインで5分間お話しできます。家族サークルとプランも引き継げます。",
   "auth.apple": "Appleで続ける",
   "auth.google": "Googleで続ける",
   "auth.termsPrefix": "続けると、次に同意したことになります：",

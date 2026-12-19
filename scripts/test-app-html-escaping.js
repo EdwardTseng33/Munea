@@ -122,4 +122,15 @@ for (const form of ESCAPED_FORMS) {
 const runtime = fs.readFileSync('web/src/i18n/catalog-runtime.js', 'utf8');
 assert.ok(/String\(values\[name\]\)/.test(runtime), '翻譯函式的代入方式變了：重新確認要不要在呼叫端跳脫');
 
+// 2026-12-20：家庭活動跟家人同步。畫面自己算的東西（排名、狀態、進度）不准掛回 act——別人的資料裡先放好同名欄位就會直接畫進來；
+// 答對幾題、共幾題也是家人傳來的值，進畫面前要轉成數字。
+{
+  const source = app;
+  if (/\bact\._(?:rankHtml|stateTag|pct)\b/.test(source)) throw new Error('活動卡的暫存內容不可以掛在會同步的 act 上');
+  if (!/activity\.rankCorrectCount'[^\n]*count: Number\(r2\[1\]\) \|\| 0/.test(source)) throw new Error('排名的答對題數要先轉成數字');
+  for (const key of ['activity.quizWaitDetail', 'activity.quizReadyDetail']) {
+    const line = source.split('\n').find(row => row.includes(key) && row.includes('innerHTML'));
+    if (!line || /(?:total|count): act\.q\b/.test(line)) throw new Error(key + ' 的題數要先轉成數字');
+  }
+}
 console.log(`App HTML escaping guard PASS：${RAW_FORMS.length} 種沒跳脫寫法都不在、字幕實跑不會長出元素`);
