@@ -142,7 +142,8 @@ shot "00-launch"
 # 點通知不會跳過同意畫面直接進內頁（刻意的）。以前這裡用程式把介紹藏起來，同意畫面就永遠不會出現，
 # 「點通知」因此停在首頁。改成照真人的順序真的點過去。
 INTRO_OK=0
-for i in 1 2 3 4 5 6; do
+for i in $(seq 1 10); do
+  ensure_front   # 中途被系統收掉就叫回來，介紹會從第一頁重播（真人也是這樣）
   if tap_text "開始使用,Get started" "00-intro-start" 4; then INTRO_OK=1; break; fi
   tap_text "下一步,Next" "00-intro-next" 20 || true
   sleep 2
@@ -163,6 +164,18 @@ else
   record "資料使用同意畫面" "按「同意，開始使用」後有記下來" "失敗：手機裡沒有同意紀錄（後面的「點通知」會停在首頁）" "00-consent.png"
 fi
 shot "00-home"
+
+# App 不可以一直綁著 Google Play 服務的字型服務：Play 服務更新重啟時，Android 會把綁著它的 App 一起收掉。
+adb shell dumpsys activity providers 2>/dev/null | tr -d '\r' > "$SHOTS_DIR/00-providers.txt"
+FONT_USERS="$(awk '/ContentProviderRecord\{/ { on = /fonts\.provider\.FontsProvider/ } on && /->/' "$SHOTS_DIR/00-providers.txt")"
+if ! grep -q "ContentProviderRecord{" "$SHOTS_DIR/00-providers.txt"; then
+  record "App 沒綁著 Google 字型服務" "名單上沒有 App" "讀不到名單，這一項沒驗到" "00-providers.txt"
+elif echo "$FONT_USERS" | grep -q "$PKG"; then
+  OVERALL_OK=0
+  record "App 沒綁著 Google 字型服務" "名單上沒有 App" "還綁著：$(echo "$FONT_USERS" | grep "$PKG" | head -1 | tr -s ' ')" "00-providers.txt"
+else
+  record "App 沒綁著 Google 字型服務" "名單上沒有 App" "成功" "00-providers.txt"
+fi
 
 echo "== 1. App 自己的說明卡（設定提醒時才問，不是一開 App 就問）=="
 js "localStorage.removeItem('munea.notification.askInContext.medication'); await MuneaNotify.askInContext('medication'); return !!document.querySelector('#pushAskModal.show')" > "$SHOTS_DIR/01-card.json" 2>&1
