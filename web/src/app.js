@@ -4483,17 +4483,28 @@ const LiveVoice = {
       if (!this.micOpen || (this._micPackets || 0) > sentAtOpen) return;
       this._resumeAudio();
       try { trackProductEvent('voice_mic_stalled', { audioState: this.ac && this.ac.state, trackState: this.mic && this.mic.getAudioTracks()[0] && this.mic.getAudioTracks()[0].readyState }); } catch (e) {}
-      setLocalizedRuntimeHint('microphoneTapToResume');
-      if (!this._micGestureBound) {
-        this._micGestureBound = true;
-        const recover = () => {
-          this._micGestureBound = false;
-          this._resumeAudio();
-          setLocalizedRuntimeHint('listening');
-        };
-        try { document.getElementById('chat').addEventListener('click', recover, { once: true }); } catch (e) {}
-      }
+      // 軌已經被系統結束（例：拿下藍牙耳機）：叫醒引擎沒用，先自己把麥克風要回來；
+      // 要不回來 _recoverMicMidCall 會自己接上「請點一下畫面」。軌還好好的就照舊只提示。
+      const verdict = this._micRecoveryDecision();
+      if (verdict.cause) this._recoverMicMidCall('mic_watch');
+      if (!verdict.rebuild) this._showMicTapHint();
     }, 1800);
+  },
+  // 「請點一下畫面」＋點了之後的處理（開麥看門、通話中復原失敗都走這裡）。
+  _showMicTapHint() {
+    setLocalizedRuntimeHint('microphoneTapToResume');
+    this._micTapHintShown = true;
+    if (this._micGestureBound) return;
+    this._micGestureBound = true;
+    const recover = () => {
+      this._micGestureBound = false;
+      this._micTapHintShown = false;
+      this._resumeAudio();
+      // 軌已經不是 live：趁這一下點擊把麥克風重新要回來（親手點的不受自動重建的次數與間隔限制）
+      this._recoverMicMidCall('tap', { userGesture: true });
+      setLocalizedRuntimeHint('listening');
+    };
+    try { document.getElementById('chat').addEventListener('click', recover, { once: true }); } catch (e) {}
   },
   _sendMicBuffer(buf) {
     if (!this.ws || this.ws.readyState !== 1 || !buf) return;
@@ -5011,10 +5022,13 @@ const LiveVoice = {
     this._micSrc = src;
     this.proc = this.ac.createScriptProcessor(2048, 1, 1);
     src.connect(this.proc); this.proc.connect(this.ac.destination);
+    this._micFrameAt = Date.now();   // 「收音程式最後一次被叫到」從接上這一刻起算
+    this._watchMicTrack();           // 這顆軌被系統結束（例：拿下藍牙耳機）→ 自動把麥克風要回來
     // Echo cancellation handles normal speaker leakage. While the assistant
     // speaks, a sustained near-field voice opens a short pre-roll path so
     // the user can barge in without streaming every speaker echo frame.
     this.proc.onaudioprocess = e => {
+      this._micFrameAt = Date.now();   // 她講話時本來就不送封包，所以「管線還活著」看這個，不看封包數
       const inp = e.inputBuffer.getChannelData(0);
       if (!this.micOpen) {
         // 收音管不等人（2026-07-16 蟲 b 根治）：還沒「正式開麥」也讓上行從 WebSocket open 那一刻
@@ -5141,9 +5155,21 @@ const LiveVoice = {
   },
   // 收音管重建（看門狗用）：3 秒一包都沒送出＝音訊圖真的死了（iOS AudioContext 卡住／軌道悶掉），
   // 整組拆掉重來：新 getUserMedia＋新送音迴圈；AudioContext 卡死就換一顆新的。
-  async _rebuildMicPipeline() {
-    this._micRebuilds = (this._micRebuilds || 0) + 1;
-    const attempt = this._micRebuilds;
+  // 2026-12-19：開場看門與通話中復原（換聲音裝置）共用這一組重建。同一時間只跑一組，
+  // 免得同時多要一支麥克風、送出兩份聲音。reason 有值＝通話中的復原：次數用 _micRecoveries
+  // 另外算，不佔開場看門那 2 次額度（_micRebuilds）。
+  async _rebuildMicPipeline(reason) {
+    const busy = this._micRebuilding;
+    if (busy && Date.now() - busy.at < 8000) return false;   // 超過 8 秒還沒回來的當它卡死，讓下一組接手
+    const ticket = this._micRebuilding = { at: Date.now() };
+    try { return await this._rebuildMicPipelineOnce(reason, ticket); }
+    finally { if (this._micRebuilding === ticket) this._micRebuilding = null; }
+  },
+  async _rebuildMicPipelineOnce(reason, ticket) {
+    if (!reason) this._micRebuilds = (this._micRebuilds || 0) + 1;
+    const attempt = reason ? (this._micRecoveries || 0) : this._micRebuilds;
+    const info = reason ? { attempt, reason } : { attempt };
+    const callSocket = this.ws;   // 重建到一半這通掛了又撥下一通、或被下一組重建接手：晚到的麥克風不可以再接上去
     try { if (this.proc) this.proc.disconnect(); } catch (e) {}
     try { if (this._micSrc) this._micSrc.disconnect(); } catch (e) {}
     try { if (this.mic) this.mic.getTracks().forEach(t => t.stop()); } catch (e) {}
@@ -5166,14 +5192,146 @@ const LiveVoice = {
         sampleRate: { ideal: 48000 },
       } });
     } catch (err) { error = err; }
-    if (!this.on) { try { if (stream) stream.getTracks().forEach(t => t.stop()); } catch (e) {} return false; }
-    if (!stream) { voiceCallFail('microphone_uplink_rebuilt', error || 'rebuild_getusermedia_failed', { attempt }); return false; }
+    if (!this.on || this.ws !== callSocket || this._micRebuilding !== ticket) { try { if (stream) stream.getTracks().forEach(t => t.stop()); } catch (e) {} return false; }
+    if (!stream) { voiceCallFail('microphone_uplink_rebuilt', error || 'rebuild_getusermedia_failed', info); return false; }
     this.mic = stream;
-    try { this._attachMicProcessor(); } catch (e) { voiceCallFail('microphone_uplink_rebuilt', e, { attempt }); return false; }
-    voiceCallMark('microphone_uplink_rebuilt', 'pass', { attempt });
-    try { trackProductEvent('voice_mic_uplink_rebuilt', { attempt }); } catch (e) {}
-    if (this.micOpen) setLocalizedRuntimeHint('listening');   // 重建成功、正在收音 → 蓋掉稍早的「請點一下畫面」提示
+    try { this._attachMicProcessor(); } catch (e) { voiceCallFail('microphone_uplink_rebuilt', e, info); return false; }
+    voiceCallMark('microphone_uplink_rebuilt', 'pass', info);
+    try { trackProductEvent('voice_mic_uplink_rebuilt', info); } catch (e) {}
+    // 重建成功、正在收音 → 蓋掉稍早的「請點一下畫面」提示。通話中的復原只在那句提示真的亮著時才動畫面上的字
+    //（她正在講話時不可以被改寫成「我在聽」）。
+    if (this.micOpen && (!reason || this._micTapHintShown)) { this._micTapHintShown = false; setLocalizedRuntimeHint('listening'); }
     return true;
+  },
+  // ── 通話中換聲音裝置（2026-12-19）─────────────────────────────────────────
+  // 戴上／拿下藍牙耳機、耳機沒電、被另一台裝置接走：系統可能把麥克風軌結束掉，或讓收音程式停擺。
+  // 以前沒有任何地方在看：開場看門（_armUplinkWatch）送出第一包就收工，開麥看門（_setMicOpen）
+  // 只在剛接通時跑一次，所以通話中途出事就一路「她聽不到我」到掛斷。這裡補三個入口：
+  //   1. 軌被系統結束（_watchMicTrack）
+  //   2. 裝置清單變了（_onAudioDeviceChange，等 1.2 秒路徑換好再看）
+  //   3. 開麥看門發現軌已經不是 live、或使用者點了畫面（_setMicOpen／_showMicTapHint）
+  // 該不該重建由 voice-audio-clock.js 的 micRecoveryDecision 決定：一通最多自動 3 次、間隔 2 秒。
+  // 以上是讀程式的推論，真機換耳機還沒驗過；所以每一步都留診斷事件，只記狀態與數量，
+  // 絕不記裝置名稱（名稱常帶人名，是個資）。
+  _micTrackNow() {
+    return (this.mic && this.mic.getAudioTracks && this.mic.getAudioTracks()[0]) || null;
+  },
+  _micRecoveryRules() {
+    const Clock = window.MuneaVoiceAudioClock;
+    return (Clock && typeof Clock.micRecoveryDecision === 'function' && Clock.MIC_RECOVERY) ? Clock : null;
+  },
+  // options.full：連「被靜音」「收音程式停擺」一起看（只有換裝置那條路用；其餘只看軌是不是 live）
+  _micRecoveryDecision(options) {
+    const rules = this._micRecoveryRules();
+    if (!rules) return { rebuild: false, cause: '', blockedBy: 'no_module' };
+    const opts = options || {};
+    const track = this._micTrackNow();
+    const now = Date.now();
+    const state = {
+      // 收音管還在等第一次要麥克風（_primeMicPromise）時不插手，那段歸撥號流程與開場看門管
+      callActive: !!(this.on && this.ws && this.ws.readyState === 1 && !this._primeMicPromise),
+      trackState: track ? track.readyState : 'none',
+      rebuilding: !!this._micRebuilding,
+      hidden: document.visibilityState === 'hidden',
+      userGesture: !!opts.userGesture,
+      recoveries: this._micRecoveries || 0,
+      lastRecoveryAt: this._micRecoverAt || 0,
+      now,
+    };
+    if (opts.full) {
+      state.trackMuted = !!(track && track.muted);
+      state.stalled = !!this._micFrameAt && now - this._micFrameAt > rules.MIC_RECOVERY.stallMs;
+    }
+    return rules.micRecoveryDecision(state);
+  },
+  async _recoverMicMidCall(reason, options) {
+    const decision = this._micRecoveryDecision(options);
+    clearTimeout(this._micRecoverRetryT);
+    if (!decision.rebuild) {
+      if (decision.blockedBy === 'cooldown' || decision.blockedBy === 'page_hidden') {
+        // 剛重建過、或畫面不在前面：不是放棄，等一下重新看一次（那時好了就不動）
+        const rules = this._micRecoveryRules();
+        this._micRecoverRetryT = setTimeout(() => { if (this.on) this._recoverMicMidCall(reason, options); }, rules.MIC_RECOVERY.minGapMs);
+      } else if (decision.blockedBy === 'limit_reached') {
+        this._showMicTapHint();   // 自動的額度用完：留給使用者點一下（點的不受額度限制）
+      }
+      return Object.assign({ rebuilt: false }, decision);
+    }
+    this._micRecoveries = (this._micRecoveries || 0) + 1;
+    this._micRecoverAt = Date.now();
+    const rebuilt = await this._rebuildMicPipeline(reason);
+    if (!rebuilt && this.on) this._showMicTapHint();
+    return Object.assign({ rebuilt: !!rebuilt }, decision);
+  },
+  _watchMicTrack() {
+    const track = this._micTrackNow();
+    if (!track || typeof track.addEventListener !== 'function') return;
+    track.addEventListener('ended', () => {
+      // 自己呼叫 stop() 不會觸發這個事件；會進來的是系統把軌收走。已經換過的舊軌、掛斷後的都不理。
+      if (!this.on || this._micTrackNow() !== track) return;
+      // 先記一筆再動手（重建卡住也看得到這件事發生過）；重建的結果看 voice_mic_uplink_rebuilt 帶 reason 的那筆
+      const planned = this._micRecoveryDecision();
+      try {
+        trackProductEvent('voice_mic_track_ended', {
+          audioState: this.ac ? this.ac.state : null,
+          micOpen: !!this.micOpen,
+          willRebuild: planned.rebuild, blockedBy: planned.blockedBy, recoveries: this._micRecoveries || 0,
+        });
+      } catch (e) {}
+      this._recoverMicMidCall('track_ended');
+    }, { once: true });
+  },
+  _bindAudioDeviceWatch() {
+    this._unbindAudioDeviceWatch();
+    const devices = navigator.mediaDevices;
+    if (!devices || typeof devices.addEventListener !== 'function') return;
+    const handler = () => this._onAudioDeviceChange();
+    try { devices.addEventListener('devicechange', handler); this._deviceChangeHandler = handler; } catch (e) {}
+  },
+  _unbindAudioDeviceWatch() {
+    clearTimeout(this._deviceChangeT); clearTimeout(this._micRecoverRetryT);
+    const handler = this._deviceChangeHandler;
+    this._deviceChangeHandler = null;
+    try { if (handler) navigator.mediaDevices.removeEventListener('devicechange', handler); } catch (e) {}
+  },
+  _onAudioDeviceChange() {
+    if (!this.on) return;
+    this._resumeAudio();
+    // 換一次裝置，系統常連發好幾個通知：等最後一個過後、路徑換好了再看一次
+    clearTimeout(this._deviceChangeT);
+    const rules = this._micRecoveryRules();
+    this._deviceChangeT = setTimeout(() => { this._afterAudioDeviceChange(); }, rules ? rules.MIC_RECOVERY.settleMs : 1200);
+  },
+  async _afterAudioDeviceChange() {
+    if (!this.on) return;
+    this._resumeAudio();
+    const track = this._micTrackNow();
+    const props = {
+      trackState: track ? track.readyState : 'none',
+      trackMuted: track ? !!track.muted : null,
+      audioState: this.ac ? this.ac.state : null,
+      playState: this.playCtx ? this.playCtx.state : null,
+      sinceFrameMs: this._micFrameAt ? Date.now() - this._micFrameAt : null,
+      micOpen: !!this.micOpen,
+    };
+    const planned = this._micRecoveryDecision({ full: true });
+    // 重建最多等 4 秒；等不到也照樣把這筆記下來（rebuilt 留空＝還沒有結果）
+    const outcome = await this._audioClockWait(this._recoverMicMidCall('device_change', { full: true }), 4000);
+    const verdict = outcome || planned;
+    Object.assign(props, {
+      cause: verdict.cause, blockedBy: verdict.blockedBy,
+      rebuilt: outcome ? outcome.rebuilt : null, recoveries: this._micRecoveries || 0,
+    });
+    // 只數有幾個收音／放音裝置。不讀、不記裝置名稱與代號。
+    try {
+      const list = await this._audioClockWait(navigator.mediaDevices.enumerateDevices(), 800);
+      if (Array.isArray(list)) {
+        props.inputs = list.filter(device => device && device.kind === 'audioinput').length;
+        props.outputs = list.filter(device => device && device.kind === 'audiooutput').length;
+      }
+    } catch (e) {}
+    voiceCallMark('audio_device_changed', 'skip', props);   // skip＝只在這通的紀錄留一筆，不算成功也不算失敗的關卡
+    try { trackProductEvent('voice_audio_device_changed', props); } catch (e) {}
   },
   // 收音管看門（蟲 b「整通零上行」根治）：WebSocket open 後 3 秒還沒送出第一包（開麥前也該有靜音包）
   // ＝管線根本沒活 → 記診斷並自動重建，最多 2 次；之後留給既有「點一下畫面」手勢兜底。
@@ -5317,6 +5475,7 @@ const LiveVoice = {
     this.micOpen = false; this._openMicAfterGreet = false;
     this._topicSaved = false; this._userBuf = '';   // 每通電話重新抓「你聊了什麼」
     this._playoutUntil = 0; this._newAvatarTurn = true; this._micPackets = 0; this._micRebuilds = 0; this._silentKeepaliveAt = 0;
+    this._micRecoveries = 0; this._micRecoverAt = 0; this._micTapHintShown = false;   // 通話中復原（換聲音裝置）的次數每通重算
     this._playbackTurn = 0; this._playbackUnderruns = 0; this._turnHasScheduledAudio = false;
     this._voiceTurnId = 0; this._localVoiceTurnId = 0; this._lastHumanVoiceAt = 0;
     this._slFallbackAfterTurn = ''; this._slSlowLeads = 0; this._slWouldFallbackSent = false;
@@ -5359,6 +5518,7 @@ const LiveVoice = {
         }
         this._resumeAudio();
         this._armUplinkWatch();                        // open 後 3 秒沒有第一包 → 自動重建收音管（最多 2 次）
+        this._bindAudioDeviceWatch();                  // 通話中換聲音裝置（藍牙耳機戴上／拿下）→ 檢查麥克風還在不在
         this._armDeadLineWatch('ready_timeout', 10000);   // open 後 10 秒連 ready 都沒到 → 死線重接
         if (this.onConnecting) this.onConnecting();   // 線接上了、腦還在開機 → 顯示「撥通中」載入動態
         done(true);
@@ -5649,6 +5809,7 @@ const LiveVoice = {
     this.ready = false;
     clearTimeout(this._speakTimer); clearTimeout(this._micWatchT); clearTimeout(this._userSpeechWatchT); this._playoutUntil = 0; this._newAvatarTurn = true;
     clearTimeout(this._uplinkWatchT); clearTimeout(this._deadLineWatchT);   // 收音管看門＋死線看門一起收
+    this._unbindAudioDeviceWatch();                                          // 換聲音裝置的監聽與待辦一起收
     this.micOpen = false; this._openMicAfterGreet = false;
     this._openingCaptureActive = false; this._openingCapture = null; this._openingVoiceDetectedAt = 0;
     try { clearTimeout(this._duckConfirmT); } catch (e) {}
