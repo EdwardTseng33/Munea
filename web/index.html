@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self' capacitor:; script-src 'self' capacitor: 'sha256-8mLbqHU5nYmtG/tfpVzFGN63uQcM6wC24FzcBMVviAY=' 'sha256-5n8Y1Q8BMnHWvxquNM719ncr+vSsRAgb6gguNvxSsy0=' 'sha256-/2gvn+lQxJNu0FqZMSHkuSjVHoCStAbAXVDbqmVCjxY=' 'sha256-HQ8f7iVgIS30jj6z86uKd91pI1T3EUYTX9ZuYxwjWTk=' 'sha256-kptfUyJNuo3LRXGBDxW4GHRjLhz+AkUmyoxw1FADAHU=' 'sha256-VB/B6lE3NThgARKAkUXHIP8UzDi/EGQeZR8dWs3kAQ0='; style-src 'self' capacitor: 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' capacitor: data: https://fonts.gstatic.com; img-src 'self' capacitor: data: blob: https:; media-src 'self' capacitor: data: blob: https:; connect-src 'self' capacitor: data: blob: https://*.run.app wss://*.run.app https://*.supabase.co wss://*.supabase.co https://api.open-meteo.com https://geocoding-api.open-meteo.com https://*.glows.ai:* wss://*.glows.ai:* https://*.proxy.runpod.net wss://*.proxy.runpod.net https://*.modal.run wss://*.modal.run http://127.0.0.1:* ws://127.0.0.1:* http://localhost:* ws://localhost:*; worker-src 'self' capacitor: blob:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' capacitor:; script-src 'self' capacitor: 'sha256-8mLbqHU5nYmtG/tfpVzFGN63uQcM6wC24FzcBMVviAY=' 'sha256-5n8Y1Q8BMnHWvxquNM719ncr+vSsRAgb6gguNvxSsy0=' 'sha256-TkWcHgPSi1wkH0/p7GyryJybD/hus295ubTdsAaCsow=' 'sha256-RWOCNzp1+1jRQgloW28YID2m83tnSzJp42js2hCVsiU=' 'sha256-p5wk1sCPjRg1173vbS37QVyIgBzUtoSxtpSyG0Ff3es=' 'sha256-IEY4p8jBRtcyyexidlwWStzZf1h4NpoKS8AC/a6psj4='; style-src 'self' capacitor: 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' capacitor: data: https://fonts.gstatic.com; img-src 'self' capacitor: data: blob: https:; media-src 'self' capacitor: data: blob: https:; connect-src 'self' capacitor: data: blob: https://*.run.app wss://*.run.app https://*.supabase.co wss://*.supabase.co https://api.open-meteo.com https://geocoding-api.open-meteo.com https://*.glows.ai:* wss://*.glows.ai:* https://*.proxy.runpod.net wss://*.proxy.runpod.net https://*.modal.run wss://*.modal.run http://127.0.0.1:* ws://127.0.0.1:* http://localhost:* ws://localhost:*; worker-src 'self' capacitor: blob:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'" />
   <!-- 手機端本機資料加密儲存（資安檢測 4.1.2.3.6）：一定要是整頁第一支程式，才接得住後面每一次 localStorage 讀寫 -->
   <script src="src/secure-store.js?v=20261216-vault1"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
@@ -229,7 +229,7 @@ setTimeout(function () {
       <div class="st-med" id="medCard" role="button" tabindex="0">
         <span class="st-ci" id="medIcon"><svg class="ic" viewBox="0 0 24 24"><path d="M10.5 20.5 20 11a4.95 4.95 0 1 0-7-7l-9.5 9.5a4.95 4.95 0 1 0 7 7Z"/><path d="m8.5 8.5 7 7"/></svg></span>
         <span class="st-mt"><span class="st-mh" data-i18n="status.medication">用藥狀態</span><span class="st-ms" id="medSub"></span></span>
-        <span class="st-pill" id="medChip"></span>
+        <span class="st-tag" id="medChip"></span>
       </div>
       <article class="st-tile" data-k="bp">
         <div class="st-h"><svg class="ic" viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><span data-i18n="health.bloodPressure">血壓</span></div>
@@ -255,18 +255,18 @@ setTimeout(function () {
       <article class="st-tile" data-k="hr" id="avgHrTile"><div class="st-h"><svg class="ic solid" viewBox="0 0 24 24"><path d="M20.8 8.6c0-3.2-2.5-5.4-5.3-5.4-1.6 0-2.9.7-3.5 1.9-.6-1.2-1.9-1.9-3.5-1.9-2.8 0-5.3 2.2-5.3 5.4C3.2 14 12 20 12 20s8.8-6 8.8-11.4Z"/></svg><span data-i18n="health.heartRate">心率</span></div><p class="st-n"><b id="avgHr"></b><span>bpm</span></p><p class="st-sub" data-i18n="status.average">平均</p></article>
       <article class="st-tile" data-k="bp" id="avgBpTile"><div class="st-h"><svg class="ic" viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><span data-i18n="health.bloodPressure">血壓</span></div><p class="st-n"><b id="avgBp"></b></p><p class="st-sub" data-i18n="status.average">平均</p></article>
     </div>
-    <article class="st-trend" id="medTrendCard" data-k="med" hidden>
+    <article class="st-chart" id="medTrendCard" data-k="med" hidden>
       <div class="st-h"><svg class="ic" viewBox="0 0 24 24"><path d="M10.5 20.5 20 11a4.95 4.95 0 1 0-7-7l-9.5 9.5a4.95 4.95 0 1 0 7 7Z"/><path d="m8.5 8.5 7 7"/></svg><span data-i18n="status.medicationRecords">用藥紀錄</span></div>
       <p class="st-n" id="medTrendChip"></p>
       <div class="st-viz" id="medTrendChart"></div>
     </article>
-    <article class="st-trend" id="sleepTrendCard" data-k="sleep" hidden>
+    <article class="st-chart" id="sleepTrendCard" data-k="sleep" hidden>
       <div class="st-h"><svg class="ic" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg><span data-i18n="status.sleepQuality">睡眠品質</span></div>
       <p class="st-n" id="sleepTrendChip"></p>
       <div class="st-viz" id="sleepTrendChart"></div>
       <div class="st-foot" id="sleepFoot"><span class="st-goal"><i></i><span data-i18n="status.sleepGoal">目標 7.5 小時</span></span></div>
     </article>
-    <article class="st-trend" id="actCard" data-k="steps" hidden>
+    <article class="st-chart" id="actCard" data-k="steps" hidden>
       <div class="st-h"><svg class="ic" viewBox="0 0 24 24"><path d="M4 16v-2.38C4 11.5 2.97 10.5 3 8c.03-2.72 1.49-6 4.5-6C9.37 2 10 3.8 10 5.5c0 3.11-2 5.66-2 8.68V16a2 2 0 1 1-4 0Z"/><path d="M20 20v-2.38c0-2.12 1.03-3.12 1-5.62-.03-2.72-1.49-6-4.5-6C14.63 6 14 7.8 14 9.5c0 3.11 2 5.66 2 8.68V20a2 2 0 1 0 4 0Z"/></svg><span data-i18n="status.activity">活動量</span></div>
       <p class="st-n" id="actChip"></p>
       <div class="st-viz" id="actChart"></div>
@@ -1677,14 +1677,14 @@ setTimeout(function () {
   function moodDays(n){ var out=[]; for(var off=n-1;off>=0;off--){ var d=new Date(); d.setDate(d.getDate()-off); out.push({d:d,i:dominant(d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate())}); } return out; }
   function faceOf(i){ var f=document.querySelector('#moodFaces .moodface[data-i="'+i+'"] .fring'); return f?f.innerHTML:''; }
   function moodName(x){ var day=''; try{ day=new Intl.DateTimeFormat(window.muneaUiLocale(),{month:'numeric',day:'numeric'}).format(x.d); }catch(e){} return day+(x.i==null?'':' '+MOODS[x.i].label()); }
-  function moodCap(filled,yes,yesT,no,noT){ return '<p class="st-note">'+(filled?window.muneaUiT(yes,yesT,{days:filled}):window.muneaUiT(no,noT))+'</p>'; }
+  function moodCap(text){ return '<p class="st-note">'+text+'</p>'; }
   function weekHTML(){ var days=moodDays(7), filled=days.filter(function(x){return x.i!=null;}).length;
-    return '<div class="st-mweek">'+days.map(function(x,k){ return '<span class="'+(k===6?'now':'')+'" role="img" aria-label="'+moodName(x)+'"><i'+(x.i==null?'':' style="background:var(--mood-'+x.i+')"')+'>'+(x.i==null?'':faceOf(x.i))+'</i><em>'+weekdayLabel(x.d)+'</em></span>'; }).join('')+'</div>'+moodCap(filled,'mood.weekRecorded','這週記了 {days} 天的心情，繼續保持。','mood.weekEmpty','每天記一點，這裡會慢慢長出你的心情軌跡。'); }
+    return '<div class="st-mweek">'+days.map(function(x,k){ return '<span class="'+(k===6?'now':'')+'" role="img" aria-label="'+moodName(x)+'"><i'+(x.i==null?'':' style="background:var(--mood-'+x.i+')"')+'>'+(x.i==null?'':faceOf(x.i))+'</i><em>'+weekdayLabel(x.d)+'</em></span>'; }).join('')+'</div>'+moodCap(filled?window.muneaUiT('mood.weekRecorded','這週記了 {days} 天的心情，繼續保持。',{days:filled}):window.muneaUiT('mood.weekEmpty','每天記一點，這裡會慢慢長出你的心情軌跡。')); }
   // 30 天排成月曆的樣子：一欄一個星期幾，看得出「每逢週一就低落」這種事
   function monthHTML(){ var days=moodDays(30), filled=days.filter(function(x){return x.i!=null;}).length, lead=days[0].d.getDay(), head='', blank='';
     for(var w=0;w<7;w++) head+='<em>'+weekdayLabel(new Date(2024,0,7+w))+'</em>';
     for(var k=0;k<lead;k++) blank+='<span></span>';
-    return '<div class="st-mmonth">'+head+blank+days.map(function(x,k){ return '<i class="'+(k===29?'now':'')+'" role="img" aria-label="'+moodName(x)+'"'+(x.i==null?'':' style="background:var(--mood-'+x.i+')"')+'></i>'; }).join('')+'</div>'+moodCap(filled,'mood.monthRecorded','這個月記了 {days} 天，心情地圖正在長出來。','mood.monthEmpty','每天記一點，一個月後這裡就是你的心情地圖。'); }
+    return '<div class="st-mmonth">'+head+blank+days.map(function(x,k){ return '<i class="'+(k===29?'now':'')+'" role="img" aria-label="'+moodName(x)+'"'+(x.i==null?'':' style="background:var(--mood-'+x.i+')"')+'></i>'; }).join('')+'</div>'+moodCap(filled?window.muneaUiT('mood.monthRecorded','這個月記了 {days} 天，心情地圖正在長出來。',{days:filled}):window.muneaUiT('mood.monthEmpty','每天記一點，一個月後這裡就是你的心情地圖。')); }
   // 狀態頁只畫回顧：過去 7 天／30 天才有這張卡，「今天」那一期整張收起來——今天的心情在首頁（#homeMoodCard）。
   // 兩邊各有自己的節點：#moodBody 只由這裡寫週／月的圖；首頁六張臉是畫面檔裡固定的節點，只切換選中狀態（decorate）。
   // 以前兩種內容共用 #moodBody、切期間時整段互相覆蓋，表情的點擊也得每次重綁。
@@ -1720,6 +1720,8 @@ function mmDoneMap(){
   if(window.MuneaMedication){ var events=window.MuneaMedication.dayEvents(mmMeds(),mmDateKey()),out={}; events.forEach(function(e){ if(e.status==='taken') out[e.slot+'|'+e.medicationName]=true; }); return out; }
   try{ return JSON.parse(localStorage.getItem('munea.medDone.'+mmDateKey()))||{}; }catch(e){ return {}; }
 }
+/* 藥名後面常帶劑量（「脈優 5mg」），中文只留第一段；英日文的藥名本身就會有空格（Vitamin D），整個留著 */
+function mmMedShort(name){ var s=String(name||''); return window.muneaUiLocale()==='zh-TW' ? s.split(/\s+/)[0] : s; }
 window.MMMED=function(period){
   var card=document.getElementById('medCard'); if(!card) return;
   if(period&&period!=='today') return;   // 7／30 天時整個「今天」那塊是收起來的，不用畫
@@ -1729,7 +1731,7 @@ window.MMMED=function(period){
   if(!meds.length){ show('unset',window.muneaUiT('medication.goSet','去設定 ›'),window.muneaUiT('status.medicationUnset','還沒設定用藥，跟{companion}說一聲就好',{companion:window.muneaUiCompanionName()})); return; }
   var slots=mmSlots(meds),done=mmDoneMap(),total=slots.length,doneN=0,next=null;
   for(var j=0;j<slots.length;j++){ if(done[slots[j].key]) doneN++; else if(!next) next=slots[j]; }
-  if(next) show('next',window.muneaUiT('medication.notTaken','尚未服用'),window.muneaUiT('medication.nextDoseSummary','{name} · {slot}（今天 {done}/{total}）',{name:String(next.name).split(/\s+/)[0],slot:window.__muneaMedSlotLabel?window.__muneaMedSlotLabel(next.slot):next.slot,done:doneN,total:total}));
+  if(next) show('next',window.muneaUiT('medication.notTaken','尚未服用'),window.muneaUiT('medication.nextDoseSummary','{name} · {slot}\n今天 {done}/{total}',{name:mmMedShort(next.name),slot:window.__muneaMedSlotLabel?window.__muneaMedSlotLabel(next.slot):next.slot,done:doneN,total:total}));
   else show('done',window.muneaUiT('medication.allDone','都完成了'),window.muneaUiT('medication.completedToday','今天 {total} 次都記到了',{total:total}));
 };
 window.MMMEDCLICK=function(){ var meds=mmMeds(); if(!meds.length){ var mask=document.getElementById('medMgrModal'); if(mask){ if(typeof renderMedList==='function') renderMedList(); mask.classList.add('show'); } return; } if(window.MuneaMedication){ window.MuneaMedication.toggleNext(meds,'status'); return; } var slots=mmSlots(meds),done=mmDoneMap(),next=null; for(var j=0;j<slots.length;j++){ if(!done[slots[j].key]){ next=slots[j]; break; } } if(next){ done[next.key]=true; } else { var last=slots[slots.length-1]; if(last) delete done[last.key]; } try{ localStorage.setItem('munea.medDone.'+mmDateKey(), JSON.stringify(done)); }catch(e){} window.MMMED('today'); };
@@ -1815,7 +1817,7 @@ window.MMDEV = function(){
       var hi=sys>=140||dia>=90, lo=sys<90;
       bpV={ warn:hi||lo,
         chip: hi?window.muneaUiT('health.high','偏高'):lo?window.muneaUiT('health.low','偏低'):window.muneaUiT('health.stable','穩定'),
-        sub: hi?window.muneaUiT('health.bpHighRetryHint','比平常高一點，晚點再量一次'):lo?window.muneaUiT('health.bpLowHint','偏低一些，起身動作放慢'):window.muneaUiT('health.bpNormalHint','正常範圍內') };
+        sub: hi?window.muneaUiT('health.bpHighRetryHint','比平常高一點，晚點再量一次'):lo?window.muneaUiT('health.bpLowHint','偏低一些，起身動作放慢'):'' };   // 穩定就只亮標籤，不再多講一句
     } else if(sys>0){ bpV.sub=''; }   // 只有收縮壓、沒有舒張壓：數字照顯示，不下判斷
     var hrV={chip:'',warn:false};
     if(hrN>0){ var odd=hrN<50||hrN>100; hrV={ warn:odd, chip: odd?window.muneaUiT('health.attention','注意'):window.muneaUiT('health.normal','正常') }; }
@@ -1823,7 +1825,7 @@ window.MMDEV = function(){
     if(ox>0) oxV={ warn:ox<95, chip: ox<95?window.muneaUiT('health.low','偏低'):window.muneaUiT('health.normal','正常') };
     return {
       bp:{num:(sys>0&&dia>0)?sys+'/'+dia:n(t.bpSys), unit:'', chip:bpV.chip, warn:bpV.warn, sub:bpV.sub},
-      hr:{num:n(t.hr), unit:(t.hr?'bpm':''), chip:hrV.chip, warn:hrV.warn, sub:(t.hr?window.muneaUiT('status.restingHeartRate','靜息心率'):'')},
+      hr:{num:n(t.hr), unit:(t.hr?'bpm':''), chip:hrV.chip, warn:hrV.warn, sub:''},
       spo2:{num:n(t.spo2), unit:(t.spo2?'%':''), chip:oxV.chip, warn:oxV.warn, sub:''},
       sleep:{num:n(t.sleepHours), unit:(t.sleepHours?window.muneaUiT('health.unit.hoursShort','小時'):''), sub:''},
       steps:{num:n(t.steps,function(v){return (+v).toLocaleString(window.muneaUiLocale());}), unit:(t.steps?window.muneaUiT('health.unit.steps','步'):''), sub:''}
@@ -1850,7 +1852,7 @@ window.MMDEV = function(){
   function big(v){ return '\u0001'+v+'\u0002'; }
   function setBig(el, text){
     if(!el) return; el.textContent='';
-    String(text).split(/(\u0001[^\u0002]*\u0002)/).forEach(function(part){ var t=part.replace(/[\u0001\u0002]/g,'').trim(); if(!t) return; var n=document.createElement(part.charAt(0)==='\u0001'?'b':'span'); n.textContent=t; el.appendChild(n); });
+    String(text).split(/(\u0001[^\u0002]*\u0002)/).forEach(function(part){ var t=part.replace(/[\u0001\u0002]/g,'').trim(); if(!t) return; var n=document.createElement(part.charAt(0)==='\u0001'?'b':'span'); if(t.charAt(0)==='/') n.className='tight'; n.textContent=t; el.appendChild(n); });
   }
   function dayName(d){ try{ return new Intl.DateTimeFormat(window.muneaUiLocale(),{month:'numeric',day:'numeric',weekday:'short'}).format(d); }catch(e){ return (d.getMonth()+1)+'/'+d.getDate(); } }
   // 7／30 天的柱子點得下去：點哪一天，上面的大數字就換成那一天的；再點一次回到平均。手指按著左右滑也可以。

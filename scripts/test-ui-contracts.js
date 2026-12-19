@@ -557,7 +557,8 @@ assert(/\.mem-badge\.test\s*\{[^}]*background:\s*var\(--coral-soft\);[^}]*color:
   ['bcSlides', '首頁寧寧卡的內容（家人帶話／心情回話／看診／用藥，依現況算）'],
   ['taskProgress', '首頁「今天的計畫」做完幾件'],
   ['greetBig', '首頁問候（時段＋他的稱呼）'],
-  ['moodChip', '情緒卡右上角的狀態籤'],
+  ['stConnectMsg', '狀態頁連線卡（沒連／連了讀不到／只讀到一部分，三種說法）'],
+  ['medSub', '狀態頁用藥卡的下一次要吃什麼'],
   ['cnHealthHelp', '蘋果健康的說明（依連線狀態四選一）'],
 ].forEach(([id, why]) => assert(
   new RegExp(`id="${id}"(?![^>]*data-i18n)`).test(html),
@@ -704,7 +705,9 @@ const healthSource = fs.readFileSync('web/src/health.js', 'utf8');
 const mmdev = html.match(/window\.MMDEV = function\(\)\{[\s\S]*?\n\};/)?.[0] || '';
 assert(mmdev, 'Status page must keep the health honesty layer (MMDEV)');
 assert(/metricStates/.test(mmdev) && /metricStates/.test(healthSource), 'Health honesty layer must render from per-metric read results');
-assert(/hide\('bpChip'\)/.test(mmdev) && /hide\('hrChip'\)/.test(mmdev), 'Blood-pressure and heart-rate chips must be hidden when the metric was not read');
+assert(/var KEYS = \['bp','hr','spo2','sleep','steps'\];/.test(mmdev) && /if\(st\[k\] === 'ok'\) return;[\s\S]*?window\.MMJUDGE\(k\+'Chip',''\)/.test(mmdev),
+  'Every health chip (blood pressure, heart rate, SpO2) must be cleared when that metric was not read');
+assert(/window\.MMJUDGE = function\(id,txt,warn\)\{[^\n]*el\.hidden=!txt;/.test(html), 'A health chip without a judgement must be hidden');
 assert(!/^\s*var has = !!localStorage\.getItem\('munea\.devicesOn'\);[\s\S]*?if\(has\)\{[^}]*forEach\(show\)/m.test(mmdev), 'Health chips must not be shown just because the connect button was tapped');
 assert(/hasAnyValue/.test(healthSource) && /r\.empty/.test(app), 'Connecting Apple Health with nothing readable must be reported honestly, not promised as syncing');
 assert(!/predicate: nil/.test(fs.readFileSync('ios/App/App/HealthPlugin.swift', 'utf8')), 'Latest vitals must be time-bounded so stale readings are not shown as today');

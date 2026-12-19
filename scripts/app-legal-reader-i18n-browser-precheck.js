@@ -115,6 +115,9 @@ async function readerMetrics(page) {
 
 async function openLegalReader(page, kind) {
   const selector = kind === 'privacy' ? '#privacyPolicyRow' : '#termsRow';
+  // 2026-11-26 起隱私權與服務條款收在設定頁最下面「關於」那一組，要先展開才點得到
+  const about = page.locator('#settings .set-b-about');
+  if (!(await about.evaluate((element) => element.open))) await about.locator('summary').click();
   await page.locator(selector).click();
   await page.locator('#readerPage.show').waitFor();
   await page.waitForFunction(() => {
@@ -215,7 +218,7 @@ async function main() {
         expected,
       );
 
-      await page.locator('[data-view="settings"]').click();
+      await page.locator('.tab-btn[data-view="settings"]').click();
       await page.locator('#settings.active').waitFor();
       const privacy = await openLegalReader(page, 'privacy');
       const privacyPath = path.join(
@@ -230,9 +233,12 @@ async function main() {
       await page.locator('#readerBack').click();
       await page.locator('#readerPage').waitFor({ state: 'hidden' });
 
-      await page.locator('[data-view="home"]').click();
+      await page.locator('.tab-btn[data-view="home"]').click();
       await page.locator('#home.active').waitFor();
       await page.locator('#startCall').click();
+      // 2026-07-30 起訪客可以先進聊聊頁，按「開始通話」那一刻才請他登入
+      await page.locator('#chat.active').waitFor();
+      await page.locator('#callToggle').click();
       await page.locator('#authSheet.show').waitFor();
       const authMessage = (await page.locator('#authMessage').innerText()).trim();
       const authTerms = (await page.locator('#authSheet .auth-terms').innerText()).trim();

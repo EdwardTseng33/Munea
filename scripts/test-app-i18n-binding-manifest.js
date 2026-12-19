@@ -119,7 +119,7 @@ assert.equal(
 );
 assert.equal(
   manifest.staticBindings.filter(({ applyMode }) => applyMode === 'state-owned').length,
-  17,   // 2026-12-19：狀態頁「今天的心情」那塊搬到首頁寧寧卡，三個舊節點（名稱／陪伴語／期間）跟著拿掉
+  14,   // 2026-12-20：狀態頁「○○的觀察」卡退場（真話改由連線卡與每一格自己講），標題／內文／心情卡標籤三個舊節點跟著拿掉
   'State-owned binding inventory drifted',
 );
 
