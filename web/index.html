@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self' capacitor:; script-src 'self' capacitor: 'sha256-8mLbqHU5nYmtG/tfpVzFGN63uQcM6wC24FzcBMVviAY=' 'sha256-5n8Y1Q8BMnHWvxquNM719ncr+vSsRAgb6gguNvxSsy0=' 'sha256-UelAgQUphd0Wyl59+AA6U672K+VevIZ8OR8orRgXUdc=' 'sha256-HQ8f7iVgIS30jj6z86uKd91pI1T3EUYTX9ZuYxwjWTk=' 'sha256-kptfUyJNuo3LRXGBDxW4GHRjLhz+AkUmyoxw1FADAHU=' 'sha256-MdE0zw2DWa9CiQgiqShVMoKbP066mjet/jYniRSZ/Cc='; style-src 'self' capacitor: 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' capacitor: data: https://fonts.gstatic.com; img-src 'self' capacitor: data: blob: https:; media-src 'self' capacitor: data: blob: https:; connect-src 'self' capacitor: data: blob: https://*.run.app wss://*.run.app https://*.supabase.co wss://*.supabase.co https://api.open-meteo.com https://geocoding-api.open-meteo.com https://*.glows.ai:* wss://*.glows.ai:* https://*.proxy.runpod.net wss://*.proxy.runpod.net https://*.modal.run wss://*.modal.run http://127.0.0.1:* ws://127.0.0.1:* http://localhost:* ws://localhost:*; worker-src 'self' capacitor: blob:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' capacitor:; script-src 'self' capacitor: 'sha256-8mLbqHU5nYmtG/tfpVzFGN63uQcM6wC24FzcBMVviAY=' 'sha256-5n8Y1Q8BMnHWvxquNM719ncr+vSsRAgb6gguNvxSsy0=' 'sha256-/2gvn+lQxJNu0FqZMSHkuSjVHoCStAbAXVDbqmVCjxY=' 'sha256-HQ8f7iVgIS30jj6z86uKd91pI1T3EUYTX9ZuYxwjWTk=' 'sha256-kptfUyJNuo3LRXGBDxW4GHRjLhz+AkUmyoxw1FADAHU=' 'sha256-VB/B6lE3NThgARKAkUXHIP8UzDi/EGQeZR8dWs3kAQ0='; style-src 'self' capacitor: 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' capacitor: data: https://fonts.gstatic.com; img-src 'self' capacitor: data: blob: https:; media-src 'self' capacitor: data: blob: https:; connect-src 'self' capacitor: data: blob: https://*.run.app wss://*.run.app https://*.supabase.co wss://*.supabase.co https://api.open-meteo.com https://geocoding-api.open-meteo.com https://*.glows.ai:* wss://*.glows.ai:* https://*.proxy.runpod.net wss://*.proxy.runpod.net https://*.modal.run wss://*.modal.run http://127.0.0.1:* ws://127.0.0.1:* http://localhost:* ws://localhost:*; worker-src 'self' capacitor: blob:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'" />
   <!-- 手機端本機資料加密儲存（資安檢測 4.1.2.3.6）：一定要是整頁第一支程式，才接得住後面每一次 localStorage 讀寫 -->
   <script src="src/secure-store.js?v=20261216-vault1"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
@@ -126,7 +126,7 @@ setTimeout(function () {
       </div>
 
       <!-- 寧寧卡：一疊最多三張。最上面這張（.bc-face）是真的內容，後面兩片（.bc-back）只是露出來的邊，
-           .bc-fly 是換張時飛出去的那一片、.bc-wash 是選了心情後從她身上漫開的心情色——四片都不放字、不吃點擊。
+           .bc-wash 是選了心情後從她身上漫開的心情色——三片都不放字、不吃點擊。換張時飛出去的那一片由程式臨時複製。
            每一則的字由程式寫進 #bcSlides（renderCompanionGreeting），所以這幾個節點都不掛 data-i18n。
            家人帶話那一則刻意不加「家人帶話」標籤（Edward 2026-07-31）：訊息開頭就是「太太要我提醒你」，
            誰帶的話已經講清楚了；太長會收成四行＋「看全部」。
@@ -134,7 +134,6 @@ setTimeout(function () {
       <div class="butler-card" id="butlerCard" data-n="1" data-at="0">
         <i class="bc-back bc-back-2" aria-hidden="true"></i>
         <i class="bc-back bc-back-1" aria-hidden="true"></i>
-        <i class="bc-fly" aria-hidden="true"></i>
         <div class="bc-face" id="bcFace">
           <i class="bc-wash" aria-hidden="true"></i>
           <div class="bc-row">
@@ -172,7 +171,7 @@ setTimeout(function () {
           <span class="task-time coral" id="visitTaskTime" data-i18n="common.today">今天</span>
           <span class="task-check"><svg class="ic" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg></span>
         </div>
-        <!-- 行程卡（7/16 Edward）：揪一攤的約會/聚餐「當天」才出現在今天一起完成 -->
+        <!-- 行程卡（7/16 Edward）：揪一攤的約會/聚餐「當天」才出現在今天的計畫 -->
         <div class="task-item" data-task="event" id="eventTask" style="display:none">
           <span class="task-ico visit"><svg class="ic" viewBox="0 0 24 24"><path d="M9 20H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4"/><path d="M8 3v4M16 3v4M3 11h18"/><path d="M17.8 21.2c1.2-1.2 3.2-3 3.2-4.6a2 2 0 0 0-3.4-1.4l-.6.6-.6-.6a2 2 0 0 0-3.4 1.4c0 1.6 2 3.4 3.2 4.6l.8.8z"/></svg></span>
           <div class="task-body"><div class="task-title" id="eventTaskTitle" data-i18n="schedule.title" data-i18n-live>行程</div><div class="task-sub" id="eventTaskSub" data-i18n="common.today">今天</div></div>
@@ -186,7 +185,7 @@ setTimeout(function () {
           <span class="task-check"><svg class="ic" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg></span>
         </div>
         <!-- 一件任務都沒有時才出現（不顯示 0／0、也不會被算成「全部完成」） -->
-        <div class="task-empty" id="taskEmpty" hidden><p class="task-empty-t" data-i18n="home.planEmptyTitle">今天沒有排定的事</p><p class="task-empty-b" data-i18n="home.planEmptyBody">設好用藥或看診，這裡就會出現。</p></div>
+        <div class="task-empty" id="taskEmpty" hidden><p class="task-empty-t" data-i18n="home.planEmptyTitle">今天沒有排定的事</p><p class="task-empty-b" data-i18n="home.planEmptyBody">設好用藥或看診，這裡就會幫你排好。</p></div>
       </div>
 
     </div>

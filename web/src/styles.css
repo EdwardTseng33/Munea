@@ -150,7 +150,7 @@ button, input, select, textarea, optgroup { font-family: inherit; }
 .home-head .page-title { margin-top: 4px; font-size: var(--t1); line-height: var(--t1-lh); font-weight: 700; color: var(--ink-1); overflow-wrap: anywhere; }
 
 /* 寧寧卡：一疊最多三張，三張各一個底色（薰衣草紫＝寧寧、奶油黃、薄荷綠），換張時顏色跟著輪。
-   .bc-face＝最上面那張（真的內容）；.bc-back＝後面兩張露出來的邊；.bc-fly＝換張時飛出去再塞回最後面的那一片；
+   .bc-face＝最上面那張（真的內容）；.bc-back＝後面兩張露出來的邊；.bc-ghost＝換張時飛出去再塞回最後面的那一片（程式臨時複製出來、飛完就拿掉）；
    .bc-wash＝選了心情後從她的頭像漫開的心情色。只有一則時不疊卡、也不顯示 1／1（data-n 由程式寫）。
    寧寧的頭像不放大縮小、不位移：換張與拖曳動的是字和色片，不是她。 */
 .butler-card { --bc-a: var(--tint-ning); --bc-b: var(--tint-you); --bc-c: var(--mood-t1); --bc-top: var(--bc-a); --bc-mid: var(--bc-b); --bc-low: var(--bc-c); --bc-peek: 0px;
@@ -160,13 +160,14 @@ button, input, select, textarea, optgroup { font-family: inherit; }
 .butler-card[data-at="1"] { --bc-top: var(--bc-b); --bc-mid: var(--bc-c); --bc-low: var(--bc-a); }
 .butler-card[data-at="2"] { --bc-top: var(--bc-c); --bc-mid: var(--bc-a); --bc-low: var(--bc-b); }
 .butler-card[data-n="2"][data-at="1"] { --bc-mid: var(--bc-a); }
-.bc-back, .bc-fly { position: absolute; inset: var(--bc-peek) 0 0 0; border-radius: var(--r-card); pointer-events: none; transform-origin: 50% 0; }
+.bc-back { position: absolute; inset: var(--bc-peek) 0 0 0; border-radius: var(--r-card); pointer-events: none; transform-origin: 50% 0; }
 .bc-back-1 { z-index: -2; background: var(--bc-mid); transform: translateY(-11px) scale(.94); }
 .bc-back-2 { z-index: -3; background: var(--bc-low); transform: translateY(-22px) scale(.88); }
 .butler-card[data-n="1"] .bc-back, .butler-card[data-n="2"] .bc-back-2 { display: none; }
-.bc-fly { display: none; z-index: -1; }
-.bc-fly.on { display: block; }
+#home { overflow-x: clip; }   /* 卡片甩出去時會超出畫面，不能讓整頁跟著能左右滑 */
 .bc-face { position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: flex-start; padding: var(--sp-pad); border-radius: var(--r-card); background: var(--bc-top); touch-action: pan-y; transition: background-color .3s ease; }
+.bc-face.bc-ghost { position: absolute; inset: var(--bc-peek) 0 0 0; z-index: 2; pointer-events: none; transition: none; }
+.bc-ghost .bc-slide, .bc-ghost .bc-wash { transition: none; }
 .bc-face > * { position: relative; z-index: 1; }
 .bc-face > .bc-wash { position: absolute; inset: 0; z-index: 0; pointer-events: none; background: var(--bc-mood, transparent); clip-path: circle(0 at 48px 48px); transition: clip-path .6s cubic-bezier(.3,.7,.2,1); }
 .butler-card.mood-on .bc-wash { clip-path: circle(150% at 48px 48px); }
@@ -242,6 +243,12 @@ html[data-font-scale="lg"] .mood-faces, html[data-font-scale="xl"] .mood-faces {
 .task-empty[hidden] { display: none; }
 .task-empty-t { font-size: var(--t3); line-height: var(--t3-lh); font-weight: 500; color: var(--ink-1); }
 .task-empty-b { margin-top: 4px; font-size: var(--t4); line-height: var(--t4-lh); font-weight: 400; color: var(--ink-2); }
+/* 家人頁「家庭活動」下面的家人動態：一則一段字，下面兩個小按鈕（移除這則／檢舉，蘋果審核要求） */
+.feed-item { padding: var(--sp-in) 0; }
+.feed-item + .feed-item { border-top: 1px solid var(--line); }
+.feed-item p { font-size: var(--t4); line-height: var(--t4-lh); font-weight: 400; color: var(--ink-1); overflow-wrap: anywhere; }
+.feed-acts { display: flex; gap: var(--sp-block); }
+.feed-acts button { min-height: 44px; padding: 0; border: none; background: none; font-family: var(--sans); font-size: var(--t4); line-height: var(--t4-lh); font-weight: 400; color: var(--ink-2); cursor: pointer; }
 @media (prefers-reduced-motion: reduce) {
   .bc-face, .bc-face > .bc-wash, .bc-slide, .bc-slide.on, .moodface .fring, .video-btn { transition: none; }
 }

@@ -80,8 +80,11 @@ assert(css.includes('--coral-text: #AB6119;'),
   'The warm text orange must stay the AA-passing step, not drift back to a low-contrast tint');
 assert(contrastRatio('#AB6119', '#FFFFFF') >= 4.5,
   'Warm orange text must keep WCAG AA small-text contrast on white — our readers are seniors');
-assert(/\.task-time \{[^}]*color: var\(--coral-text\)/s.test(css) && /\.set-section \{ color: var\(--coral-text\); \}/.test(css),
-  'Task time labels and settings section kickers must use the pinned orange text step (Edward 2026-07-31 ruling)');
+// 2026-12-19 新設計（12/18 文字規範：整個 App 只有主要／次要兩個字色）：首頁任務時間改回次要字色。
+// 這條守的仍是同一件事——讀得清楚：只准用 --ink-2，不准自己挑顏色。設定頁還沒換到新設計，先維持原樣。
+assert(/\.task-time \{[^}]*color: var\(--ink-2\)/s.test(css) && contrastRatio('#4F4B57', '#FFFFFF') >= 7
+  && /\.set-section \{ color: var\(--coral-text\); \}/.test(css),
+  'Home task times use the secondary ink step (AAA on white); settings section kickers keep the pinned orange step until that screen is redesigned');
 // 「寧寧幫你留意」是區塊名、下面接待辦清單，染橘會跟卡片內容搶戲——同日拍板留深綠。
 assert(/\.care-head \{[^}]*color: var\(--teal-dd\)/s.test(css),
   'The home care-carousel heading must stay on the mint deep tier, not the orange accent');
@@ -511,15 +514,20 @@ assert(/async function syncHomeFamilyRelay\(\)[\s\S]{0,1200}?finishFamilyRelayCl
   'Showing the relay must report delivery back to the cloud, otherwise it will be re-sent forever');
 assert(/function loadHomeRelay\(\)[\s\S]{0,600}?HOME_RELAY_TTL_MS[\s\S]{0,300}?munea\.lastChatAt/.test(app),
   'A shown relay must fade on its own: superseded by a chat, by a newer message, or by the next day');
-assert(/if \(!_relayOnButlerCard && _relayClean\) items\.push\(familyItem\)/.test(app),
-  '留意輪播不能重複講管家卡已經在轉達的那則傳話；動態牆是空的時候也不能推——'
-  + '它的備援文案是「家人說週末回去看你」那種示範句子，新使用者會以為真的有人這樣說');
-// 輪播那格也不准再猜（2026-07-31 收尾）：它只負責唸出動態牆最新的一則。
-// 用中文句型撈「哪一則是傳話」，換成英日西就整條認不出來——真傳話已經由上面那張卡直接拿了。
-assert(!/feed\.find\([^)]*要我提醒你/.test(app) && !/match\(\/\^\(\.\+\?\)要我提醒你/.test(app),
-  'The care carousel must not sniff the family feed for relays by matching Chinese sentence patterns');
-assert(/const feedTop = feed\.length \? feed\[0\] : null/.test(app),
-  'The care carousel should simply surface the newest family-feed entry');
+// 2026-12-19 新設計：首頁「幫你留意」輪播拿掉，家人帶話只在寧寧卡講一次、而且永遠是第一則；
+// 家人動態（含蘋果審核要求的移除／檢舉）搬到家人頁。動態牆是空的就整張收起來——不准編示範句子當真。
+const homeSlides = app.match(/function buildHomeSlides\([\s\S]*?\n\}/)?.[0] || '';
+const familyFeed = app.match(/function renderFamilyFeed\([\s\S]*?\n\}/)?.[0] || '';
+assert(/const slides = \[\];\s*const relayText = homeRelayText\(_muneaHomeRelay\);\s*if \(relayText\) slides\.push\(\{ kind: 'relay'/.test(homeSlides),
+  '家人帶話一定要排在寧寧卡第一則，其他提醒都讓路');
+assert(/HOME_SLIDE_MAX = 3;/.test(app) && /slides\.slice\(0, HOME_SLIDE_MAX\)/.test(homeSlides),
+  '寧寧卡最多三則，不能越疊越多');
+assert(!homeSlides.includes('loadFeed(') && !homeSlides.includes('demoRelay') && !familyFeed.includes('demoRelay'),
+  '寧寧卡不能拿家人動態猜傳話，也不能拿「家人說週末回去看你」那種示範句子當真');
+assert(/card\.hidden = !rows\.length/.test(familyFeed) && familyFeed.includes('data-remove=') && familyFeed.includes('data-report='),
+  '家人動態空的要收起來；有的時候每一則都要能移除與檢舉（蘋果審核要求）');
+assert(!/要我提醒你/.test(homeSlides + familyFeed),
+  'Neither the home card nor the family feed may sniff relays by matching Chinese sentence patterns');
 assert(/\.butler-card\.has-relay \.bc-msg-t \{[^}]*-webkit-line-clamp: 4/s.test(css)
   && /\.butler-card\.has-relay\.relay-open \.bc-msg-t \{[^}]*-webkit-line-clamp: unset/s.test(css),
   'Relay text must show up to four lines and stay fully readable via the show-all control');
@@ -546,9 +554,9 @@ assert(/\.mem-badge\.test\s*\{[^}]*background:\s*var\(--coral-soft\);[^}]*color:
  *
  * 這類元素的翻譯要走程式裡的 t()／muneaUiT()，切語言時靠 munea:locale-ready 重畫。 */
 [
-  ['moodLabel', '情緒卡的心情名稱（decorate 依他今天記的心情算）'],
-  ['moodNote', '情緒卡的陪伴語（跟著心情換）'],
-  ['moodPeriodLabel', '情緒卡的「今天／寧寧從聊天感覺到的」'],
+  ['bcSlides', '首頁寧寧卡的內容（家人帶話／心情回話／看診／用藥，依現況算）'],
+  ['taskProgress', '首頁「今天的計畫」做完幾件'],
+  ['greetBig', '首頁問候（時段＋他的稱呼）'],
   ['moodChip', '情緒卡右上角的狀態籤'],
   ['cnHealthHelp', '蘋果健康的說明（依連線狀態四選一）'],
 ].forEach(([id, why]) => assert(
@@ -944,10 +952,13 @@ assert(askReviewBody.indexOf('reviewAlreadyAsked()') !== -1, 'The timing gate mu
 // 剛下載的使用者不能看到任何示範資料（Edward 2026-08-02 送審前抓到）。
 // 以前「一個活動都沒有」時，首頁會硬塞一張「家人發起的走路活動，還差 5000 步就達標」——
 // 新使用者根本還沒有家人，第一次打開就看到一件沒發生的事。
-assert(/\} else if \(false\) \{[\s\S]{0,400}?gap: 5000/.test(app),
+// 2026-12-19 起首頁不放活動卡（活動在家人頁），那張示範卡連同輪播一起拿掉了：守它不准回來。
+assert(!/gap: 5000/.test(app) && !/home\.care\.(?:walk|activity)/.test(homeSlides),
   '沒有活動時不能塞那張寫死的示範走路卡（新使用者會以為真的有家人發起了活動）');
-assert(/if \(!items\.length\) \{[\s\S]{0,400}?home\.care\.emptyTitle/.test(app),
-  '留意輪播沒東西時要誠實說沒有，不能整格空白、更不能編一則填版面');
+assert(/if \(lastAt\) \{\s*slides\.push\(\{\s*kind: 'greeting'/.test(homeSlides) && /if \(!lastAt\) \{\s*slides\.push\(\{ kind: 'greeting'/.test(homeSlides),
+  '寧寧卡不管聊過沒聊過都要有一則問候墊底：沒有別的事要說時不能整格空白，更不能編一則填版面');
+assert(/empty\.hidden = items\.length > 0/.test(app) && /tp\.hidden = !items\.length/.test(app),
+  '今天沒有任務時要誠實說沒有，不能顯示 0／0');
 // 開獎是發起人的事（Edward 2026-08-01）。以前那顆「現在開獎」沒有任何身分檢查——
 // 任何家人打開卡片就能替全家結束抽獎，其他人連參加的機會都沒有。
 // 這裡守三件事：建活動有記發起人／開獎鍵有問是不是我／判斷用 ownerId 不是用名字。

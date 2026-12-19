@@ -36,8 +36,9 @@ assert.ok(box.innerHTML.includes('&lt;img') && box.innerHTML.includes('<small>&l
 // ---- 3) 22 處：沒跳脫的寫法不准回來 ----
 const RAW_FORMS = [
   ["box.innerHTML = text + (hint ?", '字幕（AI 逐字稿）'],
-  ["'<div class=\"care-txt\"><p>' + it.title +", '首頁留意卡標題'],
-  ["'<small>' + it.sub + '</small>'", '首頁留意卡副標'],
+  ["'<p class=\"bc-title\">' + slide.title", '首頁寧寧卡標題'],
+  ["'<p class=\"bc-body\">' + slide.body", '首頁寧寧卡內文'],
+  ["'<div class=\"feed-item\"><p>' + row.text", '家人動態原文'],
   ["'<span>' + (typeof c.t === 'function' ? c.t() : c.t) + '</span>'", '心情日詳情的一句話'],
   ["'健康數據就會出現在這裡', { name: p ||", '家人頁空狀態的暱稱'],
   ["{ day: familyDay }", '家人列的更新日'],
@@ -77,7 +78,10 @@ assert.deepStrictEqual(back.map(([, label]) => label), [], '這些地方又把�
 
 const ESCAPED_FORMS = [
   'box.innerHTML = muneaEscapeHtml(text) +',
-  "<p>' + muneaEscapeHtml(it.title) + '</p>'",
+  "<p class=\"bc-title\">' + esc(slide.title) + '</p>'",   // 首頁寧寧卡：看診標題、藥名、他的稱呼都會進這裡
+  "esc(slide.body).replace(",
+  "id=\"bcMsg\">' + esc(slide.text) + '</span></div>'",   // 家人帶話原文
+  "<div class=\"feed-item\"><p>' + muneaEscapeHtml(row.text) + '</p>'",   // 家人頁的家人動態
   "muneaEscapeHtml(typeof c.t === 'function' ? c.t() : c.t)",
   '{ day: muneaEscapeHtml(familyDay) }',
   "<b>' + muneaEscapeHtml(act.title) + '</b>'",
