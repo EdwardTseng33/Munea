@@ -41,8 +41,8 @@ assert.strictEqual(cleanBox.clean('a long but ordinary family message. '.repeat(
 // ---- 2) 字幕實際跑一次 ----
 const capSource = (app.match(/function setCaption\(text, hint\) \{[\s\S]*?\n\}/) || [])[0];
 assert.ok(capSource, '找不到 setCaption()');
-const box = { innerHTML: '' };
-const capBox = { captionsOn: true, document: { querySelector: () => box, getElementById: () => null, createElement: () => box } };
+const box = { innerHTML: '', classList: { toggle() {} } };
+const capBox = { captionsOn: true, renderChatSay() {}, document: { querySelector: () => box, getElementById: () => null, createElement: () => box } };
 vm.runInNewContext(`${escSource}; ${capSource}; setCaption('<img src=x onerror=alert(1)>', '<b>粗體</b>');`, capBox);
 assert.ok(!/<img/i.test(box.innerHTML) && !/<b>/.test(box.innerHTML), '字幕：逐字稿或提示裡的標籤變成了真的元素');
 assert.ok(box.innerHTML.includes('&lt;img') && box.innerHTML.includes('<small>&lt;b&gt;粗體&lt;/b&gt;</small>'), '字幕：文字要原樣顯示（跳脫後）');
