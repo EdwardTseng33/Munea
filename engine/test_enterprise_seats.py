@@ -401,10 +401,6 @@ class ImportPreviewFiveCategoriesTests(EnterpriseSeatsTestBase):
         self.assertEqual(confirmed["summary"]["skippedCount"], 0)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class CrossModuleInvoicePaidConsistencyTests(EnterpriseSeatsTestBase):
     """跨模組整合測試：走 enterprise_billing.py 真正的 mark-sent／mark-paid 流程
    （不經 server.py HTTP 層，直接呼叫兩支模組的公開函式），驗證
@@ -532,3 +528,8 @@ class BillingSettingsTests(EnterpriseSeatsTestBase):
             raw = json.load(f)
         self.assertIsInstance(raw, dict)  # 單一物件，不是 list——不會累積多筆
         self.assertEqual(raw["issuerCompanyName"], "第二次")
+
+
+# ⚠ 這一段一定要留在檔案最後：寫在它後面的測試，用 `python 這個檔` 跑的時候不會被跑到。
+if __name__ == "__main__":
+    unittest.main()
