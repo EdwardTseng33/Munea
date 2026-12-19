@@ -1253,13 +1253,11 @@ function syncCompanionUI() {
   if (nameInput && document.activeElement !== nameInput && nameInput.value !== display) nameInput.value = display;
   const fimg = $('#faceImg'); if (fimg) { fimg.src = fullSrc; fimg.classList.toggle('sq', !t.fullAsset); }
   $$('.bc-avatar img').forEach(i => { i.src = homeSrc; });
-  $$('.obs-ava img').forEach(i => { i.src = thumbSrc; });   // 狀態頁「○○的觀察」頭像＝跟著選的角色臉（Edward 2026-07-09）
   $$('.mr-face').forEach(i => { i.src = thumbSrc; });   // 同意卡、吃藥提醒卡的小臉也跟著角色（2026-10-28 沐沐回歸後抓到）
-  const obsHeading = $('#obsHeading'); if (obsHeading) obsHeading.textContent = muneaT('status.companionObservation', '{companion}的觀察', { companion: display });
   // 狀態頁用藥卡那行小字要看他有沒有設藥，由 MMMED（index.html）決定；這裡只是角色名可能變了，請它照現況重畫。
   // 以前這裡直接寫「還沒設定用藥」：帳號資料從伺服器回來（會再跑一次這支）後，有設藥的人那行也被蓋成沒設藥（2026-11-26）。
   // 卡片藏著（正在看 7／30 天）就不動，切回今天時會重畫。
-  const medCard = $('#medCard'); if (medCard && medCard.style.display !== 'none' && window.MMMED) { try { window.MMMED('today'); } catch (e) {} }
+  const medCard = $('#medCard'); if (medCard && medCard.offsetParent && window.MMMED) { try { window.MMMED('today'); } catch (e) {} }
   const retentionNotice = $('#retentionNotice'); if (retentionNotice) retentionNotice.textContent = muneaT('history.retentionNotice', '保存一年；滿一年前{companion}會先問你要不要留下來。', { companion: display });
   $$('#avatarPick .avo').forEach(o => o.classList.toggle('on', o.dataset.ava === currentAvatarId));
   avatarRuntime.setCharacter(display, currentAvatarId);
@@ -6395,18 +6393,7 @@ function showView(id) {
   if (id === 'status') {
     renderStatusCharts();
     if (typeof window.__muneaRefreshMedicationUi === 'function') window.__muneaRefreshMedicationUi();
-    const strip = $('#srcStrip');
-    if (strip) strip.style.display = localStorage.getItem('munea.devicesOn') ? 'none' : '';
-    // 底部「接上 Apple 健康」卡：還沒接才顯示；接上了就收起來（Edward 7/9）
-    const cc = $('#stConnectCard');
-    if (cc) cc.style.display = localStorage.getItem('munea.devicesOn') ? 'none' : 'flex';   // 不能設成空字串：這張卡的橫排是寫在行內樣式上的，清掉就變成圖示掉到文字上面（12/9）
-    const segBtns = document.querySelectorAll('#statusSeg .seg-btn');
-    if (segBtns.length) {
-      segBtns.forEach(x => x.classList.toggle('on', x.dataset.v === 'today'));
-      const m = { today: $('#statusToday'), week: $('#statusWeek'), month: $('#statusMonth') };
-      Object.entries(m).forEach(([k, el]) => { if (el) el.style.display = k === 'today' ? '' : 'none'; });
-      if ($('#statusTitle')) $('#statusTitle').textContent = muneaT('status.todayTitle', '今天的狀態');
-    }
+    if (window.__muneaStatusEnter) window.__muneaStatusEnter();   // 進頁面時柱子長出來；連線卡要不要出現由 MMDEV 照真的讀到什麼決定
   }
   if (id === 'family') {
     try { syncPullAll(); } catch (e) {}   // 進家人頁先拉最新動態
@@ -6796,9 +6783,8 @@ function syncAccountScopedCaches(state) {
     _homeMoodReply = null;
     try { renderFamilyFeed(); renderHomeGreeting(); } catch (e2) {}
     try { if (typeof renderPoints === 'function') renderPoints(); } catch (e2) {}
-    // 狀態頁：上一個人的觀察那句話存在記憶體裡，本機清掉了它還在——一併收掉並照現在（已清空）的本機資料重畫
-    // （心情、健康數字、用藥卡都重讀，不留上一個人的字在畫面上）。
-    try { window.__muneaObsReal = ''; if (typeof window.__muneaRefreshMedicationUi === 'function') window.__muneaRefreshMedicationUi(); } catch (e2) {}
+    // 狀態頁照現在（已清空）的本機資料重畫：心情、健康數字、用藥卡都重讀，不留上一個人的字在畫面上。
+    try { if (typeof window.__muneaRefreshMedicationUi === 'function') window.__muneaRefreshMedicationUi(); } catch (e2) {}
     // 家人頁也一樣：名單、全家狀態、活動牆都照現在（已清空）的本機資料重畫，不留上一個人的家人與活動在畫面上。
     try { if (typeof window.__muneaAfterCircleSync === 'function') window.__muneaAfterCircleSync(); } catch (e2) {}
     try { if (typeof window.__muneaRepaintActs === 'function') window.__muneaRepaintActs(); } catch (e2) {}
@@ -7832,65 +7818,30 @@ function myMoodToday() {
 }
 // Apple 健康的完整摘要 → 狀態頁「今天」的真數值（原生端 health.js 讀到後呼叫）
 // s = { available, steps, hr, spo2, bpSys, bpDia, sleepHours }；缺哪項就不動哪項（示範值留著、不清空）
-// opts.paintOnly：只畫畫面（數字、標籤、觀察那句話），不做後面的安全通知與數據記帳——
-// 給「開 App 先照今天上次讀到的畫」用（見下方 __muneaRestoreHealthObs），同一份資料不重複通知家人、不重複上傳。
-window.__muneaSetHealth = function (s, opts) {
+window.__muneaSetHealth = function (s) {
   if (!s || s.available === false) return;
   const num = v => (typeof v === 'number' && isFinite(v) && v > 0) ? v : null;
   const put = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
-  const chip = (id, txt, warn) => {
-    const el = document.getElementById(id);
-    if (!el) return;
-    el.textContent = txt;
-    el.style.display = '';   // 真數據到了就把標籤點亮（沒接裝置時是藏起來的）
-    el.style.background = warn ? 'var(--coral-soft)' : 'var(--mint)';
-    el.style.color = warn ? 'var(--ink)' : 'var(--teal-dd)';
-  };
+  const judge = (id, txt, warn) => { if (window.MMJUDGE) window.MMJUDGE(id, txt, warn); };   // 標籤的畫法只有一份（index.html）
   const sys = num(s.bpSys), dia = num(s.bpDia), hr = num(s.hr), spo2 = num(s.spo2),
         sleep = num(s.sleepHours), steps = num(s.steps);
-  const worry = []; // 給「寧寧的觀察」的注意事項（白話）
   if (sys && dia) {
     const hi = sys >= 140 || dia >= 90, lo = sys < 90;
-    put('bpNum', String(Math.round(sys)));
-    put('bpUnit', '/' + Math.round(dia) + ' mmHg');
-    chip('bpChip', hi ? muneaT('health.high', '偏高') : lo ? muneaT('health.low', '偏低') : muneaT('health.stable', '穩定'), hi || lo);
-    put('bpSub', hi ? muneaT('health.bpHighRetryHint', '比平常高一點，晚點再量一次') : lo ? muneaT('health.bpLowHint', '偏低一些，起身動作放慢') : muneaT('health.bpNormalHint', '正常範圍內'));
-    if (hi) worry.push(muneaT('health.worryBpHigh', '血壓比平常高一點')); if (lo) worry.push(muneaT('health.worryBpLow', '血壓偏低'));
+    put('bpNum', Math.round(sys) + '/' + Math.round(dia));
+    judge('bpChip', hi ? muneaT('health.high', '偏高') : lo ? muneaT('health.low', '偏低') : muneaT('health.stable', '穩定'), hi || lo);
+    put('bpSub', hi ? muneaT('health.bpHighRetryHint', '比平常高一點，晚點再量一次') : lo ? muneaT('health.bpLowHint', '偏低一些，起身動作放慢') : '');
   }
   if (hr) {
     const odd = hr < 50 || hr > 100;
     put('hrNum', String(Math.round(hr)));
-    chip('hrChip', odd ? muneaT('health.attention', '注意') : muneaT('health.normal', '正常'), odd);
-    if (odd) worry.push(hr > 100 ? muneaT('health.worryHrFast', '心跳偏快') : muneaT('health.worryHrSlow', '心跳偏慢'));
+    judge('hrChip', odd ? muneaT('health.attention', '注意') : muneaT('health.normal', '正常'), odd);
   }
   if (spo2) {
     put('spo2Num', String(Math.round(spo2)));
-    if (spo2 < 95) worry.push(muneaT('health.worrySpo2', '血氧有點低'));
+    judge('spo2Chip', spo2 < 95 ? muneaT('health.low', '偏低') : muneaT('health.normal', '正常'), spo2 < 95);
   }
-  if (sleep) {
-    put('sleepNum', String(Math.round(sleep * 10) / 10));
-    if (sleep < 6) worry.push(muneaT('health.worrySleepShort', '昨晚睡得少'));
-  }
-  if (steps) {
-    put('stepsNum', Math.round(steps).toLocaleString());
-    // 運動量不足（7/9 Edward 點題）：傍晚後還走不到 3000 步才提、白天不亂催
-    if (new Date().getHours() >= 18 && steps < 3000) worry.push(muneaT('health.worryFewSteps', '今天走得比較少'));
-  }
-  // 寧寧的觀察：有真資料才改寫，一句話講重點
-  const obs = document.getElementById('obsText');
-  if (obs && (sys || hr || sleep)) {
-    const B = t => '<b style="color:#8FD4CC">' + t + '</b>';
-    const bits = [];
-    if (sys && dia) bits.push(muneaT('health.obsMetricBp', '血壓 {value}', { value: B(Math.round(sys) + '/' + Math.round(dia)) }));
-    if (hr) bits.push(muneaT('health.obsMetricHr', '心率 {value}', { value: B(Math.round(hr)) }));
-    if (sleep) bits.push(muneaT('health.obsMetricSleep', '睡眠 {value}', { value: B((Math.round(sleep * 10) / 10) + ' ' + muneaT('health.unit.hoursShort', '小時')) }));
-    const metricsLine = bits.join(muneaListSeparator());
-    obs.innerHTML = worry.length
-      ? muneaT('health.obsSteadyWithWorry', '今天{metrics}，大致都穩，不過{worries}，我幫你多留意，先別擔心。', { metrics: metricsLine, worries: B(worry.join(muneaListSeparator())) })
-      : muneaT('health.obsAllGood', '今天{metrics}，整體狀態不錯。{cheer}，想出門走走我陪你。', { metrics: metricsLine, cheer: '<span style="color:#8FD4CC;font-weight:700">' + muneaT('health.obsKeepItUp', '保持這個節奏就很好') + '</span>' });
-    window.__muneaObsReal = obs.innerHTML;   // 真觀察已寫：分頁切換不得用預設蓋掉
-  }
-  if (opts && opts.paintOnly) return;
+  if (sleep) put('sleepNum', String(Math.round(sleep * 10) / 10));
+  if (steps) put('stepsNum', Math.round(steps).toLocaleString());
   // 安全通知（真的動）：數據掉出危險範圍 → 寫進家人動態（雲端同步、家人打開沐寧就看到）；同類 6 小時最多一次
   try {
     const danger = [];
@@ -7923,19 +7874,6 @@ window.__muneaSetHealth = function (s, opts) {
     mergeHealthHistory([Object.assign({ date: day }, cur)]);
   } catch (e) {}
 };
-// 狀態頁「○○的觀察」那句話：重開 App 時先照今天上次讀到的 Apple 健康寫（2026-11-26 Edward：
-// 「狀態頁一點進去先是舊的樣子，過幾秒才換成新的」）。原本這句只存在記憶體裡，每次重開都要等
-// 這次讀完（好幾秒）才出現，中間先露「今天讀到的都整理在這裡了」再跳。
-// 資料來源 mmTodaySummary()（index.html）：只拿今天的、要連著 Apple 健康；登出／換帳號會被帳號清理清掉。
-// 等翻譯就緒才寫：這句存成畫好的字，太早寫會把中文版留給日文／英文使用者。
-window.__muneaRestoreHealthObs = function () {
-  try {
-    if (window.__muneaObsReal) return;
-    if (!(window.MuneaI18n && window.MuneaI18n.initialized)) return;
-    const s = typeof window.mmTodaySummary === 'function' ? window.mmTodaySummary() : null;
-    if (s) window.__muneaSetHealth(s, { paintOnly: true });
-  } catch (e) {}
-};
 function renderMedList() { renderMedSlots(); }
 const MED_SLOT_DEF = [
   ['早餐後', 'b', 30], ['午餐後', 'l', 30], ['晚餐後', 'd', 30], ['睡前', 's', -30]
@@ -7951,6 +7889,7 @@ const MED_SLOT_LABEL = {
   '睡前': () => muneaT('medication.slot.bedtime', '睡前'),
 };
 function medSlotLabel(slot) { return MED_SLOT_LABEL[slot] ? MED_SLOT_LABEL[slot]() : slot; }
+window.__muneaMedSlotLabel = medSlotLabel;   // 狀態頁用藥卡（index.html）也要顯示餐別名：以前直接印內部代號，英日文畫面看得到中文「早餐後」
 function medSlotTime(rtKey, offset) {
   let rt = { b: '07:30', l: '12:00', d: '18:00', s: '22:00' };
   try { rt = Object.assign(rt, JSON.parse(localStorage.getItem('munea.routine') || '{}')); } catch (e) {}
@@ -10282,7 +10221,6 @@ function init() {
   // （提醒改為彈窗版；埋點併入 B1 排程處理器）
 
   // 連接裝置（狀態頁資料條 / 設定裝置區 → 串接三方裝置引導）
-  if ($('#srcStrip')) $('#srcStrip').addEventListener('click', () => { window.__connectFrom = 'status'; showView('connect'); });
   if ($('#setDevices')) $('#setDevices').addEventListener('click', () => { window.__connectFrom = 'settings'; showView('connect'); });
   if ($('#companionRow')) $('#companionRow').addEventListener('click', () => $('#companionSheet').classList.add('show'));
   if ($('#companionCloseBtn')) $('#companionCloseBtn').addEventListener('click', () => $('#companionSheet').classList.remove('show'));

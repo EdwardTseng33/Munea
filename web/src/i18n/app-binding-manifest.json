@@ -34,9 +34,6 @@
     {"anchorId": "authGoogleBtn", "target": "descendantText", "key": "auth.google", "applyMode": "static"},
     {"anchorId": "authDeveloperBtn", "target": "textContent", "key": "auth.developerMode", "applyMode": "static"},
     {"anchorId": "pageTitle", "target": "textContent", "key": "status.title", "applyMode": "state-owned"},
-    {"anchorId": "obsHeading", "target": "textContent", "key": "status.companionObservation", "applyMode": "state-owned"},
-    {"anchorId": "obsText", "target": "textContent", "key": "status.observationToday", "applyMode": "state-owned"},
-    {"anchorId": "moodChip", "target": "textContent", "key": "status.today", "applyMode": "state-owned"},
     {"anchorId": "medSub", "target": "textContent", "key": "status.medicationUnset", "applyMode": "state-owned"},
     {"anchorId": "medChip", "target": "textContent", "key": "medication.notTaken", "applyMode": "state-owned"}
   ],

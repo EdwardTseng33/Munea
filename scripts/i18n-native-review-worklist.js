@@ -38,6 +38,7 @@ const JA_SHARED_SOURCE_KEYS = Object.freeze([
   'medication.duration.longTerm',
   'settings.title',
   'status.activity',
+  'status.average',
   'status.weekNumber',
   'subscription.legalPeriod',
   'subscription.perMonthShort',

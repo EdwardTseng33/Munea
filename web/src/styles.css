@@ -26,6 +26,8 @@
   --ink-1: #17171A; --ink-2: #4F4B57;
   --tint-ning: #DDD5F5; --tint-you: #F8E9A8; --tint-mute: #D5DCE5; --tint-arch: #BADDD6;
   --tint-steps: #E7F0B9; --tint-sleep: #E6DFF8; --tint-heart: #D9E7F2; --tint-bp: #F7E2DA; --tint-med: #DDF0E6;
+  /* 上面幾個粉彩的深一階，只給柱圖用 */
+  --bar-steps: #C3D377; --bar-sleep: #BBA7E6; --bar-heart: #81AACE; --bar-med: #97CDB1;
   /* 心情六色（定稿圖）：--mood-N＝臉的顏色，--mood-tN＝同色系淡色（選了以後漫到寧寧卡）。順序＝開心、愉快、平靜、低落、焦慮、生氣。 */
   --mood-0: #F6D95C; --mood-1: #A6DDB3; --mood-2: #A6C9F5; --mood-3: #A9B7C9; --mood-4: #F8C593; --mood-5: #F3A398;
   --mood-t0: #F8E9A8; --mood-t1: #CFEBD4; --mood-t2: #D0E1F8; --mood-t3: #D5DCE5; --mood-t4: #FADDBF; --mood-t5: #F7CBC4;
@@ -2624,23 +2626,126 @@ textarea.chal-input { resize: none; line-height: 1.7; }
 .draw-win b { color: var(--ink); }
 
 /* MUNEA-STATUS-PORT-CSS */
-/* ===== 狀態頁 V1-Status 設計檔移植（Edward 7/7 · 完全比照 handoff · scope #status 不污染別頁） ===== */
-#status { --mint2: var(--mint-2); --ink2: var(--ink-2); }
-/* 狀態頁的 .serif 標題（class 名沿用，字體已依 2026-11-20 字體規範改成黑體粗體；行內的 900 一併壓成 700） */
-#status .serif { font-family: var(--sans); font-weight: 700 !important; }
-/* 狀態頁的標題原本自己一套（27px/900、位置也比別頁高 14px），四頁看起來不齊。
- * 2026-08-01 Edward 問「每個頁面都有統一了嗎」——查出來就是這一頁沒有。
- * 改成跟 .page-title 同一組規格（24px/800、上下留白一致）。 */
-#status .h1 { font-size: 26px; font-weight: 700; letter-spacing: 0; line-height: 1.2;
-  min-height: 44px; display: flex; align-items: center; margin: 6px 0 16px; }
-/* 2026-08-01 二修：上次補的 8px 補反了——我量的是「框」的位置（四頁都一樣），
- * 但真正看得到的是「字形」的位置，那個差 8px。Edward 一眼看出來、我的量測法沒有。
- * 這裡改回 6px，並用字形位置驗證（見下一條註解）。 */
-#status .card, #family .card { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; }
-#status .row, #family .row { display: flex; align-items: center; }
-#status .chip, #family .chip { font-size: 11px; font-weight: 700; padding: 2px 9px; border-radius: 99px; white-space: nowrap; }  /* 7/9 Edward：家人頁標籤與狀態頁同規範（原只掛 #status、家人頁變螢光方塊） */
-#status .mnum, #family .mnum { font-family: var(--sans); font-weight: 700; line-height: 1; }
-#status .st-seg span { transition: all .2s; }
+/* ===== 狀態頁（2026-12-19 新設計；舊的「V1-Status 設計檔移植」已退場） =====
+   每一項健康資料自己一個粉彩色：今天的方塊、7 天、30 天三個期間都用同一個色（data-k 決定），看顏色就知道在講哪一項。
+   柱子＝同色系深一階；今天那根永遠是黑的。沒有紀錄的那天留一小截淡的，不畫成 0。 */
+#status .st-title { margin: 4px 0 var(--sp-block); font-size: var(--t1); line-height: var(--t1-lh); font-weight: 700; color: var(--ink-1); text-wrap: balance; }
+.st-seg { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 4px; margin-bottom: var(--sp-block); border-radius: var(--r-pill); background: var(--card); }
+.st-thumb { position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc((100% - 8px) / 3); border-radius: var(--r-pill); background: var(--ink-1); transition: transform .34s cubic-bezier(.3,.7,.2,1); }
+.st-seg button { position: relative; min-height: 46px; padding: 0 4px; border: none; background: none; font-family: var(--sans); font-size: var(--t4); line-height: var(--t4-lh); font-weight: 500; color: var(--ink-2); cursor: pointer; transition: color .2s; }
+.st-seg button[aria-pressed="true"] { color: #fff; }
+.st-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-in); }
+.st-tile, .st-chart { --st-bg: var(--card); --st-bar: var(--tint-mute); position: relative; border-radius: var(--r-card); background: var(--st-bg); color: var(--ink-1); }
+#status [data-k="steps"] { --st-bg: var(--tint-steps); --st-bar: var(--bar-steps); }
+#status [data-k="sleep"] { --st-bg: var(--tint-sleep); --st-bar: var(--bar-sleep); }
+#status [data-k="hr"] { --st-bg: var(--tint-heart); --st-bar: var(--bar-heart); }
+#status [data-k="bp"] { --st-bg: var(--tint-bp); }
+#status [data-k="med"] { --st-bg: var(--tint-med); --st-bar: var(--bar-med); }
+#status [data-k="spo2"] { --st-bg: var(--tint-you); }
+.st-tile { display: flex; flex-direction: column; min-width: 0; min-height: 164px; padding: var(--sp-block); }
+.st-tile.wide { grid-column: 1 / -1; min-height: 0; padding: var(--sp-pad); }
+.st-h { display: flex; align-items: flex-start; gap: 8px; font-size: var(--t3); line-height: var(--t3-lh); font-weight: 500; color: var(--ink-1); }
+.st-h .ic { flex: 0 0 20px; width: 20px; height: 20px; margin-top: calc((var(--t3-lh) - 20px) / 2); color: var(--ink-1); }
+.st-h .ic.solid { fill: currentColor; stroke: none; }
+.st-n { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; margin-top: 8px; font-size: var(--t4); line-height: var(--t4-lh); font-weight: 400; color: var(--ink-2); }
+.st-n b { font-size: var(--tn); line-height: var(--tn-lh); font-weight: 500; letter-spacing: -.02em; color: var(--ink-1); font-variant-numeric: tabular-nums; }
+.st-n b.long { font-size: var(--t1); letter-spacing: -.03em; }
+.st-n .tight { margin-left: -5px; }   /* 「4/7 天」的斜線貼著前面的大數字 */
+.st-n:empty, .st-sub:empty, .st-viz:empty { display: none; }
+.st-sub { margin-top: 4px; font-size: var(--t4); line-height: var(--t4-lh); color: var(--ink-2); }
+/* 判斷的標籤：一個點加一個詞。要他留意的（偏高、偏低、注意）點是紅的、字是粗一階的黑 */
+.st-judge { display: flex; align-items: center; gap: 8px; margin-top: 4px; font-size: var(--t4); line-height: var(--t4-lh); font-weight: 400; color: var(--ink-2); }
+.st-judge::before { content: ""; flex: 0 0 8px; height: 8px; border-radius: 50%; background: #6DB58C; }
+.st-judge.warn { font-weight: 500; color: var(--ink-1); }
+.st-judge.warn::before { background: #E5584A; }
+.st-go { position: absolute; top: 16px; right: 16px; width: 46px; height: 46px; display: grid; place-items: center; border: none; border-radius: 50%; background: var(--card); color: var(--ink-1); cursor: pointer; }
+.st-go .ic { width: 20px; height: 20px; }
+.st-go:active { transform: scale(.94); }
+/* 柱圖 */
+.st-viz { margin-top: auto; padding-top: var(--sp-in); }
+.st-bars { position: relative; display: flex; align-items: flex-end; gap: 6px; height: 48px; }
+.st-tile.wide .st-bars { height: 68px; gap: var(--sp-in); }
+.st-bars i { flex: 1 1 0; min-width: 0; min-height: 10px; border-radius: 99px; background: var(--st-bar); transform-origin: 50% 100%; transition: background-color .18s; }
+.st-bars i.now { background: var(--ink-1); }
+.st-bars i.na, .st-bars i.na.now { height: 10px; background: var(--st-bar); opacity: .45; }
+.st-bars u { position: absolute; left: 0; right: 0; height: 0; border-top: 1px dashed var(--ink-2); z-index: 1; pointer-events: none; }
+.st-cap { display: flex; justify-content: space-between; gap: 8px; margin-top: 6px; font-size: var(--t4); line-height: var(--t4-lh); color: var(--ink-2); white-space: nowrap; }
+.st-cap span:last-child { color: var(--ink-1); }
+/* 7／30 天：整寬的趨勢卡。柱子點得下去，點哪一天上面的大數字就換成那一天 */
+.st-chart { margin-top: var(--sp-in); padding: var(--sp-pad); }
+.st-chart .st-h { font-weight: 700; }
+.st-chart .st-bars { height: 112px; gap: var(--sp-in); touch-action: pan-y; cursor: pointer; -webkit-user-select: none; user-select: none; }
+.st-chart .st-bars.thin { gap: 3px; }
+.st-bars.thin i { min-height: 8px; }
+.st-bars.thin i.na { height: 8px; }
+.st-bars.picking i.now { background: var(--st-bar); }
+.st-bars.picking i.on { background: var(--ink-1); opacity: 1; }
+.st-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin: 6px -6px 0; text-align: center; font-size: var(--t4); line-height: var(--t4-lh); color: var(--ink-2); }
+.st-days .now { color: var(--ink-1); }
+.st-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px var(--sp-in); margin-top: var(--sp-in); font-size: var(--t4); line-height: var(--t4-lh); color: var(--ink-2); }
+.st-goal { display: inline-flex; align-items: center; gap: 8px; }
+.st-goal i { width: 16px; border-top: 1px dashed var(--ink-2); }
+.st-note { text-wrap: pretty; font-size: var(--t4); line-height: var(--t4-lh); color: var(--ink-2); }
+/* 用藥：白底一列，點一下＝記下一次吃了（沒設藥時＝去設定） */
+.st-med { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-in); margin: 8px 0; padding: var(--sp-block); border-radius: var(--r-card); background: var(--card); cursor: pointer; }
+.st-ci { flex: 0 0 46px; width: 46px; height: 46px; display: grid; place-items: center; border-radius: 50%; background: var(--tint-med); color: var(--ink-1); }
+.st-ci .ic { width: 22px; height: 22px; }
+.st-mt { flex: 1 1 130px; min-width: 0; }
+.st-mt > span { display: block; }
+.st-mh { font-size: var(--t3); line-height: var(--t3-lh); font-weight: 500; color: var(--ink-1); }
+.st-ms { margin-top: 2px; font-size: var(--t4); line-height: var(--t4-lh); color: var(--ink-2); overflow-wrap: anywhere; white-space: pre-line; }
+/* 狀態籤只是狀態、不是要人按的東西：不能做得跟按鈕一樣大（Edward 2026-08-01） */
+.st-tag { flex: 0 0 auto; padding: 4px 12px; border-radius: var(--r-pill); background: var(--tint-bp); font-size: var(--t4); line-height: var(--t4-lh); font-weight: 500; color: var(--ink-1); white-space: nowrap; }
+.st-med[data-state="done"] .st-tag { background: var(--tint-med); }
+.st-med[data-state="unset"] .st-tag { background: var(--ground); }
+/* 心情回顧 */
+.st-card { padding: var(--sp-pad); border-radius: var(--r-card); background: var(--card); }
+.st-avg { margin-top: var(--sp-in); }
+.st-avg .st-tile { min-height: 0; }
+.st-mweek { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin: var(--sp-block) -6px; text-align: center; }
+.st-mweek i { display: grid; place-items: center; width: min(36px, calc(100% - 4px)); aspect-ratio: 1; margin: 0 auto 8px; border-radius: 50%; background: var(--tint-mute); opacity: .5; }
+.st-mweek i[style] { opacity: 1; }
+.st-mweek svg { display: block; width: 62%; height: 62%; overflow: visible; }
+.st-mweek em, .st-mmonth em { font-style: normal; font-size: var(--t4); line-height: var(--t4-lh); color: var(--ink-2); }
+.st-mweek .now em { color: var(--ink-1); font-weight: 500; }
+.st-mmonth { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--sp-in) 0; margin: var(--sp-block) -6px; justify-items: center; }
+.st-mmonth i { width: min(28px, calc(100% - 6px)); aspect-ratio: 1; border-radius: 50%; background: var(--tint-mute); opacity: .5; }
+.st-mmonth i[style] { opacity: 1; }
+.st-mmonth i.now { outline: 2px solid var(--ink-1); outline-offset: 2px; }
+/* 連線卡：健康資料有沒有連上、讀不讀得到，真話寫在這裡 */
+.st-connect { display: flex; align-items: flex-start; gap: var(--sp-in); width: 100%; margin-top: var(--sp-block); padding: var(--sp-block); border: none; border-radius: var(--r-card); background: var(--card); text-align: left; font-family: var(--sans); cursor: pointer; }
+.st-connect .st-ci { background: var(--tint-mute); }
+.st-ct { flex: 1; min-width: 0; font-size: var(--t4); line-height: var(--t4-lh); color: var(--ink-2); }
+.st-ct b { display: block; margin-top: 4px; font-weight: 500; color: var(--ink-1); text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px; }
+/* 換期間、進頁面：內容淡入，柱子一根接一根從底下長出來 */
+#status.rise .st-bars i { animation: stGrow .52s cubic-bezier(.2,.8,.3,1) both; animation-delay: calc(var(--i, 0) * .22s / var(--n, 7) + .06s); }
+#status.rise .st-tile, #status.rise .st-med, #status.rise .st-card, #status.rise .st-chart { animation: stFade .26s ease both; }
+@keyframes stGrow { from { transform: scaleY(0); } to { transform: none; } }
+@keyframes stFade { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  #status.rise .st-bars i, #status.rise .st-tile, #status.rise .st-med, #status.rise .st-card, #status.rise .st-chart { animation: none; }
+  .st-thumb, .st-seg button, .st-bars i { transition: none; }
+}
+/* 放大字級時血壓那組數字最長，用小一號才放得進半寬的方塊 */
+html[data-font-scale="lg"] #bpNum, html[data-font-scale="lg"] #avgBp { font-size: var(--t1); }
+html[data-font-scale="lg"] .st-tile:not(.wide) { padding: 16px; }
+/* 英文的「Blood pressure」要兩行、隔壁只要一行：數字改成貼著底排，兩格才會對齊 */
+html:lang(en) .st-avg .st-n, html:lang(en) #status [data-k="bp"] .st-n, html:lang(en) #status [data-k="spo2"] .st-n { margin-top: auto; padding-top: 8px; }
+/* 特大字與很窄的手機：小方塊放不下就一排一個 */
+html[data-font-scale="xl"] .st-grid { grid-template-columns: minmax(0, 1fr); }
+html[data-font-scale="xl"] .st-tile { min-height: 0; }
+html[data-font-scale="xl"] .st-chart .st-n b { font-size: var(--t1); }
+@media (max-width: 339px) {
+  .st-grid { grid-template-columns: minmax(0, 1fr); }
+  .st-tile { min-height: 0; }
+}
+
+/* 家人頁還在用的舊樣式（第四批換掉） */
+#family { --mint2: var(--mint-2); --ink2: var(--ink-2); }
+#family .card { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; }
+#family .row { display: flex; align-items: center; }
+#family .chip { font-size: 11px; font-weight: 700; padding: 2px 9px; border-radius: 99px; white-space: nowrap; }
+#family .mnum { font-family: var(--sans); font-weight: 700; line-height: 1; }
 @keyframes breathe { 0%,100% { transform: scale(1) } 50% { transform: scale(1.05) } }
 @keyframes pulse { 0%,100% { transform: scale(1) } 50% { transform: scale(1.16) } }
 @keyframes dash { to { stroke-dashoffset: 0 } }
@@ -3007,8 +3112,6 @@ html:lang(en) .sub-legal, html:lang(es) .sub-legal {
 
 /* 寧寧觀察卡的標題：原本寫在行內（font-size:15.5px），行內樣式贏過所有選擇器，
  * 外語就沒辦法覆寫、「Ningning's observations」只能折成兩行。改成 class 才調得動。 */
-.obs-heading { font-size: 15.5px; font-weight: 700; }
-html:lang(en) .obs-heading, html:lang(es) .obs-heading { font-size: 14.5px; white-space: nowrap; }
 
 /* 月繳／年繳切換：西班牙文的「Anual + Ahorra un 20%」擠成三行。
  * 折行的是徽章那一小塊，讓它跟著文字同一行、字再小一點就收得回來。 */
@@ -3099,7 +3202,6 @@ html:lang(ja) {
 /* 心情卡：說明文字長短不一，卡片高度就跟著變，切換語言或換一天位置就跳
  * （Edward 2026-08-01：「副標文字太多會導致板位上下位移」「間距也不同」）。
  * 標題一行、說明固定兩行的高度——不管字多字少，這張卡永遠一樣高。 */
-#status .mood-card-title, [data-i18n="status.moodMonitoring"] { white-space: nowrap; }
 #moodNote { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
   overflow: hidden; min-height: 38px; margin-top: 3px; }
 #moodLabel { white-space: nowrap; }
@@ -3138,14 +3240,6 @@ html:lang(ja) {
   overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .set-row .sr-arrow { position: relative; }
 
-
-/* 用藥卡：說明文字在西班牙文長到五行，把卡片撐得比別張高一倍；
- * 右邊那顆狀態籤又做得跟主要按鈕一樣大，兩邊搶版面
- * （Edward 2026-08-01：「副標有問題太多了、按鈕太大了」）。
- * 說明限兩行、狀態籤降成第③級的份量——它只是狀態，不是要人按的東西。 */
-#medCard #medSub { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
-  overflow: hidden; line-height: 1.4; }
-#medCard #medChip { font-size: 11.5px; font-weight: 600; padding: 5px 10px; white-space: nowrap; }
 
 /* 心情週還沒有紀錄時的說明——跟健康數據的空狀態同一種語氣與份量 */
 .mood-week-empty { padding: 16px 2px; font-size: 13.5px; line-height: 1.7; color: var(--muted); text-align: center; }

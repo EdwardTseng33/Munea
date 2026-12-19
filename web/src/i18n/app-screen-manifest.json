@@ -37,11 +37,13 @@
       "status.today",
       "status.past7Days",
       "status.past30Days",
-      "status.moodMonitoring",
-      "status.healthData",
+      "status.stepsToday",
+      "status.recent7Days",
+      "status.seeWeek",
       "status.medication",
-      "status.recordMood",
-      "health.steps",
+      "status.moodMonitoring",
+      "status.average",
+      "status.manageDevices",
       "health.sleep"
     ],
     "chat-idle": [
