@@ -189,7 +189,7 @@ function makeStorage(seed) {
   };
 }
 
-function runNotify(capacitor, seedOverride) {
+function runNotify(capacitor, seedOverride, documentOverride) {
   const now = new Date();
   const remind = new Date(now.getTime() + 3 * 60 * 1000);
   const breakfast = new Date(remind.getTime() - 30 * 60 * 1000);   // 早餐後＝早餐時間＋30 分
@@ -199,7 +199,7 @@ function runNotify(capacitor, seedOverride) {
     'munea.routine': JSON.stringify({ b: hhmm(breakfast) }),
     'munea.notification.settings.v1': JSON.stringify({ pushEnabled: true, categories: { medication: true, clinic: true, family: true, safety: true } }),
   }, seedOverride || {}));
-  const document = {
+  const document = documentOverride || {
     readyState: 'complete',
     getElementById: () => null,
     querySelector: () => null,
@@ -207,7 +207,7 @@ function runNotify(capacitor, seedOverride) {
     createElement: () => ({ style: {}, dataset: {}, addEventListener() {}, appendChild() {}, setAttribute() {}, querySelector: () => null }),
     body: { appendChild() {} },
   };
-  const window = { Capacitor: capacitor, addEventListener: () => {}, dispatchEvent: () => {} };
+  const window = { Capacitor: capacitor, addEventListener: () => {}, dispatchEvent: () => {}, testStorage: localStorage };
   const context = { window, document, localStorage, setTimeout, clearTimeout, console, Date, Intl, JSON, Math, Promise, Number, String, Array, Object, Error, CustomEvent: function () {} };
   context.globalThis = context;
   vm.createContext(context);
@@ -278,9 +278,51 @@ async function notifyJsTests() {
     [['睡前', 7, 30], ['早餐後', 8, 30]]);
 }
 
+// D. 按了「好，開通知」之後 App 在系統視窗那幾秒被收掉：重開要自動接上，不能讓提醒默默不響（2026-12-20）
+async function interruptedPermissionTests() {
+  const INTENT = 'munea.notification.enableIntent.v1';
+  const SETTINGS = 'munea.notification.settings.v1';
+  const capacitor = (local) => ({ getPlatform: () => 'android', isNativePlatform: () => true, Plugins: { LocalNotifications: local } });
+  const masterOn = (win) => JSON.parse(win.testStorage.getItem(SETTINGS)).pushEnabled;
+  const off = JSON.stringify({ pushEnabled: false, categories: {} });
+
+  // 1) 系統視窗還沒回答（＝App 在這裡被收掉）：記號這時就要已經寫好
+  const parts = {};
+  const element = () => ({ style: {}, dataset: {}, classList: { add() {}, remove() {} }, addEventListener() {}, appendChild() {}, setAttribute() {},
+    querySelector: (id) => (parts[id] = parts[id] || { textContent: '' }) });
+  const doc = { readyState: 'complete', getElementById: () => null, querySelector: () => null, addEventListener() {}, createElement: element, body: { appendChild() {} } };
+  const hanging = fakeLocalNotifications('prompt');
+  hanging.requestPermissions = () => new Promise(() => {});
+  const asking = runNotify(capacitor(hanging), { [SETTINGS]: off }, doc);
+  await wait(50);
+  await asking.MuneaNotify.askInContext('medication');
+  assert.strictEqual(asking.testStorage.getItem(INTENT), null, 'Showing the card alone is not a wish to enable');
+  parts['#pushAskAccept'].onclick();
+  await wait(20);
+  assert(Number(asking.testStorage.getItem(INTENT)) > 0, 'The wish must be saved before the system dialog is answered');
+
+  // 2) 重開：系統已允許＋剛剛想開 → 總開關自動打開、記號用完就清
+  const resumed = runNotify(capacitor(fakeLocalNotifications('granted')), { [SETTINGS]: off, [INTENT]: String(Date.now() - 5000) });
+  await wait(50);
+  assert.strictEqual(masterOn(resumed), true, 'Reopening after an interrupted permission dialog must finish turning reminders on');
+  assert.strictEqual(resumed.testStorage.getItem(INTENT), null, 'The wish is used once');
+
+  // 3) 不該接的：沒有記號（他自己關的）、記號過期、系統沒允許
+  for (const [why, display, seed] of [
+    ['no wish', 'granted', {}],
+    ['expired wish', 'granted', { [INTENT]: String(Date.now() - 31 * 60 * 1000) }],
+    ['system said no', 'denied', { [INTENT]: String(Date.now()) }],
+  ]) {
+    const win = runNotify(capacitor(fakeLocalNotifications(display)), Object.assign({ [SETTINGS]: off }, seed));
+    await wait(50);
+    assert.strictEqual(masterOn(win), false, 'Reminders must stay off: ' + why);
+  }
+}
+
 module.exports = (async () => {
   await adapterTests();
   await notifyJsTests();
+  await interruptedPermissionTests();
   console.log('Android local notifications (B2 reminders): ALL PASS');
 })().catch((error) => {
   console.error(error);

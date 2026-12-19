@@ -656,6 +656,7 @@ window.MuneaNotify = (function () {
       if (key === 'pushEnabled') {
         var enable = !notificationMasterOn();
         if (enable) {
+          setEnableIntent();   // 先記下再跳系統視窗：視窗開著時 App 被系統收掉，重開才接得上（見 boot）
           if (!_permission.granted && _permission.status !== 'denied') await requestPermission();
           if (!_permission.granted) {
             setEnableIntent();
@@ -927,9 +928,11 @@ window.MuneaNotify = (function () {
     return true;
   }
 
+  var _permissionRequestBusy = false;
   async function requestPermission() {
     var native = plugin();
     if (!native) return _permission;
+    _permissionRequestBusy = true;
     // 2026-11-08 修：native.requestPermission() 以前沒包 try/catch，一旦 reject
     // 就會變成 changeNotificationSetting() 裡吞不到的 unhandled rejection——使用者
     // 按下開關後畫面什麼都沒發生、也完全查不到原因。現在失敗一律當「沒拿到授權」
@@ -945,7 +948,7 @@ window.MuneaNotify = (function () {
       }
     } catch (e) {
       reportPushDiagnostic('push_permission_request_failed', { message: String((e && e.message) || e || '') });
-    }
+    } finally { _permissionRequestBusy = false; }
     return _permission;
   }
 
@@ -956,7 +959,8 @@ window.MuneaNotify = (function () {
     _resumeSyncBusy = true;
     try {
       var status = await refreshPermission();
-      if (status.granted && !_notificationSettings.pushEnabled && hasEnableIntent()) {
+      // 系統視窗剛關、原本那條流程還在跑的時候不插手，免得同一次按下存兩遍
+      if (status.granted && !_notificationSettings.pushEnabled && hasEnableIntent() && !_permissionRequestBusy) {
         await enablePushNow(document.getElementById('notificationSaveState'));
         sync();
       }
@@ -996,6 +1000,11 @@ window.MuneaNotify = (function () {
       status = await refreshPermission();
     }
     await loadNotificationSettings();
+    // 他按了「好，開通知」也在系統視窗按了「允許」，但 App 剛好在那幾秒被系統收掉（2026-12-20 雲端模擬器
+    // 抓到：Google Play 服務更新時 Android 會順手收掉 App）：總開關沒存到，提醒不會響、他也不會知道。重開就替他接上。
+    if (native && status.granted && !_notificationSettings.pushEnabled && hasEnableIntent() && !_permissionRequestBusy) {
+      await enablePushNow();
+    }
     if (native) {
       if (_notificationSettings.pushEnabled && status.granted && typeof native.registerRemoteNotifications === 'function') {
         var registration = await native.registerRemoteNotifications();
@@ -1129,6 +1138,7 @@ window.MuneaNotify = (function () {
       closeAskInContextModal();
       reportPushDiagnostic('push_ask_accepted', { reason: reasonKey });
       if (_permission.granted) { await enablePushNow(); return; }
+      setEnableIntent();   // 同上：先記下他想開
       await requestPermission();
       if (_permission.granted) await enablePushNow();
       else setEnableIntent();

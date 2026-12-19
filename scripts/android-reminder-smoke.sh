@@ -189,8 +189,13 @@ else
   record "Android 系統問通知權限" "出現系統視窗、點「允許」" "沒找到「允許」按鈕" "02-system-permission.png"
   OVERALL_OK=0
 fi
-sleep 3
-PERM="$(js "({ permission: await MuneaNotify.permissionStatus(), settings: JSON.parse(localStorage.getItem('munea.notification.settings.v1') || 'null') })")"
+# 等到總開關真的存好再往下（最多 60 秒）。模擬器的 Google Play 服務會在背景更新，Android 會順手把 App 收掉
+# （2026-12-20 第 423 輪就中在系統視窗開著的時候）；App 重開後要自己接上，這裡照樣驗得到。
+for i in $(seq 1 20); do
+  sleep 3
+  PERM="$(js "({ permission: await MuneaNotify.permissionStatus(), settings: JSON.parse(localStorage.getItem('munea.notification.settings.v1') || 'null') })")"
+  if echo "$PERM" | grep -q '"granted":true' && echo "$PERM" | grep -q '"pushEnabled":true'; then break; fi
+done
 echo "$PERM" > "$SHOTS_DIR/02-permission.json"
 if echo "$PERM" | grep -q '"granted":true' && echo "$PERM" | grep -q '"pushEnabled":true'; then
   record "權限結果" "granted＝true、App 通知總開關打開" "成功" "02-permission.json"
