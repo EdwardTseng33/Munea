@@ -191,7 +191,7 @@ function makeStorage(seed) {
   };
 }
 
-function runNotify(capacitor, seedOverride, documentOverride, auth) {
+function runNotify(capacitor, seedOverride, documentOverride) {
   const now = new Date();
   const remind = new Date(now.getTime() + 3 * 60 * 1000);
   const breakfast = new Date(remind.getTime() - 30 * 60 * 1000);   // 早餐後＝早餐時間＋30 分
@@ -209,9 +209,7 @@ function runNotify(capacitor, seedOverride, documentOverride, auth) {
     createElement: () => ({ style: {}, dataset: {}, addEventListener() {}, appendChild() {}, setAttribute() {}, querySelector: () => null }),
     body: { appendChild() {} },
   };
-  const listeners = {};
-  const window = { Capacitor: capacitor, MuneaAuth: auth, addEventListener: (name, fn) => { (listeners[name] = listeners[name] || []).push(fn); }, dispatchEvent: () => {}, testStorage: localStorage,
-    emit: (name, detail) => (listeners[name] || []).forEach((fn) => fn({ detail })) };
+  const window = { Capacitor: capacitor, addEventListener: () => {}, dispatchEvent: () => {}, testStorage: localStorage };
   const context = { window, document, localStorage, setTimeout, clearTimeout, console, Date, Intl, JSON, Math, Promise, Number, String, Array, Object, Error, CustomEvent: function () {} };
   context.globalThis = context;
   vm.createContext(context);
@@ -303,7 +301,7 @@ async function interruptedPermissionTests() {
   assert.strictEqual(asking.testStorage.getItem(INTENT), null, 'Showing the card alone is not a wish to enable');
   parts['#pushAskAccept'].onclick();
   await wait(20);
-  assert(Number(String(asking.testStorage.getItem(INTENT)).split('|')[0]) > 0, 'The wish must be saved before the system dialog is answered');
+  assert(Number(asking.testStorage.getItem(INTENT)) > 0, 'The wish must be saved before the system dialog is answered');
 
   // 2) 重開：系統已允許＋剛剛想開 → 總開關自動打開、記號用完就清
   const resumed = runNotify(capacitor(fakeLocalNotifications('granted')), { [SETTINGS]: off, [INTENT]: String(Date.now() - 5000) });
@@ -321,30 +319,6 @@ async function interruptedPermissionTests() {
     await wait(50);
     assert.strictEqual(masterOn(win), false, 'Reminders must stay off: ' + why);
   }
-
-  // 4) 手機換人登入：甲想開、還沒接上就換乙，乙沒按過任何東西，不可以被打開；甲自己回來才接上
-  const wishOf = (owner) => ({ [SETTINGS]: off, [INTENT]: (Date.now() - 5000) + '|' + owner });
-  const account = { userId: null };
-  const auth = { state: () => ({ userId: account.userId }) };
-  const switched = runNotify(capacitor(fakeLocalNotifications('granted')), wishOf('user-a'), null, auth);
-  await wait(50);
-  assert.strictEqual(masterOn(switched), false, 'Signed out: the previous account\'s wish must wait');
-  account.userId = 'user-b';
-  switched.emit('munea:auth-state', { status: 'signed-in' });
-  await wait(50);
-  assert.strictEqual(masterOn(switched), false, 'Another account must not inherit the wish');
-  account.userId = 'user-a';
-  switched.emit('munea:auth-state', { status: 'signed-in' });
-  await wait(50);
-  assert.strictEqual(masterOn(switched), true, 'The same account picks its own wish up after sign-in is restored');
-
-  // 5) 記下來的那一刻就要帶著是誰
-  const owned = runNotify(capacitor(hanging), { [SETTINGS]: off }, doc, { state: () => ({ userId: 'user-a' }) });
-  await wait(50);
-  await owned.MuneaNotify.askInContext('medication');
-  parts['#pushAskAccept'].onclick();
-  await wait(20);
-  assert.strictEqual(String(owned.testStorage.getItem(INTENT)).split('|')[1], 'user-a', 'The wish must carry who made it');
 }
 
 module.exports = (async () => {

@@ -620,18 +620,13 @@ window.MuneaNotify = (function () {
 
   // 「想開通知」的意向旗：使用者按了開關但 iPhone 權限還沒給 → 記 30 分鐘；
   // 他去系統設定打開、回到沐寧時（resumePermissionSync）就自動把 App 內的開關接上，不用再按一次。
-  // 連「是誰想開的」一起記：手機換人登入時，不能把前一位的意思套到下一位身上。沒登入的人記成空白。
   var ENABLE_INTENT_KEY = 'munea.notification.enableIntent.v1';
-  function intentOwner() {
-    try { return String(window.MuneaAuth.state().userId || ''); } catch (e) { return ''; }
-  }
-  function setEnableIntent() { try { localStorage.setItem(ENABLE_INTENT_KEY, Date.now() + '|' + intentOwner()); } catch (e) {} }
+  function setEnableIntent() { try { localStorage.setItem(ENABLE_INTENT_KEY, String(Date.now())); } catch (e) {} }
   function clearEnableIntent() { try { localStorage.removeItem(ENABLE_INTENT_KEY); } catch (e) {} }
   function hasEnableIntent() {
     try {
-      var saved = String(localStorage.getItem(ENABLE_INTENT_KEY) || '').split('|');
-      var at = Number(saved[0] || 0);
-      return at > 0 && (Date.now() - at) < 30 * 60 * 1000 && (saved[1] || '') === intentOwner();
+      var at = Number(localStorage.getItem(ENABLE_INTENT_KEY) || 0);
+      return at > 0 && (Date.now() - at) < 30 * 60 * 1000;
     } catch (e) { return false; }
   }
 
