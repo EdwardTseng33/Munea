@@ -88,6 +88,97 @@ assert(/\.care-head \{[^}]*color: var\(--teal-dd\)/s.test(css),
 assert(!/\.(?:task-time|set-section|tier-tag|mem-badge|md-status|low-strip)[^{]*\{[^}]*color:\s*var\(--coral-d\)/s.test(css),
   'Status labels and badges must not use orange as a text color (Edward 2026-07-30 evening ruling)');
 assert(css.includes('--danger-d: #B0392D;'), 'Accessible danger color token must stay pinned');
+
+// ── 新設計語言守門（2026-12-19）：米白平塗、黑色主按鈕、不用陰影與漸層、新分頁列 ──
+// 上面那幾條品牌色的鎖值照舊（薄荷綠、Logo 橘的值沒變）；變的是「誰是主按鈕色」——
+// 主按鈕改黑，薄荷綠 --btn-green 只留給付費頁與買分鐘的主按鈕（2026-07-30 拍板的顏色與 19px 粗體先不動）。
+{
+  const cssNoComments = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  assert(css.includes('--ground: #F7F7F3;') && css.includes('--card: #FFFFFF;')
+    && css.includes('--ink-1: #17171A;') && css.includes('--ink-2: #4F4B57;'),
+    'New design base tokens must stay pinned: off-white ground, white card, near-black ink, grey secondary ink');
+  assert(css.includes('--tint-ning: #DDD5F5;') && css.includes('--tint-you: #F8E9A8;')
+    && css.includes('--tint-mute: #D5DCE5;') && css.includes('--tint-arch: #BADDD6;'),
+    'Meaning-carrying pastels must stay pinned: companion lavender, your-voice butter, mute grey, chat arch mint');
+  assert(css.includes('--r-card: 28px;') && css.includes('--sp-in: 12px; --sp-block: 20px; --sp-sec: 32px; --sp-pad: 24px;'),
+    'The new radius and the four-step spacing scale must stay pinned');
+  assert(contrastRatio('#17171A', '#FFFFFF') >= 7 && contrastRatio('#4F4B57', '#F7F7F3') >= 4.5
+    && contrastRatio('#4F4B57', '#DDD5F5') >= 4.5 && contrastRatio('#4F4B57', '#F8E9A8') >= 4.5,
+    'Both ink colours must stay readable (AA small text) on the ground and on the pastel tiles');
+  // 平塗：不用陰影
+  assert(css.includes('--shadow: none; --shadow-sm: none; --shadow-lg: none;'),
+    'The legacy shadow tokens must resolve to none — the new design is flat');
+  const blurredShadows = [];
+  cssNoComments.replace(/box-shadow:\s*([^;}]+)/g, (whole, value) => {
+    value.split(/,(?![^(]*\))/).forEach((layer) => {
+      const lengths = layer.replace(/rgba?\([^)]*\)|var\([^)]*\)|#[0-9a-fA-F]{3,8}|inset/g, ' ')
+        .trim().split(/\s+/).filter(token => /^-?[\d.]+(px)?$/.test(token));
+      // 第三個長度＝模糊半徑；純色的環（0 0 0 2px）與內框線不算陰影
+      if (lengths.length >= 3 && parseFloat(lengths[2]) !== 0) blurredShadows.push(whole.trim());
+    });
+    return whole;
+  });
+  assert(blurredShadows.length === 0,
+    `The App stylesheet must not paint blurred drop shadows (flat design): ${blurredShadows.slice(0, 3).join(' | ')}`);
+  // 平塗：不用漸層。只准留功能性的那幾個——擬真臉疊圖邊緣的淡出遮罩（那套只關不拆）、橫向捲動「右邊還有」的提示、
+  // 付費頁固定按鈕上方的淡出、滑桿「已填／未填」兩段色（硬切、不是漸變）。
+  const gradientRules = cssNoComments.split('}').filter(rule => /gradient\(/.test(rule)).map(rule => rule.trim().split('{')[0].trim());
+  const allowedGradient = /^\.fh-overlay$|hscroll-wrap::after|#subCta::before|input\[type=range\]|\.nps-slider/;
+  const strayGradients = gradientRules.filter(selector => !allowedGradient.test(selector));
+  assert(strayGradients.length === 0,
+    `Decorative gradients are not part of the new design: ${strayGradients.slice(0, 3).join(' | ')}`);
+  // 主按鈕＝黑；付費頁與買分鐘的主按鈕維持 7/30 拍板的薄荷綠與 19px 粗體
+  assert(css.includes('--btn-1-bg: var(--ink-1);'), 'The primary button fill must be the ink token');
+  assert(/\.video-btn, \.modal-btn, \.auth-primary \{[^}]*background: var\(--btn-1-bg\)/.test(css)
+    && /\.call-btn\.start \{ background-color: var\(--btn-1-bg\); \}/.test(css),
+    'Primary actions (start chat, modal confirm, sign in, start call) must use the black primary fill');
+  assert(/\.sub-cta \{[^}]*background: var\(--btn-green\)/.test(css)
+    && /#planModal \.sub-cta \{[^}]*font-weight: 700; font-size: 19px/.test(css)
+    && /#topUpModal \.tu-buy, #subPoints #tuBuyBtn2 \{[^}]*background: var\(--btn-green\);[^}]*font-weight: 700; font-size: 19px/.test(css),
+    'Paywall and top-up primary buttons keep the 2026-07-30 mint fill and 19px bold until that ruling is revisited');
+  // 一套字：Poppins 只留給商標
+  const displayUsers = cssNoComments.split('}').filter(rule => /font-family:\s*var\(--display\)/.test(rule))
+    .map(rule => rule.trim().split('{')[0].trim());
+  // 付費頁與買分鐘那幾塊（.ppk／.tu-／.sub-cta）這一批沒動，等付費頁那一批一起換
+  const allowedDisplay = /^\.brand$|^\.boot-word$|#planModal|#topUpModal|#subPoints|^\.ppk|^\.tu-|^\.sub-cta|^\.plan-confirm/;
+  assert(displayUsers.every(selector => allowedDisplay.test(selector)),
+    `Poppins (--display) is reserved for the wordmark; UI text uses --sans: ${displayUsers.filter(s => !allowedDisplay.test(s)).slice(0, 3).join(' | ')}`);
+  // 新分頁列：白色膠囊＋會滑的黑膠囊（滑到哪一格、那格的字就是白的）；聊聊不再是凸出圓鈕；
+  // 沒有腳本也看得到選中那格；尊重「減少動態」
+  assert(/<nav class="tab-bar" id="tabBar">\s*<span class="tab-pill" aria-hidden="true">/.test(html),
+    'The tab bar must carry the sliding pill layer as its first child, hidden from screen readers');
+  assert(!html.includes('class="navbg"') && !html.includes('center-fab') && !/class="tab-btn center"/.test(html),
+    'The cradle nav background and the raised centre chat button are retired');
+  const tabButtons = [...html.matchAll(/<button class="tab-btn[^"]*" data-view="(\w+)">(.*?)<\/button>/g)].map(m => [m[1], m[2]]);
+  assert(tabButtons.length === 5 && tabButtons.map(t => t[0]).join() === 'home,status,chat,family,settings',
+    'The tab bar must keep its five destinations');
+  // 黑膠囊裡那份白色的圖示與字，要跟底下五格一模一樣（同順序、同圖示、同文案鍵），位置才對得起來
+  const tabGhosts = [...html.matchAll(/<span class="tab-ghost[^"]*" data-view="(\w+)">(.*?)<\/span>\n/g)].map(m => [m[1], m[2]]);
+  assert(JSON.stringify(tabGhosts) === JSON.stringify(tabButtons),
+    'The white layer inside the pill must mirror the five tab buttons exactly (same order, icon and copy key)');
+  const pillRule = (css.match(/\n\.tab-pill \{[^}]*\}/) || [''])[0];
+  assert(/background: var\(--ink-1\);/.test(pillRule) && /color: #fff;/.test(pillRule) && /pointer-events: none;/.test(pillRule)
+    && /clip-path: inset\(8px calc\(100% - var\(--pill-x, 0px\) - var\(--pill-w, 0px\)\) 8px var\(--pill-x, 0px\) round 999px\);/.test(pillRule)
+    && /transition: clip-path /.test(pillRule),
+    'The pill is a black layer with white content, cut to the selected tab by clip-path, sliding by transition, and never eats taps');
+  assert(!/mix-blend-mode/.test(cssNoComments), 'The tab bar (and the rest of the App) must not rely on mix-blend-mode');
+  assert(/\.tab-btn, \.tab-ghost \{[^}]*flex: 1 1 auto;[^}]*flex-direction: column;/.test(css)
+    && /\.tab-btn\.active, \.tab-ghost\.active \{ flex: 0 0 auto; flex-direction: row;/.test(css)
+    && /\.tab-btn > span, \.tab-ghost > span \{ font-size: 16px;/.test(css),
+    'Buttons and their white mirror must share one set of layout rules');
+  assert(/\.tab-btn\.active \{ color: #fff; background: var\(--ink-1\); \}/.test(css)
+    && /\.tab-bar\.pill-on \.tab-btn\.active \{ background: transparent; color: var\(--ink-1\); \}/.test(css),
+    'Without the script the selected tab paints its own black fill; with the pill on, the pill carries it');
+  assert(/@media \(prefers-reduced-motion: reduce\) \{\s*\.tab-pill, \.tab-btn \{ transition: none; \}/.test(css),
+    'Reduced-motion users must get an instant tab switch');
+  assert(/pill\.querySelectorAll\('\.tab-ghost'\)\.forEach\(g => g\.classList\.toggle\('active', g\.dataset\.view === activeView\)\);/.test(app),
+    'The white mirror must follow whichever tab is selected');
+  assert(/function syncTabPill\(\) \{/.test(app)
+    && /b\.classList\.toggle\('active', b\.dataset\.view === id\)\);\s*syncTabPill\(\);/.test(app)
+    && /new ResizeObserver\(\(\) => syncTabPill\(\)\)/.test(app),
+    'The pill must be repositioned on every view switch and whenever the tab labels change width');
+  assert(/body:has\(#chat\.active\) \.tab-bar \{ display: none; \}/.test(css), 'The chat screen stays immersive: no tab bar');
+}
 assert(/class="modal-btn danger" id="dataDeleteBtn"/.test(html), 'Data deletion must use the danger style instead of the primary action style');
 assert(/\.modal-btn\.danger\[data-arm="1"\]\s*\{[^}]*background:\s*var\(--danger-d\);[^}]*color:\s*#fff;/s.test(css), 'Armed deletion must render as a solid danger action');
 assert(/b\.dataset\.arm = '1'/.test(app), 'Data deletion must retain the two-step armed confirmation behavior');
@@ -374,7 +465,12 @@ assert((app.match(/updateActEmpty\(\);/g) || []).length >= 4, 'Family activity e
 assert(/\.quest-empty\s*\{[^}]*border:[^}]*dashed/s.test(css), 'Family activity empty state must remain visibly styled');
 
 assert(!html.includes('id="authProviderText"'), 'Account card subtitle must stay removed');
-assert(css.includes('--fs-action-primary: 16px;'), 'Primary action typography token must stay at 16px');
+// 2026-12-19：樣式檔後面補值的 :root 併回最上面的正本（變數只准在一處定義）。這個變數實際生效的值
+// 從 2026-11-21「長輩看得清楚」那次起就是 19px（當時是後面那個 :root 把 16px 蓋掉），併回去之後正本直接寫 19px。
+assert(css.includes('--fs-action-primary: 19px;') && !css.includes('--fs-action-primary: 16px;'),
+  'Primary action typography token must be defined once, at the 19px set on 2026-11-21');
+assert((css.replace(/\/\*[\s\S]*?\*\//g, '').match(/:root\s*\{/g) || []).length === 1,
+  'Design tokens live in a single :root at the top of styles.css; do not reopen :root further down to patch values');
 assert(/\.auth-primary\s*\{[^}]*font-size:\s*var\(--fs-action-primary\)/s.test(css), 'Sign-in button must use the primary action typography token');
 assert(/class="ic auth-ava-placeholder"[^>]*>[\s\S]*?<circle cx="12" cy="7" r="4"\/>[\s\S]*?<path d="M6 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"\/>/.test(html), 'Guest avatar must use the latest centered account-person icon');
 assert(/\.auth-ava\.guest\s*\{[^}]*background:\s*var\(--mint\);[^}]*color:\s*var\(--teal-d\);/s.test(css), 'Guest avatar must keep visible mint contrast');

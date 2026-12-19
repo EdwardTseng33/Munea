@@ -6357,6 +6357,30 @@ function showBackgroundReleaseNotice() {
   return true;
 }
 
+// 底部分頁列的黑色膠囊（2026-12-19 新設計）：量出選中那一格的位置與寬度寫給 .tab-pill，
+// 滑過去的動態由 styles.css 的 transition 負責（系統開「減少動態」時那邊會關掉，直接切）。
+// 膠囊裡那份白色的圖示與字（.tab-ghost）要跟底下的按鈕排得一模一樣，所以「哪一格是選中的」也在這裡同步過去。
+// 分頁列藏起來的時候（聊聊頁、連接裝置頁）量不到；下次露出來直接落在定位，不從舊位置滑過去。
+let _tabPillSnap = true;
+function syncTabPill() {
+  const bar = document.getElementById('tabBar');
+  const pill = bar && bar.querySelector('.tab-pill');
+  if (!pill) return;
+  const active = bar.querySelector('.tab-btn.active');
+  const activeView = active ? active.dataset.view : '';
+  pill.querySelectorAll('.tab-ghost').forEach(g => g.classList.toggle('active', g.dataset.view === activeView));
+  if (!active || !active.offsetWidth) { _tabPillSnap = true; return; }
+  if (_tabPillSnap) pill.style.transition = 'none';
+  pill.style.setProperty('--pill-x', active.offsetLeft + 'px');
+  pill.style.setProperty('--pill-w', active.offsetWidth + 'px');
+  bar.classList.add('pill-on');
+  if (_tabPillSnap) {
+    void pill.offsetWidth;   // 先讓瀏覽器把「不滑」的位置畫出來，再把滑動接回去
+    pill.style.transition = '';
+    _tabPillSnap = false;
+  }
+}
+
 function showView(id) {
   // 2026-07-30 Edward 拍板：訪客可以進聊聊頁看看（看得到誰要陪他講話、畫面長什麼樣），
   // 關卡從「門口」移到「開始通話」那一刻（見 connectCall 開頭與 #callToggle）。
@@ -6400,6 +6424,7 @@ function showView(id) {
   const overlay = OVERLAYS.includes(id);
   $('#tabBar').classList.toggle('hidden', overlay);
   $$('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.view === id));
+  syncTabPill();
   const el = $('#' + id); if (el) el.scrollTop = 0;
   if (id === 'chat') { Avatar.wake(); enterChat(); startFlatFace(); }   // 進聊聊頁＝手機插圖開始動；雲端臉已停用（getAvatarUrl 回空＝wake 什麼都不做）
   else {
@@ -10246,6 +10271,13 @@ function init() {
   });
   avatarRuntime.setState('idle');
   $('#tabBar').addEventListener('click', e => { const b = e.target.closest('.tab-btn'); if (b) showView(b.dataset.view); });
+  // 分頁列的字換語言、換字級、螢幕轉向時寬度會變，黑膠囊跟著重新對位
+  if (window.ResizeObserver) {
+    const tabPillObserver = new ResizeObserver(() => syncTabPill());
+    tabPillObserver.observe($('#tabBar'));
+    $$('.tab-btn').forEach(b => tabPillObserver.observe(b));
+  } else window.addEventListener('resize', syncTabPill);
+  syncTabPill();
   renderAiDiagnostics();
   if ($('#aiDevRefresh')) $('#aiDevRefresh').addEventListener('click', () => refreshAiDiagnostics());
   applySettingsLayoutB();
