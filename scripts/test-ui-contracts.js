@@ -81,13 +81,13 @@ assert(css.includes('--coral-text: #AB6119;'),
 assert(contrastRatio('#AB6119', '#FFFFFF') >= 4.5,
   'Warm orange text must keep WCAG AA small-text contrast on white — our readers are seniors');
 // 2026-12-19 新設計（12/18 文字規範：整個 App 只有主要／次要兩個字色）：首頁任務時間改回次要字色。
-// 這條守的仍是同一件事——讀得清楚：只准用 --ink-2，不准自己挑顏色。設定頁還沒換到新設計，先維持原樣。
+// 這條守的仍是同一件事——讀得清楚：只准用 --ink-2，不准自己挑顏色。設定頁 2026-12-20 換成新設計，跟著同一條。
 assert(/\.task-time \{[^}]*color: var\(--ink-2\)/s.test(css) && contrastRatio('#4F4B57', '#FFFFFF') >= 7
-  && /\.set-section \{ color: var\(--coral-text\); \}/.test(css),
-  'Home task times use the secondary ink step (AAA on white); settings section kickers keep the pinned orange step until that screen is redesigned');
-// 「寧寧幫你留意」是區塊名、下面接待辦清單，染橘會跟卡片內容搶戲——同日拍板留深綠。
-assert(/\.care-head \{[^}]*color: var\(--teal-dd\)/s.test(css),
-  'The home care-carousel heading must stay on the mint deep tier, not the orange accent');
+  && /\.set-more \{[^}]*color: var\(--ink-2\)/s.test(css),
+  'Home task times and the settings group label use the secondary ink step (AAA on white)');
+// 家人的動態是卡片標題，跟其他卡片標題同一級、同一個主要字色；舊的「寧寧幫你留意」卡片已經退場。
+assert(/\.ff-h \{[^}]*color: var\(--ink-1\)/s.test(css) && !/\.care-(?:card|head|item)\b/.test(css) && !/care-(?:card|head)/.test(html),
+  'The family feed heading uses the primary ink; the retired care carousel must not come back');
 assert(!/\.(?:task-time|set-section|tier-tag|mem-badge|md-status|low-strip)[^{]*\{[^}]*color:\s*var\(--coral-d\)/s.test(css),
   'Status labels and badges must not use orange as a text color (Edward 2026-07-30 evening ruling)');
 assert(css.includes('--danger-d: #B0392D;'), 'Accessible danger color token must stay pinned');
@@ -465,7 +465,12 @@ assert(!familyActivitySection.includes('class="quest-card'), 'Family activities 
 assert(!html.includes('id="demoEventDate"') && !app.includes('fixDemoEventDate'), 'Retired demo activity dates must stay removed');
 assert(app.includes('function updateActEmpty()') && app.includes('empty.parentNode.insertBefore(card, empty.nextSibling)'), 'Real activity cards must render from the empty-state anchor');
 assert((app.match(/updateActEmpty\(\);/g) || []).length >= 4, 'Family activity empty state must update after render, delete, restore, and expiry');
-assert(/\.quest-empty\s*\{[^}]*border:[^}]*dashed/s.test(css), 'Family activity empty state must remain visibly styled');
+assert(/\.quest-empty[^{}]*\{[^}]*background: var\(--card\)/s.test(css), 'Family activity empty state must remain visibly styled (a white card like every other block)');
+// 家人頁（2026-12-20 新設計）：手指在柱圖上滑是看每一天，不能同時換成下一位家人；今天的不寫「今天」，舊的一定要寫是哪天的
+assert(/const onChart = e => [^\n]*closest\('\.st-bars'\)/.test(app) && /touchstart', e => \{ if \(onChart\(e\)\) return;/.test(app),
+  'Dragging on a family trend chart must not also switch to the next family member');
+assert(app.includes("rv.day !== '今天' ? ' · ' + muneaEscapeHtml(famDayLabel(rv))"),
+  'A family status that is not from today must say which day it is from');
 
 assert(!html.includes('id="authProviderText"'), 'Account card subtitle must stay removed');
 // 2026-12-19：樣式檔後面補值的 :root 併回最上面的正本（變數只准在一處定義）。這個變數實際生效的值
@@ -476,20 +481,19 @@ assert((css.replace(/\/\*[\s\S]*?\*\//g, '').match(/:root\s*\{/g) || []).length 
   'Design tokens live in a single :root at the top of styles.css; do not reopen :root further down to patch values');
 assert(/\.auth-primary\s*\{[^}]*font-size:\s*var\(--fs-action-primary\)/s.test(css), 'Sign-in button must use the primary action typography token');
 assert(/class="ic auth-ava-placeholder"[^>]*>[\s\S]*?<circle cx="12" cy="7" r="4"\/>[\s\S]*?<path d="M6 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"\/>/.test(html), 'Guest avatar must use the latest centered account-person icon');
-assert(/\.auth-ava\.guest\s*\{[^}]*background:\s*var\(--mint\);[^}]*color:\s*var\(--teal-d\);/s.test(css), 'Guest avatar must keep visible mint contrast');
+assert(/\.auth-ava \{[^}]*background: var\(--tint-ning\);[^}]*color: var\(--ink-1\);/s.test(css), 'The account avatar must keep a dark icon on the lavender circle');
 assert(/\.auth-ava \.auth-ava-placeholder\s*\{[^}]*width:\s*26px;[^}]*height:\s*26px;[^}]*stroke-width:\s*2;/s.test(css), 'Guest avatar icon size and stroke must remain aligned');
 assert(/\.auth-ava-img\[hidden\]\s*\{\s*display:\s*none(?:\s*!important)?;\s*\}/s.test(css), 'Hidden account image must not displace the centered guest icon');
 assert((html.match(/id="memBadge"/g) || []).length === 1 && !html.includes('authDevBadge'), 'Account card must render exactly one plan or TEST badge');
 assert(app.includes('function authDisplayName(state)') && /name:\s*userMetadata\.name/.test(auth), 'Signed-in account card must receive and display the Google or Apple name');
 assert(/\.auth-title\s*\{[^}]*white-space:\s*normal;[^}]*overflow-wrap:\s*anywhere;/s.test(css), 'Long account names and translated guest labels must wrap instead of truncating');
-// 2026-07-31 #463 Edward「登出改次要鍵」：從薄荷填色改成白底細框，比原本更不搶眼——
-// 那正是次要鍵該有的樣子。所以守門改成守**意圖**而不是守某一版的顏色：
-// ①仍是 40px 的實體按鍵 ②不得使用主要動作的填色（不能長得像主要按鈕）③字要讀得清楚。
-assert(/\.auth-secondary\s*\{[^}]*height:\s*40px;[^}]*border:\s*1px solid var\(--line\);/s.test(css),
-  'Sign-out must stay a real 40px secondary button with a hairline border');
-assert(!/\.auth-secondary\s*\{[^}]*background:\s*var\(--btn-green\)/s.test(css),
+// 2026-07-31 #463 Edward「登出改次要鍵」：守的是意圖，不是某一版的顏色——
+// ①是一顆好按的實體按鍵（2026-12-20 新設計：48px、白底膠囊）②不得使用主要動作的填色 ③字要讀得清楚。
+assert(/\.set-signout \.auth-secondary \{[^}]*min-height: 48px;[^}]*background: var\(--card\);[^}]*color: var\(--ink-1\);/s.test(css),
+  'Sign-out must stay a real, easy-to-tap secondary button');
+assert(!/\.auth-secondary\s*\{[^}]*background:\s*var\(--btn-(?:green|1-bg)\)/s.test(css),
   'Sign-out must never take the primary action fill — it is a secondary action');
-assert(contrastRatio('#5A6963', '#FFFFFF') >= 4.5,
+assert(contrastRatio('#17171A', '#FFFFFF') >= 4.5,
   'Sign-out label must keep AA small-text contrast — our readers are seniors');
 /* 首頁那張卡要轉達「真的家人帶話」（Edward 2026-07-31）
  *
@@ -536,12 +540,13 @@ assert(/\.butler-card\.has-relay \.bc-msg-t \{[^}]*-webkit-line-clamp: 4/s.test(
 // 送出提示不能再說「下次聊聊時轉達」——傳話現在一開 App 就看得到，那句話已經不是事實
 assert(!/下次聊聊/.test(zhCatalog['familyCircle.relayQueuedToast'] || ''),
   'The relay-sent confirmation must match the new behaviour: the message shows on home, not only during the next call');
-// 方案標籤跟著頭像走、右欄只留按鍵並垂直置中（同日）——右欄再塞回標籤就會重心偏頭重腳輕。
-assert(/<div class="auth-id">[\s\S]{0,400}?id="authAvatar"[\s\S]{0,600}?id="memBadge"[\s\S]{0,80}?<\/div>/.test(html),
-  'The plan badge must sit under the avatar inside .auth-id, not in the action column');
+// 方案標籤跟著方案名走（2026-12-20 新設計：帳號與方案同一張卡）；左邊已經寫方案名，所以只有開發測試帳號才亮出來。
+assert(/<div class="pc-head[^"]*">[\s\S]{0,120}?id="pcHeadTitle"[\s\S]{0,80}?id="memBadge"[^>]*>[^<]*<\/span><\/div>/.test(html)
+  && /\.pc-head \.mem-badge:not\(\.test\) \{ display: none; \}/.test(css),
+  'The plan badge sits next to the plan name and only shows for development test accounts');
 assert(/\.auth-actions\s*\{[^}]*justify-content:\s*center/s.test(css),
   'With only one button left, the account-card action column must stay vertically centered');
-assert(/\.mem-badge\.test\s*\{[^}]*background:\s*var\(--coral-soft\);[^}]*color:\s*var\(--ink\);/s.test(css), 'Development account must use the single TEST badge design (soft orange chip, ink text — orange is not a text color)');
+assert(/\.mem-badge \{[^}]*background: var\(--soft\);[^}]*color: var\(--ink-1\);/s.test(css), 'Plan and TEST badges share one quiet grey chip with ink text');
 
 /* 程式會依狀態改寫的文字，不可以同時掛 data-i18n（2026-08-01 同一天踩兩次）
  *
@@ -695,8 +700,8 @@ companionCards.forEach(([, ava, typeKey, typeFallback, traitKey, traitFallback])
   });
 });
 assert(
-  html.includes('<small id="settingsTemplateLabel" data-i18n="companion.nening.label">' + zhCatalog['companion.nening.label'] + '</small>'),
-  '設定頁角色說明的預設字必須跟文案表一致、且綁定同一個文案 key（不然沒載到翻譯時又會兩邊不一樣）',
+  html.includes('<span class="tl-s" data-i18n="home.companionRole">' + zhCatalog['home.companionRole'] + '</span>'),
+  '設定頁「寧寧」那一格的第二行要跟首頁同一句（AI 健康管家），預設字也要跟文案表一致',
 );
 
 // 健康數據誠實層：蘋果不會告訴 App 讀取被拒絕，所以「有沒有資料」只能看真的讀到什麼，

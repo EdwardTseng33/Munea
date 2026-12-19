@@ -116,7 +116,7 @@ async function readerMetrics(page) {
 async function openLegalReader(page, kind) {
   const selector = kind === 'privacy' ? '#privacyPolicyRow' : '#termsRow';
   // 2026-11-26 起隱私權與服務條款收在設定頁最下面「關於」那一組，要先展開才點得到
-  const about = page.locator('#settings .set-b-about');
+  const about = page.locator('#settings .set-about');
   if (!(await about.evaluate((element) => element.open))) await about.locator('summary').click();
   await page.locator(selector).click();
   await page.locator('#readerPage.show').waitFor();
