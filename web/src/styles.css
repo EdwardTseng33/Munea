@@ -969,7 +969,7 @@ html:not(:lang(zh)) .med-chips.fit-row, html[data-font-scale="xl"] .med-chips.fi
 .ms-med:has(.ms-del) { margin-top: 8px; }
 .ms-med b { flex: 1; min-width: 0; font-size: var(--t3); line-height: var(--t3-lh); font-weight: 700; color: var(--ink-1); overflow-wrap: anywhere; }
 .ms-med > span:not(.ms-thumb) { flex: 0 0 auto; white-space: nowrap; }
-:is(.ms-del, .vi-del) { flex: 0 0 auto; min-height: 44px; margin-right: -8px; padding: 8px 16px; border: none; border-radius: var(--r-pill); background: var(--card); font-family: var(--sans); font-size: var(--t4); line-height: var(--t4-lh); font-weight: 500; color: var(--danger-d); cursor: pointer; }
+:is(.ms-del, .vi-del) { flex: 0 0 auto; min-height: 44px; margin-right: -16px; padding: 8px 16px; border: none; border-radius: var(--r-pill); background: none; font-family: var(--sans); font-size: var(--t4); line-height: var(--t4-lh); font-weight: 500; color: var(--danger-d); cursor: pointer; }
 .vi-del[data-arm="1"] { background: var(--danger-d); color: #fff; }
 .ms-thumb { flex: 0 0 44px; width: 44px; height: 44px; border-radius: 14px; background-size: cover; background-position: center; cursor: pointer; }
 #medAddOpen { margin-top: var(--sp-in); }
@@ -1184,7 +1184,7 @@ html[data-font-scale="xl"] .pf-birth { grid-template-columns: minmax(0, 1fr); }
 .auth-terms a { font-weight: 500; color: var(--ink-1); }
 .auth-ai { display: block; margin-top: 8px; }
 .auth-dev-btn:not([hidden]) { display: block; width: 100%; min-height: 48px; margin-top: var(--sp-in); text-align: center; text-decoration: underline; }
-:is(.consent-points small, .consent-note, .notification-privacy-note, .auth-terms, .auth-message):lang(zh) { word-break: keep-all; overflow-wrap: anywhere; }   /* 說明字在標點處換行 */
+:is(.consent-points small, .consent-note, .notification-privacy-note, .auth-terms, .auth-message, .st-ct):lang(zh) { word-break: keep-all; overflow-wrap: anywhere; }   /* 說明字在標點處換行 */
 .auth-message { margin: 0 0 var(--sp-block); font-weight: 500; color: var(--ink-1); }
 .auth-message:empty { display: none; }
 .auth-message.is-error { font-weight: 500; color: var(--danger-d); }
