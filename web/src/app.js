@@ -7839,7 +7839,7 @@ function renderPillTask() {
     card.classList.add('done');
   }
   const _pico = card.querySelector('.task-ico');
-  if (_pico) { const _pph = next && next.photo; if (_pph) { _pico.style.backgroundImage = 'url(' + _pph + ')'; _pico.style.backgroundSize = 'cover'; _pico.style.backgroundPosition = 'center'; _pico.classList.add('med-photo-ico'); _pico.onclick = ev => { ev.stopPropagation(); showMedPhoto(_pph, next.name); }; } else { _pico.style.backgroundImage = ''; _pico.classList.remove('med-photo-ico'); _pico.onclick = null; } }
+  if (_pico) { const _pph = medPhotoUrl(next && next.photo); if (_pph) { _pico.style.backgroundImage = 'url(' + _pph + ')'; _pico.style.backgroundSize = 'cover'; _pico.style.backgroundPosition = 'center'; _pico.classList.add('med-photo-ico'); _pico.onclick = ev => { ev.stopPropagation(); showMedPhoto(_pph, next.name); }; } else { _pico.style.backgroundImage = ''; _pico.classList.remove('med-photo-ico'); _pico.onclick = null; } }
   if (typeof refreshTaskProgress === 'function') refreshTaskProgress();
 }
 // 回診只在「當天」變成今日任務；其餘日子不顯示（Edward 2026-07-07）
@@ -8148,11 +8148,17 @@ function medSlotTime(rtKey, offset) {
   const total = (parts[0] * 60 + parts[1] + offset + 1440) % 1440;
   return String(Math.floor(total / 60)).padStart(2, '0') + ':' + String(total % 60).padStart(2, '0');
 }
-function showMedPhoto(url, name) {
+// 藥物照片只認自己拍下來壓好的那種格式；不是就當作沒有照片，不把別的字接進畫面
+function medPhotoUrl(raw) {
+  const url = String(raw || '');
+  return /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(url) ? url : '';
+}
+function showMedPhoto(raw, name) {
+  const url = medPhotoUrl(raw);
   if (!url) return;
   let lb = document.getElementById('medLightbox');
   if (!lb) { lb = document.createElement('div'); lb.id = 'medLightbox'; lb.className = 'med-lightbox'; document.body.appendChild(lb); lb.addEventListener('click', ev => { if (ev.target === lb || ev.target.classList.contains('mlb-close')) lb.classList.remove('show'); }); }
-  lb.innerHTML = '<div class="mlb-card"><img src="' + url + '" alt=""><div class="mlb-name">' + muneaEscapeHtml(muneaSafeDisplayText(name, '')) + '</div><button type="button" class="mlb-close">' + muneaEscapeHtml(muneaT('common.close', '關閉')) + '</button></div>';   // 藥物照片燈箱名稱守門（Edward 2026-07-15 事故）
+  lb.innerHTML = '<div class="mlb-card"><img src="' + muneaEscapeHtml(url) + '" alt=""><div class="mlb-name">' + muneaEscapeHtml(muneaSafeDisplayText(name, '')) + '</div><button type="button" class="mlb-close">' + muneaEscapeHtml(muneaT('common.close', '關閉')) + '</button></div>';   // 藥物照片燈箱名稱守門（Edward 2026-07-15 事故）
   lb.classList.add('show');
 }
 function canvasToJpeg(cv) { let q = 0.82; let url = cv.toDataURL('image/jpeg', q); while (url.length > 180000 && q > 0.4) { q -= 0.16; url = cv.toDataURL('image/jpeg', q); } return url; }
@@ -8186,7 +8192,7 @@ function renderMedSlots() {
       const safeName = muneaSafeDisplayText(m.name, muneaT('medication.genericName', '藥物'));
       const removeLabel = muneaT('medicationManager.removeSlot', '從{slot}移除{name}', { slot: label, name: safeName });
       return '<div class="ms-med" data-name="' + muneaEscapeHtml(m.name) + '">'
-        + (m.photo ? '<span class="ms-thumb" data-name="' + muneaEscapeHtml(m.name) + '" style="background-image:url(' + m.photo + ')"></span>' : '')
+        + (medPhotoUrl(m.photo) ? '<span class="ms-thumb" data-name="' + muneaEscapeHtml(m.name) + '" style="background-image:url(' + muneaEscapeHtml(medPhotoUrl(m.photo)) + ')"></span>' : '')
         + '<b>' + muneaEscapeHtml(safeName) + '</b>'
         + (_medEditing
           ? '<button type="button" class="ms-del" data-slot="' + muneaEscapeHtml(slot) + '" data-name="' + muneaEscapeHtml(m.name) + '" aria-label="' + muneaEscapeHtml(removeLabel) + '">' + muneaEscapeHtml(muneaT('medicationManager.remove', '移除')) + '</button>'
@@ -8258,7 +8264,7 @@ function renderMedicationReminderCopy(medication) {
   // 他自己拍過這種藥，就直接看照片認；一次好幾種時用原本的藥丸圖
   const photo = $('#medDuePhoto');
   if (photo) {
-    const ok = /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(med.photo || '');
+    const ok = !!medPhotoUrl(med.photo);
     photo.style.backgroundImage = ok ? 'url(' + med.photo + ')' : '';
     photo.classList.toggle('has', ok);
   }
@@ -13810,7 +13816,7 @@ function init() {
       const acts = loadActs(); const t = acts.find(a => a.id === act.id);
       if (t) { t.picks = act.picks; saveActs(acts); }
     }
-    const pad = (n) => String(n).padStart(2, '0');
+    const pad = (n) => String(Math.max(0, Math.trunc(Number(n)) || 0)).padStart(2, '0');   // 號碼從家人那邊同步來：只留數字
     function saveTickets() {
       const acts = loadActs(); const t = acts.find(a => a.id === act.id);
       if (t) { t.tickets = act.tickets; saveActs(acts); }
