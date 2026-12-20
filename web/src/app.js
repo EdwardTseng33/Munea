@@ -275,7 +275,7 @@ function localizeCanonicalLegacyPanels() {
     summary.className = 'modal-sub';
     summary.textContent = muneaT(
       'version.localizedSummary',
-      'Every screen has been redesigned, with larger text that is easier to read.',
+      'The pages inside each tab have a new design too, with fewer words.',
     );
     changelog.appendChild(summary);
   }

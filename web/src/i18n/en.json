@@ -1579,7 +1579,7 @@
   "legacyUi.inviteTitle": "Invite family",
   "legacyUi.joinTitle": "Join a family circle",
   "version.webBuild": "Web v{version}",
-  "version.localizedSummary": "Every screen has been redesigned, with larger text that is easier to read.",
+  "version.localizedSummary": "The pages inside each tab have a new design too, with fewer words.",
   "health.openHealthApp": "Open Health",
   "notification.centerStateOn": "On",
   "notification.centerStateOff": "Off",

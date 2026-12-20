@@ -1579,7 +1579,7 @@
   "legacyUi.inviteTitle": "家族を招待",
   "legacyUi.joinTitle": "家族サークルに参加",
   "version.webBuild": "Web v{version}",
-  "version.localizedSummary": "すべての画面をデザインし直し、文字を大きく読みやすくしました。",
+  "version.localizedSummary": "中のページも新しいデザインになり、文字を減らして見やすくしました。",
   "health.openHealthApp": "ヘルスケアへ",
   "notification.centerStateOn": "オン",
   "notification.centerStateOff": "オフ",
