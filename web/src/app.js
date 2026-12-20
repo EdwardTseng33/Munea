@@ -139,11 +139,11 @@ function localizeCanonicalLegacyPanels() {
   setDirectText(
     '#connect .cn-privacy',
     'health.familyVisibility',
-    'Only family members you authorize can view health information.',
+    'Everyone in your family circle can see your health numbers.',
   );
 
   setText('#feedbackModal h2', 'feedback.title', 'Feedback');
-  setText('#feedbackModal > .modal > .modal-sub', 'legacyUi.feedbackSubtitle', 'We read every message. Choose a topic and tell us what you think.');
+  setText('#feedbackModal > .modal > .modal-sub', 'legacyUi.feedbackSubtitle', 'We read every message.');
   // 意見分類那四顆按鈕不必在這裡補翻譯——它們的 index.html 裡已經有
   // <span data-i18n="feedback.categoryXxx">，翻譯層會處理。
   // 這段是改版殘骸：按鈕本來是純文字，後來改成包在 span 裡，這個迴圈忘了拿掉，
@@ -165,24 +165,16 @@ function localizeCanonicalLegacyPanels() {
   setText('#interestsSave', 'interests.save', 'Save topics');
 
   setText('#safetyModal h2', 'safety.title', 'Safety notifications');
-  setText('#safetyModal > .modal > .modal-sub', 'legacyUi.safetyDescription', 'Choose when selected family members should be notified. This is not real-time or medical-grade monitoring.');
+  setText('#safetyModal > .modal > .modal-sub', 'legacyUi.safetyDescription', 'The family members you chose are notified when your numbers look off or something in a chat sounds worrying.');
   const safetyTriggers = [
-    ['safety.triggerBloodPressure', 'Blood pressure is very high or low (above 180 or below 90)'],
-    ['safety.triggerHeartRate', 'Heart rate is unusually fast or slow'],
-    ['safety.triggerBloodOxygen', 'Blood oxygen is low (below 90%)'],
+    ['safety.triggerBloodPressure', 'Blood pressure too high or too low'],
+    ['safety.triggerHeartRate', 'Heart rate too fast or too slow'],
+    ['safety.triggerBloodOxygen', 'Blood oxygen below 90%'],
   ];
   $$('#safetyModal .safety-triggers li').forEach((item, index) => {
     const copy = safetyTriggers[index];
     if (copy) setDirectText(`#safetyModal .safety-triggers li:nth-child(${index + 1})`, copy[0], copy[1]);
   });
-  const safetyFlow = $$('#safetyModal .sf-step > span');
-  if (safetyFlow[0]) safetyFlow[0].textContent = muneaT(
-    'safety.checkInFlow',
-    '{companion} checks in with you first.',
-    { companion: cname() },
-  );
-  if (safetyFlow[1]) safetyFlow[1].textContent = muneaT('legacyUi.safetyLog', 'Save the event and notify selected family members.');
-  if (safetyFlow[2]) safetyFlow[2].textContent = muneaT('legacyUi.safetyEmergency', 'A contact can call or check on you. Contact local emergency services in an emergency.');
   setText('#safetySave', 'safety.save', 'Save safety settings');
 
   setText('#companionSheet h2', 'companion.settingsTitle', 'Companion');
@@ -6838,15 +6830,15 @@ function localizeAuthTerms() {
     const privacyLink = document.createElement('a');
     privacyLink.textContent = privacyText;
     privacyLink.setAttribute('href', '#');
+    const aiNote = document.createElement('span');   // AI 處理說明自己一行，不接在條款後面用破折號帶過
+    aiNote.className = 'auth-ai';
+    aiNote.textContent = muneaT('auth.aiProcessingDisclosure', '語音與文字會由 Munea 的 AI 系統處理，部分服務位於境外。');
     terms.replaceChildren(
       document.createTextNode(`${muneaT('auth.termsPrefix', '繼續即代表同意')} `),
       link,
       document.createTextNode(joiner),
       privacyLink,
-      document.createTextNode(` — ${muneaT(
-        'auth.aiProcessingDisclosure',
-        '語音與文字會由 Munea 的 AI 系統處理，部分服務位於境外。',
-      )}`),
+      aiNote,
     );
     if (link.dataset.readerBound !== '1') {
       link.dataset.readerBound = '1';
@@ -14409,7 +14401,10 @@ function init() {
       '<button type="button" class="safety-pick' + (sel.includes(m.personId) ? ' on' : '') + '" data-id="' + muneaEscapeHtml(m.personId) + '">' +
       '<span class="init-ava ' + muneaSafeTint(m.tint, m.name) + '">' + muneaEscapeHtml(muneaMemberInitial(m)) + '</span><span class="sp-name">' + muneaEscapeHtml(m.name) + '</span>' +
       '<span class="sp-check"><svg class="ic" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg></span></button>').join('')
-      : '<p class="iv-empty">' + muneaT('familyCircle.emptyContactPick', '圈裡還沒有家人。先到「家人」頁邀請家人加入，就能選緊急聯絡人。') + '</p>';
+      : '<p class="iv-empty">' + muneaT('familyCircle.emptyContactPick', '圈裡還沒有家人。家人加入後，就能在這裡選緊急聯絡人。') + '</p>';
+    // 圈裡沒有人可選時，存檔鍵沒有意義——換成「邀請家人」，一張單永遠只有一顆主按鈕
+    if ($('#safetySave')) $('#safetySave').hidden = !mem.length;
+    if ($('#safetyInvite')) $('#safetyInvite').hidden = !!mem.length;
     updateSafetyCount();
     refreshSafetyReadiness();
   }
@@ -14424,6 +14419,10 @@ function init() {
     renderSafetyHints();
   });
   if ($('#safetyRow')) $('#safetyRow').addEventListener('click', () => { renderSafety(); $('#safetyModal').classList.add('show'); });
+  if ($('#safetyInvite')) $('#safetyInvite').addEventListener('click', () => {
+    $('#safetyModal').classList.remove('show');
+    const invite = $('#fcInviteBtn'); if (invite) invite.click();   // 走健康圈同一顆：沒登入、圈滿了都由它處理
+  });
   if ($('#safetySave')) $('#safetySave').addEventListener('click', () => {
     $('#safetyModal').classList.remove('show');
     const sel = loadSafety();
@@ -14545,6 +14544,7 @@ function init() {
     };
     rd.readAsDataURL(file);
   });
+  if ($('#feedbackModal')) $('#feedbackModal').addEventListener('click', e => { if (e.target === $('#feedbackModal')) $('#feedbackModal').classList.remove('show'); });   // 點外面＝關閉，跟其他設定單一樣；打到一半的字留著
   if ($('#feedbackRow')) $('#feedbackRow').addEventListener('click', () => { fbApplyType(); fbClearPhoto(); $('#feedbackModal').classList.add('show'); });
   if ($('#fbTypes')) $('#fbTypes').addEventListener('click', e => {
     const b = e.target.closest('.topic-chip'); if (!b) return;
@@ -15366,6 +15366,7 @@ function init() {
 }
 document.addEventListener('DOMContentLoaded', init);
 function refreshLocalizedDynamicUi() {
+  paintOnboardingHello();
   if (document.readyState === 'loading') return;
   try { if (window.MuneaI18n) window.MuneaI18n.apply(); } catch (e) {}
   try { localizeLegacyStaticCopy(); } catch (e) {}
@@ -15386,18 +15387,16 @@ function refreshLocalizedDynamicUi() {
   } catch (e) {}
   try {
     const cnameSpan = '<span class="cname">' + muneaT('companion.nening.name', '寧寧') + '</span>';
-    const sf1 = $('#sfStep1Text');
-    if (sf1) sf1.innerHTML = muneaT('legacyUi.safetyStep1', '異常發生，{companion}先關心你一句、確認你還好嗎', { companion: cnameSpan });
     // 家人的心情只能由 renderPersonMood() 照真的標籤寫；這裡不准補示範句子（2026-11-17 拿掉過一次：
     // 會在真的家人名下寫出「今天聊了 2 次 · 有一小段有點火氣」這種編出來的話）。
     const cnNoData = $('#cnNoDataText');
-    if (cnNoData) cnNoData.innerHTML = '<b>' + muneaT('legacyUi.connectNoDataTitle', '沒有這些也沒關係。') + '</b>' + muneaT('legacyUi.connectNoDataBody', '{companion}也能從每天聊天陪你留意生活狀態，健康數據是加分，陪伴和提醒不受影響。', { companion: cnameSpan });
+    if (cnNoData) cnNoData.innerHTML = '<b>' + muneaT('legacyUi.connectNoDataTitle', '沒有這些也沒關係。') + '</b>' + muneaT('legacyUi.connectNoDataBody', '聊天和提醒都照常能用。');
     const rptFootEl = $('#rptFoot');
     if (rptFootEl) rptFootEl.innerHTML = muneaT('report.footerLine', '{companion}整理 · 家屬提供的紀錄，非醫療診斷', { companion: cnameSpan });
     const cnIntro = $('#cnHealthIntro');
-    if (cnIntro) cnIntro.innerHTML = muneaT('settings.connectIntro', '連上 {appleHealth}，每次開啟沐寧時會同步步數、心跳、睡眠等資料；同步到需要留意的變化時會提醒你。這不是即時或醫療級監測。', { appleHealth: '<b>' + muneaT('settings.appleHealth', 'Apple 健康') + '</b>' });
+    if (cnIntro) cnIntro.innerHTML = muneaT('settings.connectIntro', '連上 {appleHealth}，每次打開沐寧會讀你的步數、心跳、血壓（收縮壓、舒張壓）、血氧和睡眠。這不是醫療儀器，不舒服請看醫生。', { appleHealth: '<b>' + muneaT('settings.appleHealth', 'Apple 健康') + '</b>' });
     const interestsHint = $('#interestsPickHint');
-    if (interestsHint) interestsHint.innerHTML = muneaT('interests.pickHint', '挑幾個有興趣的（最多 5 個），{companion}會幫你留意這些話題的新鮮事，聊起來更對味。之後隨時可以回來改。', { companion: cnameSpan });
+    if (interestsHint) interestsHint.innerHTML = muneaT('interests.pickHint', '最多挑 5 個，{companion}會幫你留意這些新鮮事。', { companion: cnameSpan });
   } catch (e) {}
   try { renderFamilyFeed(); } catch (e) {}
   try { syncCompanionUI(); } catch (e) {}
@@ -15462,7 +15461,13 @@ function onboardingIntroSeen() {
   return storageGet(ONBOARDING_INTRO_SEEN_KEY) === 'true';
 }
 
+// 開場第一句的名字用現在的陪伴名字，不寫死在文案表（名字使用者可以改）
+function paintOnboardingHello() {
+  const hello = $('#onbHello');
+  if (hello) hello.textContent = muneaT('onboarding.p1.titleLine1', '我是{companion}，', { companion: cname() });
+}
 function openOnboardingIntro() {
+  paintOnboardingHello();
   const root = $('#onboarding');
   const track = $('#onbTrack');
   const nextBtn = $('#onbNext');
@@ -15470,11 +15475,13 @@ function openOnboardingIntro() {
   const dots = $('#onbDots');
   if (!root || !track || !nextBtn || !startBtn || !dots) return;
   root.hidden = false;
+  track.classList.add('is-live');   // 有這個記號才會先藏再淡入；程式沒跑到的話畫面本來就看得到
   let index = 0;
 
   // 兩顆按鈕輪流出現、不是一顆按鈕換字——句子留在畫面檔各自綁鍵，這裡只決定誰顯示
   function syncControls() {
     Array.prototype.forEach.call(dots.children, (dot, i) => dot.classList.toggle('on', i === index));
+    if (track.children[index]) track.children[index].classList.add('seen');   // 滑到哪頁，那頁的內容才原地淡入一次
     const last = index === ONBOARDING_INTRO_PAGES - 1;
     nextBtn.hidden = last;
     startBtn.hidden = !last;
