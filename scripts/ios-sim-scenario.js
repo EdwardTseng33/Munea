@@ -100,34 +100,24 @@
     await firstRun();
     try { if ((window.MuneaAuth.state() || {}).status !== 'signed-in') await window.MuneaAuth.signInAsDeveloper({ reason: 'sim_scenario' }); } catch (e) {}
     await sleep(1500);
-    await at('home'); await stop('首頁');
-    await at('settings'); await stop('設定');
-    await at('settings', ['#medEntrySettings']); await stop('用藥');
-    click('#medEditToggle'); await stop('用藥編輯'); click('#medEditToggle');
-    click('#medAddOpen'); await sleep(600); bottom(); await stop('用藥新增');
-    await at('settings', ['#visitEntry']); await stop('就診');
-    click('#visitAddOpen'); await sleep(600); bottom(); await stop('就診新增');
-    await at('settings', ['#visitSummaryRow']); await stop('就診摘要');
-    await at('home'); try { window.__fireMedNow(); } catch (e) { log('MISSING', { sel: '__fireMedNow' }); } await stop('吃藥時間到');
-    await at('settings', ['#profileRow']); await stop('個人資料');
-    await at('settings', ['#privacyRow']); await stop('下載或刪除資料', 8000);
-    await at('settings', ['#planChangeBtn']); await stop('會員訂閱');
-    await at('settings', ['#notificationCenterRow']); await stop('通知中心');
-    await at('settings', ['#safetyRow']); await stop('安全通知');
-    await at('family'); await stop('家人');
-    await at('family', ['#newChalBtn']); await stop('發起活動', 8000);
-    click('.chal-type[data-kind="event"]'); await sleep(600); bottom(); await stop('揪一攤');
-    await at('family', ['#newChalBtn', '.chal-type[data-kind="vote"]']); bottom(); await stop('投票表單');
-    await at('family', ['[data-act-id="walk"]']); await stop('一起走路');
-    await at('family', ['[data-act-id="vote"]']); await stop('投票');
-    await at('family', ['#bookBtn']); await stop('記錄簿');
-    await at('family', ['#careWeekBtn']); await stop('本週摘要');
-    await at('family', ['#famManageBtn']); await stop('健康圈');
-    await at('status'); await stop('狀態', 8000);
-    document.documentElement.setAttribute('data-font-scale', 'xl');
-    await at('settings', ['#medEntrySettings', '#medAddOpen']); bottom(); await stop('特大字-用藥新增');
-    await at('settings', ['#visitEntry', '#visitAddOpen']); bottom(); await stop('特大字-就診新增');
-    await at('family', ['#newChalBtn', '.chal-type[data-kind="event"]']); bottom(); await stop('特大字-揪一攤');
+    // Every sentence that holds an opening bracket: read the lines the eye sees, with the new marks and without them.
+    var lines = function (el) {
+      var out = [], top = null, w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), n;
+      while ((n = w.nextNode())) for (var i = 0; i < n.nodeValue.length; i++) {
+        var r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + 1); var b = r.getClientRects()[0]; if (!b || !b.width) continue;
+        if (top === null || Math.abs(b.top - top) > 8) { out.push(''); top = b.top; } out[out.length - 1] += n.nodeValue[i];
+      }
+      return out;
+    };
+    var check = function (name) {
+      [].slice.call(topLayer().querySelectorAll('p, span, small, li, div')).filter(function (e) { return e.getClientRects().length && [].some.call(e.childNodes, function (n) { return n.nodeType === 3 && /[「『（]/.test(e.textContent); }); }).slice(0, 12).forEach(function (e) {
+        var after = lines(e), marks = [].slice.call(e.querySelectorAll('wbr.lb')).filter(function (m) { return m.nextSibling && /^[「『（]/.test(m.nextSibling.nodeValue || ''); });
+        var count = marks.length; marks.forEach(function (m) { m.remove(); });
+        e.normalize(); log('BRACKET', { name: name, w: innerWidth, marks: count, before: lines(e), after: after });
+      });
+    };
+    await at('settings', ['#planChangeBtn']); await stop('會員訂閱-上'); bottom(); await stop('會員訂閱-下'); check('會員訂閱');
+    await at('settings', ['#privacyRow']); await stop('下載或刪除資料'); check('下載或刪除資料');
     log('TOUR_DONE', {});
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { main().catch(function (e) { log('SCENARIO_FAILED', { m: String(e).slice(0, 300) }); }); });
