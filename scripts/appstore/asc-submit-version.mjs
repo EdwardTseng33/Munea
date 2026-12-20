@@ -276,7 +276,9 @@ async function main() {
   const buildId = build ? build.id : null;
   const version = await ensureAppStoreVersion(buildId);
   await syncLocalizations(version.id);
-  await createReviewSubmission(version.id);
+  // 沒說要送就不掛送審單：版本一掛進去就變成 READY_FOR_REVIEW，上架圖會被鎖住不能換（2026-12-20 1.0.75 踩到）。
+  if (DO_SUBMIT || DRY_RUN) await createReviewSubmission(version.id);
+  else console.log('--submit not set: version, build and whatsNew are ready; review submission NOT created. Re-run with --submit to send it.');
   console.log('Done.');
 }
 
