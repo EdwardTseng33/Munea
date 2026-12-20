@@ -31,7 +31,7 @@ async function api(url) {
 }
 
 const v = await api(
-  `/v1/apps/${APP_ID}/appStoreVersions?filter[appStoreState]=PREPARE_FOR_SUBMISSION,READY_FOR_REVIEW&limit=1`,
+  `/v1/apps/${APP_ID}/appStoreVersions?filter[appStoreState]=PREPARE_FOR_SUBMISSION,READY_FOR_REVIEW,WAITING_FOR_REVIEW,REJECTED,METADATA_REJECTED,DEVELOPER_REJECTED&limit=1`,
 );
 const locs = await api(`/v1/appStoreVersions/${v.data[0].id}/appStoreVersionLocalizations?limit=50`);
 
