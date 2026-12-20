@@ -300,6 +300,11 @@ setTimeout(function () {
         </div>
         <!-- 空狀態＝真活動卡的插入錨點（renderActCard 靠它定位，別拆）；有卡時由 JS 隱藏 -->
         <div class="quest-empty" id="actEmpty"><b data-i18n="family.noActivities">還沒有進行中的活動</b><span data-i18n="activity.emptyHint">點上面「發起活動」，揪全家走走、猜謎、投票或聚餐</span></div>
+        <!-- 已結束的活動收成一列，點了才攤開；進行中的照常一張一張。列由 renderEndedRow() 放進來 -->
+        <div class="act-ended" id="actEnded" hidden>
+          <button type="button" class="ae-head" id="actEndedBtn" aria-expanded="false" aria-controls="actEndedList"><span id="actEndedLabel"></span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+          <div class="ae-list" id="actEndedList" hidden></div>
+        </div>
         <!-- 家人動態（2026-12-19 從首頁「幫你留意」搬來；蘋果審核要求的「移除這則／檢舉」跟著過來）。
              沒有動態就整張收起來，不放示範句子。內容由 renderFamilyFeed() 寫，節點不掛 data-i18n。 -->
         <div class="fam-feed" id="famFeedCard" hidden>
@@ -365,26 +370,12 @@ setTimeout(function () {
       </div>
       <div class="fam-view" id="viewBook">
         <div class="nav-head"><button class="nav-back" id="bookBack" aria-label="回全家" data-i18n-aria-label="accessibility.backToFamily"><svg class="ic" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button><span class="nav-title" data-i18n="family.journal">家庭記錄簿</span><span></span></div>
-        <!-- 一場活動都還沒辦過時才顯示這兩行與下面的範例卡；辦過就換成真的記錄（renderFamilyBook） -->
-        <div class="book-month" id="bookSampleTag" data-i18n="common.sampleTag">範例</div>
-        <div class="book-demo-note" id="bookSampleNote" data-i18n="activity.sampleHint">以下為範例——開始你們的第一個活動，就會記在這裡。</div>
-        <div class="book-timeline" id="bookTimeline">
-        <div id="bookRealEntries"></div>
-        <div id="bookDemoEntries">
-        <div class="book-entry">
-          <div class="be-head"><div class="be-title"><span class="be-medal"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="8" r="6"/><path d="M15.5 12.9 17 22l-5-3-5 3 1.5-9.1"/></svg></span><span data-i18n="demo.activity.walkTitle">一起走路 30,000 步</span></div><div class="be-date">6/19</div></div>
-          <div class="be-foot"><span class="be-result"><svg class="ic" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg><span data-i18n="demo.activity.walkResult">達成！全家慶祝</span></span><div class="be-members"><span class="be-mem"><span class="init-ava p-ama" data-i18n="demo.family.gmInit">嬤</span></span><span class="be-mem"><span class="init-ava p-mei" data-i18n="demo.family.d1Init">華</span></span><span class="be-mem"><span class="init-ava p-bao" data-i18n="demo.family.g1Init">寶</span></span></div></div>
+        <!-- 一場都還沒辦過：一句話＋一個出口。辦過就一場一格（renderFamilyBook） -->
+        <div class="book-empty" id="bookEmpty" hidden>
+          <p data-i18n="book.empty">第一場活動結束後，就會記在這裡。</p>
+          <button type="button" class="modal-btn" id="bookStartBtn" data-i18n="family.startActivity">發起活動</button>
         </div>
-        <div class="book-entry">
-          <div class="be-head"><div class="be-title"><span class="be-medal"><svg class="ic" viewBox="0 0 24 24"><path d="M8 21h8M12 17v4M17 5H7v5a5 5 0 0 0 10 0V5z"/><path d="M17 6h3a1 1 0 0 1 1 1c0 2-1.5 3.5-3.5 3.8M7 6H4a1 1 0 0 0-1 1c0 2 1.5 3.5 3.5 3.8"/></svg></span><span data-i18n="demo.activity.sleepTitle">早睡一週</span></div><div class="be-date">6/12</div></div>
-          <div class="be-foot"><span class="be-result"><svg class="ic" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg><span data-i18n="demo.activity.doneShort">達成！</span></span><div class="be-members"><span class="be-mem"><span class="init-ava p-ama" data-i18n="demo.family.gmInit">嬤</span></span><span class="be-mem"><span class="init-ava p-mei" data-i18n="demo.family.d1Init">華</span></span><span class="be-mem"><span class="init-ava p-zhi" data-i18n="demo.family.s1Init">明</span></span></div></div>
-        </div>
-        <div class="book-entry">
-          <div class="be-head"><div class="be-title"><span class="be-medal"><svg class="ic" viewBox="0 0 24 24"><path d="M3 11h18M5 11V7a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v4M6 11v8M18 11v8M9 15h6"/></svg></span><span data-i18n="demo.activity.waterTitle">每天喝水</span></div><div class="be-date">6/5</div></div>
-          <div class="be-foot"><span class="be-result" data-i18n="demo.activity.missedResult">參加過 · 差一點點，下次再來</span><div class="be-members"><span class="be-mem"><span class="init-ava p-ama" data-i18n="demo.family.gmInit">嬤</span></span><span class="be-mem"><span class="init-ava p-mei" data-i18n="demo.family.d1Init">華</span></span></div></div>
-        </div>
-        </div>
-        </div>
+        <div class="book-grid" id="bookRealEntries"></div>
       </div>
 
       <!-- 發起挑戰 面板 -->
@@ -621,8 +612,11 @@ setTimeout(function () {
       <div class="modal-grab"></div>
       <button class="auth-close" id="quizCloseX" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       <h2 data-i18n="activity.quiz">機智問答</h2>
-      <p class="modal-sub" id="quizProgress" data-i18n="activity.quizProgressInitial" data-i18n-live>第 1 題／共 5 題</p>
-      <div class="quiz-q" id="quizQ">—</div>
+      <p class="modal-sub" id="quizProgress" role="status" aria-live="polite" data-i18n="activity.quizProgressInitial" data-i18n-live>第 1 題／共 5 題</p>
+      <div class="quiz-card" id="quizCard">
+        <div class="quiz-bar" id="quizBar" aria-hidden="true"></div>
+        <div class="quiz-q" id="quizQ">—</div>
+      </div>
       <div class="quiz-opts" id="quizOpts"></div>
     </div>
   </div>
@@ -633,20 +627,21 @@ setTimeout(function () {
       <button class="auth-close mx-close" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       <h2 data-i18n="activity.startTitle">發起活動</h2>
       <p class="modal-sub" data-i18n="legacyUi.activitySubtitle">找一件事，全家一起做做看。</p>
-      <div class="field-label" data-i18n="activity.type">活動類型</div>
-      <div class="chal-types">
-        <button class="chal-type active" data-kind="walk"><svg class="ic" viewBox="0 0 24 24"><path d="M4 16v-2.4c0-2.1-1-3.1-1-5.6 0-2.7 1.5-6 4.5-6C9.4 2 10 3.8 10 5.5c0 3.1-2 5.7-2 8.7V16a2 2 0 1 1-4 0Z"/><path d="M20 20v-2.4c0-2.1 1-3.1 1-5.6 0-2.7-1.5-6-4.5-6C14.6 6 14 7.8 14 9.5c0 3.1 2 5.7 2 8.7V20a2 2 0 1 0 4 0Z"/></svg><span data-i18n="activity.exercise">一起運動</span></button>
+      <div class="chal-types" role="group" aria-label="活動類型" data-i18n-aria-label="activity.type">
+        <button class="chal-type" data-kind="walk"><svg class="ic" viewBox="0 0 24 24"><path d="M4 16v-2.4c0-2.1-1-3.1-1-5.6 0-2.7 1.5-6 4.5-6C9.4 2 10 3.8 10 5.5c0 3.1-2 5.7-2 8.7V16a2 2 0 1 1-4 0Z"/><path d="M20 20v-2.4c0-2.1 1-3.1 1-5.6 0-2.7-1.5-6-4.5-6C14.6 6 14 7.8 14 9.5c0 3.1 2 5.7 2 8.7V20a2 2 0 1 0 4 0Z"/></svg><span data-i18n="activity.exercise">一起運動</span></button>
         <button class="chal-type" data-kind="quiz"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 5 .3c0 1.7-2.5 2.2-2.5 3.7M12 17h.01"/></svg><span data-i18n="activity.quiz">機智問答</span></button>
         <button class="chal-type" data-kind="event"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 11h18M9 16h6"/></svg><span data-i18n="activity.event">揪一攤</span></button>
         <button class="chal-type" data-kind="vote"><svg class="ic" viewBox="0 0 24 24"><path d="M5 12l4 4L19 6"/><rect x="3" y="14" width="18" height="7" rx="2"/></svg><span data-i18n="activity.vote">投票</span></button>
         <button class="chal-type" data-kind="draw"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M5 12v9h14v-9"/><path d="M7.5 8a2.5 2.5 0 1 1 0-5C10 3 12 5.5 12 8c0-2.5 2-5 4.5-5a2.5 2.5 0 1 1 0 5"/></svg><span data-i18n="activity.draw">抽獎</span></button>
       </div>
+      <!-- 先選一件事，下面才長出那件事要填的（applyChalKind）。送出前都在同一張單上，不分步驟頁 -->
+      <div class="chal-body" id="chalBody" hidden>
       <div id="walkFields">
-        <div class="field-label" data-i18n="legacyUi.activityGoal">目標步數（大家一起累積）</div>
+        <div class="field-label" data-i18n="legacyUi.activityGoal">大家一起走多少步</div>
         <div class="range-row"><input type="range" id="walkGoal" min="10000" max="120000" step="1000" value="84000" aria-label="調整目標步數" data-i18n-aria-label="activity.adjustGoal" /><b id="walkGoalVal"></b></div>
         <input type="range" id="walkDays" min="1" max="30" step="1" value="7" hidden aria-hidden="true" tabindex="-1" />
         <div class="goal-hint" id="goalHint"></div>
-        <div class="field-label" data-i18n="legacyUi.activityDeadline">挑戰截止（到期自動結算）</div>
+        <div class="field-label" data-i18n="legacyUi.activityDeadline">什麼時候截止</div>
         <div class="dt-row">
           <input class="chal-input" type="date" id="walkDue" aria-label="挑戰截止日期" data-i18n-aria-label="activity.deadlineDate" />
           <input class="chal-input" type="time" id="walkDueTime" value="20:00" step="300" aria-label="挑戰截止時間" data-i18n-aria-label="activity.deadlineTime" />
@@ -655,7 +650,7 @@ setTimeout(function () {
       <div id="quizFields" style="display:none">
         <div class="field-label" data-i18n="activity.quizCountLabel">要玩幾題</div>
         <div class="range-row"><input type="range" id="quizN" min="5" max="20" step="5" value="10" aria-label="調整題目數量" data-i18n-aria-label="activity.quizQuestionCountAria" /><b id="quizNVal" data-i18n="activity.questionsChipDefault" data-i18n-live>10 題</b></div>
-        <div class="field-label" data-i18n="activity.quizDeadlineLabel">答題截止（到期自動結算排名）</div>
+        <div class="field-label" data-i18n="activity.quizDeadlineLabel">什麼時候截止</div>
         <div class="dt-row">
           <input class="chal-input" type="date" id="quizDue" aria-label="答題截止日期" data-i18n-aria-label="activity.quizDeadlineDate" />
           <input class="chal-input" type="time" id="quizDueTime" value="20:00" step="300" aria-label="答題截止時間" data-i18n-aria-label="activity.quizDeadlineTime" />
@@ -666,7 +661,7 @@ setTimeout(function () {
         <input class="chal-input" id="eventName" maxlength="40" placeholder="例：阿嬤生日聚餐" data-i18n-placeholder="activity.eventNamePlaceholder" />
         <div class="field-label" data-i18n="activity.eventPlaceLabel">在哪裡</div>
         <input class="chal-input" id="eventPlace" maxlength="60" placeholder="例：老王海鮮餐廳、阿嬤家" data-i18n-placeholder="activity.eventPlacePlaceholder" />
-        <div class="field-label" data-i18n="activity.whenPickLabel">哪一天・幾點（點一下直接選）</div>
+        <div class="field-label" data-i18n="activity.whenPickLabel">什麼時候</div>
         <div class="dt-row">
           <input class="chal-input" type="date" id="evDate" aria-label="聚會日期" data-i18n-aria-label="activity.eventDate" />
           <input class="chal-input" type="time" id="evTime" value="18:00" step="300" aria-label="聚會時間" data-i18n-aria-label="activity.eventTime" />
@@ -681,7 +676,7 @@ setTimeout(function () {
           <div class="rw-row"><span class="vo-no">B</span><input class="rw-in" id="vo2" maxlength="10" placeholder="例：阿嬤家自己煮" data-i18n-placeholder="activity.voteOptionPlaceholder" /></div>
           <div class="rw-row"><span class="vo-no">C</span><input class="rw-in" id="vo3" maxlength="10" placeholder="想到再加（可留白）" data-i18n-placeholder="activity.voteOptionPlaceholder" /></div>
         </div>
-        <div class="field-label" data-i18n="activity.voteDeadlineLabel">投票截止（到期自動公布結果）</div>
+        <div class="field-label" data-i18n="activity.voteDeadlineLabel">什麼時候截止</div>
         <div class="dt-row">
           <input class="chal-input" type="date" id="voteDue" aria-label="投票截止日期" data-i18n-aria-label="activity.voteDeadlineDate" />
           <input class="chal-input" type="time" id="voteDueTime" value="20:00" step="300" aria-label="投票截止時間" data-i18n-aria-label="activity.voteDeadlineTime" />
@@ -700,25 +695,29 @@ setTimeout(function () {
           </div>
         </div>
         <button type="button" class="pz-add" id="drawPrizeAdd" data-i18n="activity.prizeAdd">＋ 再加一個獎項</button>
-        <div class="field-label" data-i18n="activity.drawWhenLabel">什麼時候開獎</div>
+        <div class="field-label" data-i18n="activity.drawWhenLabel">什麼時候截止</div>
         <div class="dt-row">
           <input class="chal-input" type="date" id="drawDate" aria-label="開獎日期" data-i18n-aria-label="activity.drawDate" />
           <input class="chal-input" type="time" id="drawTime" value="20:00" step="300" aria-label="開獎時間" data-i18n-aria-label="activity.drawTime" />
         </div>
       </div>
-      <div class="field-label" id="inviteLabel" data-i18n="legacyUi.activityInvite">找誰一起（可以不選全部）</div>
+      <div class="field-label" id="inviteLabel" data-i18n="legacyUi.activityInvite">找誰一起</div>
       <!-- 注意：Edward 2026-07-02 拍板「運動邀請不顯示份額」；份額只是內部能力分配，改 applyChalKind 前必查 -->
       <!-- 名單由 app.js renderInviteList() 依全家健康圈真實成員產生（開窗時重畫；圈空時顯示邀請引導）-->
       <div class="invite-row" id="inviteList"></div>
       <div id="rewardFields">
-      <div class="field-label" data-i18n="legacyUi.activityReward">設個小獎勵（想到就填，不填也行）</div>
+      <button type="button" class="pz-add rw-add" id="rwAddBtn" data-i18n="activity.rewardAdd">＋ 加個小獎勵</button>
+      <div id="rwRows" hidden>
+      <div class="field-label" data-i18n="legacyUi.activityReward">前三名的小獎勵</div>
       <div class="rw-list">
         <div class="rw-row"><span class="rank-no n1">1</span><input class="rw-in" id="rw1" maxlength="14" placeholder="例：饗食天堂一頓" data-i18n-placeholder="activity.rewardPlaceholder" /></div>
         <div class="rw-row"><span class="rank-no n2">2</span><input class="rw-in" id="rw2" maxlength="14" placeholder="例：寶可夢卡包一包" data-i18n-placeholder="activity.rewardPlaceholder" /></div>
         <div class="rw-row"><span class="rank-no n3">3</span><input class="rw-in" id="rw3" maxlength="14" placeholder="例：冰淇淋一支" data-i18n-placeholder="activity.rewardPlaceholder" /></div>
       </div>
       </div>
+      </div>
       <button class="modal-btn" id="startChalBtn" data-i18n="activity.sendInvite">送出邀請</button>
+      </div>
     </div>
   </div>
 
@@ -924,16 +923,12 @@ setTimeout(function () {
       <div class="modal-grab"></div>
       <button class="auth-close" id="famCircleClose" type="button" aria-label="關閉全家健康圈" data-i18n-aria-label="familyCircle.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       <h2 data-i18n="settings.careCircle">全家健康圈</h2>
-      <div class="fc-top">
-        <span class="fc-recip-av"><svg class="ic" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg></span>
-        <div class="fc-recip-info"><b data-i18n="legacyUi.familyTogether">全家一起</b><span data-i18n="legacyUi.familyTogetherBody">互相看著彼此的狀態</span></div>
-        <span class="fc-count" id="fcCount">—</span>
-      </div>
+      <p class="modal-sub" data-i18n="legacyUi.familyPrivacy">狀態、心情與本週摘要互相看得到，聊天原文看不到。</p>
+      <div class="fc-bar"><span id="fcCount">—</span><button class="fc-manage" id="fcManageBtn" type="button" aria-pressed="false" hidden></button></div>
       <div class="rl-wrap" id="fcRoster"></div>
       <button class="modal-btn" id="fcInviteBtn" data-i18n="legacyUi.familyInvite" data-i18n-live>邀請家人加入</button>
-      <button class="fc-link" id="fcJoinBtn" type="button" data-i18n="legacyUi.familyJoin">我有邀請碼 · 加入別人的健康圈</button>
+      <button class="fc-link" id="fcJoinBtn" type="button" data-i18n="legacyUi.familyJoin">我有邀請碼</button>
       <button class="fc-leave" id="fcLeaveBtn" type="button" data-i18n="legacyUi.familyLeave" data-i18n-live>退出這個健康圈</button>
-      <p class="fc-privacy" data-i18n="legacyUi.familyPrivacy">互相看得到狀態與關懷摘要；對話內容不會給任何人看。</p>
     </div>
   </div>
 
@@ -956,13 +951,12 @@ setTimeout(function () {
       <div class="modal-grab"></div>
       <button class="auth-close" id="inviteCloseX" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       <h2 data-i18n="legacyUi.inviteTitle">邀請家人</h2>
-      <p class="modal-sub" data-i18n="legacyUi.inviteDescription">家人加入後，互相看得到狀態、關懷摘要與家人動態；聊天內容永遠不會公開。把你的專屬邀請碼傳給家人，他在沐寧的「家人 → 加入全家健康圈」輸入，你們就連上了。</p>
+      <p class="modal-sub" data-i18n="legacyUi.inviteDescription">把這組碼傳給家人，他輸入後，彼此就看得到狀態與心情。</p>
       <div class="inv-code" id="invCode">MUNEA-····</div>
       <p class="inv-temp-note" id="invTempNote" style="display:none"></p><!-- 建立不了時，這裡照雲端回的理由顯示人話（見 app.js INVITE_FAIL_TEXT） -->
       <button class="modal-btn" id="invShareBtn" data-i18n="legacyUi.inviteMessage">用訊息傳邀請</button>
       <button class="inv-copy" id="invCopyBtn" type="button" data-i18n="invite.copy">複製邀請碼</button>
       <p class="inv-note" id="invLimitNote"></p>
-      <p class="inv-note" data-i18n="legacyUi.inviteExpiry">邀請碼 72 小時內有效；誰加入了，你會在全家健康圈名單裡看到。</p>
     </div>
   </div>
 
@@ -971,7 +965,7 @@ setTimeout(function () {
       <div class="modal-grab"></div>
       <button class="auth-close" id="joinCircleClose" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       <h2 data-i18n="legacyUi.joinTitle">加入全家健康圈</h2>
-      <p class="modal-sub" data-i18n="legacyUi.joinDescription">把家人給你的邀請碼打在這裡，對上就直接進圈——之後你們的動態、關懷摘要都會互相看得到。</p>
+      <p class="modal-sub" data-i18n="legacyUi.joinDescription">輸入家人傳給你的邀請碼，彼此就看得到狀態與心情。</p>
       <input class="chal-input jc-code" id="joinCodeInput" placeholder="例：MUNEA-2847" data-i18n-placeholder="join.codePlaceholder" maxlength="16" autocomplete="off" />
       <button class="modal-btn" id="joinCircleBtn" data-i18n="legacyUi.joinTitle" data-i18n-live>加入全家健康圈</button>
     </div>

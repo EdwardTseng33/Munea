@@ -560,8 +560,9 @@ button,
 .rank-row b { flex: 1; min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
 .rank-no { flex: 0 0 30px; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-weight: 500; background: var(--soft); color: var(--ink-1); }
 .rank-no.n1 { background: var(--mood-0); }
-.rank-av { display: none; }   /* 名字已經寫在旁邊，不再重複一個字 */
-.rank-score { color: var(--ink-2); }
+.rank-row .init-ava { flex: 0 0 36px; width: 36px; height: 36px; border-radius: 50%; }
+.rank-score { flex: 0 1 auto; max-width: 60%; font-weight: 500; text-align: right; overflow-wrap: anywhere; }
+.rank-row.quiet .rank-score { font-weight: 400; color: var(--ink-2); }
 
 /* 機智問答作答 */
 
@@ -796,11 +797,13 @@ html:not(:lang(zh)) .med-chips.fit-row, html[data-font-scale="xl"] .med-chips.fi
 .chal-type.active, .fb-types .topic-chip.on { background: var(--pick); box-shadow: none; }
 :is(.chal-type.active, .fb-types .topic-chip.on)::after { content: ""; position: absolute; right: 12px; top: 14px; width: 24px; height: 24px; border-radius: 50%; background: var(--ink-1) var(--tick) center / 15px no-repeat; animation: pickPop .34s cubic-bezier(.3, 1.4, .5, 1); }
 @keyframes pickPop { from { opacity: 0; transform: scale(.4); } }
-.chal-type[data-kind="walk"], .ad-tags [data-k="walk"], .topic-chip[data-t="nps"] { --pick: var(--tint-steps); }
-.chal-type[data-kind="quiz"], .ad-tags [data-k="quiz"], .topic-chip[data-t="bug"] { --pick: var(--tint-heart); }
-.chal-type[data-kind="event"], .ad-tags [data-k="event"], .topic-chip[data-t="praise"] { --pick: var(--tint-bp); }
-.chal-type[data-kind="vote"], .ad-tags [data-k="vote"] { --pick: var(--tint-arch); }
-.chal-type[data-kind="draw"], .ad-tags [data-k="draw"], .topic-chip[data-t="idea"] { --pick: var(--tint-you); }
+.chal-type[data-kind="walk"], :is(.ad-tags span, .ak-ico, .book-entry)[data-k="walk"], .topic-chip[data-t="nps"] { --pick: var(--tint-steps); }
+.chal-type[data-kind="quiz"], :is(.ad-tags span, .ak-ico, .book-entry)[data-k="quiz"], .topic-chip[data-t="bug"] { --pick: var(--tint-heart); }
+.chal-type[data-kind="event"], :is(.ad-tags span, .ak-ico, .book-entry)[data-k="event"], .topic-chip[data-t="praise"] { --pick: var(--tint-bp); }
+.chal-type[data-kind="vote"], :is(.ad-tags span, .ak-ico, .book-entry)[data-k="vote"] { --pick: var(--tint-arch); }
+.chal-type[data-kind="draw"], :is(.ad-tags span, .ak-ico, .book-entry)[data-k="draw"], .topic-chip[data-t="idea"] { --pick: var(--tint-you); }
+.ak-ico { flex: 0 0 40px; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; background: var(--pick); color: var(--ink-1); }
+.ak-ico .ic { width: 20px; height: 20px; }
 .fb-types { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; }
 #fbCats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 1fr; }
 #fbCats .topic-chip { padding: 6px 4px; line-height: 20px; text-align: center; overflow-wrap: anywhere; }
@@ -1038,25 +1041,23 @@ html:not(:lang(zh)) .med-chips.fit-row, html[data-font-scale="xl"] .med-chips.fi
 .pf-first-run #pfBirthM, .pf-first-run .pf-field:has(> #pfName) { opacity: .58; }   /* 第一次登入：名稱與生日的月多半不用改，淡一點 */
 
 /* ── 全家健康圈、邀請、加入、機構開通碼 ── */
-.fc-top { display: flex; align-items: center; gap: var(--sp-in); margin: var(--sp-in) 0 var(--sp-in); padding: var(--sp-block); border-radius: var(--r-card); background: var(--pick); }
-.fc-recip-av { flex: 0 0 48px; width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%; background: var(--card); color: var(--ink-1); }
-.fc-recip-av .ic { width: 24px; height: 24px; }
-.fc-recip-info { flex: 1; min-width: 0; color: var(--ink-2); }
-.fc-recip-info b { display: block; font-size: var(--t3); line-height: var(--t3-lh); font-weight: 500; color: var(--ink-1); }
-.fc-count { flex: 0 0 auto; padding: 4px var(--sp-in); border-radius: var(--r-pill); background: var(--card); font-weight: 500; white-space: nowrap; }
+.fc-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--sp-in); min-height: 44px; margin-bottom: 8px; font-weight: 500; }
+.fc-manage { min-height: 44px; margin-left: auto; padding: 0 0 0 var(--sp-in); border: none; background: none; font-family: var(--sans); font-size: var(--t4); font-weight: 700; color: var(--ink-1); cursor: pointer; }
+.fc-manage[hidden] { display: none; }
 .rl-wrap:not(:empty) { padding: 4px var(--sp-block); border-radius: var(--r-card); background: var(--card); }
 .rl { display: flex; align-items: center; gap: var(--sp-in); min-height: 64px; }
 .rl + .rl { border-top: 1px solid var(--line); }
 .rl .init-ava { flex: 0 0 40px; width: 40px; height: 40px; border-radius: 50%; }
 .rl b { flex: 1; min-width: min-content; font-size: var(--t3); line-height: var(--t3-lh); font-weight: 500; overflow-wrap: break-word; }
 .rl .fc-remove { flex: 0 1 auto; }
+/* 平常只看得到誰在圈裡；按了「管理」才出現移除與退出，這時候把邀請兩顆收起來，一次只做一件事 */
+#famCircleModal:not(.managing) :is(.fc-remove, .fc-leave), #famCircleModal.managing :is(#fcInviteBtn, #fcJoinBtn) { display: none; }
 :is(.rl, .walk-p) b:is(:lang(zh), :lang(ja)) { min-width: 3em; }
 .fc-you { color: var(--ink-2); }
 .fc-leave { display: block; width: 100%; min-height: 48px; margin-top: 4px; border: none; border-radius: var(--r-pill); background: none; font-family: var(--sans); font-size: var(--t4); font-weight: 500; color: var(--danger-d); cursor: pointer; }
 .fc-leave[hidden] { display: none; }
 :is(.fc-remove, .fc-leave).arm { background: var(--danger-d); color: #fff; }
-.fc-privacy, .inv-note { margin: var(--sp-block) 0 0; color: var(--ink-2); text-align: center; text-wrap: balance; }
-.inv-note + .inv-note { margin-top: 4px; }
+.inv-note { margin: var(--sp-block) 0 0; color: var(--ink-2); text-align: center; text-wrap: balance; }
 .inv-note:empty { display: none; }
 .inv-code { display: grid; place-items: center; min-height: 104px; padding: var(--sp-block); border-radius: var(--r-card); background: var(--pick); font-size: var(--t1); line-height: var(--t1-lh); font-weight: 700; letter-spacing: .06em; font-variant-numeric: tabular-nums; text-align: center; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
 .inv-temp-note { margin: var(--sp-in) 0 0; padding: 14px 18px; border-radius: 20px; background: var(--tint-you); }
@@ -1161,7 +1162,13 @@ html:not(:lang(zh)) .med-chips.fit-row, html[data-font-scale="xl"] .med-chips.fi
 .cn-privacy span { text-wrap: balance; }
 
 /* ── 發起活動 ── */
-.invite-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+/* 活動這幾張單裡面有會動的東西；單子長到能捲時，動的那一瞬間圓角外面會閃出黑角，用同一個圓角再裁一次就不會 */
+:is(#chalModal, #actDetailModal, #quizModal) .modal { clip-path: inset(0 round var(--r-card) var(--r-card) 0 0); }
+.chal-body[hidden] { display: none; }
+.chal-body > [id$="Fields"] { animation: mnRise .32s cubic-bezier(.22, .9, .32, 1); }
+.invite-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-in) 8px; }
+.invite-row[data-cols="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.invite-row[data-cols="5"] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .iv { display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; padding: 4px 0; border: none; background: none; font-family: var(--sans); font-size: var(--t4); line-height: 20px; font-weight: 500; color: var(--ink-1); overflow-wrap: anywhere; cursor: pointer; }
 .iv-ava { position: relative; width: 56px; height: 56px; }
 .iv .init-ava { width: 56px; height: 56px; border-radius: 50%; transition: background .2s; }
@@ -1181,17 +1188,18 @@ html:not(:lang(zh)) .med-chips.fit-row, html[data-font-scale="xl"] .med-chips.fi
 .pz-del { flex: 0 0 36px; width: 36px; height: 44px; display: grid; place-items: center; padding: 0; border: none; background: none; color: var(--ink-2); cursor: pointer; }
 .pz-del svg { width: 18px; height: 18px; }
 .pz-add { min-height: 44px; margin-top: 4px; padding: 0; border: none; background: none; font-family: var(--sans); font-size: var(--t4); font-weight: 500; color: var(--ink-1); cursor: pointer; }
+.rw-add { margin-top: var(--sp-in); }
+:is(.pz-add, #rwRows)[hidden] { display: none; }
 
 /* ── 活動詳情：是什麼、誰參加、玩到哪裡，各一張白卡 ── */
 .ad-tags { display: flex; flex-wrap: wrap; gap: 8px; padding-right: 52px; }
 .ad-tags span { padding: 4px 14px; border-radius: var(--r-pill); background: var(--pick); font-weight: 500; }
 .ad-tags .ad-chip { --pick: var(--card); font-weight: 400; color: var(--ink-2); }
 .ad-title { margin: var(--sp-in) 0 var(--sp-block); font-size: var(--t2); line-height: var(--t2-lh); font-weight: 700; text-wrap: balance; overflow-wrap: anywhere; }
-.ad-sec, .ad-interact { padding: var(--sp-block); border-radius: var(--r-card); background: var(--card); }
-.ad-sec + :is(.ad-sec, .ad-interact) { margin-top: var(--sp-in); }
+.ad-interact { position: relative; padding: var(--sp-block); border-radius: var(--r-card); background: var(--card); }
 .ad-interact .ad-sec { margin-top: var(--sp-block); padding: var(--sp-block) 0 0; border-top: 1px solid var(--line); border-radius: 0; }
 .ad-lbl { margin-bottom: var(--sp-in); color: var(--ink-2); }
-.ad-avs { display: flex; flex-wrap: wrap; gap: 8px 6px; }
+.ad-avs { display: flex; flex-wrap: wrap; gap: 8px 6px; margin-bottom: var(--sp-block); }
 .ad-avs .init-ava { width: 44px; height: 44px; border-radius: 50%; background-size: cover; background-position: center; }
 .ad-rewards { display: grid; gap: 6px; font-weight: 500; }
 #actDetailBody .qc-num { margin-top: var(--sp-in); color: var(--ink-2); text-wrap: pretty; }
@@ -1203,10 +1211,12 @@ html:not(:lang(zh)) .med-chips.fit-row, html[data-font-scale="xl"] .med-chips.fi
 .ad-del.ad-hide.arm { background: var(--ink-1); color: #fff; }
 
 /* 一起運動：總進度，加每個人的名次與佔比 */
-.walk-bar { height: 12px; margin-bottom: var(--sp-in); border-radius: var(--r-pill); background: var(--soft); overflow: hidden; }
+.walk-bar { height: 12px; margin-bottom: 16px; border-radius: var(--r-pill); background: var(--soft); overflow: hidden; }
 .walk-bar i { display: block; height: 100%; border-radius: inherit; background: var(--ink-1); transition: width .5s ease; }
-.walk-sum { margin-bottom: 16px; color: var(--ink-2); }
-.walk-sum b { font-size: var(--t2); line-height: var(--t2-lh); font-weight: 500; color: var(--ink-1); }
+.walk-sum { margin-bottom: var(--sp-in); color: var(--ink-2); text-wrap: pretty; }
+.ad-interact .qc-num { text-wrap: pretty; }
+.walk-sum b { font-size: var(--t1); line-height: var(--t1-lh); font-weight: 700; color: var(--ink-1); }
+.walk-sum.met::before { content: ""; display: inline-block; width: 28px; height: 28px; margin-right: 8px; border-radius: 50%; background: var(--ink-1) var(--tick) center / 18px no-repeat; vertical-align: -5px; animation: pickPop .34s .3s cubic-bezier(.3, 1.4, .5, 1) both; }
 .walk-people { display: grid; gap: 6px; }
 .walk-p { position: relative; display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 8px 14px 8px 10px; border-radius: 20px; background: var(--ground); overflow: hidden; }
 .walk-p > *:not(.wp-bar) { position: relative; }
@@ -1214,7 +1224,6 @@ html:not(:lang(zh)) .med-chips.fit-row, html[data-font-scale="xl"] .med-chips.fi
 .walk-p .init-ava { flex: 0 0 36px; width: 36px; height: 36px; border-radius: 50%; }
 .walk-p b { flex: 1; min-width: min-content; font-weight: 500; overflow-wrap: break-word; }
 .walk-p > span:last-child { flex: 0 1 auto; text-align: right; font-weight: 500; font-variant-numeric: tabular-nums; }
-.wp-pct { margin-left: auto; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .walk-p.quiet > span:last-child { font-weight: 400; color: var(--ink-2); }
 /* 每一名的徽章一樣大；第一名靠顏色與小皇冠認（8/1） */
 .walk-rank { flex: 0 0 28px; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; font-weight: 500; }
@@ -1231,6 +1240,16 @@ html:not(:lang(zh)) .med-chips.fit-row, html[data-font-scale="xl"] .med-chips.fi
 .rsvp-btn.go.on { background: var(--mood-t1); }
 .rsvp-btn.no.on { background: var(--tint-mute); }
 .rsvp-btn:disabled { opacity: .5; cursor: default; }
+.rv-list { display: grid; margin-top: var(--sp-in); }
+.rv-row { display: flex; align-items: flex-start; gap: var(--sp-in); padding: var(--sp-in) 0; }
+.rv-row + .rv-row { border-top: 1px solid var(--line); }
+.rv-row:last-child { padding-bottom: 0; }
+.rv-lbl { flex: 0 0 auto; min-width: 4em; line-height: 36px; color: var(--ink-2); }
+.rv-who { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 8px var(--sp-in); }
+.rv-p { display: inline-flex; align-items: center; gap: 8px; min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
+.rv-p .init-ava { flex: 0 0 36px; width: 36px; height: 36px; border-radius: 50%; }
+:is(.rv-p.just, .vo-faces .just) { animation: actLand .46s cubic-bezier(.3, 1.4, .5, 1); }
+@keyframes actLand { from { opacity: 0; transform: translateY(-14px) scale(.7); } }
 
 /* 投票：一色一選項，投完同色的條子長出來 */
 .vote-body { display: grid; gap: 8px; }
@@ -1242,32 +1261,37 @@ html:not(:lang(zh)) .med-chips.fit-row, html[data-font-scale="xl"] .med-chips.fi
 .vo-txt { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .vo-n { flex: 0 0 auto; font-weight: 400; color: var(--ink-2); white-space: nowrap; }
 .vote-opt.lead .vo-n { font-weight: 700; color: var(--ink-1); }
-.vote-opt.mine::after { content: ""; position: absolute; inset: 0; border: 2px solid var(--ink-1); border-radius: inherit; pointer-events: none; }
-.vo-check { flex: 0 0 auto; font-weight: 700; }
+.vote-opt.mine::after { content: ""; position: absolute; inset: 0; border: 2.5px solid var(--ink-1); border-radius: inherit; pointer-events: none; }
+.vo-wait { display: block; }
 .vo-faces { flex: 0 0 auto; display: flex; align-items: center; }
 .vo-faces .init-ava { width: 32px; height: 32px; margin-left: -8px; border: 2px solid var(--card); border-radius: 50%; font-size: var(--t4); }
 .vo-faces .init-ava:first-child { margin-left: 0; }
 
 /* 機智問答 */
-.quiz-q { margin-bottom: var(--sp-block); font-size: var(--t2); line-height: var(--t2-lh); font-weight: 700; text-wrap: balance; }
+.quiz-card { position: relative; margin-bottom: var(--sp-in); padding: var(--sp-pad); border-radius: var(--r-card); background: var(--tint-heart); }
+.quiz-bar { display: flex; gap: 6px; margin-bottom: var(--sp-block); }
+.quiz-bar i { flex: 1; height: 8px; border-radius: var(--r-pill); background: var(--card); transition: background .2s; }
+.quiz-bar .now { background: var(--ink-1); }
+.quiz-bar .good { background: #4FA374; }
+.quiz-bar .bad { background: #A9A6B0; }
+.quiz-q { font-size: var(--t2); line-height: var(--t2-lh); font-weight: 700; text-wrap: balance; }
+#quizModal.done .quiz-q { font-size: var(--t1); line-height: var(--t1-lh); }
 .quiz-opts { display: grid; gap: 8px; }
 .quiz-opt { width: 100%; min-height: 60px; padding: 14px var(--sp-block); border: none; border-radius: var(--r-card); background: var(--card); font-family: var(--sans); font-size: var(--t3); line-height: var(--t3-lh); font-weight: 500; text-align: left; color: var(--ink-1); cursor: pointer; transition: background .2s, opacity .2s; }
-.quiz-opt.good { background: var(--mood-t1); box-shadow: inset 0 0 0 2px var(--ink-1); }
+.quiz-opt.good { position: relative; padding-right: 60px; background: var(--mood-t1); box-shadow: inset 0 0 0 2.5px var(--ink-1); }
+.quiz-opt.good::after { content: ""; position: absolute; right: 20px; top: 50%; width: 28px; height: 28px; margin-top: -14px; border-radius: 50%; background: var(--ink-1) var(--tick) center / 18px no-repeat; animation: pickPop .34s cubic-bezier(.3, 1.4, .5, 1); }
 .quiz-opt.bad { opacity: .45; }
-.quiz-score { font-size: var(--t1); line-height: var(--t1-lh); font-weight: 700; text-align: center; text-wrap: balance; }
 
 /* 抽獎：獎項板 → 抽一下 → 抽到什麼、找誰領 */
-.prize-board, .pick-list { display: grid; margin-bottom: 16px; }
-.pb-row, .pk-row { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 0; }
-:is(.pb-row + .pb-row, .pk-row + .pk-row) { border-top: 1px solid var(--line); }
+.prize-board { display: grid; margin-bottom: 16px; }
+.pb-row { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 0; }
+.pb-row + .pb-row { border-top: 1px solid var(--line); }
 .pb-tier, .dg-tier { flex: 0 0 auto; padding: 2px 12px; border-radius: var(--r-pill); background: var(--tint-you); }
 .pb-name { flex: 1; min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
 .pb-count { flex: 0 0 auto; color: var(--ink-2); }
 .pb-row.gone .pb-tier { background: var(--soft); }
 .pb-row.gone .pb-name { font-weight: 400; color: var(--ink-2); text-decoration: line-through; }
-.pick-list { margin: 8px 0 0; }
-.pk-name { flex: 1; min-width: 0; font-weight: 500; }
-.pk-got.miss { color: var(--ink-2); }
+.pick-list { margin: var(--sp-in) 0 0; }
 .draw-pick { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 56px; margin-top: var(--sp-in); border: none; border-radius: var(--r-pill); background: var(--btn-1-bg); font-family: var(--sans); font-size: var(--btn-1-size); font-weight: 700; color: #fff; cursor: pointer; }
 .draw-pick:active { transform: scale(.97); }
 .dp-card { flex: 0 0 24px; width: 24px; height: 24px; }
@@ -1293,6 +1317,7 @@ html:not(:lang(zh)) .med-chips.fit-row, html[data-font-scale="xl"] .med-chips.fi
 .dr-prize.locked { animation: prize-lock .42s cubic-bezier(.2, 1.6, .35, 1); }
 @keyframes prize-lock { 0% { transform: scale(1.35); } 60% { transform: scale(.97); } }
 .draw-confetti i { position: absolute; top: -14px; width: 8px; height: 14px; border-radius: 3px; opacity: 0; animation: conf-fall 1.6s ease-in forwards; }
+.act-confetti { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; pointer-events: none; }
 @keyframes conf-fall { 0% { opacity: 1; transform: translateY(0) rotate(0); } 100% { opacity: 0; transform: translateY(230px) rotate(560deg); } }
 .draw-win-card { position: relative; animation: win-pop .5s cubic-bezier(.2, 1.4, .4, 1); }
 .draw-win-card.nopop { animation: none; }
@@ -1309,23 +1334,25 @@ html:not(:lang(zh)) .med-chips.fit-row, html[data-font-scale="xl"] .med-chips.fi
 
 /* ── 家庭記錄簿 ── */
 #viewBook { font-size: var(--t4); line-height: var(--t4-lh); }
-.book-month { width: fit-content; margin-bottom: 8px; padding: 4px 14px; border-radius: var(--r-pill); background: var(--soft); font-weight: 500; }
-.book-demo-note { margin: 0 0 var(--sp-block); color: var(--ink-2); text-wrap: pretty; }
-.book-month[hidden], .book-demo-note[hidden] { display: none; }
-.book-entry { padding: var(--sp-block); border-radius: var(--r-card); background: var(--card); }
-.book-entry + .book-entry, #bookRealEntries:not(:empty) + * { margin-top: var(--sp-in); }
-.be-head, .be-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-in); }
-.be-title { display: flex; align-items: center; gap: 10px; min-width: 0; font-size: var(--t3); line-height: var(--t3-lh); font-weight: 500; overflow-wrap: anywhere; }
-.be-medal { flex: 0 0 38px; width: 38px; height: 38px; display: grid; place-items: center; border-radius: 50%; background: var(--tint-you); }
-.be-medal .ic { width: 20px; height: 20px; }
-.be-date { flex: 0 0 auto; color: var(--ink-2); font-variant-numeric: tabular-nums; }
-.be-foot { margin-top: var(--sp-in); }
-.be-result { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--ink-2); }
-.be-result .ic { display: none; }
-.be-members { flex: 0 0 auto; display: flex; }
-.be-mem { width: 34px; height: 34px; margin-left: -8px; overflow: hidden; border: 2px solid var(--card); border-radius: 50%; }
+.book-empty { padding: var(--sp-pad); border-radius: var(--r-card); background: var(--card); }
+.book-empty p { font-size: var(--t3); line-height: var(--t3-lh); font-weight: 500; text-wrap: pretty; }
+.book-empty .modal-btn { margin-top: var(--sp-block); }
+.book-empty[hidden] { display: none; }
+.book-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-in); }
+.book-entry { display: flex; flex-direction: column; min-width: 0; min-height: 196px; padding: var(--sp-block); border-radius: var(--r-card); background: var(--pick); }
+.book-entry:last-child:nth-child(odd) { grid-column: 1 / -1; min-height: 0; }
+.book-entry .ak-ico { background: var(--card); }
+.be-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: var(--sp-in); }
+.be-date { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.be-title { font-size: var(--t3); line-height: var(--t3-lh); font-weight: 500; overflow-wrap: anywhere; text-wrap: pretty; }
+.be-result { margin-top: 4px; color: var(--ink-2); overflow-wrap: anywhere; text-wrap: pretty; }
+.be-members { display: flex; align-items: center; margin-top: auto; padding-top: var(--sp-in); }
+.be-mem { flex: 0 0 34px; width: 34px; height: 34px; margin-left: -8px; overflow: hidden; border: 2px solid var(--card); border-radius: 50%; }
 .be-mem:first-child { margin-left: 0; }
-#viewBook .be-mem .init-ava { font-size: var(--t4); }
+/* 頭像疊在一起時，自己那顆在最上面（英文的「Me」兩個字母才不會被旁邊蓋掉） */
+:is(.be-mem:has(.p-ama), .vo-faces .p-ama) { position: relative; z-index: 1; }
+.be-mem .init-ava { font-size: var(--t4); }
+.be-more { margin-left: 6px; color: var(--ink-2); }
 
 /* ── 付費頁與買分鐘（2026-12-20 重新設計）──
    寧寧開口一句 → 月繳年繳 → 兩張方案上下排，選到的那張攤開、變成寧寧的紫 → 一顆按鈕。
@@ -1514,32 +1541,41 @@ html[data-font-scale="xl"] .pc-row.is-price > b { font-size: var(--t3); line-hei
 html[data-font-scale="xl"] .pc-actions { gap: 0; padding: 8px 0 calc(4px + env(safe-area-inset-bottom)); }
 html[data-font-scale="xl"] :is(.chal-types, .safety-picks, #fbCats) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 html[data-font-scale="xl"] .invite-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-html[data-font-scale="xl"] .dt-row { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+html:is([data-font-scale="lg"], [data-font-scale="xl"]) .dt-row { grid-template-columns: minmax(0, 1fr); gap: 8px; }
 html[data-font-scale="xl"] .mr-say { align-items: flex-start; gap: 8px; }
 html[data-font-scale="xl"] .mr-face { flex-basis: 44px; width: 44px; height: 44px; }
 html[data-font-scale="xl"] .ms-head { grid-template-columns: minmax(0, 1fr); }
 html[data-font-scale="xl"] .ms-time-wrap { grid-column: 1; grid-row: 3; margin-top: 8px; }
 html[data-font-scale="xl"] .prize-row { flex-wrap: wrap; padding-right: 0; }
-html[data-font-scale="xl"] .fc-top { flex-wrap: wrap; }
-html[data-font-scale="xl"] .fc-recip-info { flex: 1 1 60%; }
-html[data-font-scale="xl"] .fc-count { margin-left: 60px; }
 html[data-font-scale="xl"] .rl { flex-wrap: wrap; gap: 8px var(--sp-in); padding: var(--sp-in) 0; }
 html[data-font-scale="xl"] .rl :is(.fc-remove, .fc-you) { margin-left: auto; }
 html[data-font-scale="xl"] .walk-p { display: grid; grid-template-columns: 28px 36px minmax(0, 1fr) auto; gap: 0 10px; }
 html[data-font-scale="xl"] .walk-p { row-gap: 6px; }
 html[data-font-scale="xl"] .walk-p > b { grid-column: 3 / -1; min-width: 0; }
-html[data-font-scale="xl"] .walk-p > span:last-child { grid-column: 1 / 4; grid-row: 2; text-align: left; }
-html[data-font-scale="xl"] .walk-p > .wp-pct { grid-column: 4; grid-row: 2; }
+html[data-font-scale="xl"] .walk-p > span:last-child { grid-column: 3 / -1; grid-row: 2; text-align: left; }
+html[data-font-scale="xl"] .walk-p:not(:has(.walk-rank)) { grid-template-columns: 36px minmax(0, 1fr); }
+html[data-font-scale="xl"] .walk-p:not(:has(.walk-rank)) > :is(b, span:last-child) { grid-column: 2; }
 html[data-font-scale="xl"] .vote-opt { flex-wrap: wrap; row-gap: 4px; }
 html[data-font-scale="xl"] .vo-txt { flex: 1 1 calc(100% - 42px); }
 html[data-font-scale="xl"] .vo-faces { margin-left: 42px; }
 html[data-font-scale="xl"] .vote-opt > .vo-n { margin-left: auto; }
-html[data-font-scale="xl"] :is(.be-foot, .pb-row, .pk-row) { flex-wrap: wrap; gap: 4px 10px; }
-html[data-font-scale="xl"] :is(.be-result, .pb-name, .pk-name) { flex: 1 1 60%; }
+html[data-font-scale="xl"] .pb-row, html:is([data-font-scale="lg"], [data-font-scale="xl"]) .rank-row { flex-wrap: wrap; gap: 4px 10px; }
+html[data-font-scale="lg"] .rank-row { padding-block: 6px; }
+html[data-font-scale="lg"] .rank-score { max-width: none; margin-left: auto; }
+html[data-font-scale="xl"] .pb-name { flex: 1 1 60%; }
+html[data-font-scale="xl"] .rank-row { padding-block: 8px; }
+html:is([data-font-scale="lg"], [data-font-scale="xl"]) .rank-row b { flex: 1 1 auto; }
+html[data-font-scale="xl"] .rank-score { max-width: none; margin-left: auto; }
+html[data-font-scale="xl"] .rv-row { flex-direction: column; gap: 4px; }
+html[data-font-scale="xl"] .rv-lbl { line-height: var(--t4-lh); }
+html[data-font-scale="xl"] .book-grid { grid-template-columns: minmax(0, 1fr); }
+html[data-font-scale="xl"] .book-entry { min-height: 0; }
+html[data-font-scale="lg"] .book-entry { padding: 16px; }
+html[data-font-scale="lg"] .be-mem { flex-basis: 32px; width: 32px; height: 32px; }
 html[data-font-scale="xl"] .mm-dot { width: 24px; height: 24px; }
 html[data-font-scale="xl"]:not(:lang(zh)) .mood-mini { grid-template-columns: repeat(4, minmax(0, 1fr)); row-gap: var(--sp-in); }
 html[data-font-scale="xl"] .inbox-head { flex-wrap: wrap; gap: 0 var(--sp-in); }
-html[data-font-scale="lg"]:not(:lang(zh)) .invite-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+html[data-font-scale="lg"]:not(:lang(zh)) .invite-row, html:is([data-font-scale="lg"], [data-font-scale="xl"]) .invite-row[data-cols="5"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 html[data-font-scale="lg"] #fbCats .topic-chip { padding-inline: 2px; }
 html[data-font-scale="xl"] .ms-med { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 8px; }
 html[data-font-scale="xl"] .ms-med:has(.ms-thumb) { grid-template-columns: auto minmax(0, 1fr) auto; }
@@ -1551,6 +1587,7 @@ html[data-font-scale="xl"] .prize-row .pz-name { flex: 1 1 100%; }
 @media (max-width: 340px) {
   :is(.chal-types, .safety-picks, #fbCats) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ms-group { padding-inline: 16px; }
+  .invite-row[data-cols="5"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .ppk { padding-inline: 16px; }
 }
 /* 特大字＋最窄的手機：照片說明排到下面；外文的兩張方案卡改成上下排（中文放得下，照舊並排） */
@@ -1559,8 +1596,8 @@ html[data-font-scale="xl"] .prize-row .pz-name { flex: 1 1 100%; }
   html[data-font-scale="xl"] .med-photo-side { flex: 1 1 180px; }
   html[data-font-scale="xl"] #fbCats .topic-chip { padding-inline: 2px; }
   html[data-font-scale="xl"] .invite-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  html[data-font-scale="xl"] :is(.be-head, .vs-line) { flex-wrap: wrap; gap: 4px 10px; }
-  html[data-font-scale="xl"] :is(.be-title, .vs-line .q) { flex: 1 1 100%; }
+  html[data-font-scale="xl"] .vs-line { flex-wrap: wrap; gap: 4px 10px; }
+  html[data-font-scale="xl"] .vs-line .q { flex: 1 1 100%; }
   html[data-font-scale="xl"] .vs-legend span { white-space: normal; }
   html[data-font-scale="xl"] :is(.ad-sec, .ad-interact) { padding-inline: 12px; }
   html[data-font-scale="xl"] .ad-interact .ad-sec { padding-inline: 0; }
@@ -1573,8 +1610,9 @@ html[data-font-scale="xl"] .prize-row .pz-name { flex: 1 1 100%; }
   html[data-font-scale="xl"]:is(:lang(en), :lang(ja), :lang(es)) .plan-pick { grid-template-columns: minmax(0, 1fr); row-gap: var(--sp-sec); }
 }
 @media (prefers-reduced-motion: reduce) {
-  :is(.modal-mask.show, .reader-page.show, .pts-pop, .vs-dot, .ds-gift, .dr-prize.locked, .draw-got, .draw-win-card), :is(.chal-type.active, .topic-chip.on, .avo.on, .font-opt.on)::after, .safety-pick.on .sp-check, .ppk.sel .ppk-radio { animation: none; }
+  :is(.modal-mask.show, .reader-page.show, .pts-pop, .vs-dot, .ds-gift, .dr-prize.locked, .draw-got, .draw-win-card, .rv-p.just, .vo-faces .just, .chal-body > [id$="Fields"]), :is(.chal-type.active, .topic-chip.on, .avo.on, .font-opt.on, .quiz-opt.good)::after, .walk-sum.met::before, .safety-pick.on .sp-check, .ppk.sel .ppk-radio { animation: none; }
   .vs-dot { opacity: .7; }
+  :is(.walk-bar i, .wp-bar, .vote-opt > i, .quiz-bar i, .ae-head .ic) { transition: none; }
 }
 
 /* ── 家人頁以外的零星 ── */
@@ -1582,7 +1620,7 @@ html[data-font-scale="xl"] .prize-row .pz-name { flex: 1 1 100%; }
 .ad-note b { font-size: var(--t3); line-height: var(--t3-lh); font-weight: 500; color: var(--ink-1); }
 .ad-note:empty { display: none; }
 .ad-note + .rsvp-btns { margin-top: 16px; }
-.quiz-after { margin-top: 8px; text-align: center; }
+.quiz-after { color: var(--ink-2); text-wrap: pretty; }
 .data-hint { margin: var(--sp-block) 0 0; }
 .fb-photo-preview { position: relative; width: fit-content; margin-top: var(--sp-in); }
 .fb-photo-preview img { display: block; max-width: 100%; max-height: 180px; border-radius: 20px; }
@@ -1754,7 +1792,8 @@ html[data-font-scale="xl"] .st-chart .st-n b { font-size: var(--t1); }
 .fam-switch-item:is([data-person="all"], [data-person="invite"]) .fs-name { max-width: none; }   /* 固定的兩顆字要完整；人名太長才收 */
 .fam-switch-item.active .fs-av { background: var(--ink-1); color: #fff; }
 .fam-switch-item.active .fs-name { font-weight: 700; color: var(--ink-1); }
-#family .fam-switch .init-ava, #family .hr-face .init-ava { background: none; color: inherit; font-size: var(--t3); font-weight: 500; }
+#family :is(.fam-switch, .hr-face) .init-ava { font-size: var(--t3); font-weight: 500; }
+#family .fam-switch-item.active .init-ava { background: none; color: inherit; }
 
 #family .sec-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--sp-in); margin: var(--sp-sec) 0 var(--sp-in); }
 #family .sec-head h2 { font-size: var(--t3); line-height: var(--t3-lh); font-weight: 700; color: var(--ink-1); }
@@ -1766,12 +1805,11 @@ html[data-font-scale="xl"] .st-chart .st-n b { font-size: var(--t1); }
 .chal-act .ic { flex: 0 0 20px; width: 20px; height: 20px; }
 .chal-act.new { background: var(--btn-1-bg); color: var(--btn-1-fg); }
 .quest-card, .quest-empty, .fam-empty, .fam-feed, .fam-blank { padding: var(--sp-pad); border-radius: var(--r-card); background: var(--card); font-size: var(--t4); line-height: var(--t4-lh); color: var(--ink-2); }
-.quest-card + .quest-card, .quest-card + .fam-feed, .quest-empty + .fam-feed, .quest-empty + .quest-card { margin-top: var(--sp-in); }
+.quest-card + .quest-card, .quest-card + .act-ended, .quest-empty + .act-ended, .act-ended + .fam-feed, .quest-empty + .quest-card { margin-top: var(--sp-in); }
 :is(.quest-empty, .fam-empty) b { display: block; margin-bottom: 4px; font-size: var(--t3); line-height: var(--t3-lh); font-weight: 500; color: var(--ink-1); }
-.quest-card .qc-kicker { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 32px; }
-.quest-card .qc-kicker .ic { flex: 0 0 20px; width: 20px; height: 20px; }
+.quest-card .qc-kicker { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; min-height: 40px; }
 .quest-card .qc-days { flex: 0 0 auto; margin-left: auto; padding: 4px var(--sp-in); border-radius: var(--r-pill); background: var(--soft); color: var(--ink-1); white-space: nowrap; }
-.quest-card .qc-goal { margin-top: 8px; font-size: var(--t3); line-height: var(--t3-lh); font-weight: 700; color: var(--ink-1); overflow-wrap: anywhere; }
+.quest-card .qc-goal { margin-top: var(--sp-in); font-size: var(--t3); line-height: var(--t3-lh); font-weight: 700; color: var(--ink-1); overflow-wrap: anywhere; }
 .qc-state { display: flex; align-items: center; gap: 8px; width: fit-content; max-width: 100%; margin-top: var(--sp-in); padding: 4px var(--sp-in); border-radius: var(--r-pill); background: var(--soft); color: var(--ink-1); }
 .qc-state::before { content: ""; flex: 0 0 8px; width: 8px; height: 8px; border-radius: 50%; background: var(--ink-1); }
 .qc-state.got::before { background: #6DB58C; }
@@ -1782,7 +1820,17 @@ html[data-font-scale="xl"] .st-chart .st-n b { font-size: var(--t1); }
 .quest-card .qc-prize { display: flex; gap: 8px; margin-top: var(--sp-in); color: var(--ink-1); }
 .quest-card .qp-ico .ic { width: 20px; height: 20px; margin-top: 2px; }
 .quest-card .qp-txt small { display: block; font-size: var(--t4); color: var(--ink-2); }
-.quest-card .qc-life { margin-top: var(--sp-in); }
+/* 已結束的活動：收成一列，點了攤開 */
+.act-ended { border-radius: var(--r-card); background: var(--card); overflow: hidden; }
+.act-ended[hidden], .ae-list[hidden] { display: none; }
+.ae-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-in); width: 100%; min-height: 60px; padding: var(--sp-in) var(--sp-pad); border: none; background: none; font-family: var(--sans); font-size: var(--t4); line-height: var(--t4-lh); font-weight: 500; text-align: left; color: var(--ink-1); cursor: pointer; }
+.ae-head .ic { flex: 0 0 20px; width: 20px; height: 20px; transition: transform .2s; }
+.ae-head[aria-expanded="true"] .ic { transform: rotate(180deg); }
+.ae-list { padding: 0 var(--sp-pad) var(--sp-in); }
+.ae-row { display: flex; align-items: center; gap: var(--sp-in); width: 100%; min-height: 64px; padding: var(--sp-in) 0; border: none; border-top: 1px solid var(--line); background: none; font-family: var(--sans); font-size: var(--t4); line-height: var(--t4-lh); text-align: left; color: var(--ink-2); cursor: pointer; }
+.ae-txt { flex: 1; min-width: 0; display: grid; }
+.ae-txt b { font-weight: 500; color: var(--ink-1); overflow-wrap: anywhere; }
+.ae-txt span { overflow-wrap: anywhere; }
 /* 家人的動態：標題跟卡裡其他標題同一級，每一則下面兩顆小字（移除這則／檢舉，蘋果審核要求） */
 .fam-feed .feed-item:last-child { padding-bottom: 0; }
 .fam-feed .feed-item:last-child .feed-acts { margin-bottom: -10px; }
