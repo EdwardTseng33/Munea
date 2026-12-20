@@ -504,23 +504,25 @@ function muneaSafeDisplayText(raw, fallback, maxLength) {
 // 套上去等於沒有顏色；集中成一份之後，色號寫錯就會在同一個地方被抓到。
 // p-me 不在裡面：那是「本人」專用，借給家人會讓兩個人看起來是同一個。
 const MUNEA_AVA_TINTS = ['p-ama', 'p-zhi', 'p-bao', 'p-lin', 'p-hai', 'p-ye', 'p-mo', 'p-mei'];
+// p-ama 留給本人：帳號照片是照這個色號貼上去的（applyUserAvatar），配給家人就會變成家人頂著你的照片。
+const MUNEA_SELF_TINT = 'p-ama';
+const MUNEA_FAMILY_TINTS = MUNEA_AVA_TINTS.filter(t => t !== MUNEA_SELF_TINT);
 function muneaSafeTint(tint, seedName) {
-  if (MUNEA_AVA_TINTS.indexOf(tint) >= 0) return tint;
+  if (MUNEA_FAMILY_TINTS.indexOf(tint) >= 0) return tint;
   const key = String(seedName || '');
   let sum = 0;
   for (let i = 0; i < key.length; i += 1) sum = (sum * 31 + key.charCodeAt(i)) % 9973;
-  return MUNEA_AVA_TINTS[sum % MUNEA_AVA_TINTS.length];
+  return MUNEA_FAMILY_TINTS[sum % MUNEA_FAMILY_TINTS.length];
 }
 // 一份名單一起配色，保證同一家人不會兩個人同色。
 // 各自去算的話會撞（用名字算出來的顏色本來就可能相同），而家人是一起出現在同一排的——
 // 兩個一樣的圓圈看起來就是同一個人。本人（self）永遠留著自己的顏色不參與輪替。
 function muneaAssignTints(list) {
   const used = new Set();
-  (list || []).forEach(m => { if (m && m.self && m.tint) used.add(m.tint); });
   return (list || []).map((m, i) => {
     if (!m || m.self) return m;
-    let t = MUNEA_AVA_TINTS.indexOf(m.tint) >= 0 ? m.tint : '';
-    if (!t || used.has(t)) t = MUNEA_AVA_TINTS.find(x => !used.has(x)) || MUNEA_AVA_TINTS[i % MUNEA_AVA_TINTS.length];
+    let t = MUNEA_FAMILY_TINTS.indexOf(m.tint) >= 0 ? m.tint : '';
+    if (!t || used.has(t)) t = MUNEA_FAMILY_TINTS.find(x => !used.has(x)) || MUNEA_FAMILY_TINTS[i % MUNEA_FAMILY_TINTS.length];
     used.add(t);
     return Object.assign({}, m, { tint: t });
   });
@@ -10844,7 +10846,7 @@ function init() {
     try { const p = JSON.parse(localStorage.getItem('munea.personProfile') || '{}'); nm = (p.name || p.nick || '').trim(); } catch (e) {}
     if (!nm) nm = selfAccountName();
     const ini = (nm || muneaT('common.meInitial', '我'))[0] || muneaT('common.meInitial', '我');
-    return { name: nm || muneaT('common.meInitial', '我'), init: ini, tint: 'p-ama', self: true };
+    return { name: nm || muneaT('common.meInitial', '我'), init: ini, tint: MUNEA_SELF_TINT, self: true };
   }
   // 本人那筆的稱呼與頭像一律以「個人資料」為準（Edward 2026-07-30 在名單上看到英文「Primary user」）。
   // 為什麼要覆寫：雲端同步回來的家庭圈成員，後端對本人的預設名是英文 "Primary user"
@@ -10860,6 +10862,18 @@ function init() {
     // 還是根本沒帶顏色，拿到手的一定是「八個真的存在的色號、同一家人不撞色」。
     return muneaAssignTints(arr.map(m => (m && m.self) ? Object.assign({}, m, { name: me.name, init: me.init, tint: me.tint }) : m));
   }
+  // 一個人一個顏色，只在這裡決定（2026-12-20）：健康圈、活動、記錄簿、緊急聯絡人、家人頁都問它。
+  // 以前有兩套——健康圈照名單順序配、活動用名字算——同一個人換一頁就換一個顏色。
+  // 本人固定一色；圈裡的人照健康圈配好的那一色；不在圈裡的（退出了、很久以前的紀錄）用名字算。
+  // 收名字或整筆成員都可以。記錄簿舊資料的名字只留前 8 個字，所以也認得被截短的名字。
+  function personTint(who) {
+    const name = String((who && typeof who === 'object') ? who.name : (who || ''));
+    if ((who && who.self) || name === '你') return MUNEA_SELF_TINT;
+    const circle = loadCircle();
+    const hit = circle.find(m => m.name === name) || (name.length === 8 && circle.find(m => String(m.name).slice(0, 8) === name));
+    if (hit) return hit.self ? MUNEA_SELF_TINT : muneaSafeTint(hit.tint, hit.name);
+    return muneaSafeTint('', name);
+  }
   function saveCircle(a2) {
     try { localStorage.setItem('munea.circleMembers', JSON.stringify(a2)); } catch (e) {}
     syncPush('circle', a2.map(m => ({ name: m.name, personId: m.personId, relationship: m.relationship, init: m.init, tint: m.tint })));   // 本人標記不上雲；personId 保留給指定收件人的傳話
@@ -10868,20 +10882,23 @@ function init() {
   function renderFcRoster() {
     const box = $('#fcRoster'); if (!box) return;
     const members = loadCircle(); const plan = circlePlan(); const limit = CIRCLE_LIMITS[plan] || 4;
-    const cnt = $('#fcCount'); if (cnt) cnt.textContent = members.length + '/' + limit + ' · ' + circlePlanLabel(plan);
+    const cnt = $('#fcCount'); if (cnt) cnt.textContent = muneaT('familyCircle.countLine', '{count} 位，{plan} 最多 {limit} 位', { count: members.length, plan: circlePlanLabel(plan), limit });
+    const alone = members.filter(m => !m.self).length === 0;
+    if (alone) setCircleManaging(false);
+    if ($('#fcManageBtn')) $('#fcManageBtn').hidden = alone;   // 只有自己一個人：沒有人可以移除，也沒有圈可以退
     box.innerHTML = members.map(m => {
       const action = m.self
         ? `<span class="fc-you">${muneaT('familyCircle.you', '本人')}</span>`
         : `<button type="button" class="fc-remove" data-name="${muneaEscapeHtml(m.name)}">${muneaT('familyCircle.remove', '移除')}</button>`;
       // 2026-11-18：名字是家人自己取的、從雲端同步來的——不跳脫就能把程式碼塞進別人的畫面（資安預檢 D3）
-      return '<div class="rl"><span class="init-ava ' + muneaSafeTint(m.tint, m.name) + '">' + muneaEscapeHtml(muneaMemberInitial(m)) + '</span><b>' + muneaEscapeHtml(m.name) + '</b>' + action + '</div>';
+      return '<div class="rl"><span class="init-ava ' + personTint(m) + '">' + muneaEscapeHtml(muneaMemberInitial(m)) + '</span><b>' + muneaEscapeHtml(m.name) + '</b>' + action + '</div>';
     }).join('');
     if (typeof window.__muneaApplyUserAvatar === 'function') window.__muneaApplyUserAvatar();
     // 「退出這個健康圈」只在圈裡真的還有別人時才給（Edward 2026-07-30）：
     // 圈裡只剩自己一個人的時候，沒有圈可以退——按下去只會把自己從自己的名單移除，
     // 對使用者來說就是「按了沒事發生」。這種按鍵擺在那裡只會讓人以為壞掉。
     const leave = $('#fcLeaveBtn');
-    if (leave) leave.hidden = members.filter(m => !m.self).length === 0;
+    if (leave) leave.hidden = alone;
     const inv = $('#fcInviteBtn');
     if (inv) {
       const full = members.length >= limit;
@@ -10892,13 +10909,17 @@ function init() {
         : muneaT('legacyUi.familyInvite', '邀請家人加入');   // 跟畫面檔同一個翻譯鍵：沒滿的時候字不變
       inv.dataset.full = full ? '1' : '';
     }
-    const note = $('#invLimitNote');
-    if (note) note.textContent = muneaT(
-      'invite.planLimit',
-      '目前 {plan} 方案 · 家庭健康圈最多 {limit} 人',
-      { plan: circlePlanLabel(plan), limit },
-    );
   }
+  // 平常只看得到「誰在圈裡」；移除家人、退出這個圈都收在「管理」後面（2026-12-20：六顆灰鈕太吵）
+  function setCircleManaging(on) {
+    const box = $('#famCircleModal'); if (!box) return;
+    box.classList.toggle('managing', !!on);
+    const btn = $('#fcManageBtn'); if (!btn) return;
+    btn.setAttribute('aria-pressed', String(!!on));
+    btn.textContent = on ? muneaT('common.done', '完成') : muneaT('familyCircle.manage', '管理');
+  }
+  function openCircle() { setCircleManaging(false); renderFcRoster(); $('#famCircleModal').classList.add('show'); }
+  if ($('#fcManageBtn')) $('#fcManageBtn').addEventListener('click', () => setCircleManaging(!$('#famCircleModal').classList.contains('managing')));
   // 移除家人：點一下「移除」→變紅「確定移除」、再點才移（App 內確認、不用系統醜彈窗）
   if ($('#fcRoster')) $('#fcRoster').addEventListener('click', e => {
     const rm = e.target.closest('.fc-remove'); if (!rm) return;
@@ -11001,9 +11022,9 @@ function init() {
       try { syncPullAll({ force: true }); } catch (e) {}
     })();
   });
-  if ($('#famCircleRow')) $('#famCircleRow').addEventListener('click', () => { renderFcRoster(); $('#famCircleModal').classList.add('show'); });
+  if ($('#famCircleRow')) $('#famCircleRow').addEventListener('click', openCircle);
   // 移除家人／封鎖入口也放在家人頁顯眼處（不用鑽進設定才找得到，Edward 7/9 UGC 審核要求）——開的是同一個管理視窗
-  if ($('#famManageBtn')) $('#famManageBtn').addEventListener('click', () => { renderFcRoster(); $('#famCircleModal').classList.add('show'); });
+  if ($('#famManageBtn')) $('#famManageBtn').addEventListener('click', openCircle);
   if ($('#famCircleClose')) $('#famCircleClose').addEventListener('click', () => $('#famCircleModal').classList.remove('show'));
   if ($('#famCircleModal')) $('#famCircleModal').addEventListener('click', e => { if (e.target === $('#famCircleModal')) $('#famCircleModal').classList.remove('show'); });
 
@@ -11155,6 +11176,8 @@ function init() {
   };
   function fillInvCode(withCloud) {
     const el = $('#invCode'); if (!el) return;
+    const limitNote = $('#invLimitNote');   // 一行講完：這組碼多久有效、圈裡最多幾位
+    if (limitNote) limitNote.textContent = muneaT('invite.planLimit', '72 小時內有效，{plan} 最多 {limit} 位。', { plan: circlePlanLabel(circlePlan()), limit: CIRCLE_LIMITS[circlePlan()] || 4 });
     const note = $('#invTempNote');
     // There is no offline invitation mode: a locally generated code cannot
     // carry verified identity, entitlement or membership provisioning.
@@ -11189,7 +11212,7 @@ function init() {
   }
   if ($('#invShareBtn')) $('#invShareBtn').addEventListener('click', () => {
     if (!shownInvCode()) { toast(muneaT('familyCircle.inviteCodeNotReady', '邀請碼還沒建立好，先看畫面上寫的原因處理一下。')); return; }
-    const text = muneaT('familyCircle.shareText', '我在用「沐寧 Munea」，AI 健康管家陪全家顧健康。我的家庭圈邀請碼是 {code}，在沐寧的「家人 → 加入全家健康圈」輸入，我們就連上了！', { code: shownInvCode() });
+    const text = muneaT('familyCircle.shareText', '我在用「沐寧 Munea」，AI 健康管家陪全家顧健康。我的家庭圈邀請碼是 {code}，打開沐寧的「家人」，點右上角、再點「我有邀請碼」輸入，我們就連上了！', { code: shownInvCode() });
     if (navigator.share) { navigator.share({ text }).catch(() => {}); }
     else { location.href = 'sms:?&body=' + encodeURIComponent(text); }
   });
@@ -11375,7 +11398,7 @@ function init() {
       const allBtn = fs.querySelector('[data-person="all"]');
       const invBtn = fs.querySelector('[data-person="invite"]');
       fs.innerHTML = (allBtn ? allBtn.outerHTML : '') + mem.map(m =>
-        '<button type="button" class="fam-switch-item" data-person="' + muneaEscapeHtml(m.name) + '" data-rel="家人" data-init="' + muneaEscapeHtml(famInit(m)) + '" data-tint="' + muneaSafeTint(m.tint, m.name) + '"><span class="fs-av"><span class="init-ava ' + muneaSafeTint(m.tint, m.name) + '">' + muneaEscapeHtml(famInit(m)) + '</span></span><span class="fs-name">' + muneaEscapeHtml(m.name) + '</span></button>'
+        '<button type="button" class="fam-switch-item" data-person="' + muneaEscapeHtml(m.name) + '" data-rel="家人" data-init="' + muneaEscapeHtml(famInit(m)) + '" data-tint="' + personTint(m) + '"><span class="fs-av"><span class="init-ava ' + personTint(m) + '">' + muneaEscapeHtml(famInit(m)) + '</span></span><span class="fs-name">' + muneaEscapeHtml(m.name) + '</span></button>'
       ).join('') + (invBtn ? invBtn.outerHTML : '');
     }
     const cnt = $('#famCountSettings');
@@ -11397,8 +11420,8 @@ function init() {
             : { cls: 'ok', label: muneaT('family.status.okay', '安好') };
       // 今天的不用寫「今天」；是昨天或更早的才寫，免得看的人以為是剛剛的
       const when = d && rv.day !== '今天' ? ' · ' + muneaEscapeHtml(famDayLabel(rv)) : '';
-      return '<button type="button" class="health-row" data-person="' + muneaEscapeHtml(m.name) + '" data-rel="家人" data-init="' + muneaEscapeHtml(famInit(m)) + '" data-tint="' + muneaSafeTint(m.tint, m.name) + '"' + (mood ? ' data-mood="' + FAM_FACE_INDEX[mood.key] + '"' : '') + '>' +
-        '<span class="hr-top"><span class="hr-face">' + (mood ? famFaceHtml(mood.key) : '<span class="init-ava">' + muneaEscapeHtml(famInit(m)) + '</span>') + '</span>' +
+      return '<button type="button" class="health-row" data-person="' + muneaEscapeHtml(m.name) + '" data-rel="家人" data-init="' + muneaEscapeHtml(famInit(m)) + '" data-tint="' + personTint(m) + '"' + (mood ? ' data-mood="' + FAM_FACE_INDEX[mood.key] + '"' : '') + '>' +
+        '<span class="hr-top"><span class="hr-face">' + (mood ? famFaceHtml(mood.key) : '<span class="init-ava ' + personTint(m) + '">' + muneaEscapeHtml(famInit(m)) + '</span>') + '</span>' +
         (mood ? '<span class="hr-mood">' + (mood.yesterday ? '<small>' + muneaT('common.yesterday', '昨天') + '</small>' : '') + mood.label + '</span>' : '') + '</span>' +
         '<span class="hr-name">' + muneaEscapeHtml(m.name) + '</span>' +
         '<span class="hr-status ' + st.cls + '"><span class="hr-slabel">' + st.label + when + '</span></span></button>';
@@ -12773,15 +12796,18 @@ function init() {
       box.innerHTML = '<div class="iv-empty">' + muneaT('familyCircle.emptyInvitePick', '圈裡還沒有家人。先到家人頁「邀請家人加入」，之後就能在這裡找他們一起。') + '</div>';
       return;
     }
+    // 格子照人數排，最後一個人不落單：5 位一排（名字長就 3＋2）、6 位 3＋3，其餘一排四格
+    const n = mem.length, longName = mem.some(m => /[\w'.-]{7,}|[^\x00-\x7f]{4,}/.test(m.name));
+    box.dataset.cols = String(n % 5 === 0 ? (longName ? (n === 5 ? 3 : 4) : 5) : n % 3 === 0 ? 3 : 4);
     box.innerHTML = mem.map(m =>
-      '<button type="button" class="iv on" data-name="' + chalEsc(m.name) + '"><span class="iv-ava"><span class="init-ava ' + chalEsc(muneaSafeTint(m.tint, m.name)) + '">' + chalEsc(famInit(m)) + '</span></span>' + chalEsc(m.name) + '</button>'
+      '<button type="button" class="iv on" data-name="' + chalEsc(m.name) + '"><span class="iv-ava"><span class="init-ava ' + chalEsc(personTint(m)) + '">' + chalEsc(famInit(m)) + '</span></span>' + chalEsc(m.name) + '</button>'
     ).join('');
   }
   if ($('#newChalBtn')) $('#newChalBtn').addEventListener('click', () => {
     if (!chalModal) return;
     renderInviteList();
-    const cur = document.querySelector('.chal-type.active');
-    applyChalKind(cur ? (cur.dataset.kind || 'walk') : 'walk');
+    applyChalKind('');    // 每次打開都從「先選一件事」開始，選了才長出那件事要填的
+    showRewardRows(false);
     recalcWalk(true);   // 名單重畫後人數會變，目標步數建議跟著重算
     // 預填日期：運動=今天開始、問答=後天截止、揪一攤=這週六、抽獎=今天（時間欄各有預設）
     try {
@@ -12969,38 +12995,90 @@ function init() {
     try { trackProductEvent('activity_created', { kind: kind, source: 'voice-ai' }); } catch (e) {}
     return { ok: true, kind, title: act.title, label: act.dueLabel || act.when || '' };
   };
-  const FAM_AVA = { '阿嬤': [() => muneaT('demo.family.gmInit', '嬤'), 'p-ama'], '美華': [() => muneaT('demo.family.d1Init', '華'), 'p-mei'], '志明': [() => muneaT('demo.family.s1Init', '明'), 'p-zhi'], '小寶': [() => muneaT('demo.family.g1Init', '寶'), 'p-bao'], '你': [() => muneaT('common.meInitial', '我'), 'p-me'] };
-  function buildRankList(act) {
-    const rows = Object.entries(act.answers).sort((x, y) => y[1] - x[1]);
-    return '<div class="rank-list">' + rows.map((r2, i3) => {
-      const av = FAM_AVA[r2[0]] || [r2[0][0], 'p-me'];
-      const avInit = typeof av[0] === 'function' ? av[0]() : av[0];
-      const noCls = i3 === 0 ? 'n1' : i3 === 1 ? 'n2' : i3 === 2 ? 'n3' : '';
-      return '<div class="rank-row"><span class="rank-no ' + noCls + '">' + (i3 + 1) + '</span>' +
-        '<span class="rank-av"><span class="init-ava ' + muneaEscapeHtml(av[1]) + '">' + muneaEscapeHtml(avInit) + '</span></span>' +
-        '<b>' + muneaEscapeHtml(actDisplayName(r2[0])) + '</b><span class="rank-score">' + muneaT('activity.rankCorrectCount', '答對 {count} 題', { count: Number(r2[1]) || 0 }) + '</span></div>';
-    }).join('') + '</div><div class="qc-life">' + muneaT('activity.rankRetention', '排名保留一天，明天自動收進記錄簿') + '</div>';
+  // 五種活動各自的圖示（跟「發起活動」那五格同一套），活動牆、已結束的清單、記錄簿都用它
+  const ACT_ICONS = {
+    walk: '<path d="M4 16v-2.4c0-2.1-1-3.1-1-5.6 0-2.7 1.5-6 4.5-6C9.4 2 10 3.8 10 5.5c0 3.1-2 5.7-2 8.7V16a2 2 0 1 1-4 0Z"/><path d="M20 20v-2.4c0-2.1 1-3.1 1-5.6 0-2.7-1.5-6-4.5-6C14.6 6 14 7.8 14 9.5c0 3.1 2 5.7 2 8.7V20a2 2 0 1 0 4 0Z"/>',
+    quiz: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 5 .3c0 1.7-2.5 2.2-2.5 3.7M12 17h.01"/>',
+    event: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 11h18M9 16h6"/>',
+    vote: '<path d="M5 12l4 4L19 6"/><rect x="3" y="14" width="18" height="7" rx="2"/>',
+    draw: '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M5 12v9h14v-9"/><path d="M7.5 8a2.5 2.5 0 1 1 0-5C10 3 12 5.5 12 8c0-2.5 2-5 4.5-5a2.5 2.5 0 1 1 0 5"/>',
+  };
+  function actIconHtml(kind) {
+    const k = ACT_ICONS[kind] ? kind : 'event';
+    return '<span class="ak-ico" data-k="' + k + '"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + ACT_ICONS[k] + '</svg></span>';
+  }
+  // 排名次：一樣多就同名次、下一位跳號；前三名有人並列就都不給皇冠，全部都一樣時根本沒有名次可排
+  function rankWithTies(rows) {
+    const live = rows.filter(r => r.v != null).sort((a, b) => b.v - a.v);
+    live.forEach((r, i) => {
+      r.rank = i && live[i - 1].v === r.v ? live[i - 1].rank : i + 1;
+    });
+    const tied = live.some((r, i) => i && r.rank <= 3 && live[i - 1].v === r.v);
+    live.forEach(r => { r.tie = tied; });
+    const flat = live.length > 1 && live[0].v === live[live.length - 1].v;
+    return { flat, rows: live.concat(rows.filter(r => r.v == null)) };
+  }
+  function rankBadge(r, flat) {
+    if (flat) return '';
+    if (r.v == null) return '<span class="walk-rank none" aria-hidden="true"></span>';
+    return '<span class="walk-rank' + (r.tie ? '' : r.rank <= 3 ? ' r' + r.rank : '') + '">' + r.rank + '</span>';
+  }
+  function personFace(n, cls) {
+    return '<span class="init-ava ' + personTint(n) + (cls ? ' ' + cls : '') + '">' + muneaEscapeHtml(avaInitialFor(n)) + '</span>';
+  }
+  // 做完那一刻的彩帶：往這張卡裡灑一次，灑完自己收掉；系統開了「減少動態」就不灑
+  function celebrateIn(host, count) {
+    if (!host || homeCardCalm()) return;
+    const conf = document.createElement('div');
+    conf.className = 'draw-confetti act-confetti'; conf.setAttribute('aria-hidden', 'true');
+    const colors = ['var(--mood-0)', 'var(--mood-5)', 'var(--mood-1)', 'var(--mood-2)', 'var(--tint-ning)'];
+    for (let k = 0; k < (count || 22); k += 1) {
+      const p = document.createElement('i');
+      p.style.left = (4 + Math.random() * 92) + '%';
+      p.style.background = colors[k % colors.length];
+      p.style.animationDelay = (Math.random() * 0.4).toFixed(2) + 's';
+      conf.appendChild(p);
+    }
+    host.appendChild(conf);
+    setTimeout(() => conf.remove(), 2400);
+  }
+  function buildRankList(act, final) {
+    const waiting = actParts(act).filter(n => (act.answers || {})[n] === undefined);
+    const ranked = final || !waiting.length;
+    const { flat, rows } = rankWithTies(Object.entries(act.answers || {}).filter(r2 => ranked || r2[0] !== '你').map(r2 => ({ n: r2[0], v: Number(r2[1]) || 0,
+      score: muneaT('activity.rankCorrectCount', '答對 {count} 題', { count: Number(r2[1]) || 0 }) })));
+    return '<div class="rank-list">' + rows.map(r =>
+      '<div class="rank-row">' + (ranked ? rankBadge(r, flat) : '') + personFace(r.n) +
+        '<b>' + muneaEscapeHtml(actDisplayName(r.n)) + '</b><span class="rank-score">' + r.score + '</span></div>').join('') +
+      waiting.map(n => '<div class="rank-row quiet">' + personFace(n) + '<b>' + muneaEscapeHtml(actDisplayName(n)) + '</b><span class="rank-score">' +
+        (final ? muneaT('activity.notTaken', '這次沒參加') : muneaT('activity.quizStateTodo', '還沒作答')) + '</span></div>').join('') + '</div>';
   }
   // 揪一攤：我要去／我沒空 ＋ 名單（Edward 7/9：補完整互動）
-  function renderEventBody(act, box) {
-    const my = act.rsvp && act.rsvp['你'];
-    const going = Object.entries(act.rsvp || {}).filter(([, v]) => v === 'go').map(([n]) => n);
-    const no = Object.entries(act.rsvp || {}).filter(([, v]) => v === 'no').map(([n]) => n);
+  function renderEventBody(act, box, just) {
+    const rsvp = act.rsvp || {};
+    const my = rsvp['你'];
     // 活動時間過了就鎖住（時間點以前才能選、之後只看結果）— Edward 7/9
     let locked = false;
     try { if (act.dateISO) { const dt = new Date(act.dateISO + 'T' + (act.time || '23:59')); if (!isNaN(dt) && dt < new Date()) locked = true; } } catch (e) {}
+    // 每個人只出現一次，站在自己回的那一邊；點了以後自己的頭像當場換邊
+    const everyone = [...new Set(actParts(act).concat(Object.keys(rsvp)))];
+    const side = n => (rsvp[n] === 'go' || rsvp[n] === 'no') ? rsvp[n] : '';
+    const groups = [['go', muneaT('activity.rsvpGoLabel', '要去')], ['no', muneaT('activity.rsvpNoLabel', '沒空')], ['', muneaT('activity.rsvpWaitLabel', '還沒回')]]
+      .map(([k, label]) => ({ k, label, names: everyone.filter(n => side(n) === k) })).filter(g => g.names.length);
     box.innerHTML =
       '<div class="ad-note">' + (act.dateLabel ? '<b>' + muneaEscapeHtml(act.dateLabel) + '</b>' : '') + (act.place ? '<span>' + muneaEscapeHtml(act.place) + '</span>' : '') + '</div>' +
-      '<div class="rsvp-btns"><button type="button" class="rsvp-btn go' + (my === 'go' ? ' on' : '') + '" data-r="go"' + (locked ? ' disabled' : '') + '>' + muneaT('activity.rsvpGo', '我要去') + '</button>' +
-      '<button type="button" class="rsvp-btn no' + (my === 'no' ? ' on' : '') + '" data-r="no"' + (locked ? ' disabled' : '') + '>' + muneaT('activity.rsvpNo', '我沒空') + '</button></div>' +
-      '<div class="qc-num">' + (going.length ? muneaT('activity.rsvpGoing', '要去的：{names}', { names: going.map(n => muneaEscapeHtml(actDisplayName(n))).join(muneaListSeparator()) }) : muneaT('activity.rsvpNoneYet', '還沒有人回「要去」')) + (no.length ? '　·　' + muneaT('activity.rsvpBusy', '沒空：{names}', { names: no.map(n => muneaEscapeHtml(actDisplayName(n))).join(muneaListSeparator()) }) : '') +
-      '；' + (locked ? muneaT('activity.rsvpLocked', '活動時間到了，不能再改。') : (my ? muneaT('activity.rsvpTailMine', '想改隨時再點另一個就好；其他家人打開 App 也會看到。', { companion: cname() }) : muneaT('activity.rsvpTailAsk', '點一下回覆；其他家人打開 App 也會看到。', { companion: cname() }))) + '</div>';
+      '<div class="rsvp-btns"><button type="button" class="rsvp-btn go' + (my === 'go' ? ' on' : '') + '" data-r="go" aria-pressed="' + (my === 'go') + '"' + (locked ? ' disabled' : '') + '>' + muneaT('activity.rsvpGo', '我要去') + '</button>' +
+      '<button type="button" class="rsvp-btn no' + (my === 'no' ? ' on' : '') + '" data-r="no" aria-pressed="' + (my === 'no') + '"' + (locked ? ' disabled' : '') + '>' + muneaT('activity.rsvpNo', '我沒空') + '</button></div>' +
+      '<div class="rv-list">' + groups.map(g => '<div class="rv-row"><span class="rv-lbl">' + g.label + '</span><span class="rv-who">' + g.names.map(n =>
+        '<span class="rv-p' + (just && n === '你' ? ' just' : '') + '">' + personFace(n) + muneaEscapeHtml(actDisplayName(n)) + '</span>').join('') + '</span></div>').join('') + '</div>' +
+      (locked ? '<div class="qc-num">' + muneaT('activity.rsvpLocked', '活動時間到了，不能再改。') + '</div>' : '');
     if (!locked) box.querySelector('.rsvp-btns').addEventListener('click', e => {
-      const b = e.target.closest('.rsvp-btn'); if (!b || b.disabled) return;
+      const b = e.target.closest('.rsvp-btn'); if (!b || b.disabled || b.dataset.r === my) return;
       act.rsvp = act.rsvp || {}; act.rsvp['你'] = b.dataset.r;
       const acts = loadActs(); const t = acts.find(a => a.id === act.id); if (t) t.rsvp = act.rsvp; saveActs(acts);
-      renderEventBody(act, box);
-      toast(b.dataset.r === 'go' ? muneaT('activity.rsvpGoToast', '好，記下你要去了') : muneaT('activity.rsvpSkipToast', '好，記下你這次沒空'));
+      renderEventBody(act, box, true);
+      repaintActsFromLocal();   // 外面那張卡的「還沒回」跟著換
+      if (b.dataset.r === 'go') celebrateIn(box, 14);
     });
   }
   // 一起運動：進度條 ＋ 每人步數（你的自動吃 Apple 健康、其他人吃帶回的數據）
@@ -13008,16 +13086,7 @@ function init() {
   // 兩條規矩：① 平手就同名次、下一位跳號（走一樣多不該有人被排後面）
   //          ② 0 步的人不給名次——沒資料不等於走最少，排他第 8 名是替他認了沒發生的事。
   function walkRanked(names, steps) {
-    const rows = names.map(n => ({ name: n, steps: Math.max(0, +steps[n] || 0) }));
-    rows.sort((a, b) => b.steps - a.steps);
-    let rank = 0, seen = 0, prev = null;
-    rows.forEach(r => {
-      if (r.steps <= 0) { r.rank = 0; return; }
-      seen += 1;
-      if (r.steps !== prev) { rank = seen; prev = r.steps; }
-      r.rank = rank;
-    });
-    return rows;
+    return rankWithTies(names.map(n => { const v = Math.max(0, +steps[n] || 0); return { name: n, steps: v, v: v || null }; }));
   }
   // 某個人在這場活動裡真正走了多少（Edward 2026-08-01）
   //
@@ -13061,6 +13130,7 @@ function init() {
     }
     return sum;
   }
+  const walkCheered = new Set();
   function renderWalkBody(act, box) {
     const goal = +act.goal || 30000;
     const parts = actParts(act);
@@ -13069,30 +13139,29 @@ function init() {
     const sum = parts.reduce((s, n) => s + (+steps[n] || 0), 0);
     const pct = Math.min(100, goal ? Math.round(sum / goal * 100) : 0);
     const gap = Math.max(0, goal - sum);
+    const { flat, rows } = walkRanked(parts, steps);
+    const sumBold = '<b>' + sum.toLocaleString() + '</b>';
     box.innerHTML =
+      '<div class="walk-sum' + (gap > 0 ? '' : ' met') + '">' + (gap > 0
+        ? muneaT('activity.walkSumGap', '{sumBold} 步，還差 {gap} 步', { sumBold, gap: gap.toLocaleString() })
+        : muneaT('activity.walkSumMet', '{sumBold} 步，達標了！', { sumBold })) + '</div>' +
       '<div class="walk-bar"><i style="width:' + pct + '%"></i></div>' +
-      '<div class="walk-sum">' + (gap > 0 ? muneaT('activity.walkSumGap', '{sumBold} / {goal} 步 · 還差 {gap} 步', { sumBold: '<b>' + sum.toLocaleString() + '</b>', goal: goal.toLocaleString(), gap: gap.toLocaleString() }) : muneaT('activity.walkSumMet', '{sumBold} / {goal} 步 · 達標了！', { sumBold: '<b>' + sum.toLocaleString() + '</b>', goal: goal.toLocaleString() })) + '</div>' +
-      '<div class="walk-people">' + (function (tints) { return walkRanked(parts, steps).map(r => {
-        const avInit = avaPartsFor(r.name)[0];
-        const avTint = tints[r.name] || avaTintFor(r.name);
+      '<div class="walk-people">' + rows.map(r => {
         // 名次徽章只給真的有步數的人。0 步不是「最後一名」——可能只是手機還沒同步，
         // 標成第 8 名等於替使用者認了一件他沒做的事（Edward 2026-08-01「不要假設用戶做了什麼」）。
-        const badge = r.rank
-          ? '<span class="walk-rank' + (r.rank <= 3 ? ' r' + r.rank : '') + '">' + r.rank + '</span>'
-          : '<span class="walk-rank none">·</span>';
         const val = r.steps > 0
           ? r.steps.toLocaleString() + ' ' + muneaT('health.unit.steps', '步')
           : muneaT('activity.walkNoSteps', '還沒有資料');
-        // 佔比用「全家已經走的」當分母，不是用目標。8,260 步佔目標只有 4.9%（看了只會洩氣），
-        // 佔全家是 21%——七個人加起來剛好一整份，看的是「我也出了一份力」。
+        // 底色長度＝這個人佔全家已經走的幾成（不是佔目標：看的是「我也出了一份力」）。長度看得出來，就不再寫一次百分比。
         const share = sum > 0 ? Math.round(r.steps / sum * 100) : 0;
-        return '<div class="walk-p' + (r.rank === 1 ? ' lead' : '') + (r.steps > 0 ? '' : ' quiet') + '">' +
-          '<i class="wp-bar" style="width:' + share + '%"></i>' + badge +
-          '<span class="init-ava ' + avTint + '">' + muneaEscapeHtml(avInit) + '</span><b>' + muneaEscapeHtml(actDisplayName(r.name)) + '</b>' +
-          (r.steps > 0 ? '<span class="wp-pct">' + share + '%</span>' : '') +
+        return '<div class="walk-p' + (r.steps > 0 ? '' : ' quiet') + '">' +
+          '<i class="wp-bar" style="width:' + share + '%"></i>' + rankBadge(r, flat) +
+          personFace(r.name) + '<b>' + muneaEscapeHtml(actDisplayName(r.name)) + '</b>' +
           '<span>' + val + '</span></div>';
-      }).join(''); })(avaTintMap(parts)) + '</div>' +
-      '<div class="qc-num">' + muneaT('activity.walkAutoNote', '你的步數自動從 Apple 健康帶入；家人的步數同步過來就會一起算，{due}結算。', { due: muneaEscapeHtml(act.dueLabel || muneaT('activity.daysChip', '{days} 天內', { days: act.days })) }) + '</div>';
+      }).join('') + '</div>' +
+      '<div class="qc-num">' + muneaT('activity.walkAutoNote', '步數會自動帶進來，不用自己填。') + '</div>';
+    // 走到目標：第一次看到那一刻灑一次，之後再打開就安靜
+    if (gap <= 0 && goal > 0 && !walkCheered.has(String(act.id))) { walkCheered.add(String(act.id)); setTimeout(() => celebrateIn(box), 380); }
   }
   // 家庭記錄簿（Edward 2026-08-01）
   //
@@ -13115,7 +13184,7 @@ function init() {
         title: String(a.title || '').slice(0, 40),
         endedAt: Date.now(),
         result: String(resultText || '').slice(0, 60),
-        people: (people || []).filter(Boolean).slice(0, 6).map(n => String(n).slice(0, 8)),
+        people: (people || []).filter(Boolean).slice(0, 6).map(n => String(n).slice(0, 40)),
       });
       localStorage.setItem(FAMILY_BOOK_KEY, JSON.stringify(book.slice(0, FAMILY_BOOK_MAX)));
       syncPush('familyBook', book.slice(0, FAMILY_BOOK_MAX));
@@ -13208,33 +13277,92 @@ function init() {
     if (!empty) return;
     const pad = empty.closest('.pad');
     empty.style.display = pad && pad.querySelector('.quest-card') ? 'none' : '';
+    const ended = $('#actEnded'), count = $('#actEndedList') ? $('#actEndedList').children.length : 0;
+    if (ended) ended.hidden = !count;
+    if ($('#actEndedLabel')) $('#actEndedLabel').textContent = muneaT('activity.endedGroup', '已結束的活動 {count} 個', { count });
+  }
+  // 過了截止時間、或大家都做完了＝已結束。聚會看那一天過完沒有：飯局正在吃，不能寫「已結束」。
+  function actEnded(act) {
+    if (!act) return false;
+    if (act.status === 'done') return true;
+    const iso = String(actEndISO(act) || '');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return false;
+    const time = act.kind === 'event' ? '23:59' : (act.dueTime || '23:59');
+    const end = new Date(iso + 'T' + time + ':00');
+    return !Number.isNaN(end.getTime()) && end.getTime() < Date.now();
+  }
+  // 把一串人名接成一句（純文字，接進畫面前一律過 muneaEscapeHtml）
+  function actNameList(names) { return names.map(n => actDisplayName(n)).join(muneaListSeparator()); }
+  // 已結束那一列的第二行：只寫結果，一句
+  function actResultLine(act) {
+    const top = o => Object.entries(o || {}).sort((x, y) => y[1] - x[1]);
+    if (act.kind === 'quiz') {
+      const t = top(act.answers);
+      if (!t.length) return muneaT('activity.quizNobody', '這次沒有人作答');
+      const best = t.filter(x => x[1] === t[0][1]);
+      return best.length > 1
+        ? muneaT('activity.quizTied', '{names}並列第一（{n} 題）', { names: actNameList(best.map(x => x[0])), n: t[0][1] })
+        : muneaT('book.quizWinner', '{name} 答對最多（{n} 題）', { name: actDisplayName(t[0][0]), n: t[0][1] });
+    }
+    if (act.kind === 'vote') {
+      const tally = {}; Object.values(act.votes || {}).forEach(o => { tally[o] = (tally[o] || 0) + 1; });
+      const t = top(tally);
+      if (!t.length) return muneaT('activity.voteNobody', '這次沒有人投票');
+      const best = t.filter(x => x[1] === t[0][1]);
+      return best.length > 1
+        ? muneaT('activity.voteTied', '平手：{options}', { options: best.map(x => x[0]).join(muneaListSeparator()) })
+        : muneaT('book.voteWinner', '{name} 最多票', { name: t[0][0] });
+    }
+    if (act.kind === 'draw') {
+      const mine = (act.picks || {})['你'];
+      if (mine) return muneaT('activity.drawStateGot', '你抽到 {prize}', { prize: mine });
+      const picks = act.picks || {}, lucky = Object.keys(picks).find(n => picks[n]);
+      const won = actWinners(act)[0] || (lucky ? { prize: picks[lucky], name: lucky } : null);
+      return won ? muneaT('book.drawWinnerItem', '{prize} {name}', { prize: won.prize, name: actDisplayName(won.name) }) : actPrizes(act).map(x => x.name).join(muneaListSeparator());
+    }
+    if (act.kind === 'walk') return muneaT('activity.walkCardProgress', '已經走了 {sum} 步', { sum: actParts(act).reduce((n, who) => n + walkStepsFor(act, who), 0).toLocaleString() });
+    const going = Object.keys(act.rsvp || {}).filter(n => act.rsvp[n] === 'go');
+    return going.length ? muneaT('book.eventWent', '{names} 有去', { names: actNameList(going) }) : muneaT('book.eventEnded', '結束了');
+  }
+  function renderEndedRow(act) {
+    const list = $('#actEndedList'); if (!list) return;
+    const row = document.createElement('button');
+    row.type = 'button'; row.className = 'ae-row'; row.dataset.actId = act.id;
+    row.innerHTML = actIconHtml(act.kind) + '<span class="ae-txt"><b>' + muneaEscapeHtml(actTitle(act)) + '</b><span>' + muneaEscapeHtml(actResultLine(act)) + '</span></span>';
+    row.addEventListener('click', () => openActDetail(act, row));
+    list.insertBefore(row, list.firstChild);
+  }
+  if ($('#actEndedBtn')) $('#actEndedBtn').addEventListener('click', () => {
+    const open = $('#actEndedList').hidden;
+    $('#actEndedList').hidden = !open;
+    $('#actEndedBtn').setAttribute('aria-expanded', String(open));
+  });
+  // 這場活動叫什麼：種類已經寫在小標籤上，這裡寫內容（走多少、幾題、問什麼、抽什麼）
+  function actTitle(act) {
+    if (act.kind === 'walk') return muneaT('activity.walkGoal', '大家一起走 {steps} 步', { steps: (+act.goal || 30000).toLocaleString() });
+    if (act.kind === 'quiz') return act.myDone && act.answers && act.answers['你'] !== undefined
+      ? muneaT('activity.quizScoreGoal', '你答對 {score} / {total} 題', { score: Number(act.answers['你']) || 0, total: Number(act.q) || 5 })
+      : muneaT('activity.questionsChip', '{count} 題', { count: Number(act.q) || 5 });
+    // 抽獎的標題＝獎品名（「一頓火鍋」比「幸運抽獎」好認）；分了等級就用通用標題，不然會變成「大獎」
+    if (act.kind === 'draw') return actPrizes(act).length > 1 ? (act.title || muneaT('activity.defaultDrawTitle', '家庭抽獎')) : (act.prize || act.title || muneaT('activity.defaultDrawTitle', '家庭抽獎'));
+    return act.title || actKindName(act);
   }
   function renderActCard(act) {
     const empty = document.getElementById('actEmpty');
     if (!empty) return;
     if (actHidden(act)) return;   // 我自己收起來的，不畫；活動本身還在，別人照樣看得到
+    if (actEnded(act)) { renderEndedRow(act); updateActEmpty(); return; }   // 已結束的不佔一張大卡
     const card = document.createElement('div');
     card.className = 'quest-card pending';
     let chip, goal, note;
     // 畫面自己算的東西放在這裡，不掛回 act：act 會跟家人同步，掛在上面的話，別人那份資料裡先放好同名欄位就會直接畫進來。
-    let rankHtml = '', stateTag = null, pct = null;
-    if (act.status === 'done') {
-      chip = muneaT('activity.endedChip', '已結束');
-      if (act.kind === 'quiz' && act.answers && Object.keys(act.answers).length) {
-        rankHtml = buildRankList(act);
-        goal = '';
-        note = '';
-      } else {
-        goal = act.kind === 'quiz' ? muneaT('activity.quizScoreGoal', '你答對 {score} / {total} 題', { score: act.score, total: act.q || 5 }) : muneaT('activity.endedGoal', '{title} 結束了', { title: act.title });
-        note = muneaT('activity.endedNote', '等大家都看過就收進記錄簿 · 最多留 3 天', { companion: cname() });
-      }
-    } else if (act.kind === 'walk') {
+    let stateTag = null, pct = null;
+    if (act.kind === 'walk') {
       // 鍵不可以寫成三元運算式——搬遷掃描器只認得寫死的鍵，看不到就把中文當成沒綁
       chip = act.days === 1
         ? muneaT('activity.daysChipOne', '{days} 天內', { days: act.days })
         : muneaT('activity.daysChip', '{days} 天內', { days: act.days });
       goal = muneaT('activity.walkGoal', '大家一起走 {steps} 步', { steps: (+act.goal).toLocaleString() });
-      note = muneaT('activity.walkNote', '家人打開 App 就會看到；開始後每個人走多少都看得到', { companion: cname() });
       // 外層也要看得到進度跟自己走了多少——不然要點進去才知道（跟抽獎同一個道理）
       try {
         const wParts = actParts(act);
@@ -13242,9 +13370,7 @@ function init() {
         const wMine = walkStepsFor(act, '你');
         const wPct = act.goal ? Math.min(100, Math.round(wSum / +act.goal * 100)) : 0;
         pct = wPct;
-        note = muneaT('activity.walkCardProgress', '已經走了 {sum} 步（{pct}%）· 你走了 {mine} 步', {
-          sum: wSum.toLocaleString(), pct: wPct, mine: wMine.toLocaleString(),
-        });
+        note = muneaT('activity.walkCardProgress', '已經走了 {sum} 步', { sum: wSum.toLocaleString() });
         stateTag = wMine > 0
           ? { cls: 'got', text: muneaT('activity.walkStateMine', '你走了 {mine} 步', { mine: wMine.toLocaleString() }) }
           : { cls: 'todo', text: muneaT('activity.walkStateZero', '你還沒開始走') };
@@ -13255,10 +13381,11 @@ function init() {
         : muneaT('activity.questionsChip', '{count} 題', { count: act.q });
       if (act.myDone && act.answers && act.answers['你'] !== undefined) {
         goal = muneaT('activity.quizScoreGoal', '你答對 {score} / {total} 題', { score: act.answers['你'], total: act.q });
-        note = muneaT('activity.quizWaitNote', '等 {names} 作答完看排名', { names: act.names.join(muneaListSeparator()), companion: cname() });
+        const left = (act.names || []).filter(n => act.answers[n] === undefined);
+        note = left.length ? muneaT('activity.quizWaitNote', '等{names}答完，就看排名', { names: left.join(muneaListSeparator()) }) : '';
       } else {
         goal = muneaT('activity.quizReadyGoal', '你的 {count} 題準備好了', { count: act.q });
-        note = muneaT('activity.quizReadyNote', '點這張卡先作答；其他人打開 App 也能玩，都答完看排名', { companion: cname() });
+        stateTag = { cls: 'todo', text: muneaT('activity.quizStateTodo', '還沒作答') };
       }
     } else if (act.kind === 'vote') {
       // 這張卡也一樣是空的（跟抽獎同一個毛病）：選項、誰領先、我投了沒，
@@ -13312,22 +13439,23 @@ function init() {
     } else {
       chip = act.dateLabel || act.dueLabel || muneaT('activity.inProgress', '進行中');
       goal = muneaT('activity.eventGoal', '{title}，誰能到？', { title: (act.title || muneaT('activity.defaultEventTitle', '家庭活動')) + (act.place ? ' · ' + act.place : '') });
-      note = muneaT('activity.eventNote', '家人打開 App 就會看到，回「去 / 沒空」；過了那天卡片會自動收進記錄簿', { companion: cname() });
+      const reply = (act.rsvp || {})['你'];
+      stateTag = reply === 'go' ? { cls: 'got', text: muneaT('activity.rsvpStateGo', '你會去') }
+        : reply === 'no' ? { cls: 'miss', text: muneaT('activity.rsvpStateNo', '你這次沒空') }
+          : { cls: 'todo', text: muneaT('activity.rsvpWaitLabel', '還沒回') };
+      const going = (act.names || []).filter(n => (act.rsvp || {})[n] === 'go');
+      note = going.length ? muneaT('activity.rsvpGoing', '要去的：{names}', { names: going.join(muneaListSeparator()) }) : '';
     }
     const rwLine = act.rewards && act.rewards.some(Boolean)
       ? '<div class="qc-prize"><span class="qp-ico"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="8" r="6"/><path d="M15.5 12.9 17 22l-5-3-5 3 1.5-9.1"/></svg></span><div class="qp-txt">' + act.rewards.map((r, i2) => r ? muneaT('activity.prizeRankItem', '第 {rank} 名 {prize}', { rank: i2 + 1, prize: muneaEscapeHtml(r) }) : '').filter(Boolean).join(muneaListSeparator()) + '<small>' + muneaT('activity.prizeGiver', '獎品提供：{owner}', { owner: muneaEscapeHtml(act.owner || muneaT('common.you', '你')) }) + '</small></div></div>'
       : '';
-    if (rankHtml) {
-      card.innerHTML = '<div class="qc-kicker"><svg class="ic" viewBox="0 0 24 24"><path d="M8 21h8M12 17v4M17 5H7v5a5 5 0 0 0 10 0V5z"/><path d="M17 6h3a1 1 0 0 1 1 1c0 2-1.5 3.5-3.5 3.8M7 6H4a1 1 0 0 0-1 1c0 2 1.5 3.5 3.5 3.8"/></svg>' + muneaT('activity.rankKicker', '機智問答 · 排名出來了') + '<span class="qc-days">' + muneaT('activity.questionsChip', '{count} 題', { count: Number(act.q) || 5 }) + '</span></div>' + rankHtml + rwLine;
-    } else {
-      card.innerHTML = '<div class="qc-kicker"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>' +
-        actKindName(act) +
-        '<span class="qc-days">' + muneaEscapeHtml(chip) + '</span></div>' +
-        (goal ? '<div class="qc-goal">' + muneaEscapeHtml(goal) + '</div>' : '') +
-        (stateTag ? '<div class="qc-state ' + stateTag.cls + '">' + muneaEscapeHtml(stateTag.text) + '</div>' : '') +
-        (pct != null ? '<div class="qc-bar" aria-hidden="true"><i style="width:' + pct + '%"></i></div>' : '') +
-        (note ? '<div class="qc-num">' + muneaEscapeHtml(note) + '</div>' : '') + rwLine;
-    }
+    card.innerHTML = '<div class="qc-kicker">' + actIconHtml(act.kind) +
+      actKindName(act) +
+      '<span class="qc-days">' + muneaEscapeHtml(chip) + '</span></div>' +
+      (goal ? '<div class="qc-goal">' + muneaEscapeHtml(goal) + '</div>' : '') +
+      (stateTag ? '<div class="qc-state ' + stateTag.cls + '">' + muneaEscapeHtml(stateTag.text) + '</div>' : '') +
+      (pct != null ? '<div class="qc-bar" aria-hidden="true"><i style="width:' + pct + '%"></i></div>' : '') +
+      (note ? '<div class="qc-num">' + muneaEscapeHtml(note) + '</div>' : '') + rwLine;
     // 點整張卡片＝打開完整活動詳情頁（投票／作答／開獎／管理／刪除都在裡面）
     card.style.cursor = 'pointer';
     card.dataset.actId = act.id;
@@ -13377,29 +13505,9 @@ function init() {
     if (!act || !act.ownerId) return true;
     try { return String(act.ownerId) === String(muneaCloudPersonId()); } catch (e) { return true; }
   }
-  // 圈裡每個人給一個固定顏色（Edward 2026-08-01）
-  //
-  // 兩個 bug 一次修：
-  // ① FAM_AVA 的第一格是「函式」（要呼叫才拿得到字），這裡漏了那一步，於是把函式的原始碼
-  //    當成名字印出來——畫面上第一顆頭像顯示「common…」，那是程式內部的東西漏到使用者眼前。
-  //    同一份資料在別處（buildRankList、walk-p）都有判斷，只有這裡漏掉。
-  // ② FAM_AVA 只認得三個示範名字，其他人一律退回同一個綠——整排頭像長得一模一樣，
-  //    分不出誰是誰。改成用名字算出固定顏色：同一個人每次都同色，不同人盡量不同色。
-  // 七色輪替。兩個顏色刻意不放進來：
-  //   p-me  是「本人」專用，借給家人會讓兩個人看起來是同一個；
-  //   p-mei (#3AA8A0) 跟 p-me (#2E8A83) 都是薄荷綠、並排時分不出來（Edward 的截圖裡
-  //         「我」和「舅舅」就長得一樣），所以家人只用剩下這七個彼此有對比的顏色。
-  const AVA_TINTS = ['p-ama', 'p-zhi', 'p-bao', 'p-lin', 'p-hai', 'p-ye', 'p-mo'];
-  function avaTintFor(name) {
-    const key = String(name || '');
-    let sum = 0;
-    for (let i = 0; i < key.length; i += 1) sum = (sum * 31 + key.charCodeAt(i)) % 9973;
-    return AVA_TINTS[sum % AVA_TINTS.length];
-  }
-  function avaPartsFor(name) {
-    const known = FAM_AVA[name];
-    if (known) return [typeof known[0] === 'function' ? known[0]() : known[0], known[1]];
-    return [muneaInitial(name) || '·', avaTintFor(name)];
+  // 頭像上那一個字：自己寫「我」，家人跟健康圈用同一個字（顏色一律問 personTint）
+  function avaInitialFor(name) {
+    return name === '你' ? muneaT('common.meInitial', '我') : (muneaInitial(name) || '·');
   }
   // 抽獎的開獎時間：舊資料或跨版本同步回來的可能沒有這欄，缺了就退回截止標籤／「稍後」，
   // 不要讓畫面印出 undefined（2026-08-01 逐一掃五種活動詳情頁時抓到）
@@ -13484,61 +13592,34 @@ function init() {
     });
     return out;
   }
-  // 名字算出來的顏色會撞（七個人可能只分到五色，整排看起來像同一個人）。
-  // 同一份名單裡撞到就往後借下一個沒用過的顏色——排在一起的人一定看得出是不同人。
-  // 抽成一份對照表，是因為同一份名單會在好幾個地方畫（一排小頭像、運動名次、投票的人），
-  // 各畫各的就會出現「頭像那排是綠的、名次那排變紫的」——同一個人在同一頁換了顏色。
-  function avaTintMap(names) {
-    const used = new Set();
-    const map = {};
-    new Set(names || []).forEach(n => {   // 名單裡同一個人可能出現兩次（參加的人＋投過票的人），重複的不再配一次色
-      const [, preferred] = avaPartsFor(n);
-      let tint = preferred;
-      if (used.has(tint)) {
-        const free = AVA_TINTS.find(t => !used.has(t));
-        if (free) tint = free;
-      }
-      used.add(tint);
-      map[n] = tint;
-    });
-    return map;
-  }
-  function avatarsHtml(names) {
-    const tints = avaTintMap(names);
-    return (names || []).map(n => {
-      const [init] = avaPartsFor(n);
-      return '<span class="init-ava ' + (tints[n] || avaTintFor(n)) + '">' + muneaEscapeHtml(init) + '</span>';
-    }).join('');
-  }
   // 完整活動詳情頁：看完整資訊＋參與者，並在裡面投票／作答／開獎／刪除（Edward 7/7 拍板「做完整詳情頁」）
   function openActDetail(act, card) {
     const sheet = $('#actDetailModal'), body = $('#actDetailBody');
     if (!sheet || !body) return;
-    const done = act.status === 'done';
+    const done = actEnded(act);
     const chip = done ? muneaT('activity.endedChip', '已結束')
-      : act.kind === 'walk' ? muneaT('activity.walkChipActive', '進行中 · {due}', { due: act.dueLabel || muneaT('activity.daysChip', '{days} 天內', { days: act.days }) })
-      : act.kind === 'quiz' ? (muneaT('activity.questionsChip', '{count} 題', { count: act.q }) + (act.dueLabel ? ' · ' + act.dueLabel : ''))
-      : act.kind === 'draw' ? (actLegacyDraw(act) ? muneaT('activity.drawChip', '{when}開獎', { when: drawWhen(act) }) : muneaT('activity.drawChipDue', '{when}截止', { when: drawWhen(act) }))
-      : act.kind === 'event' ? (act.dateLabel || muneaT('activity.inProgress', '進行中'))
-      : act.kind === 'vote' ? (act.dueLabel || muneaT('activity.inProgress', '進行中')) : muneaT('activity.inProgress', '進行中');
-    const kindName = act.kind === 'walk' ? muneaT('activity.exercise', '一起運動') : act.kind === 'quiz' ? muneaT('activity.quiz', '機智問答') : act.kind === 'vote' ? muneaT('activity.vote', '投票') : act.kind === 'draw' ? muneaT('activity.draw', '抽獎') : muneaT('activity.event', '揪一攤');
-    // 抽獎的標題＝獎品名（「一頓火鍋」比「幸運抽獎」好認）。但分了等級之後
-    // 拿第一個獎當標題會變成「大獎」——那是獎項不是這場抽獎，改回通用標題。
-    const title = act.kind === 'draw'
-      ? (actPrizes(act).length > 1 ? (act.title || muneaT('activity.defaultDrawTitle', '家庭抽獎')) : (act.prize || act.title))
-      : (act.title || kindName);
+      : act.kind === 'walk' ? (act.dueLabel || muneaT('activity.daysChip', '{days} 天內', { days: act.days }))
+      : act.kind === 'draw' ? (actLegacyDraw(act) ? muneaT('activity.drawChip', '{when}開獎', { when: chipWhen(act) }) : muneaT('activity.drawChipDue', '{when}截止', { when: chipWhen(act) }))
+      : act.kind === 'event' ? '' : (act.dueLabel || muneaT('activity.inProgress', '進行中'));   // 聚會的時間寫在卡片裡，這裡不再寫一次
+    const answered = act.kind === 'quiz' && act.answers && act.answers['你'] !== undefined;
+    const title = act.kind === 'quiz' && !answered && !done ? muneaT('activity.quizReadyGoal', '你的 {count} 題準備好了', { count: Number(act.q) || 5 }) : actTitle(act);
+    // 每個人只在這一頁出現一次：下面已經一個一個列出來的（走路、聚會、抽獎、答完的問答、投過的票），上面就不再擺一排頭像
+    const showFaces = (act.kind === 'vote' && !(act.votes && act.votes['你'])) || (act.kind === 'quiz' && !answered && !done);
     body.innerHTML =
-      '<div class="ad-tags"><span data-k="' + muneaEscapeHtml(act.kind || '') + '">' + kindName + '</span><span class="ad-chip">' + muneaEscapeHtml(chip) + '</span></div>' +
+      '<div class="ad-tags"><span data-k="' + muneaEscapeHtml(act.kind || '') + '">' + actKindName(act) + '</span>' + (chip ? '<span class="ad-chip">' + muneaEscapeHtml(chip) + '</span>' : '') + '</div>' +
       '<div class="ad-title">' + muneaEscapeHtml(title) + '</div>' +
-      '<div class="ad-sec"><div class="ad-lbl">' + muneaT('activity.participantsLabel', '一起的人（{count} 人）', { count: actParts(act).length }) + '</div><div class="ad-avs">' + avatarsHtml(actParts(act)) + '</div></div>' +
+      (showFaces ? '<div class="ad-avs" role="img" aria-label="' + muneaEscapeHtml(muneaT('activity.participantsLabel', '一起的人（{count} 人）', { count: actParts(act).length }) + ' ' + actNameList(actParts(act))) + '">' + actParts(act).map(n => personFace(n)).join('') + '</div>' : '') +
       '<div class="ad-interact"></div>';
     const box = body.querySelector('.ad-interact');
     if (act.kind === 'vote') { renderVoteBody(act, box); }
     else if (act.kind === 'draw') { renderDrawBody(act, box); }
     else if (act.kind === 'quiz') {
-      if (act.myDone && act.answers && act.answers['你'] !== undefined) { box.innerHTML = '<div class="ad-note">' + muneaT('activity.quizWaitDetail', '你答對 {score} / {total} 題，等 {names} 答完看排名。', { score: Number(act.answers['你']) || 0, total: Number(act.q) || 0, names: (act.names || []).map(n => muneaEscapeHtml(n)).join(muneaListSeparator()) }) + '</div>'; }
-      else {
-        box.innerHTML = '<div class="ad-note">' + muneaT('activity.quizReadyDetail', '你的 {count} 題準備好了，點下面開始作答；其他人打開 App 也能玩，都答完看排名。', { count: Number(act.q) || 0, companion: cname() }) + '</div>';
+      if (answered || done) {
+        if (act.answers && Object.keys(act.answers).length) {
+          box.innerHTML = buildRankList(act, done) + (done ? '' : '<div class="qc-num">' + muneaT('activity.quizWaitDetail', '都答完就看排名。', { total: Number(act.q) || 0 }) + '</div>');
+        } else box.innerHTML = '<div class="ad-note">' + muneaT('activity.quizNobody', '這次沒有人作答') + '</div>';
+      } else {
+        box.innerHTML = '<div class="ad-note">' + muneaT('activity.quizReadyDetail', '各答各的，都答完就看排名。', { count: Number(act.q) || 0 }) + '</div>';
         const qb = document.createElement('button'); qb.className = 'modal-btn'; qb.textContent = muneaT('activity.quizStart', '開始作答');
         qb.addEventListener('click', () => { sheet.classList.remove('show'); startQuiz(act, card || document.querySelector('[data-act-id="' + act.id + '"]')); });
         box.appendChild(qb);
@@ -13567,8 +13648,7 @@ function init() {
       } else {
         hideAct(act.id);   // 資料一動都不動，只記「我不看」
       }
-      const c = card || document.querySelector('[data-act-id="' + act.id + '"]'); if (c) c.remove();
-      updateActEmpty();
+      repaintActsFromLocal();
       sheet.classList.remove('show');
       toast(mine ? muneaT('activity.deletedToast', '活動刪除了') : muneaT('activity.hiddenToast', '收起來了，家人那邊還在'));
     });
@@ -13577,7 +13657,7 @@ function init() {
     if (!sheet.dataset.wired) { sheet.dataset.wired = '1'; sheet.addEventListener('click', e => { if (e.target === sheet) sheet.classList.remove('show'); }); }
     sheet.classList.add('show');
   }
-  function renderVoteBody(act, card) {
+  function renderVoteBody(act, card, just) {
     const my = act.votes && act.votes['你'];
     const total = Object.keys(act.votes || {}).length;
     const wrap = document.createElement('div');
@@ -13589,37 +13669,26 @@ function init() {
     const LETTERS = 'ABCDEFGH';
     const counts = act.opts.map(o => Object.values(act.votes || {}).filter(v => v === o).length);
     const topN = Math.max.apply(null, counts.concat([0]));
-    // 還開著嗎——截止時間過了就只能看，不能再改
-    const voteOpen = (() => {
-      try {
-        const iso = act.dueISO || act.dateISO;
-        if (!iso) return true;
-        const end = new Date(iso + 'T' + (act.dueTime || '23:59') + ':00');
-        return Number.isNaN(end.getTime()) ? true : Date.now() < end.getTime();
-      } catch (e) { return true; }
-    })();
-    // 跟上面那排小頭像共用同一份配色，同一個人在同一頁不會換顏色
-    const voteTints = avaTintMap(actParts(act).concat(Object.keys(act.votes || {})));
+    const voteOpen = !actEnded(act);      // 截止時間過了就只能看，不能再改
+    const show = !!my || !voteOpen;       // 投過了、或投票結束了，才看得到票數（還沒投的人不先被帶風向）
+    const waiting = actParts(act).filter(n => !(act.votes || {})[n]);
     wrap.innerHTML = act.opts.map((o, i) => {
       const n = counts[i];
       const pct = total ? Math.round(n / total * 100) : 0;
       const voters = Object.keys(act.votes || {}).filter(k => act.votes[k] === o);
-      const faces = voters.slice(0, 4).map(v => {
-        const ini = avaPartsFor(v)[0];
-        const tint = voteTints[v] || avaTintFor(v);
-        return '<span class="init-ava ' + tint + '" title="' + muneaEscapeHtml(actDisplayName(v)) + '">' + muneaEscapeHtml(ini) + '</span>';
-      }).join('') + (voters.length > 4 ? '<span class="vo-more">+' + (voters.length - 4) + '</span>' : '');
+      const faces = voters.slice(0, 4).map(v => personFace(v, just && v === '你' ? 'just' : '')).join('') +
+        (voters.length > 4 ? '<span class="vo-more">+' + (voters.length - 4) + '</span>' : '');
       return '<button type="button" class="vote-opt ' + VOTE_TINTS[i % VOTE_TINTS.length] +
-        (my === o ? ' mine' : '') + (my ? ' voted' : '') + (my && n > 0 && n === topN ? ' lead' : '') + '" data-o="' + muneaEscapeHtml(o) + '">' +
-        '<i style="width:' + (my ? pct : 0) + '%"></i>' +
+        (my === o ? ' mine' : '') + (show ? ' voted' : '') + (show && n > 0 && n === topN ? ' lead' : '') + '" aria-pressed="' + (my === o) + '"' + (voteOpen ? '' : ' disabled') + ' data-o="' + muneaEscapeHtml(o) + '">' +
+        '<i data-w="' + (show ? pct : 0) + '" style="width:' + (show && !just ? pct : 0) + '%"></i>' +
         '<span class="vo-no">' + LETTERS[i % LETTERS.length] + '</span>' +
         '<span class="vo-txt">' + muneaEscapeHtml(o) + '</span>' +
-        (my && voters.length ? '<span class="vo-faces">' + faces + '</span>' : '') +
-        (my ? '<span class="vo-n">' + muneaT('activity.voteCount', '{count} 票', { count: n }) + '</span>' : '') +
-        (my === o ? '<span class="vo-check">✓</span>' : '') + '</button>';
-    }).join('') + '<div class="qc-num">' + (my
+        (show && voters.length ? '<span class="vo-faces">' + faces + '</span>' : '') +
+        (show ? '<span class="vo-n">' + muneaT('activity.voteCount', '{count} 票', { count: n }) + '</span>' : '') +
+        '</button>';
+    }).join('') + '<div class="qc-num">' + (my && voteOpen && waiting.length ? '<span class="vo-wait">' + muneaT('activity.voteWaiting', '還沒投：{names}', { names: waiting.map(n => muneaEscapeHtml(actDisplayName(n))).join(muneaListSeparator()) }) + '</span>' : '') + (my
       ? (voteOpen
-        ? muneaT('activity.voteChangeNote', '想改隨時再點另一個，{when}截止', { when: muneaEscapeHtml(act.dueLabel || drawWhen(act)) })
+        ? muneaT('activity.voteChangeNote', '想改，再點另一個就好。')
         : muneaT('activity.voteClosedNote', '投票結束了，這是最後的結果'))
       : (voteOpen
         ? muneaT('activity.votePickNote', '點一個選項投下你的票')
@@ -13633,12 +13702,13 @@ function init() {
       if (my === picked) return;   // 點自己已經投的那個＝沒事發生，不要洗成「又投了一次」
       act.votes = act.votes || {}; act.votes['你'] = picked;
       const acts = loadActs(); const t = acts.find(a => a.id === act.id); if (t) t.votes = act.votes; saveActs(acts);
-      wrap.remove(); renderVoteBody(act, card);
-      toast(my
-        ? muneaT('activity.voteChangedToast', '改成「{opt}」了', { opt: picked })
-        : muneaT('activity.votedToast', '投好了，等其他人的票'));
+      wrap.remove(); renderVoteBody(act, card, !homeCardCalm());
+      const faces = $('#actDetailBody .ad-avs'); if (faces) faces.remove();   // 投了以後每個人都站在自己選的那格上
+      repaintActsFromLocal();
     });
     card.appendChild(wrap);
+    if (just) requestAnimationFrame(() => requestAnimationFrame(() => wrap.querySelectorAll('.vote-opt > i').forEach(b => { b.style.width = b.dataset.w + '%'; })));
+    if (typeof window.__muneaApplyUserAvatar === 'function') window.__muneaApplyUserAvatar();
   }
   function renderDrawBody(act, card) {
     // 開獎儀式（Edward 7/9）：按「現在開獎」→ 名字輪盤轉快轉慢 → 定格 → 彩帶＋中獎卡（獎品＋找誰領）
@@ -13709,7 +13779,6 @@ function init() {
     const legacyTicketRound = !!act.tickets && !act.picks;   // 換版前就開著的舊抽獎，維持原本的玩法
     const myPick = picks['你'];
     const pickedNames = Object.keys(picks);
-    const waiting = all.filter(n => !(n in picks));
     // 每個獎項還剩幾個名額
     function prizeLeft() {
       const taken = {};
@@ -13735,9 +13804,6 @@ function init() {
     }
     const tickets = act.tickets || {};
     const myTicket = tickets['你'];
-    const drawnLine = () => '<div class="qc-num">' + (waiting.length
-      ? muneaT('activity.drawWaitingOn', '已經抽了 {n} 個人；還沒抽的：{names}', { n: pickedNames.length, names: waiting.map(n => muneaEscapeHtml(actDisplayName(n))).join(muneaListSeparator()) })
-      : muneaT('activity.drawEveryoneDone', '{n} 個人都抽完了', { n: pickedNames.length })) + '</div>';
     // 開獎：只從抽過的人裡面開。動畫沿用原本的輪盤，轉的是號碼＋名字。
     function revealWinner() {
       const pool = Object.keys(act.tickets || {});
@@ -13796,12 +13862,11 @@ function init() {
     // 本來只有自己抽完才看得到——但這是一家人一起玩的東西，還沒抽的人、
     // 發起人想看進度，都該看得到。所以只要有人抽過就列出來。
     function pickListHtml() {
-      const others = pickedNames.filter(n => n !== '你');
-      if (!others.length) return '';
-      return '<div class="pick-list">' + others.map(n =>
-        '<div class="pk-row"><span class="pk-name">' + muneaEscapeHtml(actDisplayName(n)) + '</span>' +
-        '<span class="pk-got' + (picks[n] ? '' : ' miss') + '">' + (picks[n] ? muneaEscapeHtml(picks[n]) : muneaT('activity.drawMissShort', '沒抽到')) + '</span></div>').join('') +
-        '</div>';
+      return '<div class="rank-list pick-list">' + all.filter(n => n !== '你').map(n => {
+        const got = picks[n], drawn = n in picks;
+        return '<div class="rank-row' + (got ? '' : ' quiet') + '">' + personFace(n) + '<b>' + muneaEscapeHtml(actDisplayName(n)) + '</b><span class="rank-score">' +
+          (got ? muneaEscapeHtml(got) : drawn ? muneaT('activity.drawMissShort', '沒抽到') : actEnded(act) ? muneaT('activity.notTaken', '這次沒參加') : muneaT('activity.drawStateTodo', '還沒抽')) + '</span></div>';
+      }).join('') + '</div>';
     }
     // 中了什麼獎的下面接一句「找誰領」（Edward 2026-08-01）
     function claimLine() {
@@ -13833,16 +13898,20 @@ function init() {
       wrap.innerHTML = prizeBoard +
         '<div class="draw-got miss"><div class="dg-txt"><b>' + muneaT('activity.drawSoldOutTitle', '獎都被抽完了') + '</b>' +
         '<small>' + muneaT('activity.drawSoldOutSub', '這場來晚了一步，下次早點來') + '</small></div></div>' +
-        drawnLine() + pickListHtml();
+        pickListHtml();
+    } else if (myPick === undefined && actEnded(act)) {
+      wrap.innerHTML = prizeBoard + '<div class="qc-num">' + muneaT('activity.drawClosedMissed', '抽獎結束了，這次你沒趕上') + '</div>' + pickListHtml();
     } else if (myPick === undefined) {
       // 還沒抽：這是每個人自己的動作，不分發起人或參加者
-      wrap.innerHTML = prizeBoard + '<div class="qc-num">' + muneaT('activity.drawPickHint2', '點一下就知道自己抽到什麼，{when}截止', { when: muneaEscapeHtml(drawWhen(act)) }) + '</div>' +
+      wrap.innerHTML = prizeBoard +
         '<button type="button" class="draw-pick"><span class="dp-card">' + TICKET + '</span><span>' + muneaT('activity.drawPickButton', '抽獎') + '</span></button>' +
-        (pickedNames.length ? drawnLine() + pickListHtml() : '');
+        pickListHtml();
       wrap.querySelector('.draw-pick').addEventListener('click', () => {
         const got = pickPrizeNow();
         act.picks = Object.assign({}, act.picks || {}, { 你: got });
         savePicks();
+        repaintActsFromLocal();
+        if (homeCardCalm()) { renderDrawBody(act, card); wrap.remove(); return; }
         // 翻牌：獎項名快速跳動後定格在自己抽到的那個
         const names = actPrizes(act).map(p => p.name);
         // 這一層要自己帶彩帶的容器——throwConfetti() 是往 .draw-confetti 裡塞紙片的，
@@ -13885,10 +13954,10 @@ function init() {
             muneaT('activity.drawIGot', '你抽到「{prize}」', { prize: muneaEscapeHtml(myPick) }) + '</b><small>' + claimLine() + '</small></div></div>'
           : '<div class="draw-got miss"><div class="dg-txt"><b>' + muneaT('activity.drawIMissed', '這次沒抽到') + '</b><small>' +
             muneaT('activity.drawIMissedSub', '獎項被抽完了，下次再一起玩') + '</small></div></div>') +
-        drawnLine() +
         pickListHtml();
     }
     card.appendChild(wrap);
+    if (typeof window.__muneaApplyUserAvatar === 'function') window.__muneaApplyUserAvatar();
   }
   if ($('#startChalBtn')) $('#startChalBtn').addEventListener('click', () => {
     const type = document.querySelector('.chal-type.active');
@@ -14038,7 +14107,7 @@ function init() {
   // 「還沒有進行中的活動」，之後才冒出卡片。現在先畫本機那份（已過期的不畫、只畫、不收不公布不上傳），
   // 拉完再照最新的整面重畫一次：同一批活動重畫出來一模一樣，有變才看得出差別。
   // 換帳號／登出時本機 munea.activities 會被帳號清理清掉，牆面由 __muneaRepaintActs 跟著重畫。
-  function clearActCards() { document.querySelectorAll('#family .quest-card[data-act-id]').forEach(c => c.remove()); }
+  function clearActCards() { document.querySelectorAll('#family .quest-card[data-act-id], #actEndedList > .ae-row').forEach(c => c.remove()); }
   function repaintActsFromLocal() {
     clearActCards();
     loadActs().filter(a => !actExpired(a)).forEach(a => renderActCard(a));
@@ -14081,7 +14150,7 @@ function init() {
     const per = Math.max(100, Math.round(g / (n * d) / 100) * 100);
     if ($('#goalHint')) $('#goalHint').textContent = muneaT(
       'legacyUi.activityGoalHint',
-      '{people} people over {days} days · About {steps} steps per person each day',
+      '平均每人每天約 {steps} 步',
       {
         people: new Intl.NumberFormat(muneaLocale()).format(n),
         days: new Intl.NumberFormat(muneaLocale()).format(d),
@@ -14105,6 +14174,8 @@ function init() {
   if (inviteList) inviteList.addEventListener('click', e => { const it = e.target.closest('.iv'); if (it) { it.classList.toggle('on'); recalcWalk(true); } });
   // 挑戰類型選擇
   function applyChalKind(kind) {
+    $$('.chal-type').forEach(x => { const on = x.dataset.kind === kind; x.classList.toggle('active', on); x.setAttribute('aria-pressed', String(on)); });
+    if ($('#chalBody')) $('#chalBody').hidden = !kind;
     if ($('#walkFields')) $('#walkFields').style.display = kind === 'walk' ? '' : 'none';
     if ($('#quizFields')) $('#quizFields').style.display = kind === 'quiz' ? '' : 'none';
     if ($('#eventFields')) $('#eventFields').style.display = kind === 'event' ? '' : 'none';
@@ -14207,12 +14278,14 @@ function init() {
     });
     refreshPrizeRows();
   });
-  $$('.chal-type').forEach(b => b.addEventListener('click', () => {
-    $$('.chal-type').forEach(x => x.classList.remove('active'));
-    b.classList.add('active');
-    applyChalKind(b.dataset.kind || 'walk');
-  }));
-  applyChalKind('walk');
+  $$('.chal-type').forEach(b => b.addEventListener('click', () => applyChalKind(b.dataset.kind || 'walk')));
+  // 小獎勵平常只有一行「加個小獎勵」，點了才攤開三格
+  function showRewardRows(on) {
+    if ($('#rwRows')) $('#rwRows').hidden = !on;
+    if ($('#rwAddBtn')) $('#rwAddBtn').hidden = !!on;
+  }
+  if ($('#rwAddBtn')) $('#rwAddBtn').addEventListener('click', () => showRewardRows(true));
+  applyChalKind('');
   recalcWalk(true);
   // 拉桿連動
   if ($('#walkGoal')) $('#walkGoal').addEventListener('input', () => updateWalkLabels());
@@ -14484,7 +14557,7 @@ function init() {
     const mem = safetyMembers();
     picks.innerHTML = mem.length ? mem.map(m =>
       '<button type="button" class="safety-pick' + (sel.includes(m.personId) ? ' on' : '') + '" data-id="' + muneaEscapeHtml(m.personId) + '">' +
-      '<span class="init-ava ' + muneaSafeTint(m.tint, m.name) + '">' + muneaEscapeHtml(muneaMemberInitial(m)) + '</span><span class="sp-name">' + muneaEscapeHtml(m.name) + '</span>' +
+      '<span class="init-ava ' + personTint(m) + '">' + muneaEscapeHtml(muneaMemberInitial(m)) + '</span><span class="sp-name">' + muneaEscapeHtml(m.name) + '</span>' +
       '<span class="sp-check"><svg class="ic" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg></span></button>').join('')
       : '<p class="iv-empty">' + muneaT('familyCircle.emptyContactPick', '圈裡還沒有家人。家人加入後，就能在這裡選緊急聯絡人。') + '</p>';
     // 圈裡沒有人可選時，存檔鍵沒有意義——換成「邀請家人」，一張單永遠只有一顆主按鈕
@@ -15025,13 +15098,20 @@ function init() {
       if (fresh && fresh.length >= want) act._questions = fresh.slice(0, want);
     }
     const bank = (Array.isArray(act._questions) && act._questions.length) ? act._questions : QUIZ_BANK;
-    quizState = { act, card, i: 0, score: 0, n: Math.min(want, bank.length), bank: bank };
+    quizState = { act, card, i: 0, score: 0, n: Math.min(want, bank.length), bank: bank, marks: [] };
+    $('#quizModal').classList.remove('done');
     renderQuizStep();
     $('#quizModal').classList.add('show');
+  }
+  // 上面那排小格：一格一題，答對亮綠、答錯灰、現在這題黑
+  function renderQuizBar(st) {
+    const bar = $('#quizBar'); if (!bar) return;
+    bar.innerHTML = Array.from({ length: st.n }, (_, k) => '<i class="' + (st.marks[k] === true ? 'good' : st.marks[k] === false ? 'bad' : k === st.i ? 'now' : '') + '"></i>').join('');
   }
   function renderQuizStep() {
     const st = quizState;
     if (!st) return;
+    renderQuizBar(st);
     const item = (st.bank || QUIZ_BANK)[st.i];
     $('#quizProgress').textContent = muneaT('activity.quizProgress', '第 {current} 題／共 {total} 題', { current: st.i + 1, total: st.n });
     $('#quizQ').textContent = item.q;
@@ -15042,14 +15122,15 @@ function init() {
   function finishQuiz() {
     const st = quizState;
     $('#quizProgress').textContent = muneaT('activity.quizDone', '完成！');
-    $('#quizQ').textContent = '';
-    $('#quizOpts').innerHTML = '<div class="quiz-score">' + muneaT('activity.quizScoreLine', '答對 {score} / {total} 題', { score: st.score, total: st.n }) + '</div>' +
-      '<p class="modal-sub quiz-after">' + muneaT('activity.quizAskOthers', '{names} 打開 App 也能玩，都答完就看排名', { companion: cname(), names: st.act.names.map(n => muneaEscapeHtml(n)).join(muneaListSeparator()) }) + '</p>' +
+    $('#quizModal').classList.add('done');
+    renderQuizBar(st);
+    $('#quizQ').textContent = muneaT('activity.quizScoreLine', '答對 {score} / {total} 題', { score: st.score, total: st.n });
+    const left = st.act.names.filter(n => (st.act.answers || {})[n] === undefined);
+    $('#quizOpts').innerHTML = (left.length ? '<p class="quiz-after">' + muneaT('activity.quizAskOthers', '等{names}答完，就看排名。', { names: left.map(n => muneaEscapeHtml(n)).join(muneaListSeparator()) }) + '</p>' : '') +
       '<button class="modal-btn quiz-close-btn" type="button">' + muneaT('common.ok', '好') + '</button>';
+    if (st.score === st.n) celebrateIn($('#quizCard'), 26);
     const closeBtn = $('#quizOpts .quiz-close-btn');
     if (closeBtn) closeBtn.addEventListener('click', () => $('#quizModal').classList.remove('show'));
-    const note = st.card && st.card.querySelector('.qc-num');
-    if (note) note.textContent = muneaT('activity.quizWaitOthers', '你答對 {score}/{total}，等 {names} 作答完看排名', { score: st.score, total: st.n, names: st.act.names.join(muneaListSeparator()) });
     const acts2 = loadActs();
     const rec = acts2.find(a => a.id === st.act.id);
     if (rec) {
@@ -15059,13 +15140,15 @@ function init() {
       const everyone = [...(rec.names || [])];
       if (everyone.every(n => rec.answers[n] !== undefined)) { rec.status = 'done'; rec.doneISO = isoOf(new Date()); }
       rec.score = st.score;
+      st.act.answers = rec.answers; st.act.myDone = true;
       saveActs(acts2);
+      repaintActsFromLocal();   // 外面那張卡從「還沒作答」換成答對幾題
     }
-    pushFamilyFeed('<b>你</b>完成了機智問答，答對 ' + st.score + '/' + st.n + ' 題，等大家玩完看排名');
+    pushFamilyFeed(muneaT('feed.quizDoneSelf', '{name}答完機智問答了，答對 {score} / {total} 題', { name: actFeedBold(actDisplayName('你')), score: st.score, total: st.n }));
   }
   if ($('#quizOpts')) $('#quizOpts').addEventListener('click', e => {
     const btn = e.target.closest('.quiz-opt');
-    if (!btn || !quizState) return;
+    if (!btn || !quizState || btn.disabled) return;
     const item = (quizState.bank || QUIZ_BANK)[quizState.i];
     const k = +btn.dataset.k;
     [...$('#quizOpts').children].forEach(b2 => {
@@ -15073,52 +15156,39 @@ function init() {
       else if (b2 === btn) b2.classList.add('bad');
       b2.disabled = true;
     });
-    if (k === item.a) quizState.score++;
-    setTimeout(() => { quizState.i++; if (quizState.i >= quizState.n) finishQuiz(); else renderQuizStep(); }, 700);
+    const right = k === item.a, st = quizState;
+    if (right) st.score++;
+    st.marks[st.i] = right;
+    renderQuizBar(st);
+    $('#quizProgress').textContent = right ? muneaT('activity.quizRight', '答對了！') : muneaT('activity.quizWrong', '差一點，答案是這一個。');
+    // 答錯多停一下，才看得清楚答案是哪一個；中途關掉或換一場就不再往下走
+    setTimeout(() => { if (quizState !== st || !$('#quizModal').classList.contains('show')) return; st.i++; if (st.i >= st.n) finishQuiz(); else renderQuizStep(); }, right ? 900 : 1700);
   });
   if ($('#quizModal')) $('#quizModal').addEventListener('click', e => { if (e.target === $('#quizModal')) $('#quizModal').classList.remove('show'); });
 
   // 家庭記錄簿
-  // 有真的活動記錄就畫真的、把「範例」整組收起來；一場都還沒辦過才留範例讓人知道這頁長什麼樣
+  // 一場活動一格方塊，顏色跟「發起活動」那五格同一套；一場都還沒辦過就一句話加一個出口
   function renderFamilyBook() {
-    const box = $('#bookTimeline');
-    const tag = $('#bookSampleTag');
-    const note = $('#bookSampleNote');
-    if (!box) return;
-    const book = loadFamilyBook();
-    const demo = $('#bookDemoEntries');
-    if (!book.length) {
-      if (tag) tag.hidden = false;
-      if (note) note.hidden = false;
-      if (demo) demo.hidden = false;
-      const real = $('#bookRealEntries');
-      if (real) real.innerHTML = '';
-      return;
-    }
-    if (tag) tag.hidden = true;
-    if (note) note.hidden = true;
-    if (demo) demo.hidden = true;
     const real = $('#bookRealEntries');
     if (!real) return;
-    const icon = '<svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="8" r="6"/><path d="M8.2 13.5 7 22l5-3 5 3-1.2-8.5"/></svg>';
+    const book = loadFamilyBook();
+    if ($('#bookEmpty')) $('#bookEmpty').hidden = !!book.length;
     real.innerHTML = book.map(item => {
       const when = new Date(item.endedAt || Date.now());
-      const day = (when.getMonth() + 1) + '/' + when.getDate();
-      // 頭像要照範例卡那層包裝（.be-members > .be-mem > .init-ava）——少包一層 .be-mem，
-      // 那排頭像就會被擠成直的一條（Edward 2026-08-01 一眼看出來）
-      const tints = avaTintMap(item.people);   // 跟活動詳情同一套配色，一個人一個顏色
-      const faces = (item.people || []).map(n => '<span class="be-mem"><span class="init-ava ' + tints[n] + '">'
-        + muneaEscapeHtml(avaPartsFor(n)[0]) + '</span></span>').join('');
-      return '<div class="book-entry">'
-        + '<div class="be-head"><div class="be-title"><span class="be-medal">' + icon + '</span>'
-        + muneaEscapeHtml(item.title || muneaT('activity.defaultTitle', '活動')) + '</div>'
-        + '<span class="be-date">' + day + '</span></div>'
-        + '<div class="be-foot"><span class="be-result">'
-        + muneaEscapeHtml(item.result || '') + '</span>'
-        + (faces ? '<div class="be-members">' + faces + '</div>' : '') + '</div>'
+      const day = new Intl.DateTimeFormat(muneaLocale(), { month: 'numeric', day: 'numeric' }).format(when);
+      const people = item.people || [];
+      const seen = people.length > 4 ? 3 : 4;   // 放不下的寫「+3」，頭像不擠扁
+      const faces = people.slice(0, seen).map(n => '<span class="be-mem">' + personFace(n) + '</span>').join('') + (people.length > seen ? '<span class="be-more">+' + (people.length - seen) + '</span>' : '');
+      return '<div class="book-entry" data-k="' + (ACT_ICONS[item.kind] ? item.kind : 'event') + '">'
+        + '<div class="be-head">' + actIconHtml(item.kind) + '<span class="be-date">' + day + '</span></div>'
+        + '<b class="be-title">' + muneaEscapeHtml(item.title || muneaT('activity.defaultTitle', '活動')) + '</b>'
+        + '<span class="be-result">' + muneaEscapeHtml(item.result || '') + '</span>'
+        + (faces ? '<div class="be-members">' + faces + '</div>' : '')
         + '</div>';
     }).join('');
+    if (typeof window.__muneaApplyUserAvatar === 'function') window.__muneaApplyUserAvatar();
   }
+  if ($('#bookStartBtn')) $('#bookStartBtn').addEventListener('click', () => { $('#bookBack').click(); $('#newChalBtn').click(); });
   function openBook() {
     showView('family');
     $$('#family .fam-view').forEach(v => v.classList.remove('active'));
