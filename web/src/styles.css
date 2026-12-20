@@ -746,7 +746,9 @@ body:not(.debug) .ai-dev-panel { display: none !important; }
 .modal-btn.danger { background: var(--card); color: var(--danger-d); }
 .modal-btn.danger[data-arm="1"] { background: var(--danger-d); color: #fff; }
 .modal-btn.danger:disabled { opacity: .55; }
-.med-photo-btn, .pf-avatar-btn, .fb-photo-add, .fc-remove, .vi-sum, .vi-del, .vs-del { min-height: 44px; padding: 10px 16px; border: none; border-radius: var(--r-pill); background: var(--soft); font-family: var(--sans); font-size: var(--t4); line-height: var(--t4-lh); font-weight: 500; color: var(--ink-1); cursor: pointer; }
+.data-hint { margin: var(--sp-in) 0 0; color: var(--ink-2); text-align: center; text-wrap: balance; }
+.empty-go { display: block; min-height: 48px; margin-top: 16px; padding: 10px 24px; border: none; border-radius: var(--r-pill); background: var(--soft); font-family: var(--sans); font-size: var(--t4); line-height: var(--t4-lh); font-weight: 500; color: var(--ink-1); cursor: pointer; }
+.pf-avatar-btn, .fb-photo-add, .fc-remove, .vs-del { min-height: 44px; padding: 10px 16px; border: none; border-radius: var(--r-pill); background: var(--soft); font-family: var(--sans); font-size: var(--t4); line-height: var(--t4-lh); font-weight: 500; color: var(--ink-1); cursor: pointer; }
 .btn-quiet { min-height: 48px; padding: 0 16px; border: none; background: none; font-family: var(--sans); font-size: var(--t4); font-weight: 500; color: var(--ink-1); cursor: pointer; }
 
 /* ── 表單 ── */
@@ -904,19 +906,19 @@ html:not(:lang(zh)) .med-chips.fit-row, html[data-font-scale="xl"] .med-chips.fi
 
 /* ── 就診摘要、本週摘要 ──
    刻意不用紅色、不用警示圖示：這一頁只陳列事實，看起來像「醫療警報」就等於在判讀（紅線）。
-   時間軸三種來源用「形狀」分而不是顏色——醫師要分辨的是可信度，不是嚴重度。 */
+   每一筆第二行直接寫來源（本人說的／在家量的／用藥紀錄），不用顏色——醫師要分辨的是可信度，不是嚴重度。 */
 .vs-range { margin: 0 0 var(--sp-sec); color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .vs-sec-act { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-in); }
 .vs-sec-act button { min-height: 44px; margin: -9px 0; padding: 0 2px; border: none; background: none; font-family: var(--sans); font-size: var(--t4); line-height: var(--t4-lh); font-weight: 500; color: var(--ink-1); cursor: pointer; }
-:is(#rptBody, #cwBody) > .set-section:first-child { margin-top: 0; }
-#rptBody .sr-ico { background: var(--tint-visit); }
-#rptBody .set-row { flex-wrap: wrap; gap: 4px 14px; }
-#rptBody .sr-main { flex: 1 1 130px; }
+:is(#rptBody, #rptTop, #cwBody, #medSlots, #visitList) > .set-section:first-child { margin-top: 0; }
+#rptPeriodTabs { margin-top: var(--sp-sec); }
+#rptTop .sr-ico { background: var(--tint-visit); }
+:is(#rptBody, #rptTop) .set-row { flex-wrap: wrap; gap: 4px 14px; }
+:is(#rptBody, #rptTop) .sr-main { flex: 1 1 130px; }
 .vs-line { display: flex; align-items: baseline; gap: var(--sp-in); padding: var(--sp-in) 0; }
 .vs-line + .vs-line { border-top: 1px solid var(--line); }
 .vs-line:first-child { padding-top: 0; }
 .vs-line .d { flex: 0 0 44px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
-.vs-line .m { flex: 0 0 16px; text-align: center; }
 .vs-line .q { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .vs-line .q em { display: block; font-style: normal; color: var(--ink-2); }
 .vs-del { min-height: 44px; }
@@ -926,41 +928,58 @@ html:not(:lang(zh)) .med-chips.fit-row, html[data-font-scale="xl"] .med-chips.fi
 .vs-foot { margin-top: var(--sp-sec); text-align: center; }
 .vs-pend { display: flex; align-items: center; gap: 8px; color: var(--ink-2); text-wrap: balance; }
 .vs-pend .ic { flex: 0 0 20px; width: 20px; height: 20px; }
-.vs-legend { display: flex; flex-wrap: wrap; gap: 0 16px; }
-.vs-legend span { white-space: nowrap; }
+.vs-add[hidden] { display: none; }
+.vs-ask { display: flex; gap: 8px; margin-top: var(--sp-in); }
+.vs-ask .chal-input { flex: 1; }
+.vs-ask-go { flex: 0 0 auto; min-height: 52px; padding: 0 20px; border: none; border-radius: var(--r-pill); background: var(--ink-1); font-family: var(--sans); font-size: var(--t4); font-weight: 500; color: #fff; cursor: pointer; }
+/* 剛存好的那一筆原地亮一下 */
+.just-added { animation: mnPop .5s .15s ease-out both; }
 .vs-dot { flex: 0 0 8px; width: 8px; height: 8px; border-radius: 50%; background: var(--ink-1); animation: vsPulse 1.4s ease-in-out infinite; }
 @keyframes vsPulse { 0%, 100% { opacity: .3; } 50% { opacity: 1; } }
 .mood-mini { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
 .mm-day { display: grid; justify-items: center; gap: 6px; color: var(--ink-2); }
 .mm-dot { width: 28px; height: 28px; border-radius: 50%; }
+.cw-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-in); }
+.cw-tile { display: grid; gap: 4px; padding: var(--sp-block); border-radius: var(--r-card); background: var(--tint-ning); color: var(--ink-2); }
+.cw-tile b { font-size: var(--t1); line-height: var(--t1-lh); font-weight: 700; color: var(--ink-1); font-variant-numeric: tabular-nums; }
 
-/* 用藥時段清單 */
-/* ── 用藥：一個時段一張卡，排了藥的是薄荷色 ── */
-.ms-group { padding: 16px var(--sp-block); border-radius: var(--r-card); background: var(--card); }
-.ms-group + .ms-group { margin-top: 8px; }
-.ms-group:has(.ms-med) { background: var(--tint-med); }
-.ms-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 8px; }
-.ms-head > b { font-size: var(--t3); line-height: var(--t3-lh); font-weight: 500; }
-.ms-count { grid-column: 1; grid-row: 2; color: var(--ink-2); }
-.ms-time-wrap { grid-column: 2; grid-row: 1 / span 2; display: flex; align-items: center; gap: 4px; }
-.ms-tbtn, .ms-del { display: grid; place-items: center; flex: 0 0 44px; width: 44px; height: 44px; padding: 0; border: none; border-radius: 50%; background: var(--soft); font-size: var(--t3); line-height: 1; color: var(--ink-1); cursor: pointer; }
-.ms-group:has(.ms-med) :is(.ms-tbtn, .ms-del) { background: var(--card); }
-.ms-time-control { position: relative; display: grid; place-items: center; min-width: 56px; min-height: 44px; border-radius: var(--r-pill); }
+/* ── 用藥：只列有藥的時段，一個時段一張薄荷色的卡；時間點下去用手機自己的轉盤改 ── */
+.med-sub { text-wrap: pretty; }
+.med-sub span { display: block; }
+.med-sub span + span { margin-top: 4px; }
+.ms-group { padding: 12px var(--sp-block) 16px; border-radius: var(--r-card); background: var(--tint-med); }
+.ms-group + .ms-group { margin-top: 12px; }
+.ms-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-in); color: var(--ink-2); }
+.ms-head > b { font-weight: 500; }
+.ms-time-control { position: relative; display: flex; align-items: center; gap: 4px; min-height: 44px; margin-right: -8px; padding: 0 12px 0 16px; border-radius: var(--r-pill); background: var(--card); color: var(--ink-1); cursor: pointer; }
+.ms-time-control .ic { width: 18px; height: 18px; stroke-width: 2; }
 .ms-time-display { font-size: var(--t3); line-height: var(--t3-lh); font-weight: 500; font-variant-numeric: tabular-nums; pointer-events: none; }
 .ms-time { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: none; opacity: 0; cursor: pointer; }
 .ms-time-control:focus-within { outline: 2px solid var(--ink-1); }
-.ms-med { display: flex; align-items: center; gap: var(--sp-in); margin-top: var(--sp-in); padding-top: var(--sp-in); border-top: 1px solid rgba(23, 23, 26, .1); }
-.ms-med b { min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
-.ms-med > span:not(.ms-thumb) { color: var(--ink-2); white-space: nowrap; }
-.ms-del { margin-left: auto; font-size: var(--t4); }
-.ms-thumb { flex: 0 0 44px; width: 44px; height: 44px; border-radius: 50%; background-size: cover; background-position: center; cursor: pointer; }
-.med-photo-row { display: flex; align-items: center; gap: var(--sp-in); margin-top: var(--sp-in); }
-.med-photo-box { position: relative; flex: 0 0 64px; width: 64px; height: 64px; display: grid; place-items: center; overflow: hidden; border-radius: 20px; background: var(--tint-med) center / cover; cursor: pointer; }
-.med-photo-box .ic { width: 24px; height: 24px; }
+.ms-med { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-in); min-height: 44px; color: var(--ink-2); }
+.ms-head + .ms-med { margin-top: 4px; }
+.ms-med:has(.ms-del) { margin-top: 8px; }
+.ms-med b { flex: 1; min-width: 0; font-size: var(--t3); line-height: var(--t3-lh); font-weight: 700; color: var(--ink-1); overflow-wrap: anywhere; }
+.ms-med > span:not(.ms-thumb) { flex: 0 0 auto; white-space: nowrap; }
+:is(.ms-del, .vi-del) { flex: 0 0 auto; min-height: 44px; margin-right: -8px; padding: 8px 16px; border: none; border-radius: var(--r-pill); background: var(--card); font-family: var(--sans); font-size: var(--t4); line-height: var(--t4-lh); font-weight: 500; color: var(--danger-d); cursor: pointer; }
+.vi-del[data-arm="1"] { background: var(--danger-d); color: #fff; }
+.ms-thumb { flex: 0 0 44px; width: 44px; height: 44px; border-radius: 14px; background-size: cover; background-position: center; cursor: pointer; }
+#medAddOpen { margin-top: var(--sp-in); }
+.add-form[hidden] { display: none; }
+.add-form { scroll-margin-top: 24px; }
+.add-form > .field-label:first-child { margin-top: 0; }
+#medSlots:not(:empty) ~ .add-form { margin-top: var(--sp-sec); }
+.med-photo-btn { display: flex; align-items: center; gap: var(--sp-in); min-height: 52px; margin-top: var(--sp-in); padding: 4px 20px 4px 4px; border: none; border-radius: var(--r-pill); background: var(--card); font-family: var(--sans); font-size: var(--t4); line-height: var(--t4-lh); font-weight: 500; text-align: left; color: var(--ink-1); cursor: pointer; }
+.med-photo-box { position: relative; flex: 0 0 44px; width: 44px; height: 44px; display: grid; place-items: center; overflow: hidden; border-radius: 50%; background: var(--tint-med) center / cover; }
+.med-photo-box .ic { width: 22px; height: 22px; }
 .med-photo-box.has .ic { display: none; }
-.med-photo-side { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; color: var(--ink-2); }
-.med-photo-side .med-photo-btn { background: var(--card); }
+/* 四餐排成一排，第二行直接寫幾點會響 */
+#medTimeChips { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+#medTimeChips .mchip { display: grid; justify-items: center; gap: 2px; min-height: 68px; padding: 10px 4px; border-radius: 20px; line-height: 20px; }
+#medTimeChips .mchip::after { content: attr(data-time); font-weight: 400; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+html[data-font-scale="xl"] #medTimeChips { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 :is(.med-photo-box, .pf-avatar).processing::after { content: "處理中"; position: absolute; inset: 0; display: grid; place-items: center; background: rgba(255, 255, 255, .78); font-size: var(--t4); font-weight: 500; color: var(--ink-1); animation: mn-pulse 1s ease-in-out infinite; }
+.med-photo-box.processing::after { content: ""; }
 @keyframes mn-pulse { 50% { opacity: .45; } }
 .med-lightbox { position: fixed; inset: 0; z-index: 10001; display: none; align-items: center; justify-content: center; background: rgba(23, 23, 26, .74); }
 .med-lightbox.show { display: flex; }
@@ -976,11 +995,20 @@ html:not(:lang(zh)) .med-chips.fit-row, html[data-font-scale="xl"] .med-chips.fi
 .mr-say span { flex: 1; min-width: 0; padding: 14px 18px; border-radius: 6px 24px 24px 24px; background: var(--tint-ning); font-size: var(--t3); line-height: var(--t3-lh); font-weight: 700; text-wrap: balance; }
 .med-pill-card { padding: var(--sp-block); border-radius: var(--r-card); background: var(--tint-med); }
 .mpc-row { display: flex; align-items: center; gap: 16px; }
-.mpc-photo { flex: 0 0 64px; width: 64px; height: 64px; display: grid; place-items: center; border-radius: 20px; background: var(--card); }
+.mpc-photo { flex: 0 0 64px; width: 64px; height: 64px; display: grid; place-items: center; border-radius: 20px; background: var(--card) center / cover; transition: background-color .25s; }
+.mpc-photo > .ic { grid-area: 1 / 1; transition: opacity .2s; }
+.mpc-photo > .ok { opacity: 0; stroke-width: 2.6; }
+.mpc-photo > .ok path { stroke-dasharray: 24; }
+.mpc-photo.has > .pill { opacity: 0; }
+/* 按下「我吃過了」：藥丸圖換成打勾、按鈕收掉，停一下才關 */
+#medRemindModal.done .mpc-photo { background: var(--ink-1); color: #fff; }
+#medRemindModal.done .mpc-photo > .pill { opacity: 0; }
+#medRemindModal.done .mpc-photo > .ok { opacity: 1; }
+#medRemindModal.done .mpc-photo > .ok path { animation: medTick .35s .1s ease-out backwards; }
+#medRemindModal.done .med-actions { visibility: hidden; }
+@keyframes medTick { from { stroke-dashoffset: 24; } }
 .mpc-name { font-size: var(--t2); line-height: var(--t2-lh); font-weight: 700; overflow-wrap: anywhere; }
 .mpc-desc { color: var(--ink-2); text-wrap: balance; }
-.mpc-streak { display: flex; align-items: center; gap: 8px; margin-top: var(--sp-in); color: var(--ink-2); }
-.mpc-streak .ic { width: 20px; height: 20px; }
 .med-actions { display: grid; gap: var(--sp-in); margin-top: var(--sp-block); }
 .med-actions button { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; min-height: 52px; padding: 8px var(--sp-in); border: none; border-radius: var(--r-pill); font-family: var(--sans); font-size: var(--t4); line-height: 22px; font-weight: 500; cursor: pointer; }
 .med-actions .snooze { flex-wrap: wrap; gap: 0; background: var(--card); color: var(--ink-1); }
@@ -988,12 +1016,37 @@ html:not(:lang(zh)) .med-chips.fit-row, html[data-font-scale="xl"] .med-chips.fi
 .med-actions .snooze br { display: none; }
 .med-actions .taken { background: var(--btn-1-bg); font-size: var(--btn-1-size); font-weight: 700; color: #fff; }
 
-/* ── 就診 ── */
-.visit-list:not(:empty) { display: grid; gap: 8px; margin-bottom: var(--sp-sec); }
-.visit-item { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-in) 8px; padding: var(--sp-block); border-radius: var(--r-card); background: var(--tint-visit); }
-.vi-info { flex: 1 1 100%; min-width: 0; color: var(--ink-2); }
-.vi-info b { display: block; font-size: var(--t3); line-height: var(--t3-lh); font-weight: 500; color: var(--ink-1); overflow-wrap: anywhere; }
-:is(.vi-sum, .vi-del) { background: var(--card); }
+/* ── 就診：下一次是一張大的日期卡，其他的排成白色列 ── */
+.visit-list:not(:empty) + .vs-add { margin-top: var(--sp-in); }
+.visit-list:not(:empty) ~ .add-form { margin-top: var(--sp-sec); }
+#visitSub[hidden] { display: none; }
+.modal h2:has(+ .modal-sub[hidden]) { margin-bottom: 16px; }
+.visit-item { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-in) 16px; padding: 12px var(--sp-block) 12px 12px; }
+.visit-rows { border-radius: var(--r-card); background: var(--card); }
+.visit-rows .visit-item + .visit-item { border-top: 1px solid var(--line); }
+.visit-item.next { padding: var(--sp-block); border-radius: var(--r-card); background: var(--tint-visit); }
+#rptTop .visit-item.next { margin-bottom: var(--sp-sec); }
+.vi-day { flex: 0 0 64px; display: grid; justify-items: center; align-content: center; width: 64px; padding: 8px 4px; border-radius: 20px; background: var(--tint-visit); color: var(--ink-2); }
+.next .vi-day { flex-basis: 76px; width: 76px; padding-block: 12px; background: var(--card); }
+.vi-day i { font-style: normal; line-height: 20px; white-space: nowrap; }
+.vi-day b { font-size: var(--t3); line-height: var(--t3-lh); font-weight: 700; color: var(--ink-1); font-variant-numeric: tabular-nums; }
+.next .vi-day b { font-size: var(--t1); line-height: var(--t1-lh); }
+.vi-info { flex: 1 1 120px; min-width: 0; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.vi-info b { display: block; font-size: var(--t3); line-height: var(--t3-lh); font-weight: 700; color: var(--ink-1); overflow-wrap: anywhere; }
+.next .vi-info b { font-size: var(--t2); line-height: var(--t2-lh); margin-bottom: 4px; }
+.vi-del { margin-right: 0; }
+.next .vi-del { order: 5; width: 100%; }
+.vi-ask { flex: 1 1 100%; margin: 4px 0 0; color: var(--ink-1); }
+.vi-sum { width: 100%; min-height: 52px; padding: 10px var(--sp-block); border: none; border-radius: var(--r-pill); background: var(--btn-1-bg); font-family: var(--sans); font-size: var(--t4); line-height: var(--t4-lh); font-weight: 700; color: #fff; cursor: pointer; }
+#visitModal:has(#visitForm:not([hidden])) .vi-sum { background: var(--card); font-weight: 500; color: var(--ink-1); }   /* 表單打開時，黑按鈕讓給「記下這次看診」 */
+.visit-past { margin-top: var(--sp-pad); }
+.visit-past summary { display: flex; align-items: center; min-height: 44px; font-weight: 500; color: var(--ink-2); cursor: pointer; list-style: none; }
+.visit-past summary::-webkit-details-marker { display: none; }
+.visit-past summary::after { content: ""; width: 8px; height: 8px; margin: -4px 0 0 10px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.visit-past[open] summary::after { margin-top: 4px; transform: rotate(225deg); }
+.visit-when { display: grid; grid-template-columns: 1.25fr 1fr; gap: var(--sp-in); }
+.visit-when .field-label { white-space: nowrap; }
+html[data-font-scale="xl"] .visit-when { grid-template-columns: minmax(0, 1fr); gap: 0; }
 
 /* ── 過去紀錄 ── */
 .hist-row { display: grid; gap: 2px; width: 100%; padding: 16px var(--sp-block); border: none; border-radius: var(--r-card); background: var(--card); font-family: var(--sans); font-size: var(--t4); line-height: var(--t4-lh); text-align: left; color: var(--ink-2); cursor: pointer; }
@@ -1020,7 +1073,8 @@ html:not(:lang(zh)) .med-chips.fit-row, html[data-font-scale="xl"] .med-chips.fi
 .pf-form { padding: var(--sp-block); border-radius: var(--r-card); background: var(--card); }
 .pf-field { margin-top: var(--sp-block); }
 .pf-label { display: block; margin-bottom: 8px; color: var(--ink-2); }
-.pf-birth { display: grid; grid-template-columns: 1.4fr 1fr; gap: 8px; }
+.pf-birth { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+html[data-font-scale="xl"] .pf-birth { grid-template-columns: minmax(0, 1fr); }
 .pf-hint { display: block; margin-top: 8px; color: var(--ink-2); }
 .pf-hint:empty { display: none; }
 .pf-avatar-row { display: flex; align-items: center; gap: 16px; }
@@ -1480,6 +1534,13 @@ html:not(:lang(zh))[data-font-scale] #settings .sr-main { flex-basis: min-conten
   html[data-font-scale="xl"] #settings .set-row { gap: 10px; padding-inline: 12px; font-size: var(--t4); }
   html:not(:lang(zh))[data-font-scale="xl"] .mood-faces { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+/* 大字、一般寬度的手機：英日文單字長，設定四格、四餐、日期時間少排一欄，不把單字切開 */
+@media (max-width: 399px) {
+  html:not(:lang(zh))[data-font-scale="lg"] .set-tiles { grid-template-columns: minmax(0, 1fr); }
+  html:not(:lang(zh))[data-font-scale="lg"] .set-tile { min-height: 0; }
+  html:not(:lang(zh))[data-font-scale="lg"] #medTimeChips { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  html[data-font-scale="lg"] .visit-when { grid-template-columns: minmax(0, 1fr); gap: 0; }
+}
 /* 特大字的計畫列：圖示縮小、左右留白收一點，字才有地方站；最窄的手機連圖示也收起來，文字最重要。 */
 @media (max-width: 389px) {
   html[data-font-scale="xl"] .task-card { padding-inline: 16px; }
@@ -1556,7 +1617,6 @@ html[data-font-scale="xl"] .prize-row .pz-name { flex: 1 1 100%; }
 /* 特大字＋最窄的手機：照片說明排到下面；外文的兩張方案卡改成上下排（中文放得下，照舊並排） */
 @media (max-width: 340px) {
   html[data-font-scale="xl"] .med-photo-row { flex-wrap: wrap; }
-  html[data-font-scale="xl"] .med-photo-side { flex: 1 1 180px; }
   html[data-font-scale="xl"] #fbCats .topic-chip { padding-inline: 2px; }
   html[data-font-scale="xl"] .invite-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   html[data-font-scale="xl"] :is(.be-head, .vs-line) { flex-wrap: wrap; gap: 4px 10px; }
@@ -1583,7 +1643,6 @@ html[data-font-scale="xl"] .prize-row .pz-name { flex: 1 1 100%; }
 .ad-note:empty { display: none; }
 .ad-note + .rsvp-btns { margin-top: 16px; }
 .quiz-after { margin-top: 8px; text-align: center; }
-.data-hint { margin: var(--sp-block) 0 0; }
 .fb-photo-preview { position: relative; width: fit-content; margin-top: var(--sp-in); }
 .fb-photo-preview img { display: block; max-width: 100%; max-height: 180px; border-radius: 20px; }
 #fbPhotoRemove { position: absolute; right: 6px; top: 6px; width: 44px; height: 44px; display: grid; place-items: center; border: none; border-radius: 50%; background: var(--ink-1); color: #fff; cursor: pointer; }
@@ -1682,6 +1741,16 @@ html[data-font-scale="xl"] .prize-row .pz-name { flex: 1 1 100%; }
 .st-ci { flex: 0 0 46px; width: 46px; height: 46px; display: grid; place-items: center; border-radius: 50%; background: var(--tint-med); color: var(--ink-1); }
 .st-ci .ic { width: 22px; height: 22px; }
 .st-mt { flex: 1 1 130px; min-width: 0; }
+/* 五項都還沒有數字：連接卡排第一，五格收成一行小的（看得到接上之後會有什麼，不列一排「—」） */
+#status.st-none > .pad { display: flex; flex-direction: column; }
+#status.st-none :is(.st-title, .st-seg) { order: -2; flex-shrink: 0; }
+#status.st-none .st-connect { order: -1; flex-shrink: 0; margin: 0 0 var(--sp-sec); padding: var(--sp-pad); }
+#status.st-none .st-connect .st-ci { display: none; }
+#status.st-none .st-connect b { display: flex; align-items: center; justify-content: center; min-height: 52px; margin-top: 16px; border-radius: var(--r-pill); background: var(--btn-1-bg); font-weight: 700; color: #fff; text-decoration: none; }
+#status.st-none .st-ct { flex: 1 1 100%; font-size: var(--t3); line-height: var(--t3-lh); color: var(--ink-1); }
+#status.st-none .st-tile { min-height: 0; padding: 16px var(--sp-block); }
+#status.st-none .st-tile .st-n, #status.st-none .st-go { display: none; }
+#status.st-none .st-med { margin: 0; order: 1; }
 .st-mt > span { display: block; }
 .st-mh { font-size: var(--t3); line-height: var(--t3-lh); font-weight: 500; color: var(--ink-1); }
 .st-ms { margin-top: 2px; font-size: var(--t4); line-height: var(--t4-lh); color: var(--ink-2); overflow-wrap: anywhere; white-space: pre-line; }

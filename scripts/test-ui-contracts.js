@@ -368,7 +368,7 @@ assert(app.includes('function localizeAuthTerms()') && /refreshLocalizedDynamicU
   'medicationReminder.speech',
   'medicationReminder.takenToast',
   'medicationManager.scheduleMultiple',
-  'medicationManager.emptySlot',
+  'medicationManager.addOpen',
   'medicationManager.removeSlot',
   'medicationManager.addedToast',
 ].forEach(key => assert(zhCatalog[key], `Medication surface catalog key missing for: ${key}`));
@@ -799,10 +799,11 @@ assert(
 );
 
 assert(/\.credit-rules\s*\{[^}]*font-size/s.test(css) || css.includes('.cr-row {'), 'Credit rule explanation must have dedicated readable styling');
-// 資料匯出說明（2026-07-30 改寫）：這段已經是 data-i18n="data.description" 的翻譯節點，
-// index.html 裡那句中文只是還沒換掉的底稿，跟 zh-TW.json 的正本已經對不起來（正本沒有「立即」兩字）。
+// 資料匯出說明（2026-12-20 改寫）：Edward 要這一頁的字變少、變白話，「JSON」「登入後」這種說法拿掉；
+// 守的重點不變：一定要說得出「可以帶走一份」和「可以刪掉」，刪除那顆旁邊一定要寫「找不回來」。
 assert(/data-i18n="data\.description"/.test(html), '資料匯出說明必須由文案表餵，才會跟著 App 語言換');
-assertCatalogSays('data.description', { 'zh-TW': [/JSON/, /登入/], en: [/JSON/, /sign(ing)? in/i] }, '資料匯出說明必須講清楚登入後可建立自己的 JSON 資料副本');
+assertCatalogSays('data.description', { 'zh-TW': [/帶走/, /刪/], en: [/take/i, /delete/i] }, '資料說明必須講清楚可以帶走一份、也可以刪掉');
+assertCatalogSays('data.deleteHint', { 'zh-TW': [/找不回來/], en: [/can.t be undone/i] }, '刪除帳號旁邊必須先講清楚刪掉就找不回來');
 assert(app.includes('result.exportPackage') && app.includes('navigator.canShare') && app.includes('a.download = filename'), 'Data export must share or download the generated JSON package');
 
 assert(html.includes('src/medication.js'), 'App shell must load the shared medication occurrence service');

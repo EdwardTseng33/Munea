@@ -309,15 +309,14 @@
         "medicationManager.subtitle",
         "medicationManager.addMedicine",
         "medicationManager.photo",
-        "medicationManager.photoHint",
         "medicationManager.scheduleMultiple",
         "medicationManager.duration",
         "medicationManager.add",
         "medicationManager.disclaimer",
         "medicationManager.close",
-        "medicationManager.emptySlot",
-        "medicationManager.medicineCountOne",
-        "medicationManager.medicineCountOther",
+        "medicationManager.addOpen",
+        "medicationManager.listTitle",
+        "medicationManager.remove",
         "medicationManager.reminderTime",
         "medicationManager.removeSlot",
         "medicationManager.removedToast",
@@ -436,7 +435,7 @@
     },
     {
       "containerId": "dataModal",
-      "keys": ["data.title", "data.description", "data.policyHint"]
+      "keys": ["data.title", "data.description", "data.deleteHint"]
     },
     {
       "containerId": "fontModal",
