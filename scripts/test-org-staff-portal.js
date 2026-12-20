@@ -399,10 +399,10 @@ const pathsOf = calls => calls.map(c => c.path);
     assert.match(rule('.screen-badge'), /position:\s*fixed/);
   });
 
-  await check('薄門碼跟 App 同一把；品牌色照規範', () => {
-    const appKey = /const MUNEA_APP_KEY = '([^']+)'/.exec(APP_JS);
-    assert.ok(appKey, 'app.js 找不到 MUNEA_APP_KEY');
-    assert.ok(ORG_JS.includes("'" + appKey[1] + "'"), 'org.js 的薄門碼跟 App 不一樣');
+  await check('沒有寫死的薄門碼；品牌色照規範', () => {
+    // 2026-12-17（資安檢測 L3）：App 與機構專區都不再寫死薄門碼，雲端大門改認登入憑證。
+    assert.doesNotMatch(APP_JS, /const MUNEA_APP_KEY = /, 'app.js 不該再有寫死的 MUNEA_APP_KEY');
+    assert.doesNotMatch(ORG_JS, /mnk_[A-Za-z0-9]/, 'org.js 不該再有寫死的薄門碼');
     for (const token of ['#3AA8A0', '#37A099', '#F4A261']) assert.ok(ORG_CSS.includes(token), 'org.css 少了品牌色 ' + token);
     assert.doesNotMatch(ORG_CSS, /background[^;{}]*#236C66/i, '深綠 #236C66 只能當文字強調，不能當底色');
     assert.doesNotMatch(ORG_CSS, /border-left\s*:\s*[3-9]px/i, '不用左側直條裝飾線');
@@ -542,14 +542,14 @@ const pathsOf = calls => calls.map(c => c.path);
     assert.ok(!pathsOf(w.calls).includes('/org/alerts') && !pathsOf(w.calls).includes('/org/audit'));
   });
 
-  await check('機構管理者：五個分頁、每次請求都帶登入證與薄門碼', async () => {
+  await check('機構管理者：五個分頁、每次請求都帶登入證（不再帶寫死的薄門碼）', async () => {
     const w = await boot('https://admin.munea.net/org.html', { respond: backend('org_admin') });
     assert.deepEqual(tabLabels(w.doc), ['總覽', '長輩', '提醒', '紀錄', '月報']);
     assert.ok(w.calls.length >= 2);
     for (const c of w.calls) {
       assert.equal(c.init.method, 'POST');
       assert.equal(c.init.headers.Authorization, 'Bearer test-token');
-      assert.ok(String(c.init.headers['X-Munea-Key'] || '').startsWith('mnk_'));
+      assert.ok(!('X-Munea-Key' in c.init.headers), '沒有部署端給的薄門碼時，不該帶這個標頭');
       assert.equal(c.init.headers['Content-Type'], 'application/json');
     }
     assert.ok(byClass(w.doc.body, 'tab-badge').some(b => !b.hidden && text(b) === '1'), '提醒分頁要標還沒判定的筆數');
@@ -773,7 +773,8 @@ const pathsOf = calls => calls.map(c => c.path);
 
   await check('沒登入：顯示登入頁；按下去用 Google 登入、回跳網址是這一頁（不帶網址參數）', async () => {
     const w = await boot('https://admin.munea.net/org.html?from=mail#alerts', { respond: backend('org_admin'), token: null });
-    assert.deepEqual(w.doc.scripts, ['src/auth-config.js', 'src/auth.js']);
+    // 2026-12-02：登入套件放本站（src/vendor/…），排在 auth.js 前面載入，不從外部網站抓
+    assert.deepEqual(w.doc.scripts, ['src/auth-config.js', 'src/vendor/supabase-js-2.120.1/supabase.js', 'src/auth.js']);
     assert.ok(text(w.doc.body).includes('只有機構邀請過的帳號才能進來'));
     assert.equal(byClass(w.doc.body, 'demo-badge').length, 0, '正常模式的登入頁不能出現「示範資料」');
     assert.deepEqual(pathsOf(w.calls), [], '沒登入就打了接口');

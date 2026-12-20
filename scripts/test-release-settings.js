@@ -74,8 +74,9 @@ expect(
   'subscription prices are not sourced from localized StoreKit displayPrice'
 );
 expect(index.includes('data-p="100"') && index.includes('data-p="300"') && index.includes('data-p="600"') && index.includes('data-p="1000"'), 'current point packs are missing from the app');
-expect(admin.includes('每月贈 100 點') && admin.includes('每月贈 200 點'), 'admin still shows retired subscription grants');
-expect(!admin.includes('每月贈 150 點') && !admin.includes('每月贈 300 點') && !admin.includes('每月贈 400 點'), 'admin contains retired subscription grants');
+// 2026-12-02：後台 #764 起一律講「分鐘」（1 點＝1 分鐘），這條跟著改；數量沒變。
+expect(admin.includes('每月 100 分鐘') && admin.includes('每月 200 分鐘'), 'admin still shows retired subscription grants');
+expect(!/每月(贈)? ?(150|300|400) ?(點|分鐘)/.test(admin), 'admin contains retired subscription grants');
 expect(!fs.existsSync('web/landing.html') && !fs.existsSync('web/demo.html') && !fs.existsSync('web/demo-live.html'), 'legacy landing/demo prototypes must stay deleted (public site lives in app-site/, old faces must not ship in the App bundle)');
 
 const expectedPointProducts = {
@@ -205,7 +206,9 @@ expect(iosExport.includes('$ROOT/web/src/auth.js') && iosExport.includes('$ROOT/
 expect(iosExport.includes('fespbkdwafueyonppzwq') && iosExport.includes('uhmpmystjjdqqxlpsthc'), 'IPA export does not enforce the Tokyo Supabase auth configuration');
 expect(iosExport.includes('BRAIN_URL_DEFAULT') && iosExport.includes('LIVE_VOICE_URL_DEFAULT') && iosExport.includes('CALL_CONTROL_URL_DEFAULT'), 'IPA export does not verify the production Brain/Voice/Call-control default endpoints');
 expect(iosExport.includes('munea-brain-staging') && iosExport.includes('munea-voice-staging'), 'IPA export does not reject staging Brain/Voice endpoints from shipping in the App Store package');
-for (const nonAppAsset of ['admin.html', 'flashhead-live-test.html', 'src/admin.js', 'src/admin.css', 'org.html', 'src/org.js', 'src/org.css', 'flashhead']) {
+for (const nonAppAsset of ['admin.html', 'flashhead-live-test.html', 'src/admin.js', 'src/admin.css', 'org.html', 'src/org.js', 'src/org.css', 'flashhead',
+  // 2026-12-02 資安檢測 F2：測試頁、機構頁、後台翻譯檔也不進安裝包
+  'selftest.html', 'live-voice-test.html', 'demo-face-local.html', 'org-portal.html', 'src/admin-i18n.js', 'src/i18n/admin-en.json', 'src/i18n/admin-ja.json', 'src/i18n/admin-es.json', 'demo-assets']) {
   // 刪除的那一圈與確認刪乾淨的那一圈都要列到（只列一圈＝刪了不驗、或驗了沒刪）
   expect(iosArchive.split(`"${nonAppAsset}"`).length - 1 >= 2, `iOS archive does not prune and re-check non-App asset: ${nonAppAsset}`);
   expect(iosExport.includes(`"${nonAppAsset}"`), `IPA export does not reject non-App asset: ${nonAppAsset}`);
@@ -218,6 +221,11 @@ expect(/rm -rf "\$ROOT\/ios\/App\/App\/public\/\$relative_path"/.test(iosArchive
 const androidIgnore = (androidAppGradle.match(/ignoreAssetsPattern\s*=\s*'([^']*)'/) || [])[1] || '';
 expect(androidIgnore.split(':').includes('<dir>flashhead'), 'Android build does not exclude web/flashhead/ legacy real-person assets from the APK');
 expect(androidIgnore.split(':').includes('flashhead-live-test.html'), 'Android build does not exclude the FlashHead test page from the APK');
+for (const name of ['admin.html', 'admin.js', 'admin.css', 'admin-*', 'org.html', 'org.js', 'org.css', 'org-portal.html', 'selftest.html', 'live-voice-test.html', 'demo-face-local.html', '<dir>demo-assets']) {
+  expect(androidIgnore.split(':').includes(name), `Android build does not exclude non-App file from the APK: ${name}`);
+}
+expect(androidBuildWorkflow.includes('selftest\\.html') && androidBuildWorkflow.includes('src/(admin|org)[.-]'),
+  'Android CI does not verify the APK listing excludes admin / test pages');
 expect(androidBuildWorkflow.includes('Check APK excludes legacy real-person face assets')
   && androidBuildWorkflow.includes('assets/public/(flashhead/|flashhead-live-test\\.html)'),
   'Android CI does not verify the APK listing excludes flashhead assets');

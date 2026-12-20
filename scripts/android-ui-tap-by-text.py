@@ -45,6 +45,13 @@ def parse_bounds(bounds):
     return (x1 + x2) // 2, (y1 + y2) // 2
 
 
+def has_area(bounds):
+    # 捲到畫面外的網頁元素也會出現在清單裡，但範圍是 [0,0][0,0]——點下去等於點到左上角，不能算找到
+    # （2026-12-20 PR #850：同意鍵在畫面外，這裡回報「已點下去 (0,0)」，後面才莫名其妙找不到通話鈕）。
+    nums = [int(n) for n in bounds.replace('][', ',').strip('[]').split(',')]
+    return nums[2] > nums[0] and nums[3] > nums[1]
+
+
 def collect_nodes(xml_text):
     root = ET.fromstring(xml_text)
     nodes = []
@@ -55,9 +62,18 @@ def collect_nodes(xml_text):
         nodes.append({
             'text': node.get('text', '') or '',
             'desc': node.get('content-desc', '') or '',
+            'id': node.get('resource-id', '') or '',
             'bounds': bounds,
         })
     return nodes
+
+
+def boot_splash_covers(nodes):
+    # 開場標誌畫面（web/index.html 的 #bootSplash）還蓋著整個畫面時，底下的分頁列、按鈕在清單裡
+    # 一樣撈得到、範圍也是對的，但點下去按到的是標誌——什麼都不會發生
+    # （2026-12-20 PR #855：同意後重新載入，「聊聊」點在標誌上，後面白等 30 秒找不到通話鈕）。
+    # 收掉之後它是 display:none、不會出現在清單裡；一直不收掉就會等到逾時、照樣判失敗。
+    return any(n['id'].split('/')[-1] == 'bootSplash' and has_area(n['bounds']) for n in nodes)
 
 
 def find_target(nodes, queries):
@@ -174,7 +190,17 @@ def main():
         if dismiss_anr_dialog(nodes):
             time.sleep(1.0)
             continue
-        target, match_kind = find_target(nodes, queries)
+        covered = boot_splash_covers(nodes)
+        if covered:
+            print(f'[WAIT] 第 {attempt} 次：開場標誌畫面還蓋著，等它收掉再找「{queries}」')
+            if time.monotonic() >= deadline:
+                break
+            time.sleep(min(args.poll_interval, 0.5))
+            continue
+        target, match_kind = find_target([n for n in nodes if has_area(n['bounds'])], queries)
+        if target is None and find_target(nodes, queries)[0] is not None:
+            print(f'[WAIT] 第 {attempt} 次：候選「{queries}」在畫面外，往上滑一段再找')
+            adb('shell', 'input', 'swipe', '540', '1500', '540', '900', '300')
         if target is not None:
             x, y = parse_bounds(target['bounds'])
             print(f'[OK] 第 {attempt} 次撈畫面找到候選「{queries}」中的「{match_kind}」bounds={target["bounds"]} 中心=({x},{y})')
@@ -187,6 +213,8 @@ def main():
 
     visible_texts = sorted({n['text'] for n in nodes if n['text']})
     print(f'[FAIL] 等了約 {args.timeout:.0f} 秒（共撈 {attempt} 次畫面）還是找不到候選文字 {queries} 裡的任何一個可點擊元素。', file=sys.stderr)
+    if boot_splash_covers(nodes):
+        print('[FAIL] 開場標誌畫面一直沒有收掉——這是 App 卡在開場，不是按鈕不見。', file=sys.stderr)
     print('最後一次畫面上看得到的文字：', file=sys.stderr)
     for t in visible_texts:
         print(f'  - {t}', file=sys.stderr)

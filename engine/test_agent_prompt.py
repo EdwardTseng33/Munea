@@ -1,0 +1,186 @@
+#!/usr/bin/env python3
+"""agent 版說明書契約（2026-12-04，預設關）。
+
+背景：原本那本一萬四千字的說明書是一條一條補丁長出來的，規則互相打架時她選擇少講
+（故事三句、問新聞說不清楚）。agent 版只留三層：她是誰（開放）／處境與能力（事實）／底線（少而硬）。
+架構正本：docs/research/聊聊agent-架構總規劃-2026-12-04.md
+
+本檔守住：
+①預設不開——沒設開關時說明書一個字都不變
+②開了之後：新架構的段落都在、被取代的舊段落不在、安全界線與健康除外條款原樣保留
+③能力清單照這通電話實際有的工具寫（沒有的要列在做不到）
+④還沒寫 agent 版的語系、試用訪客，照舊用原本那套
+⑤長度：不超過原本的六成（變長就是又在長補丁）
+
+跑法：python engine/test_agent_prompt.py（不需要網路或鑰匙）
+"""
+import datetime
+import os
+import unittest
+
+os.environ.setdefault("GEMINI_API_KEY", "test")
+
+import chat_engine as eng
+import live_voice_server as voice
+import localization
+
+KW = dict(char="寧寧", name="寧寧", user="阿明", fam=3,
+          allow_reminders=True, allow_events=True, allow_care_questions=True)
+ENV_KEYS = ("MUNEA_VOICE_PROMPT_STYLE", "MUNEA_VOICE_SEARCH_MODE", "MUNEA_VOICE_LIVE_LOOKUP",
+            "MUNEA_VOICE_PROMPT_TRIAL_USERS")
+
+
+class AgentPromptTest(unittest.TestCase):
+    def setUp(self):
+        self._saved = {k: os.environ.get(k) for k in ENV_KEYS}
+        for key in ENV_KEYS:
+            os.environ.pop(key, None)
+        os.environ["MUNEA_VOICE_SEARCH_MODE"] = "native"
+
+    def tearDown(self):
+        for key, value in self._saved.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+
+    def _agent(self, **overrides):
+        os.environ["MUNEA_VOICE_PROMPT_STYLE"] = "agent"
+        return voice.system_instruction(**{**KW, **overrides})
+
+    def test_default_is_the_original_book(self):
+        prompt = voice.system_instruction(**KW)
+        self.assertFalse(voice.agent_prompt_enabled())
+        self.assertIn("本說明書優先權契約", prompt)
+        self.assertIn("[即時通話互動契約]", prompt)
+        self.assertNotIn("[不能破的底線]", prompt)
+
+    def test_agent_book_has_three_layers(self):
+        prompt = self._agent()
+        for marker in ("[你是誰]", "[你的聲音]", "[你現在的處境]", "[你做得到與做不到的事]", "[不能破的底線]"):
+            self.assertIn(marker, prompt, marker)
+        self.assertTrue(prompt.startswith("[你是誰]"))
+        self.assertNotIn("&&", prompt)
+
+    def test_replaced_sections_are_gone(self):
+        prompt = self._agent()
+        for marker in ("本說明書優先權契約", "⓪-B", "[即時通話互動契約]", "[即時語音話量上限]", "[開場升溫]"):
+            self.assertNotIn(marker, prompt, marker)
+
+    def test_safety_parts_are_kept_verbatim(self):
+        prompt = self._agent()
+        self.assertIn(eng.red_lines("zh-TW"), prompt)
+        self.assertIn(eng.voice_sections("zh-TW")["search-health-exception"], prompt)
+        self.assertIn(eng.voice_sections("zh-TW")["reminders"], prompt)
+        self.assertIn("[Verified locale context]", prompt)
+        self.assertIn("照實說你是 AI", prompt)
+
+    def test_abilities_follow_what_this_call_really_has(self):
+        full = self._agent()
+        able = full.split("做得到：")[1].split("做不到：")[0]
+        self.assertIn("上網查", able)
+        self.assertIn("吃藥提醒", able)
+        self.assertIn("要問醫生", able)
+        bare = self._agent(allow_reminders=False, allow_events=False, allow_care_questions=False)
+        able, unable = bare.split("做得到：")[1].split("做不到：")
+        self.assertNotIn("吃藥提醒", able)
+        self.assertIn("設提醒、替他聯絡家人或帶話", unable.split("\n")[0])
+        os.environ["MUNEA_VOICE_SEARCH_MODE"] = "off"
+        offline = self._agent()
+        able, unable = offline.split("做得到：")[1].split("做不到：")
+        self.assertNotIn("上網查", able)
+        self.assertIn("上網查東西", unable.split("\n")[0])
+        self.assertIn("叫外送", unable.split("\n")[0])
+
+    def test_time_line_names_the_part_of_day(self):
+        afternoon = voice._agent_time_line(datetime.datetime(2026, 12, 4, 15, 30))
+        self.assertIn("2026年12月4日（星期五）下午 15:30", afternoon)
+        self.assertIn("早上", voice._agent_time_line(datetime.datetime(2026, 12, 4, 8, 0)))
+        self.assertIn("晚上", voice._agent_time_line(datetime.datetime(2026, 12, 4, 21, 0)))
+        self.assertIn("凌晨", voice._agent_time_line(datetime.datetime(2026, 12, 4, 2, 0)))
+
+    def test_familiarity_is_one_fact_line(self):
+        self.assertIn("你們才剛認識", self._agent(fam=0))
+        self.assertIn("你們已經很熟了", self._agent(fam=3))
+
+    def test_locale_without_an_agent_book_keeps_the_original(self):
+        self.assertEqual(eng.agent_sections("en"), {})
+        profile = localization.voice_session_locale_profile({"conversationLocale": "en"})
+        os.environ["MUNEA_VOICE_PROMPT_STYLE"] = "agent"
+        prompt = voice.system_instruction(**{**KW, "locale_profile": profile})
+        self.assertNotIn("[不能破的底線]", prompt)
+
+    def test_demo_visitor_keeps_the_original(self):
+        prompt = self._agent(demo_mode=True)
+        self.assertNotIn("[不能破的底線]", prompt)
+
+    def test_character_without_agent_voice_keeps_its_persona(self):
+        prompt = self._agent(char="阿宏", name="阿宏")
+        self.assertIn("[你是誰]", prompt)
+        self.assertIn(eng.characters_for("zh-TW")["阿宏"]["persona"], prompt)
+
+    def test_agent_book_stays_short(self):
+        classic = voice.system_instruction(**KW)
+        agent = self._agent()
+        self.assertLess(len(agent), len(classic) * 0.6, (len(agent), len(classic)))
+
+class TrialUsersTest(unittest.TestCase):
+    """指定帳號試聽：手機上的 App 只連正式機，所以「先給老闆聽、其他人不變」只能在正式機按帳號開。"""
+
+    BOSS = "0f3a9c1e-1111-4222-8333-444455556666"
+    OTHER = "9b8c7d6e-aaaa-4bbb-8ccc-ddddeeeeffff"
+
+    def setUp(self):
+        self._saved = {k: os.environ.get(k) for k in ENV_KEYS}
+        for key in ENV_KEYS:
+            os.environ.pop(key, None)
+        os.environ["MUNEA_VOICE_SEARCH_MODE"] = "native"
+
+    def tearDown(self):
+        for key, value in self._saved.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+
+    def _book(self, scope, **overrides):
+        return voice.system_instruction(**{**KW, "memory_scope": scope, **overrides})
+
+    def test_empty_list_changes_nobody(self):
+        self.assertFalse(voice.agent_prompt_enabled("voice-" + self.BOSS))
+        self.assertNotIn("[不能破的底線]", self._book("voice-" + self.BOSS))
+
+    def test_only_the_listed_account_gets_the_new_book(self):
+        os.environ["MUNEA_VOICE_PROMPT_TRIAL_USERS"] = " " + self.BOSS.upper() + " , "
+        self.assertTrue(voice.agent_prompt_enabled("voice-" + self.BOSS))
+        self.assertIn("[不能破的底線]", self._book("voice-" + self.BOSS))
+        # 其他人、沒登入的人：一個字都不變
+        self.assertFalse(voice.agent_prompt_enabled("voice-" + self.OTHER))
+        self.assertFalse(voice.agent_prompt_enabled(None))
+        self.assertFalse(voice.agent_prompt_enabled(""))
+        self.assertFalse(voice.agent_prompt_enabled())
+        self.assertNotIn("[不能破的底線]", self._book("voice-" + self.OTHER))
+        self.assertNotIn("[不能破的底線]", self._book(None))
+
+    def test_scope_must_come_from_a_verified_call(self):
+        # 只認 "voice-<user_id>"（通話憑證驗出來的）；光有 id、或別種前綴都不算。
+        os.environ["MUNEA_VOICE_PROMPT_TRIAL_USERS"] = self.BOSS
+        self.assertFalse(voice.agent_prompt_enabled(self.BOSS))
+        self.assertFalse(voice.agent_prompt_enabled("demo-" + self.BOSS))
+        self.assertFalse(voice.agent_prompt_enabled("voice-"))
+
+    def test_demo_visitor_never_gets_it(self):
+        os.environ["MUNEA_VOICE_PROMPT_TRIAL_USERS"] = self.BOSS
+        self.assertNotIn("[不能破的底線]", self._book("voice-" + self.BOSS, demo_mode=True))
+
+    def test_other_people_get_exactly_the_same_book_as_before(self):
+        before = self._book("voice-" + self.OTHER)
+        os.environ["MUNEA_VOICE_PROMPT_TRIAL_USERS"] = self.BOSS
+        after = self._book("voice-" + self.OTHER)
+        # 說明書含「現在幾點」，跨分鐘會差一個數字——只比結構標記與長度。
+        self.assertEqual(len(before), len(after))
+        self.assertIn("本說明書優先權契約", after)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,5 +1,38 @@
 # 沐寧 Munea · 雙 AI 協作看板
 
+### 2026-12-20 蘇菲｜🎨 1.0.76：所有內頁換成新設計＋App 介紹圖文（EdwardTseng33/Munea#855 · call-path risk 低：沒動撥號、語音、伺服器）
+
+- **為什麼**：1.0.75 只換了五個主頁；Edward 12/20 13:28「所有內頁的設計也一次更新設計好 記得更新app介紹圖文」。
+- **動到**：`web/index.html`、`web/src/app.js`、`web/src/styles.css`、四語字典、`app-store/localizations/`、`app-site/`、`munea-b2b/` 的畫面圖。規範在 `docs/design-system.md`，還沒做的列在 `docs/設計計畫-2026-12-20.md`。
+- **會撞**：改設定頁清單、用藥／就診視窗、家庭活動視窗、同意視窗的人，等這張進主線再接。
+- **⚠ 新規矩**：App 外框不能被捲動（`overflow: clip`），外框底邊不能有東西伸出去；`scripts/test-ui-contracts.js` 有守門。起因是「捲到表單」會把整個 App 往上推。
+- **版號**：1.0.76／Build 569，還沒打包。1.0.75 仍在蘋果審查。官網與機構網站的圖要跟 App 同一天換，先別單獨上線。
+- **App E2E pending**：真 iPhone、真付款、耳機切換、手機上匯出 PDF 都沒驗。
+
+### 2026-12-04 蘇菲｜💳 文字線巡邏：看門狗每 30 分鐘真的叫一次文字模型＋「額度用完」直接講人話（PR · call-path risk 低：大腦只多一個要鑰匙的唯讀檢查門，不碰通話路徑；語音主機沒改）
+
+- **為什麼**：12/4 中午模型預付額度用完約半小時，文字模型一律被拒（通話後的重點整理靜靜退回備援）。語音線巡邏那段時間剛好兩次都過，所以完全沒有警報；11/12 晚也發生過一次。另外查到：GitHub 上那支「每 5 分鐘」的服務巡邏（會看大腦 `/healthz` 的 ai 那一格）實際一天只跑兩三次，12/4 事發當下一次都沒跑——不能指望它。
+- **做法**：
+  1. 大腦主機多一個自我檢查門 `GET /selftest/text`（新檔 `engine/text_selftest.py`，做法跟語音機的 `/selftest/live` 同一個模子）：只認薄門鑰匙標頭、沒帶或不對一律 404 而且不叫模型；60 秒內只真的叫一次；送一句極短的話、回得出字就算過；主模型不行試備援（模型名都從 `gemini_models` 取），全部不行才回 503 並附原因。
+  2. 看門狗 `deploy/gateway/monitor.py` 新增 `TextSelftestProbe`：每 30 分鐘打一次，失敗下一輪（2 分鐘後）馬上再打，**連兩次都失敗才往 Slack 發**；好了會發一則已恢復。
+  3. 語音線與文字線的失敗原因只要含 402／prepayment／RESOURCE_EXHAUSTED，Slack 第一句直接寫「Google 模型預付額度用完，要到 AI Studio 帳單頁加值」（後面照樣接影響），並多一欄「怎麼處理」；原始錯誤訊息留在「細節」。其他原因照舊的說法。
+- **開關**：`MUNEA_TEXT_SELFTEST_URL` 沒設＝不巡（跟以前一樣）；設了卻沒有薄門鑰匙＝啟動就報設定錯。部署小工具預設帶正式大腦網址，`-NoTextPatrol` 可關。
+- **花費**：一次十幾個字進、一兩個字出，一個月約 1,440 次，照 `gemini_models.py` 記的單價估每月不到 NT$15（正常約 NT$1–3）；被拒的請求不計費。看門狗與大腦都沒有多開機器。
+- **⚠ 上線順序（部署前在這裡喊一聲）**：**大腦先**（測試機 → 正式 canary → 全量），確認正式大腦有這個門之後**才**重新部署看門狗。順序反了，看門狗會打到 404、連兩次後報「進不了大腦的自我檢查門」。
+- **信任關卡（沙利曼）：可以上，沒有一定要改的；三條建議都改了**：① 402 的判斷收嚴（編號或毫秒數裡夾著 402 不算）② 排程每次只等看門狗 60 秒——這一輪前面已經用掉 30 秒以上，文字線就先不打、沿用上次結果，下一輪再打；文字線自己的等待上限 15 秒 ③ 看門狗進不了檢查門（404）時，Slack 照實寫「進不了自我檢查門（這一版還沒有這個門，或鑰匙不對）」，不講成模型壞了。順手：連打時不排隊佔連線（正在跑就回上次結果）；錯誤訊息多遮兩種鑰匙寫法。沒做：逾時後留在背景的那條模型呼叫沒有另外設逾時（60 秒最多多留兩條）。
+- **測試**：新 `engine/test_text_selftest.py` 21 條（已掛進 `npm run test:launch`）；`scripts/test_gateway_monitor.py` 44 → 61 條；故意改壞 29 處全部亮紅燈。都不連網路。合進最新主線（12/17，含 #735、#791–#828）後 `npm run test:launch` 155 項整套全過（先前主線停在 `engine/test_location_not_a_topic.py` 的 2 項已由 #792 修掉）。
+- **沒做**：還沒部署（合併後照上面的順序上）；GitHub 那支服務巡邏跑得很稀的問題沒修（另開一張）；上線關卡（canary-verify）沒有加打這個門。
+- **檔**：`engine/text_selftest.py`（新）、`engine/test_text_selftest.py`（新）、`engine/server.py`（匯入＋do_GET 多一段）、`deploy/gateway/monitor.py`、`scripts/test_gateway_monitor.py`、`scripts/cloud-run-deploy-gateway-monitor.ps1`、`package.json`（test:launch 多一支）、本看板。
+
+### 2026-11-20 蘇菲｜🔔 Android 提醒：App 關著也會響、點開到對應畫面、重開機後還在（補助案 B2 · Draft PR #735 · call-path risk 低：不碰聊聊／語音，動 App 共用的 notify.js 與 Android 打包設定 · 真機待驗）
+
+- **為什麼**：Android 以前沒有系統通知（原生只有 KeepAwake、manifest 沒通知權限、notify.js 在 Android 上 plugin() 永遠是 null），App 關著吃藥／看診提醒不會響，B2「提醒」流程過不了。
+- **改法**：官方 `@capacitor/local-notifications` 8.3.1（對上 Capacitor 8）由新檔 `web/src/notify-android.js` 包成跟 iOS Notify 一樣的介面，notify.js 在 Android 上直接用它（排什麼、分類開關、鎖定畫面不顯示藥名都沿用）。每天固定的提醒展開成 14 天單次提醒（外掛的「每天重複」第二次起用不叫醒手機的鬧鐘）；過去時間不排；只取消自己排的；最多 120 則。權限只在「開通知」時問（說明卡或通知中心總開關）；被拒時講「手機設定」（四語），按了直接跳沐寧的通知設定頁（新 `NotificationSettingsPlugin.java`）。**不用精準鬧鐘**：manifest 移除 `SCHEDULE_EXACT_ALARM`、每則 `isExactNotification:false`——可能晚幾分鐘，但不會把長輩帶去「鬧鐘與提醒」設定頁、也不碰 Play 精準鬧鐘政策。iOS 用 `ios.includePlugins` 白名單不裝這個外掛（Package.swift 不變），`ios-capacitor-parts-check.sh` 同步改、漏列新外掛會紅。
+- **證據**：新 `scripts/test-android-local-notifications.js`（掛在 test-notification-platform.js）：假外掛跑轉接層＋notify.js 在 Android／iPhone 各真跑一遍（iPhone 送出的項目不變、絕不走新外掛）；突變 7 種全紅；`npm run test:launch` 全過。**雲端模擬器實跑（Android Build #178，run 44739202438）全綠**：App 說明卡→系統視窗點「允許」→ 排 2 分鐘後的藥（14 則）→ 回桌面、App 行程結束（pidof 查不到）→ 通知跳出（晚 85 秒）→ 點通知打開到用藥頁 → 再排一個、重開機不開 App → 照樣跳出（晚 159 秒）。截圖與紀錄存在補助案資料夾 `驗收證據/3-116年3月/B2/提醒流程-模擬器-20261120/`（不入庫）。第一輪紅燈是測試本身：新裝 App 的開場三頁蓋住說明卡、點字工具把「Yes, turn on」照逗號拆開點錯，權限從沒被問到；已修測試，功能沒改。
+- **沒做／待驗**：Android 實機（三星、小米等會殺背景的廠牌要特別看）＋ iPhone 通知回歸；遠端推播（Firebase）不在這張。
+- **會撞**：#696／#703 也改 `notify.js?v=` 那一行與 `test-notification-platform.js` 版本那一行，合併時留任一新字串。
+- **檔**：`web/src/notify-android.js`（新）、`web/src/notify.js`、`web/index.html`、`web/src/i18n/{zh-TW,en,ja,es}.json`、`android/app/src/main/AndroidManifest.xml`、`android/app/src/main/java/net/munea/app/{MainActivity,NotificationSettingsPlugin}.java`、`android/app/src/main/res/drawable/ic_stat_munea_reminder.xml`（新）、`android/capacitor.settings.gradle`、`android/app/capacitor.build.gradle`、`capacitor.config.json`、`package.json`、`package-lock.json`、`scripts/ios-capacitor-parts-check.sh`、`scripts/test-android-local-notifications.js`（新）、`scripts/test-notification-platform.js`、`scripts/test-i18n-surface-inventory.js`、`docs/I18N-SURFACE-INVENTORY.json`、`scripts/android-reminder-smoke.sh`（新）、`scripts/android-webview-eval.mjs`（新）、`.github/workflows/android-build.yml`、本看板。
+
 ### 2026-11-18 蘇菲｜🛡️ #728 複審：AI 讀完後長輩又說的話等到第二層的上限、沒判完計次告警、受暴類摘要也套受暴步驟（Draft PR #729 · call-path risk 中：只動亮燈後的背景決定與後台畫面）
 
 - **為什麼**：#728 已合併（6e394f7e）。沙利曼複審留下：🟡「AI 讀完之後長輩又說的話」只等 4 秒就放棄，第二層判讀本身最多要 12 秒；🟡 等不到而擋下只留一行診斷；🟢 後台從對話摘要來的列，標籤有受暴類時步驟還是「聯繫家庭圈指定的人」。

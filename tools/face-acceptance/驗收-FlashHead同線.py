@@ -39,7 +39,7 @@ OUT = ARGS.out or os.path.join(os.path.dirname(os.path.abspath(__file__)), "same
 os.makedirs(OUT, exist_ok=True)
 ICE = [RTCIceServer(urls="stun:stun.l.google.com:19302"),
        RTCIceServer(urls=["turn:34.81.102.52:3478?transport=udp", "turn:34.81.102.52:3478?transport=tcp"],
-                    username="muneaturn", credential="munea-turn-a7k2q")]
+                    username=os.environ.get("MUNEA_TURN_USER", ""), credential=os.environ.get("MUNEA_TURN_CREDENTIAL", ""))]  # 帳密不進程式庫：跑之前設環境變數（2026-12-02 資安檢測 F1）
 T0 = None
 vframes = []   # (t, ndarray)
 aframes = []   # (t, np.int16 array)

@@ -30,9 +30,8 @@
     settingsSave: '/org/settings/save',
   });
   const REPORT_PATH = '/enterprise/portal/report';
-  // 公開薄門碼：跟 App 同一把（web/src/app.js 的 MUNEA_APP_KEY），擋陌生流量用，不是登入憑證。
-  // 部署端可以在載入本檔前設 window.MUNEA_ORG_APP_KEY 換掉。
-  const PUBLIC_APP_KEY = 'mnk_03d3a1545a3c5215b924c162c54e83f2ecd059e5'; // gitleaks:allow
+  // 2026-12-17（資安檢測 L3）：寫死的薄門通行碼已從這個檔拿掉。機構專區每個請求都帶登入憑證，
+  // 雲端大門認那個。部署端仍可在載入本檔前設 window.MUNEA_ORG_APP_KEY（沒設就是不帶）。
   const LOGO = 'icons/munea-logo.png';
   const REMARK_MAX = 200;
   const TIMEOUT_MS = 15000;
@@ -277,7 +276,7 @@
   }
 
   // ───────────────────────── 接口 ─────────────────────────
-  function appKey() { return String(W.MUNEA_ORG_APP_KEY || PUBLIC_APP_KEY); }
+  function appKey() { return String(W.MUNEA_ORG_APP_KEY || '').trim(); }
 
   async function call(path, body) {
     try {
@@ -299,7 +298,7 @@
         method: 'POST',
         cache: 'no-store',
         credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token, 'X-Munea-Key': appKey() },
+        headers: Object.assign({ 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, appKey() ? { 'X-Munea-Key': appKey() } : {}),
         body: JSON.stringify(body),
         signal: ctl ? ctl.signal : undefined,
       });
@@ -360,8 +359,9 @@
     cfg.authOptions = Object.assign({}, cfg.authOptions || {}, { storageKey: AUTH_STORAGE_KEY }, store ? { storage: store } : {});
   }
 
-  // Supabase 套件（auth-js 2.65）登出請求失敗時直接返回、不清本機——下一個人重新整理就用前一個人的身分進去。
+  // Supabase 套件舊版（auth-js 2.65）登出請求失敗時直接返回、不清本機——下一個人重新整理就用前一個人的身分進去。
   // 所以登出不管成不成功，這台電腦上的登入資料一律自己清掉。
+  // 2026-12-17 換到 2.120.1 後套件自己會先清本機再送請求；這段照留，當第二道保險。
   function forgetLocalLogin() {
     [sessionStore(), localStore()].forEach(function (store) {
       if (!store) return;
@@ -399,6 +399,7 @@
       if (!this.loaded) {
         await loadScript('src/auth-config.js');
         pinAuthConfig();
+        await loadScript('src/vendor/supabase-js-2.120.1/supabase.js');   // 登入套件放本站，不從外部網站載入（2026-12-02）
         await loadScript('src/auth.js');
         this.loaded = true;
       }

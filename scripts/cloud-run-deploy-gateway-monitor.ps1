@@ -20,6 +20,15 @@
   # -NoVoicePatrol to opt out.
   [string]$VoiceSelftestUrl = "https://munea-voice-491603544409.asia-east1.run.app",
   [switch]$NoVoicePatrol,
+  # 2026-12-04: text patrol. Every 30 minutes the monitor really calls the
+  # Gemini text model once through the brain service's own /selftest/text
+  # door (one very short prompt, next to free) and alerts after two failures
+  # in a row. Catches "prepaid credits depleted" on the text line, which the
+  # voice patrol can miss. Same MUNEA_APP_KEY binding. The brain revision
+  # serving traffic must already have the door, or the patrol reports it
+  # missing. Pass -NoTextPatrol to opt out.
+  [string]$TextSelftestUrl = "https://munea-brain-491603544409.asia-east1.run.app",
+  [switch]$NoTextPatrol,
   [int]$IntervalSeconds = 60,
   # 2026-11-17: scheduled mode is the default. Cloud Scheduler calls
   # POST /run-once every $TickMinutes minutes; the service bills per request
@@ -65,12 +74,16 @@ $notifyValue = if ($Notify) { "1" } else { "0" }
 if (-not $NoVoicePatrol -and $NoWorkerClockProbe) {
   throw "The voice patrol needs the MUNEA_APP_KEY binding; pass -NoVoicePatrol together with -NoWorkerClockProbe"
 }
+if (-not $NoTextPatrol -and $NoWorkerClockProbe) {
+  throw "The text patrol needs the MUNEA_APP_KEY binding; pass -NoTextPatrol together with -NoWorkerClockProbe"
+}
 $envVars = "MUNEA_GATEWAY_URL=$GatewayUrl,MUNEA_GATEWAY_MONITOR_INTERVAL_SECONDS=$IntervalSeconds,MUNEA_GATEWAY_MONITOR_NOTIFY=$notifyValue"
 $loopValue = if ($AlwaysOn) { "1" } else { "0" }
 $minInstances = if ($AlwaysOn) { "1" } else { "0" }
 $cpuFlag = if ($AlwaysOn) { "--no-cpu-throttling" } else { "--cpu-throttling" }
 $envVars += ",MUNEA_GATEWAY_MONITOR_LOOP=$loopValue"
 if (-not $NoVoicePatrol) { $envVars += ",MUNEA_VOICE_SELFTEST_URL=$VoiceSelftestUrl" }
+if (-not $NoTextPatrol) { $envVars += ",MUNEA_TEXT_SELFTEST_URL=$TextSelftestUrl" }
 $secretBindings = "MUNEA_GATEWAY_ADMIN_KEY=$($AdminKeySecret):latest"
 if ($Notify) {
   $secretBindings += ",MUNEA_SLACK_ALERT_WEBHOOK=$($SlackWebhookSecret):latest"
@@ -125,7 +138,8 @@ function Test-SchedulerJob([string]$Name) {
 
 $modeLabel = if ($AlwaysOn) { "always-on loop" } else { "scheduled every $TickMinutes min" }
 $patrolLabel = if ($NoVoicePatrol) { "off" } else { $VoiceSelftestUrl }
-Write-Host "Deploying $Service (notify=$notifyValue, mode=$modeLabel, voice patrol=$patrolLabel)" -ForegroundColor Cyan
+$textPatrolLabel = if ($NoTextPatrol) { "off" } else { $TextSelftestUrl }
+Write-Host "Deploying $Service (notify=$notifyValue, mode=$modeLabel, voice patrol=$patrolLabel, text patrol=$textPatrolLabel)" -ForegroundColor Cyan
 if ($DryRun) {
   Write-Host ("gcloud " + ($argsList -join " "))
   if (-not $AlwaysOn) {

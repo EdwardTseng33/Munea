@@ -14,8 +14,10 @@
  *   四個真網址＋hreflang 互指，四個語系才各自有搜尋價值。
  *
  * 用法：node site-src/build.mjs
+ *      node site-src/build.mjs --check   # 不寫檔，只比對：app-site 的成品跟原稿不一致就失敗
+ *        （2026-12-20：有人只改成品沒改原稿，發佈時被原稿蓋回舊文字）
  */
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { loadGuides, esc } from './guides.mjs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -76,9 +78,6 @@ const LOCALES = [
   { code: 'ja', dir: 'ja', htmlLang: 'ja', hreflang: 'ja', ogLocale: 'ja_JP', fonts: WITH_JP },
   { code: 'es', dir: 'es', htmlLang: 'es', hreflang: 'es', ogLocale: 'es_ES', fonts: LATIN_ONLY },
 ];
-
-/** 有自己語言 App 截圖的語系（其餘用中文原圖） */
-const SHOT_LOCALES = new Set(['en', 'ja']);
 
 const SITE = config.siteUrl.replace(/\/$/, '');
 // 主機設定是 trailingSlash:false —— /en/ 會被 301 轉到 /en。
@@ -225,6 +224,14 @@ const guideCard = (l, g, dict) =>
   `        <a class="g-card" href="${guideUrl(l, g.slug)}"><b>${esc(g.title)}</b><span>${esc(g.description)}</span>` +
   (dict ? `<small>${dict['guide.read'].replace('{n}', g.readingMinutes)}</small>` : '') + `</a>`;
 
+const CHECK = process.argv.includes('--check');
+const stale = [];
+const norm = (t) => t.replace(/\r\n/g, '\n');
+function emit(file, text) {
+  if (!CHECK) return writeFileSync(file, text, 'utf8');
+  if (!existsSync(file) || norm(readFileSync(file, 'utf8')) !== norm(text)) stale.push(file);
+}
+
 let built = 0;
 for (const l of LOCALES) {
   const dict = JSON.parse(readFileSync(join(SRC, 'i18n', `${l.code}.json`), 'utf8'));
@@ -234,9 +241,8 @@ for (const l of LOCALES) {
     ...ctaVars(dict),
     // 示範影片：中文用原檔名，英日西各播自己那支（同一位夥伴、講當地語言）
     'meta.demoSuffix': l.code === 'zh' ? '' : '-' + l.code,
-    // 功能區的 App 截圖：英日版用該語言的 App 畫面（app-status.en.jpg…，由 scripts/capture-site-app-screenshots.js 產生）。
-    // 西班牙文暫停更新（2026-11-20 Edward：只專注繁中／英／日），維持原本的中文截圖。
-    'meta.shotSuffix': SHOT_LOCALES.has(l.code) ? '.' + l.code : '',
+    // App 畫面截圖：中文用原檔名，英日各放自己語言的畫面；西文沒有自己的截圖、沿用中文那張
+    'meta.shotSuffix': ['en', 'ja'].includes(l.code) ? '-' + l.code : '',
     // 條款／隱私／客服：三語版本早就做好了（app-site/legal/{en,ja,es}/），
     // 但四個語系的頁尾一直都連到中文版。這裡讓每個語系連自己那一份。
     // 中文走 /privacy 這種乾淨網址（主機有轉址規則），其他語系直接指檔案。
@@ -280,7 +286,7 @@ for (const l of LOCALES) {
     }, `${l.code}/${page.id}`);
     const dir = join(l.dir ? join(OUT, l.dir) : OUT, page.slug);
     mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, 'index.html'), html, 'utf8');
+    emit(join(dir, 'index.html'), html, 'utf8');
     const shown = '/' + [l.dir, page.slug].filter(Boolean).join('/');
     console.log(`  ✓ ${shown}  ${(html.length / 1024).toFixed(0)}KB  (${l.htmlLang})`);
   }
@@ -337,7 +343,7 @@ for (const l of LOCALES) {
       }, `${l.code}/guide/${g.slug}`);
       const gdir = join(l.dir ? join(OUT, l.dir) : OUT, 'guide', g.slug);
       mkdirSync(gdir, { recursive: true });
-      writeFileSync(join(gdir, 'index.html'), html, 'utf8');
+      emit(join(gdir, 'index.html'), html, 'utf8');
     }
 
     const idx = render(readFileSync(join(SRC, 'guide-index.html'), 'utf8'), {
@@ -356,7 +362,7 @@ for (const l of LOCALES) {
     }, `${l.code}/guide`);
     const idir = join(l.dir ? join(OUT, l.dir) : OUT, 'guide');
     mkdirSync(idir, { recursive: true });
-    writeFileSync(join(idir, 'index.html'), idx, 'utf8');
+    emit(join(idir, 'index.html'), idx, 'utf8');
     console.log(`  ✓ /${[l.dir, 'guide'].filter(Boolean).join('/')}  ${GUIDES[l.code].length} 篇`);
   }
   built++;
@@ -397,7 +403,7 @@ ${[...extraPages, ...legalPages]
   .join('\n')}
 </urlset>
 `;
-writeFileSync(join(OUT, 'sitemap.xml'), sitemap, 'utf8');
+emit(join(OUT, 'sitemap.xml'), sitemap, 'utf8');
 
 console.log(`  ✓ sitemap.xml（${LOCALES.length} 語系＋指南 ${Object.values(GUIDES).reduce((n, g) => n + g.length, 0)} 篇）`);
 console.log(
@@ -434,4 +440,12 @@ for (const l of LOCALES) for (const page of PAGES) {
     console.error(`✗ 指南裡有 ${broken.length} 條站內連結指到不存在的頁面：\n  ` + broken.join('\n  '));
     process.exitCode = 1;
   }
+}
+
+if (CHECK) {
+  if (stale.length) {
+    console.error(`⛔ ${stale.length} 頁成品跟原稿不一致。要改官網請改 site-src/，再跑 npm run site:build：\n  ` + stale.join('\n  '));
+    process.exit(1);
+  }
+  console.log('✅ 官網成品跟原稿一致');
 }

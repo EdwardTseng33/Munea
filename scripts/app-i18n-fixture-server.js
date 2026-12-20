@@ -3,6 +3,7 @@
 const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
+const appCsp = require('./app-csp.js');
 
 const ROOT = path.resolve(__dirname, '..');
 const WEB_ROOT = path.join(ROOT, 'web');
@@ -111,6 +112,16 @@ function injectPreviewBootstrap(html, port, previewLocale) {
   return `${html.slice(0, index)}${bootstrap}${html.slice(index)}`;
 }
 
+// App 首頁帶著「只准跑有指紋的行內程式」的規則。上面那一步會多塞一段行內程式，
+// 所以供檔時照改過的頁面重算一次指紋；規則本身一條都不放寬，拍畫面時等於順便驗規則。
+function restampAppCsp(html) {
+  if (!appCsp.META_RE.test(html)) return html;
+  return html.replace(
+    appCsp.META_RE,
+    () => `<meta http-equiv="Content-Security-Policy" content="${appCsp.buildPolicy(html)}" />`,
+  );
+}
+
 function fixturePayload(pathname) {
   if (pathname === '/health') {
     return { ok: true, environment: 'local-i18n-fixture' };
@@ -203,11 +214,12 @@ function createFixtureServer({ port = DEFAULT_PORT } = {}) {
     let body = fs.readFileSync(target);
     if (extension === '.html') {
       const previewLocale = url.searchParams.get('lang');
-      const html = injectPreviewBootstrap(
+      let html = injectPreviewBootstrap(
         hideBootOverlays(stripExternalResources(body.toString('utf8'))),
         port,
         previewLocale,
       );
+      if (path.basename(target) === 'index.html') html = restampAppCsp(html);
       body = Buffer.from(html, 'utf8');
     }
     res.writeHead(200, responseHeaders(contentType));

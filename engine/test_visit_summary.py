@@ -31,7 +31,7 @@ def memory(content, offset, confidence=0.9, mtype="health_context"):
 
 
 def dose(name, offset, status):
-    return {"medName": name, "scheduledDate": day(offset), "status": status}
+    return {"medicationName": name, "scheduledDate": day(offset), "status": status}
 
 
 def steady_log(days=30, **fields):
@@ -67,6 +67,12 @@ class SymptomTest(unittest.TestCase):
         out = visit_summary.build(14, memories=[memory(said, 3)], today=TODAY)
         row = [e for e in out["timeline"] if e["kind"] == "symptom"][0]
         self.assertEqual(row["text"], said)
+
+    def test_early_morning_words_keep_the_taiwan_date(self):
+        item = memory("膝蓋痠", 1)
+        item["createdAt"] = day(1) + "T22:30:00+00:00"   # 台灣隔天早上 6:30
+        out = visit_summary.build(14, memories=[item], today=TODAY)
+        self.assertEqual(out["timeline"][0]["date"], day(0))
 
     def test_symptom_marked_as_self_reported(self):
         out = visit_summary.build(14, memories=[memory("膝蓋痠", 3)], today=TODAY)
@@ -244,6 +250,45 @@ class EmptyStateTest(unittest.TestCase):
         out = visit_summary.build(60, today=TODAY)
         self.assertEqual(out["to"], "2026-07-28")
         self.assertEqual(out["from"], "2026-05-30")
+
+
+class PlainNumberTest(unittest.TestCase):
+    """介面不是中文時，App 用純數字自己組句（2026-12-20）。數字要跟中文句子是同一批，不能兩邊各算各的。"""
+
+    def test_vital_facts_match_the_chinese_sentences(self):
+        log = steady_log(hr=71, spo2=97, steps=6200)
+        log[day(1)] = {"bpSys": 151, "bpDia": 92, "hr": 88, "spo2": 94, "sleepHours": 4.5, "steps": 1200}
+        out = visit_summary.build(14, health_log=log, today=TODAY)
+        self.assertEqual(len(out["vitalFacts"]), len(out["vitals"]))
+        self.assertEqual([f["field"] for f in out["vitalFacts"]], ["bp", "hr", "spo2", "sleepHours", "steps"])
+        for fact, sentence in zip(out["vitalFacts"], out["vitals"]):
+            self.assertIn(fact["value"], sentence)
+            self.assertIn(fact["date"], sentence)
+            self.assertIn(fact["usual"], sentence)
+        self.assertIn(str(out["baselineDays"]), out["baselineNote"])
+
+    def test_every_generated_timeline_row_carries_plain_numbers(self):
+        log = steady_log()
+        log[day(2)] = {"bpSys": 160, "bpDia": 96, "hr": 99, "sleepHours": 3.5}
+        out = visit_summary.build(14, health_log=log, doses=[dose("脈優", i, "missed") for i in range(1, 5)], today=TODAY)
+        rows = [e for e in out["timeline"] if e["kind"] != "symptom"]
+        self.assertTrue({"vital", "med"} <= {e["kind"] for e in rows})
+        for e in rows:
+            if e["kind"] == "vital":
+                self.assertIn(e["value"], e["text"])
+                self.assertIn(e["usual"], e["detail"])
+            else:
+                self.assertEqual((e["name"], e["missed"]), ("脈優", 4))
+
+    def test_numbers_saved_as_text_do_not_break_the_page(self):
+        log = steady_log()
+        log[day(1)] = {"bpSys": "158", "bpDia": "95", "hr": "壞掉", "sleepHours": "3.5", "steps": "nan"}
+        log[day(2)] = "整格壞掉"
+        out = visit_summary.build(14, health_log=log, today=TODAY)
+        texts = [e["text"] for e in out["timeline"]]
+        self.assertIn("血壓 158/95", texts)
+        self.assertIn("睡眠 3.5 小時", texts)
+        self.assertEqual(len(out["vitalFacts"]), len(out["vitals"]))
 
 
 if __name__ == "__main__":

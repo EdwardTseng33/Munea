@@ -107,6 +107,21 @@ def test_other_person_memories_never_mix_in():
         server.REQUEST_DATA_IDENTITY.reset(token)
 
 
+def test_medicine_names_survive_the_real_save_path():
+    """用 App 真的送的格式存、再從接口拿回來：每種藥各自一筆、名字要在。
+    2026-12-20 前兩邊欄位名不同，所有藥都變成「藥」併成一筆，而考題用自編欄位所以一直是綠的。"""
+    token = as_person(ME)
+    try:
+        for name, offset, status in (("脈優", 1, "missed"), ("脈優", 2, "taken"), ("二甲雙胍", 1, "taken")):
+            server.save_medication_dose({"personId": ME, "doseKey": f"{name}-{offset}", "medicationName": name,
+                                         "slot": "早餐後", "scheduledDate": day(offset), "status": status})
+        out = server.visit_summary_response({"periodDays": 14})
+        rows = {m["name"]: (m["scheduled"], m["taken"], m["missed"]) for m in out["summary"]["medication"]}
+        check("藥名要在、每種藥各自一筆", rows.get("脈優") == (2, 1, 1) and rows.get("二甲雙胍") == (1, 1, 0))
+    finally:
+        server.REQUEST_DATA_IDENTITY.reset(token)
+
+
 # ---- 二、部分資料讀不到要說出來 ----
 def test_partial_sources_are_reported():
     server.save_memory_items([memory_for(ME, "膝蓋痠")])
@@ -160,6 +175,7 @@ def test_registered_in_contracts():
 def main():
     test_no_identity_no_summary()
     test_payload_person_id_is_ignored()
+    test_medicine_names_survive_the_real_save_path()
     test_other_person_memories_never_mix_in()
     test_partial_sources_are_reported()
     test_healthy_path_reports_no_partial()

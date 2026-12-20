@@ -44,7 +44,9 @@
     openingCaptureSustainMs: 80,
     openingCaptureCandidateMs: 32,
     openingCapturePreRollFrames: 8,
-    openingCaptureMaxMs: 2200,
+    // 2026-12-18 Edward 實機「前面講話幾乎都沒有回應」：接通前只留 2.2 秒，而且超過是從「前面」丟——
+    // 長輩接起來就講一長句，開頭全被丟掉、只剩尾巴。改成最多留 15 秒（一般人等接通講不到這麼久）。
+    openingCaptureMaxMs: 15000,
     // Once a real opening utterance is followed by the same quiet window used
     // by Voice AAD, freeze that utterance locally. Do not queue the caller's
     // wait silence and replay the wait a second time after Voice becomes ready.
@@ -156,7 +158,34 @@
         next.trailingQuietMs = 0;
       } else {
         next.trailingQuietMs += durationMs;
-        if (next.trailingQuietMs >= cfg.openingCaptureCompleteQuietMs) next.complete = true;
+        if (next.trailingQuietMs >= cfg.openingCaptureCompleteQuietMs) {
+          next.complete = true;
+          next.candidateMs = 0;
+        }
+      }
+    } else {
+      // 2026-12-18：講完一句、停一下、還沒接通又開口——以前第二句整句不收（complete 之後就不再收）。
+      // 現在照樣收：中間那段長靜音剪掉（只留一小段收尾＋第二句的起音預捲），兩句接成一段送出，
+      // 接通後 Voice 當成同一輪，不會只回第一句、第二句被當成插話。
+      next.preRoll.push(entry);
+      while (next.preRoll.length > cfg.openingCapturePreRollFrames) next.preRoll.shift();
+      if (level >= threshold) next.candidateMs += durationMs;
+      else next.candidateMs = Math.max(0, next.candidateMs - durationMs * 1.5);
+      if (next.candidateMs >= cfg.openingCaptureSustainMs) {
+        let end = Math.min(next.frames.length, next.lastVoiceFrameIndex + 1);
+        let tailMs = 0;
+        while (end < next.frames.length && tailMs < cfg.openingCaptureTailMs) {
+          tailMs += Number(next.frames[end].durationMs) || 0;
+          end += 1;
+        }
+        next.frames = next.frames.slice(0, end).concat(next.preRoll);
+        next.preRoll = [];
+        next.bufferedMs = next.frames.reduce((sum, item) => sum + (Number(item.durationMs) || 0), 0);
+        next.lastVoiceFrameIndex = next.frames.length - 1;
+        next.trailingQuietMs = 0;
+        next.candidateMs = 0;
+        next.complete = false;
+        next.resumedCount = (Number(next.resumedCount) || 0) + 1;
       }
     }
 
@@ -192,6 +221,7 @@
       complete: !!current.complete,
       observedQuietMs: Math.round(Number(current.trailingQuietMs) || 0),
       retainedTailMs: Math.round(retainedTailMs),
+      resumedCount: Math.max(0, Number(current.resumedCount) || 0),
       state: createOpeningCapture(current.noiseFloor),
     };
   }

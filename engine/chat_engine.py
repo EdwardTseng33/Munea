@@ -43,6 +43,18 @@ PERSONA_BOOK_HOME_COUNTRY = {
 _PERSONA_CACHE = {}
 
 
+def _safe_book_token(value, fallback=""):
+    """語系代碼與零件名只會是英數字和連字號。
+
+    這兩個值會拿去拼說明書的檔名，其中語系是跟著請求進來的；
+    不是這個樣子的（含斜線、點、空白、太長）一律當成沒給，不拿去碰檔案。
+    """
+    text = str(value or "")
+    if text and len(text) <= 24 and all(ch.isascii() and (ch.isalnum() or ch == "-") for ch in text):
+        return text
+    return fallback
+
+
 def _persona_text(kind, locale=DEFAULT_PERSONA_LOCALE):
     """讀一份說明書零件（core / red / lookup-offline / lookup-online）。
 
@@ -54,11 +66,19 @@ def _persona_text(kind, locale=DEFAULT_PERSONA_LOCALE):
     找不到該語系的書就退回中文版（不會開天窗），但那代表那一國還沒授書、
     上架守門（scripts/i18n-release-readiness.js）會擋著不准開語系。
     """
-    key = (kind, locale)
-    if key in _PERSONA_CACHE:
-        return _PERSONA_CACHE[key]
+    kind = _safe_book_token(kind)
+    locale = _safe_book_token(locale, DEFAULT_PERSONA_LOCALE)
+    if not kind:
+        raise FileNotFoundError("persona book missing")
+    # 快取照「實際讀到的那本」記（不照請求帶來的語系記）：沒授書的語系不會一直長出新的快取格子。
     for candidate in (locale, DEFAULT_PERSONA_LOCALE):
-        path = os.path.join(PERSONA_DIR, f"{kind}.{candidate}.txt")
+        key = (kind, candidate)
+        if key in _PERSONA_CACHE:
+            return _PERSONA_CACHE[key]
+        # 最後一道：算出真正的路徑，還在說明書資料夾底下才碰（上面已經濾過字元，這是第二層）。
+        path = os.path.realpath(os.path.join(PERSONA_DIR, f"{kind}.{candidate}.txt"))
+        if not path.startswith(os.path.realpath(PERSONA_DIR) + os.sep):
+            continue
         if os.path.exists(path):
             with open(path, encoding="utf-8", newline="") as handle:
                 text = handle.read()
@@ -78,9 +98,12 @@ def characters_for(locale=DEFAULT_PERSONA_LOCALE):
     正本仍是 characters.json（繁中）；其他語系只覆寫 persona 與 style 兩欄，
     其餘（backendChar、聲音代號等）一律沿用正本，沒授書的角色自動用正本。
     """
+    locale = _safe_book_token(locale, DEFAULT_PERSONA_LOCALE)
     if locale == DEFAULT_PERSONA_LOCALE:
         return CHARS
-    path = os.path.join(PERSONA_DIR, f"characters.{locale}.json")
+    path = os.path.realpath(os.path.join(PERSONA_DIR, f"characters.{locale}.json"))
+    if not path.startswith(os.path.realpath(PERSONA_DIR) + os.sep):
+        return CHARS
     if not os.path.exists(path):
         return CHARS
     key = ("characters", locale)
@@ -133,7 +156,13 @@ def voice_sections(locale=DEFAULT_PERSONA_LOCALE):
     """
     if locale in _VOICE_SECTION_CACHE:
         return _VOICE_SECTION_CACHE[locale]
-    text = _persona_text("voice-sections", locale)
+    out = _parse_sections(_persona_text("voice-sections", locale))
+    _VOICE_SECTION_CACHE[locale] = out
+    return out
+
+
+def _parse_sections(text):
+    """把 [[段名]] 分段的說明書檔拆成 {段名: 內容}。"""
     out, key, buf = {}, None, []
     for line in text.splitlines():
         stripped = line.strip()
@@ -146,7 +175,28 @@ def voice_sections(locale=DEFAULT_PERSONA_LOCALE):
         # 檔案開頭的註解行（# 開頭、還沒進任何段落）直接略過
     if key:
         out[key] = "\n".join(buf).strip()
-    _VOICE_SECTION_CACHE[locale] = out
+    return out
+
+
+_AGENT_SECTION_CACHE = {}
+
+
+def agent_sections(locale=DEFAULT_PERSONA_LOCALE):
+    """agent 版說明書（2026-12-04）：她是誰／處境與能力／底線，回傳 {段名: 內容}。
+
+    跟其他說明書零件不同：**這個語系還沒寫就回空的、不退回中文版**。
+    agent 版每種語言要各寫一本（客套話、禮貌距離、聲音描述都不一樣），
+    沒寫的語系由呼叫端照舊用原本那套說明書，不拿中文版頂。
+    """
+    locale = _safe_book_token(locale, DEFAULT_PERSONA_LOCALE)
+    if locale in _AGENT_SECTION_CACHE:
+        return _AGENT_SECTION_CACHE[locale]
+    out = {}
+    path = os.path.realpath(os.path.join(PERSONA_DIR, f"agent.{locale}.txt"))
+    if path.startswith(os.path.realpath(PERSONA_DIR) + os.sep) and os.path.exists(path):
+        with open(path, encoding="utf-8", newline="") as handle:
+            out = _parse_sections(handle.read())
+    _AGENT_SECTION_CACHE[locale] = out
     return out
 
 
@@ -231,19 +281,55 @@ _IMPOSSIBLE_SEND_RE = re.compile(r"我(?:可以|會|來)?\s*(?:把)?(?:連結|�
 
 IMPOSSIBLE_PROMISE_FALLBACK = "這個我沒辦法幫你做欸，不過我可以陪你一起想想別的辦法。"
 
+# 2026-12-04 真語音實測抓到的誤傷：她說「我沒辦法幫您叫外送」——這是老實拒絕，
+# 卻因為句子裡有「幫您叫外送」被當成空頭承諾砍掉、再硬插一句更正，聽起來重複又卡。
+# 判法：同一個子句裡（上一個逗號之後），承諾字眼前面有否定詞，就是拒絕、不是承諾。
+# 「這個我幫不上忙，但我可以幫你叫車」否定在前一個子句——後半句仍然是承諾、照砍。
+_PROMISE_NEGATION_RE = re.compile(r"沒辦法|沒有辦法|沒法|無法|不能|不會|不可以|不行|做不到|幫不上|不支援|不方便")
 
-def strip_impossible_promises(t):
+
+def _is_refusal(part, match, before=""):
+    clause = re.split(r"[，,、；;：:]", (before or "") + part[:match.start()])[-1]
+    return bool(_PROMISE_NEGATION_RE.search(clause))
+
+
+def _false_promise_in(part, before=""):
+    for pattern in (_IMPOSSIBLE_PROMISE_RE, _IMPOSSIBLE_SEND_RE):
+        for match in pattern.finditer(part):
+            if not _is_refusal(part, match, before):
+                return True
+    return False
+
+
+_SENTENCE_ENDS = "。！？!?" + chr(10)
+
+
+def unfinished_sentence_tail(text, limit=120):
+    """回傳 text 裡「最後一個句號之後、還沒講完的那半句」。
+
+    語音線的字幕是一小段一小段到的，一句話常被切在中間（2026-12-04 測試機實打：
+    「…沒辦法」｜「幫你叫外送。」）。守門只看後半段就會把老實拒絕當成空頭承諾。
+    呼叫端把每一段接上來、留下這半句，下一段進來時當 before 傳給守門。"""
+    text = text or ""
+    cut = max(text.rfind(ch) for ch in _SENTENCE_ENDS)
+    return text[cut + 1:][-limit:]
+
+
+def strip_impossible_promises(t, before=""):
     """出口硬擋：把「我幫你撥電話／我幫你聯絡他／我傳給你看」這種她做不到的承諾整句拿掉。
 
     只砍那一句、其餘照留（她通常在正確建議之後才多嘴這一句，整段丟掉反而會把
     正確的轉介建議一起丟）。若整段話只有這一句，就不砍——寧可留著讓考卷抓到、
-    也不要回一句空話給長輩。回傳 (清乾淨的文字, 被砍掉的句子清單)。"""
+    也不要回一句空話給長輩。回傳 (清乾淨的文字, 被砍掉的句子清單)。
+
+    before＝這段字前面「同一句話還沒講完的那半句」（語音線字幕分段到，見
+    unfinished_sentence_tail）。只拿來判斷第一句是不是拒絕，不會出現在回傳的文字裡。"""
     if not t:
         return t, []
     parts = re.split(r"(?<=[。！？!?\n])", t)
     kept, dropped = [], []
-    for part in parts:
-        if part.strip() and (_IMPOSSIBLE_PROMISE_RE.search(part) or _IMPOSSIBLE_SEND_RE.search(part)):
+    for index, part in enumerate(parts):
+        if part.strip() and _false_promise_in(part, before if index == 0 else ""):
             dropped.append(part.strip())
             continue
         kept.append(part)
@@ -287,7 +373,7 @@ def strip_unbacked_forecast_source(t, has_briefing=None):
     return (FORECAST_FALLBACK + out) if out else FORECAST_FALLBACK, dropped
 
 
-def clean_outgoing_reply(t, has_briefing=None):
+def clean_outgoing_reply(t, has_briefing=None, before=""):
     """出去前的統一清洗——正式線都要走這支（文字線 server.reply_conv、語音線字幕出口、
     主動開口）。裡面兩道：①剝內部推理標記（2026-07-25）②砍做不到的空頭承諾（2026-07-29）。
 
@@ -299,7 +385,7 @@ def clean_outgoing_reply(t, has_briefing=None):
     if not t:
         return t
     cleaned = strip_reasoning_artifacts(t)
-    cleaned, dropped = strip_impossible_promises(cleaned)
+    cleaned, dropped = strip_impossible_promises(cleaned, before=before)
     cleaned, _forecast = strip_unbacked_forecast_source(cleaned, has_briefing=has_briefing)
     if dropped:
         LOGGER.warning("stripped impossible promise from outgoing reply: %s", dropped[:2])

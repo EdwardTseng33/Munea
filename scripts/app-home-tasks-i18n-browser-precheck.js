@@ -18,25 +18,25 @@ const LOCALES = Object.freeze([
     locale: 'zh-TW',
     htmlLang: 'zh-Hant-TW',
     medicationName: '維生素D',
-    expected: ['吃維生素D', '早餐後', '回診', '和家人的約', '今天走了'],
+    expected: ['吃維生素D', '早餐 · ', '回診', '和家人的約', '今天走了'],
   }),
   Object.freeze({
     locale: 'en',
     htmlLang: 'en',
     medicationName: 'Vitamin D',
-    expected: ['Take Vitamin D', 'After breakfast', 'Doctor’s appointment', 'Time with family', 'You walked'],
+    expected: ['Take Vitamin D', 'Breakfast', "Doctor's appointment", 'Time with family', 'You walked'],
   }),
   Object.freeze({
     locale: 'ja',
     htmlLang: 'ja',
     medicationName: 'ビタミンD',
-    expected: ['ビタミンDを飲む', '朝食後', '通院', '家族との予定', '今日は'],
+    expected: ['ビタミンDを飲む', '朝食・', '通院', '家族との予定', '今日は'],
   }),
   Object.freeze({
     locale: 'es',
     htmlLang: 'es',
     medicationName: 'Vitamina D',
-    expected: ['Tomar Vitamina D', 'Después del desayuno', 'Cita médica', 'Plan familiar', 'Hoy has dado'],
+    expected: ['Tomar Vitamina D', 'Desayuno', 'Cita médica', 'Cita con la familia', 'Hoy has dado'],
   }),
 ]);
 const OUTPUT_DIR = path.join(

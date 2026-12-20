@@ -56,7 +56,6 @@ content = (
     "window.MUNEA_SUPABASE_CONFIG = {\n"
     f"  url: '{url}',\n"
     f"  publishableKey: '{key}',\n"
-    "  sdkUrl: 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm',\n"
     "  redirectTo: new URL('index.html', window.location.href).toString(),\n"
     "  nativeRedirectTo: 'munea://auth/callback',\n"
     "  environment: 'production-tokyo',\n"

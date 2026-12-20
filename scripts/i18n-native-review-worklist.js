@@ -21,7 +21,9 @@ const JA_SHARED_SOURCE_KEYS = Object.freeze([
   'visit.weekdaySun',
   'health.obsMetricSleep',
   'common.listSeparator',
+  'familyCircle.manage',
   'familyCircle.you',
+  'font.extraLarge',
   'font.standard',
   'health.famSleepNote',
   'health.famStepsUnitWeeks',
@@ -38,16 +40,17 @@ const JA_SHARED_SOURCE_KEYS = Object.freeze([
   'medication.duration.longTerm',
   'settings.title',
   'status.activity',
+  'status.average',
   'status.weekNumber',
   'subscription.legalPeriod',
   'subscription.perMonthShort',
   'subscription.perYearShort',
   'subscription.planPlus',
   'subscription.planPro',
+  'subscription.rowPrice',
   'tab.settings',
   'version.subtitle',
   'weather.thunder',
-  'voice.caption.label',
 ]);
 
 function readCatalog(locale) {
