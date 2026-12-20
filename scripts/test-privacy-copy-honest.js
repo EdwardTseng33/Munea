@@ -6,7 +6,6 @@
 //   · 「只有你授權的家人看得到」「由你決定分享範圍」——健康數字、心情、吃藥紀錄是推給整個健康圈，沒有逐人開關
 //   · 「只在你使用期間保存」「保存一年、滿一年前會先問你」——資料是留到使用者自己刪除，沒有到期清除也沒有「先問你」
 //   · 「不外流」——內容會送到 Google 的 AI，家人看得到心情，安全通知會通知緊急聯絡人
-//   · 「Munea 的 AI 系統」——實際是 Google 的 Gemini，要點名
 //   · 「刪除帳號時健康紀錄會一併刪除」——被邀進別人健康圈的人，留在圈裡的健康紀錄不會跟著刪
 //   · 「你隨時能查看這部分怎麼被使用」——沒有這個畫面
 //   · 「醫療級監測」——看不懂，而且對外不用「監測」
@@ -35,7 +34,6 @@ const BANNED = [
   { why: '沒有滿一年清除，也沒有「先問你」', pattern: /保存一年/, sample: '保存一年；滿一年前寧寧會先問你要不要留下來。' },
   { why: '沒有滿一年清除，也沒有「先問你」', pattern: /滿一年前.{0,16}先問你/, sample: '保存一年；滿一年前{companion}會先問你要不要留下來。' },
   { why: '內容會送到 Google、家人看得到心情', pattern: /不外流/, sample: '不外流、不販售、不做廣告' },
-  { why: 'AI 是 Google 的 Gemini，要點名', pattern: /Munea 的 AI 系統/, sample: '語音與文字會由 Munea 的 AI 系統處理，部分服務位於境外。' },
   { why: '被邀進別人健康圈的人刪不乾淨', pattern: /健康紀錄會一併刪除/, sample: '刪除帳號時，雲端保存的健康紀錄會一併刪除。' },
   { why: '沒有這個畫面', pattern: /隨時能查看這部分怎麼被使用/, sample: '不做其他辨識用途，你隨時能查看這部分怎麼被使用' },
   { why: '看不懂，而且對外不用「監測」', pattern: /醫療級監測/, sample: '這不是即時或醫療級監測。' },
@@ -50,7 +48,6 @@ const BANNED = [
   { why: 'no one-year purge or prompt', pattern: /before the year is up/i, sample: 'Kept for one year. Before the year is up, {companion} will ask if you’d like to keep it.' },
   { why: 'no one-year purge or prompt', pattern: /kept for one year/i, sample: 'Records are kept for one year — there\'s nothing further back' },
   { why: 'content goes to Google; family sees mood', pattern: /never shared, sold/i, sample: 'You can view it anytime — never shared, sold, or used for ads' },
-  { why: 'the AI is Google Gemini; name it', pattern: /Munea['’]s AI systems/i, sample: "Your voice and text are processed by Munea's AI systems, some of which operate outside your country." },
   { why: 'invited members are not fully deleted', pattern: /cloud health records are deleted when your Munea account is deleted/i, sample: 'cloud health records are deleted when your Munea account is deleted, subject to limited records we must retain by law.' },
   { why: 'no such screen', pattern: /always see how this is used/i, sample: 'No other recognition uses — you can always see how this is used' },
   { why: 'jargon', pattern: /medical-grade monitoring/i, sample: 'This is not real-time or medical-grade monitoring.' },
@@ -64,7 +61,6 @@ const BANNED = [
   { why: '1年での削除も確認もない', pattern: /1年になる前に/, sample: '保存は1年です。1年になる前に{companion}が残すかどうかを確認します。' },
   { why: '1年での削除も確認もない', pattern: /保存は1年/, sample: '記録の保存は1年間です。それより前はありません' },
   { why: '内容はGoogleに送られる', pattern: /外部提供・販売/, sample: '外部提供・販売・広告利用はしません' },
-  { why: 'AIはGoogleのGemini', pattern: /MuneaのAIシステム/, sample: '音声と会話の文字データは、MuneaのAIシステムで処理されます。' },
   { why: 'その画面はない', pattern: /使われ方はいつでも確認できます/, sample: 'ほかの目的での識別には使いません。使われ方はいつでも確認できます' },
   // ── Español ──
   { why: 'no hay ajuste por persona', pattern: /(familiares?|familia)[^.]{0,12} que autorices/i, sample: 'Solo los familiares que autorices pueden ver la información de salud.' },
@@ -74,7 +70,6 @@ const BANNED = [
   { why: 'no hay borrado al año ni pregunta', pattern: /antes de cumplirse/i, sample: 'Se guarda un año; antes de cumplirse, {companion} te preguntará si quieres conservarlo.' },
   { why: 'no hay borrado al año ni pregunta', pattern: /se guardan? un año/i, sample: 'Los registros se guardan un año; no hay nada anterior' },
   { why: 'el contenido va a Google', pattern: /nunca se filtra/i, sample: 'Nunca se filtra, se vende ni se usa para publicidad' },
-  { why: 'la IA es Gemini de Google', pattern: /sistemas de IA de Munea/i, sample: 'Los sistemas de IA de Munea procesan tu voz y tus textos' },
   { why: 'no existe esa pantalla', pattern: /siempre puedes ver cómo se emplea/i, sample: 'Sin otros usos de reconocimiento; siempre puedes ver cómo se emplea' },
 ];
 
@@ -130,7 +125,8 @@ for (const file of files) {
 }
 assert.deepEqual(hits, [], `這些地方又寫回做不到的話：\n${hits.join('\n')}`);
 
-// 3) 該講的要講：登入頁與同意畫面四語都要點名 Google、講到健康數字和心情也會給 AI 參考
+// 3) 開始聊之前的同意畫面：四語都要點名 Google、講到健康數字和心情也會給 AI 參考（蘋果規定要在 App 裡講清楚並取得同意）。
+//    只守這一個畫面。登入頁、商店說明、隱私頁不再多寫這一段（2026-12-20 Edward：「不用寫這段」）。
 const catalogs = Object.fromEntries(
   ['zh-TW', 'en', 'ja', 'es'].map((l) => [l, JSON.parse(fs.readFileSync(path.join(ROOT, 'web/src/i18n', `${l}.json`), 'utf8'))]),
 );
@@ -141,21 +137,21 @@ const HEALTH_TO_AI = {
   es: /datos de salud y tu estado de ánimo también se comparten con la IA/i,
 };
 for (const [locale, catalog] of Object.entries(catalogs)) {
-  for (const key of ['auth.aiProcessingDisclosure', 'consent.point1Title', 'consent.cloudProcessingTitle']) {
+  for (const key of ['consent.point1Title']) {
     assert.match(catalog[key], /Google/, `${locale}:${key} 必須點名 Google`);
   }
-  for (const key of ['consent.point1Body', 'consent.cloudProcessingBody']) {
+  for (const key of ['consent.point1Body']) {
     assert.match(catalog[key], HEALTH_TO_AI[locale], `${locale}:${key} 必須講健康數字和心情也會給 AI 參考`);
   }
 }
 
 // 4) 四語隱私權政策都要有「誰看得到什麼」和服務供應商（Google 的 AI、資料庫在東京）
 const POLICY_MUST = {
-  'web/privacy.html': [/誰看得到什麼/, /Gemini/, /日本東京/, /通話時，你的健康數字和心情也會給 AI 參考/, /想撤回同意/, /替家人設定時/],
-  'app-site/privacy.html': [/誰看得到什麼/, /Gemini/, /日本東京/, /通話時，你的健康數字和心情也會給 AI 參考/, /想撤回同意/, /替家人設定時/],
-  'web/legal/en/privacy.html': [/Who can see what/, /Gemini/, /Tokyo, Japan/, /health numbers and mood are also given to the AI/, /withdraw consent/i, /set Munea up for a family member/],
-  'web/legal/ja/privacy.html': [/誰が何を見られるか/, /Gemini/, /日本・東京/, /健康の数値と気分もAIが参考にします/, /同意を撤回/, /ご家族の代わりに設定するとき/],
-  'web/legal/es/privacy.html': [/Quién puede ver qué/, /Gemini/, /Tokio, Japón/, /también se comparten con la IA/, /retirar tu consentimiento/i, /configuras Munea para un familiar/],
+  'web/privacy.html': [/誰看得到什麼/, /Gemini/, /日本東京/, /想撤回同意/, /替家人設定時/],
+  'app-site/privacy.html': [/誰看得到什麼/, /Gemini/, /日本東京/, /想撤回同意/, /替家人設定時/],
+  'web/legal/en/privacy.html': [/Who can see what/, /Gemini/, /Tokyo, Japan/, /withdraw consent/i, /set Munea up for a family member/],
+  'web/legal/ja/privacy.html': [/誰が何を見られるか/, /Gemini/, /日本・東京/, /同意を撤回/, /ご家族の代わりに設定するとき/],
+  'web/legal/es/privacy.html': [/Quién puede ver qué/, /Gemini/, /Tokio, Japón/, /retirar tu consentimiento/i, /configuras Munea para un familiar/],
 };
 for (const [file, patterns] of Object.entries(POLICY_MUST)) {
   const text = fs.readFileSync(path.join(ROOT, file), 'utf8');

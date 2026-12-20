@@ -113,7 +113,7 @@ function localizeCanonicalLegacyPanels() {
   }
 
   const consentPairs = [
-    ['consent.cloudProcessingTitle', 'What you say is sent to Google’s AI for processing, which may be outside your country', 'consent.cloudProcessingBody', 'Your health numbers and mood are also given to the AI for reference. We don’t sell your data or use it for ads.'],
+    ['consent.cloudProcessingTitle', 'Voice and text are encrypted and sent to the cloud for processing', 'consent.cloudProcessingBody', 'They are used only to understand you and provide the service.'],
     ['consent.summaryOnlyTitle', 'We don’t store recordings — only the key points of your chats', 'consent.summaryOnlyBody', 'You can view or delete your records in My data.'],
     ['consent.voicePurposeTitle', 'Your voice isn’t used to identify you', 'consent.voicePurposeBody', 'Your chats are used to put together key points and your mood. Family in your circle can see your mood, but not what you said.'],
     ['consent.profileCloudTitle', 'The name, birth month and year, and city you enter are stored online', 'consent.profileCloudBody', 'They’re kept in the cloud in Japan, so you can get them back on a new phone. Photos stay only on this phone.'],
@@ -6866,7 +6866,7 @@ function localizeAuthTerms() {
     privacyLink.setAttribute('href', '#');
     const aiNote = document.createElement('span');   // AI 處理說明自己一行，不接在條款後面用破折號帶過
     aiNote.className = 'auth-ai';
-    aiNote.textContent = muneaT('auth.aiProcessingDisclosure', '聲音和文字會送到 Google 的 AI（在國外）處理。');
+    aiNote.textContent = muneaT('auth.aiProcessingDisclosure', '語音與文字會由 Munea 的 AI 系統處理，部分服務位於境外。');
     terms.replaceChildren(
       document.createTextNode(`${muneaT('auth.termsPrefix', '繼續即代表同意')} `),
       link,
