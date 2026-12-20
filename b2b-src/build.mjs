@@ -13,7 +13,7 @@
  *
  * 用法：npm run b2b:build（＝ node b2b-src/build.mjs）
  */
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -109,6 +109,15 @@ function render(tpl, dict, localeCode) {
   return out;
 }
 
+// --check：不寫檔，只比對 munea-b2b 的成品跟原稿一不一致（2026-12-20：只改成品沒改原稿，下次產生就被蓋回去）
+const CHECK = process.argv.includes('--check');
+const stale = [];
+const norm = (t) => t.replace(/\r\n/g, '\n');
+function emit(file, text) {
+  if (!CHECK) return writeFileSync(file, text, 'utf8');
+  if (!existsSync(file) || norm(readFileSync(file, 'utf8')) !== norm(text)) stale.push(file);
+}
+
 let built = 0;
 for (const l of LOCALES) {
   const dict = JSON.parse(readFileSync(join(SRC, 'i18n', `${l.code}.json`), 'utf8'));
@@ -123,6 +132,8 @@ for (const l of LOCALES) {
   const vars = {
     ...dict,
     'js.dict': JSON.stringify(jsDict),
+    // App 畫面截圖：中文用原檔名，英日各放自己語言的畫面；西文沒有自己的截圖、沿用中文那張
+    'meta.shotSuffix': ['en', 'ja'].includes(l.code) ? '-' + l.code : '',
     'meta.htmlLang': l.htmlLang,
     'meta.langCode': l.code,
     // 示範影片：中文用原檔名，英日西各播自己那支（同一位夥伴、講當地語言）
@@ -143,7 +154,7 @@ for (const l of LOCALES) {
   const html = render(template, vars, l.code);
   const dir = l.dir ? join(OUT, l.dir) : OUT;
   mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, 'index.html'), html, 'utf8');
+  emit(join(dir, 'index.html'), html, 'utf8');
   console.log(`  ✓ ${l.dir ? `/${l.dir}` : '/'}  ${(html.length / 1024).toFixed(0)}KB  (${l.htmlLang})`);
   built++;
 }
@@ -161,9 +172,9 @@ ${LOCALES.map((a) => `    <xhtml:link rel="alternate" hreflang="${a.hreflang}" h
 ).join('\n')}
 </urlset>
 `;
-writeFileSync(join(OUT, 'sitemap.xml'), sitemap, 'utf8');
+emit(join(OUT, 'sitemap.xml'), sitemap, 'utf8');
 
-writeFileSync(
+emit(
   join(OUT, 'robots.txt'),
   `User-agent: *\nAllow: /\n\nSitemap: ${SITE}/sitemap.xml\n`,
   'utf8'
@@ -183,3 +194,11 @@ for (const l of LOCALES) {
 }
 if (leftoverFound) process.exitCode = 1;
 else console.log(`\n完成：${built} 個語系，四個真網址（/ · /en · /ja · /es）\n`);
+
+if (CHECK) {
+  if (stale.length) {
+    console.error(`⛔ ${stale.length} 頁成品跟原稿不一致。要改 B2B 網站請改 b2b-src/，再跑 npm run b2b:build：\n  ` + stale.join('\n  '));
+    process.exit(1);
+  }
+  console.log('✅ B2B 網站成品跟原稿一致');
+}
