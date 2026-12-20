@@ -378,13 +378,13 @@ function localizePurchasePlanContent() {
     });
     const minutesLine = card.querySelector('.ppk-min');
     if (minutesLine) {
-      const daily = nf.format(Math.round(facts.minutes / 30));
       const num = document.createElement('b');
       num.className = 'ppk-num';
       num.textContent = nf.format(facts.minutes);
       const unit = document.createElement('span');
       unit.className = 'ppk-unit';
-      unit.textContent = muneaT('subscription.planMinutesLine', 'min / month, about {daily} a day', { daily });
+      // 只講每月幾分鐘，不換算成「一天幾分鐘」（Edward 2026-12-20：算分鐘是商業模式，不要讓人去感覺一天能聊多久）
+      unit.textContent = muneaT('subscription.planMinutesUnit', 'min / month');
       // 螢幕報讀念完整的一句，不要念成「100」「分鐘／月」兩截
       minutesLine.setAttribute('aria-label', muneaT('subscription.planMonthlyMinutes', '{minutes} minutes a month', {
         minutes: nf.format(facts.minutes),
