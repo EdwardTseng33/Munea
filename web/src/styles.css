@@ -711,7 +711,7 @@ body:not(.debug) .ai-dev-panel { display: none !important; }
    選中長什麼樣，看東西的大小：
      分段（二到四選一）＝黑膠囊｜小籤＝淡色底加黑框｜大格子與卡片＝淡色底加黑勾。
    淡色由容器的 --pick 給，意思跟主頁同一套：用藥薄荷、就診淡黃、全家蜜桃、寧寧淡紫。 */
-.modal-mask, .reader-page, #connect, #viewBook { --pick: var(--card); --field: #D6D2C8;
+.modal-mask, .reader-page, #connect, #viewBook, .onb { --pick: var(--card); --field: #D6D2C8;
   --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M19 7L10 17l-5-5'/%3E%3C/svg%3E"); }
 #medMgrModal, #medRemindModal { --pick: var(--tint-med); }
 #visitModal { --pick: var(--tint-visit); }
@@ -728,6 +728,9 @@ body:not(.debug) .ai-dev-panel { display: none !important; }
 .modal h2:not(.set-section) { margin: 0 0 4px; padding-right: 56px; font-size: var(--t2); line-height: var(--t2-lh); font-weight: 700; text-wrap: balance; }
 .modal-sub { margin: 0 0 var(--sp-block); font-size: var(--t4); line-height: var(--t4-lh); color: var(--ink-2); text-wrap: balance; }
 .modal-sub:empty { display: none; }
+/* 中文短句在標點處換行，不把詞切成兩行；長句不套，免得標點被擠到行首 */
+:is(:is(#safetyModal, #interestsModal, #companionSheet, #notificationInboxModal, #feedbackModal) .modal-sub, .safety-sos, .safety-picks .iv-empty, .inbox-none, .cn-desc, .cn-privacy span, .auth-ai, #consentSheet .mr-say span):lang(zh) { word-break: keep-all; overflow-wrap: anywhere; }
+html[data-font-scale="xl"] #consentSheet .mr-say span { padding-inline: 12px; }   /* 特大字：「開始聊之前，」六個字要放得進一行 */
 .cname { white-space: nowrap; }   /* 她的名字不拆成兩行 */
 .modal h2:not(.set-section):not(:has(+ .modal-sub)) { margin-bottom: 16px; }   /* 沒有說明字的小視窗：標題別貼著下面的卡 */
 /* 圓形白底的小按鈕：關閉、返回、右上角動作 */
@@ -795,8 +798,8 @@ html:not(:lang(zh)) .med-chips.fit-row, html[data-font-scale="xl"] .med-chips.fi
 /* 按鈕上的字先在空格斷行，不把「評分」「分鐘」拆成兩行；真的放不下才拆 */
 :is(.modal-btn, .consent-go, .fc-link, .inv-copy, .consent-link, .topic-chip, .tu-card b) { word-break: keep-all; overflow-wrap: anywhere; }
 :is(.chal-type, .fb-types .topic-chip) .ic { flex: 0 0 24px; width: 24px; height: 24px; }
-.chal-type.active, .fb-types .topic-chip.on { background: var(--pick); box-shadow: none; }
-:is(.chal-type.active, .fb-types .topic-chip.on)::after { content: ""; position: absolute; right: 12px; top: 14px; width: 24px; height: 24px; border-radius: 50%; background: var(--ink-1) var(--tick) center / 15px no-repeat; animation: pickPop .34s cubic-bezier(.3, 1.4, .5, 1); }
+.chal-type.active { background: var(--pick); box-shadow: none; }
+.chal-type.active::after { content: ""; position: absolute; right: 12px; top: 14px; width: 24px; height: 24px; border-radius: 50%; background: var(--ink-1) var(--tick) center / 15px no-repeat; animation: pickPop .34s cubic-bezier(.3, 1.4, .5, 1); }
 @keyframes pickPop { from { opacity: 0; transform: scale(.4); } }
 .chal-type[data-kind="walk"], .ad-tags [data-k="walk"], .topic-chip[data-t="nps"] { --pick: var(--tint-steps); }
 .chal-type[data-kind="quiz"], .ad-tags [data-k="quiz"], .topic-chip[data-t="bug"] { --pick: var(--tint-heart); }
@@ -806,7 +809,9 @@ html:not(:lang(zh)) .med-chips.fit-row, html[data-font-scale="xl"] .med-chips.fi
 .fb-types { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; }
 #fbCats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 1fr; }
 #fbCats .topic-chip { padding: 6px 4px; line-height: 20px; text-align: center; overflow-wrap: anywhere; }
-#fbCats .topic-chip.on { background: var(--ink-1); box-shadow: none; color: #fff; }
+#fbCats { --pick: var(--tint-mute); }
+/* 這兩張單的選項都是小格：選中一律淡色底＋黑框 2.5px，不再一張單出現黑勾跟黑底兩種 */
+:is(#fbTypes, #fbCats, #interestPicks) .topic-chip.on { background: var(--pick); box-shadow: inset 0 0 0 2.5px var(--ink-1); }
 
 /* 整列的選項：夥伴、字體大小。右邊一個圈，選中變黑勾 */
 .avatar-pick, .font-opts { display: flex; flex-direction: column; gap: var(--sp-in); }
@@ -898,6 +903,7 @@ html:not(:lang(zh)) .med-chips.fit-row, html[data-font-scale="xl"] .med-chips.fi
 .notification-save-state { font-weight: 500; color: var(--ink-1); }
 .notification-save-state:empty { display: none; }
 .inbox-list { display: grid; gap: var(--sp-in); color: var(--ink-2); }
+.inbox-none { margin: 0; padding: var(--sp-block); border-radius: var(--r-card); background: var(--card); text-wrap: pretty; }
 .inbox-item { display: grid; gap: 4px; width: 100%; padding: var(--sp-block); border: none; border-radius: var(--r-card); background: var(--card); font-family: var(--sans); font-size: var(--t4); line-height: var(--t4-lh); text-align: left; color: var(--ink-2); cursor: pointer; }
 .inbox-head { display: flex; justify-content: space-between; gap: var(--sp-in); }
 .inbox-head > :first-child { display: flex; align-items: center; gap: 8px; font-weight: 400; }
@@ -1123,6 +1129,10 @@ html[data-font-scale="xl"] .pf-birth { grid-template-columns: minmax(0, 1fr); }
 .sc-msg.err { background: var(--mood-t5); }
 
 /* ── 安全通知 ── */
+/* 急難那句自己一行、字用黑的，一打開就看得到 */
+.modal-sub:has(+ .safety-sos) { margin-bottom: 4px; }
+#safetyInvite { margin-top: var(--sp-pad); }
+.safety-sos { margin: 0; font-size: var(--t4); line-height: var(--t4-lh); font-weight: 500; color: var(--ink-1); text-wrap: balance; }
 .safety-picks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .safety-picks > p { grid-column: 1 / -1; }
 .safety-pick { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; padding: 16px 8px; border: none; border-radius: 20px; background: var(--card); font-family: var(--sans); cursor: pointer; transition: background .2s, transform .12s; }
@@ -1133,21 +1143,18 @@ html[data-font-scale="xl"] .pf-birth { grid-template-columns: minmax(0, 1fr); }
 .sp-check .ic { width: 15px; height: 15px; stroke-width: 3; }
 .safety-pick.on { background: var(--pick); }
 .safety-pick.on .sp-check { display: grid; animation: pickPop .34s cubic-bezier(.3, 1.4, .5, 1); }
-.safety-triggers, .safety-flow { display: grid; gap: 14px; margin: 0; padding: var(--sp-block); list-style: none; border-radius: var(--r-card); background: var(--card); }
-.safety-flow { margin-top: var(--sp-in); }
-.safety-triggers li, .sf-step { display: flex; align-items: center; gap: var(--sp-in); }
+.safety-triggers { display: grid; gap: 14px; margin: 0; padding: var(--sp-block); list-style: none; border-radius: var(--r-card); background: var(--card); }
+.safety-triggers li { display: flex; align-items: center; gap: var(--sp-in); }
 .st-ic { flex: 0 0 40px; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; background: var(--tint-bp); }
 .st-ic .ic { width: 20px; height: 20px; }
 .st-ic.hr { background: var(--tint-heart); }
 .st-ic.ox { background: var(--tint-you); }
-.sf-step { align-items: flex-start; }
-.sf-step b { flex: 0 0 24px; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; background: var(--soft); font-weight: 500; }
 
 /* ── 同意書、版本更新 ── */
 .consent-points { display: grid; gap: 16px; margin: 0; padding: var(--sp-block); list-style: none; border-radius: var(--r-card); background: var(--card); }
 .consent-points li { display: flex; gap: var(--sp-in); }
 .cp-dot { flex: 0 0 8px; width: 8px; height: 8px; margin-top: 8px; border-radius: 50%; background: var(--ink-1); }
-.consent-points b { display: block; font-weight: 700; text-wrap: pretty; }
+.consent-points b { display: block; font-weight: 700; text-wrap: balance; }
 .consent-points small { display: block; margin-top: 2px; font-size: var(--t4); line-height: var(--t4-lh); color: var(--ink-2); text-wrap: pretty; }
 .consent-note { margin: var(--sp-block) 0; color: var(--ink-2); text-wrap: pretty; }
 .consent-note b { font-weight: 500; color: var(--ink-1); }
@@ -1161,7 +1168,8 @@ html[data-font-scale="xl"] .pf-birth { grid-template-columns: minmax(0, 1fr); }
 .cl-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; margin-bottom: 8px; }
 .cl-head b, .cl-title { font-size: var(--t3); line-height: var(--t3-lh); font-weight: 700; }
 .cl-title { order: 1; flex: 1 0 100%; text-wrap: balance; }
-.cl-date { margin-left: auto; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.cl-head b { display: none; }
+.cl-date { margin-bottom: 4px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .changelog ul { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin: 0; padding-left: 18px; color: var(--ink-2); }
 .changelog li { overflow-wrap: anywhere; text-wrap: pretty; }
 .changelog li::marker { color: var(--ink-1); }
@@ -1174,6 +1182,7 @@ html[data-font-scale="xl"] .pf-birth { grid-template-columns: minmax(0, 1fr); }
 .auth-provider .apple-mark { fill: currentColor; stroke: none; }
 .auth-terms { margin: 0; color: var(--ink-2); text-wrap: pretty; }
 .auth-terms a { font-weight: 500; color: var(--ink-1); }
+.auth-ai { display: block; margin-top: 8px; }
 .auth-message { margin: var(--sp-in) 0 0; color: var(--ink-2); }
 .auth-message:empty { display: none; }
 .auth-message.is-error { font-weight: 500; color: var(--danger-d); }
@@ -1651,19 +1660,62 @@ html[data-font-scale="xl"] .prize-row .pz-name { flex: 1 1 100%; }
 .mpc-photo .ic { width: 28px; height: 28px; }
 #dataConsentSheet .modal { padding-top: var(--sp-pad); }   /* 沒有把手、沒有關閉：只能選同意或不同意 */
 
-/* ── 開場三頁 ── 底跟 App 一樣是米白；插圖、標題、一句話、一顆黑鈕 */
+/* ── 開場三頁 ── 跟裡面同一個 App：大標在上、一句話，下面是寧寧本人與真元件排的小畫面，最後一顆黑鈕 */
 .onb { position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center; background: var(--ground); }
 .onb-inner { display: flex; flex-direction: column; width: 100%; max-width: 400px; height: 100vh; height: 100dvh; max-height: 866px; padding: calc(var(--sp-block) + env(safe-area-inset-top)) 0 calc(var(--sp-pad) + env(safe-area-inset-bottom)); }
 @media (max-width: 520px) { .onb-inner { max-width: none; max-height: none; } }
 /* 橫向捲動加吸附＝手勢滑動；這一層不在 .app-shell 裡，捲軸要自己藏 */
 .onb-track { flex: 1; min-height: 0; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scroll-behavior: smooth; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
 .onb-track::-webkit-scrollbar, .onb-page::-webkit-scrollbar { display: none; }
-.onb-page { flex: 0 0 100%; display: flex; flex-direction: column; justify-content: safe center; padding: 0 var(--sp-pad); overflow-y: auto; scrollbar-width: none; scroll-snap-align: center; scroll-snap-stop: always; }
-.onb-art { width: 100%; max-width: min(340px, 42vh); margin: 0 auto; }
-.onb-art img { display: block; width: 100%; height: auto; }
-.onb-title { margin-top: var(--sp-sec); font-size: var(--t1); line-height: var(--t1-lh); font-weight: 700; color: var(--ink-1); text-wrap: balance; }
+.onb-page { flex: 0 0 100%; display: flex; flex-direction: column; padding: 0 var(--sp-pad); overflow-y: auto; scrollbar-width: none; scroll-snap-align: center; scroll-snap-stop: always; }
+.onb-art { position: relative; flex: 1 0 236px; min-height: 236px; display: flex; flex-direction: column; gap: var(--sp-in); margin-top: var(--sp-pad); container-type: size; }
+/* 1 寧寧：跟聊聊頁同一張圖、同一個拱門、同一個比例。頭頂對齊這一格的上緣，格子高矮只影響看得到多少身體 */
+.onb-arch { position: absolute; inset: 0; overflow: hidden; border-radius: 0 0 var(--r-card) var(--r-card); }
+.onb-arch::before { content: ""; position: absolute; inset: 13cqw 0 0; border-radius: 999px 999px 0 0; background: var(--tint-arch); }
+.onb-her { position: absolute; left: 50%; top: 0; height: max(205cqw, 126.4cqh); aspect-ratio: 1536 / 2752; transform: translate(-50%, -20.86%); -webkit-mask: url("../avatars/ningning-rig/mask.png") 0 0 / 100% 100% no-repeat; mask: url("../avatars/ningning-rig/mask.png") 0 0 / 100% 100% no-repeat; }
+.onb-her img { display: block; width: 100%; height: 100%; }
+.onb-said { position: absolute; left: 16px; right: 16px; bottom: 16px; display: flex; align-items: center; gap: var(--sp-in); padding: var(--sp-in) 16px var(--sp-in) var(--sp-in); border-radius: var(--r-card); background: var(--tint-you); font-size: var(--t3); line-height: var(--t3-lh); font-weight: 500; color: var(--ink-1); }
+.onb-said i { flex: 0 0 44px; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; background: var(--ink-1); color: #fff; }
+.onb-said .ic { width: 22px; height: 22px; }
+.onb-said span { min-width: 0; text-wrap: balance; }
+/* 2 今天的藥、下週的回診，跟看診那天要帶的摘要 */
+.onb-pair { flex: 1 1 auto; max-height: 220px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-in); }
+.onb-tile { position: relative; display: flex; flex-direction: column; min-width: 0; padding: var(--sp-block); border-radius: var(--r-card); font-size: var(--t4); line-height: var(--t4-lh); color: var(--ink-2); }
+.onb-tile.med { background: var(--tint-med); } .onb-tile.visit { background: var(--tint-visit); }
+.onb-tile b { margin-top: auto; padding-top: var(--sp-in); font-size: var(--tn); line-height: var(--tn-lh); font-weight: 500; letter-spacing: -.02em; color: var(--ink-1); font-variant-numeric: tabular-nums; }
+.onb-ico { flex: 0 0 46px; width: 46px; height: 46px; display: grid; place-items: center; border-radius: 50%; background: var(--card); color: var(--ink-1); }
+.onb-ico .ic { width: 22px; height: 22px; }
+.onb-tick, .onb-sum li::before { border-radius: 50%; background: var(--ink-1) var(--tick) center / 62% no-repeat; }
+.onb-tick { position: absolute; right: 20px; top: 30px; width: 26px; height: 26px; }
+.onb-sum { padding: var(--sp-block) var(--sp-block) 8px; border-radius: var(--r-card); background: var(--card); }
+.onb-sum-h { display: flex; align-items: center; gap: var(--sp-in); font-size: var(--t3); line-height: var(--t3-lh); font-weight: 700; color: var(--ink-1); }
+.onb-sum .onb-ico { background: var(--tint-visit); }
+.onb-sum ul { margin: var(--sp-in) 0 0; padding: 0; list-style: none; }
+.onb-sum li { display: flex; align-items: center; gap: var(--sp-in); min-height: 54px; border-top: 1px solid var(--line); font-size: var(--t4); line-height: var(--t4-lh); color: var(--ink-1); }
+.onb-sum li::before { content: ""; flex: 0 0 22px; width: 22px; height: 22px; }
+/* 3 全家的狀態：跟家人頁同一種格子（臉＋心情、名字、平安燈） */
+.onb-fams { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(0, 224px); align-content: start; }
+.onb-fam { display: flex; flex-direction: column; min-width: 0; padding: var(--sp-block); border-radius: var(--r-card); font-size: var(--t4); line-height: var(--t4-lh); color: var(--ink-2); }
+.onb-fam[data-mood="0"] { --f: var(--mood-0); background: var(--mood-t0); } .onb-fam[data-mood="1"] { --f: var(--mood-1); background: var(--mood-t1); }
+.onb-fam[data-mood="2"] { --f: var(--mood-2); background: var(--mood-t2); } .onb-fam[data-mood="3"] { --f: var(--mood-3); background: var(--mood-t3); }
+.onb-fam-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.onb-face { flex: 0 0 48px; width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%; background: var(--f); }
+.onb-face svg { display: block; width: 64%; height: 64%; overflow: visible; }
+.onb-fam b { margin-top: auto; font-size: var(--t3); line-height: var(--t3-lh); font-weight: 500; color: var(--ink-1); }
+.onb-ok { display: flex; align-items: flex-start; gap: 8px; }
+.onb-ok::before { content: ""; flex: 0 0 8px; width: 8px; height: 8px; margin-top: 8px; border-radius: 50%; background: #4FA374; }
+.onb-ok.watch::before { background: #E5584A; }
+/* 進場只有原地淡入，一塊接一塊；不移動、不放大 */
+.onb-track.is-live .onb-page:not(.seen) .onb-in { opacity: 0; }
+.onb-track.is-live .onb-page.seen .onb-in { animation: onbIn .5s ease both; }
+.onb-track.is-live .onb-said, .onb-track.is-live .onb-in + .onb-in:not(.onb-fam) { animation-delay: .14s !important; }
+.onb-track.is-live :is(.onb-sum, .onb-fam:nth-child(2)) { animation-delay: .14s !important; }
+.onb-track.is-live .onb-fam:nth-child(3) { animation-delay: .28s !important; } .onb-track.is-live .onb-fam:nth-child(4) { animation-delay: .42s !important; }
+@keyframes onbIn { from { opacity: 0; } }
+.onb-title { margin-top: 8px; font-size: var(--t1); line-height: var(--t1-lh); font-weight: 700; color: var(--ink-1); text-wrap: balance; }
 .onb-title span { display: block; }
 .onb-body { margin-top: var(--sp-in); font-size: var(--t3); line-height: var(--t3-lh); color: var(--ink-2); text-wrap: pretty; }
+:is(.onb-body, .onb-said):is(:lang(zh), :lang(ja)) { word-break: keep-all; overflow-wrap: anywhere; }   /* 中日文在標點處換行，不把詞切開 */
 .onb-foot { flex: 0 0 auto; padding: 16px var(--sp-pad) 0; }
 .onb-dots { display: flex; gap: 8px; margin-bottom: var(--sp-block); }
 .onb-dots i { width: 8px; height: 8px; border-radius: var(--r-pill); background: #CFCBC2; transition: width .25s ease, background .25s ease; }
@@ -1672,9 +1724,10 @@ html[data-font-scale="xl"] .prize-row .pz-name { flex: 1 1 100%; }
 .onb-cta[hidden] { display: none; }
 .onb-cta:active { transform: scale(.98); }
 .onb-cta:focus-visible { outline: 2px solid var(--ink-1); outline-offset: 3px; }
-/* 很矮的手機（含把畫面放大的小 iPhone）：圖縮小，三行說明才放得完 */
-@media (max-height: 620px) { .onb-art { max-width: 25vh; } .onb-title { margin-top: 16px; font-size: var(--t2); line-height: var(--t2-lh); } }
-@media (prefers-reduced-motion: reduce) { .onb-track { scroll-behavior: auto; } }
+/* 矮的手機（含放大字）：那一格矮了就先收掉次要的字，圖跟標題不縮 */
+@container (max-height: 400px) { .onb-tile { min-height: 0; padding: 14px 16px; } .onb-tile .onb-ico { display: none; } .onb-tile b { padding-top: 0; } .onb-tick { top: 18px; right: 14px; } .onb-sum { padding: 14px 16px 4px; } .onb-sum ul { margin-top: 8px; } .onb-sum li { min-height: 38px; } .onb-fam { padding: 14px 16px; } .onb-face { flex-basis: 40px; width: 40px; height: 40px; } }
+@container (max-height: 250px) { .onb-sum .onb-ico { display: none; } .onb-said { padding: 8px 16px 8px 8px; } }
+@media (prefers-reduced-motion: reduce) { .onb-track { scroll-behavior: auto; } .onb-track.is-live .onb-page .onb-in { opacity: 1; animation: none; } }
 
 /* ===== 狀態頁（2026-12-19 新設計；舊的「V1-Status 設計檔移植」已退場） =====
    每一項健康資料自己一個粉彩色：今天的方塊、7 天、30 天三個期間都用同一個色（data-k 決定），看顏色就知道在講哪一項。
