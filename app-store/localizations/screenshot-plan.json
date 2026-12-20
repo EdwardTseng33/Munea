@@ -20,6 +20,7 @@
     "voice-companion",
     "medication-reminders",
     "visit-preparation",
+    "daily-record",
     "daily-home",
     "family-circle"
   ],
@@ -48,10 +49,16 @@
           "supportingText": "想問醫生的、藥吃了沒，看診時打開就有。"
         },
         {
+          "id": "daily-record",
+          "appState": "status",
+          "headline": "每天的身體紀錄，一眼就看懂",
+          "supportingText": "接上 Apple 健康，步數、睡眠、心率自動記好。"
+        },
+        {
           "id": "daily-home",
           "appState": "home",
           "headline": "每天主動問候，陪你把今天過好",
-          "supportingText": "心情、用藥、回診，今天的事都在這一頁。"
+          "supportingText": "點一下今天的心情，寧寧會回你一句話。"
         },
         {
           "id": "family-circle",
@@ -85,10 +92,16 @@
           "supportingText": "Your questions and medicine record, in one place."
         },
         {
+          "id": "daily-record",
+          "appState": "status",
+          "headline": "Your daily health, clear at a glance",
+          "supportingText": "Steps, sleep and heart rate, filled in from Apple Health."
+        },
+        {
           "id": "daily-home",
           "appState": "home",
           "headline": "A friendly check-in every single day",
-          "supportingText": "Mood, medicine and visits, all on one page."
+          "supportingText": "Tap how you feel today, and Nina answers back."
         },
         {
           "id": "family-circle",
@@ -122,10 +135,16 @@
           "supportingText": "聞きたいこと、お薬の記録を、診察のときにすぐ開けます。"
         },
         {
+          "id": "daily-record",
+          "appState": "status",
+          "headline": "毎日のからだの記録ひと目でわかる",
+          "supportingText": "Appleヘルスケアとつなぐと、歩数・睡眠・心拍数が自動で入ります。"
+        },
+        {
           "id": "daily-home",
           "appState": "home",
           "headline": "毎日の声かけで今日をいい日に",
-          "supportingText": "気分・お薬・通院、今日のことをひと目で。"
+          "supportingText": "今日の気分をタップすると、あかりがひとこと返します。"
         },
         {
           "id": "family-circle",
@@ -145,7 +164,7 @@
           "targetTerritories": [
             "ES"
           ],
-          "expectedScreenshotCount": 5,
+          "expectedScreenshotCount": 6,
           "promotionAuthorized": false
         },
         "es-MX": {
@@ -153,7 +172,7 @@
           "targetTerritories": [
             "MX"
           ],
-          "expectedScreenshotCount": 5,
+          "expectedScreenshotCount": 6,
           "promotionAuthorized": false
         }
       },
@@ -175,6 +194,12 @@
           "appState": "settings",
           "headline": "Lista para tu próxima cita médica",
           "supportingText": "Tus preguntas y tu registro de medicinas, en un solo lugar."
+        },
+        {
+          "id": "daily-record",
+          "appState": "status",
+          "headline": "Tu salud de cada día, de un vistazo",
+          "supportingText": "Pasos, sueño y ritmo cardíaco, directamente desde Salud de Apple."
         },
         {
           "id": "daily-home",
