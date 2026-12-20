@@ -1290,7 +1290,7 @@
       "path": "web/src/app.js",
       "text": "睡前",
       "kind": "string",
-      "expectedOccurrences": 9,
+      "expectedOccurrences": 10,
       "reasonCode": "legacy-storage-identity",
       "evidence": "scripts/test-i18n-deferred-buckets.js"
     },

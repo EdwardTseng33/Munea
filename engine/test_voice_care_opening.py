@@ -135,5 +135,71 @@ class DoseTool(unittest.TestCase):
         self.assertIn("幫你記下來了", withdose)
 
 
+class DoseClaimGuard(unittest.TestCase):
+    """她嘴上說「記好了」卻沒打勾：他以為記了，晚上提醒照響、可能又吃一次。"""
+
+    CLAIMS = {"zh-TW": ("好，記好了。", "沒問題，記下來了喔！", "太好了，我打勾了。", "好喔，幫你勾好了。"),
+              "en": ("Great, I've marked that as taken.", "Lovely. It's noted."),
+              "ja": ("よかったです。記録しました。", "はい、印を付けておきましたよ。")}
+    OK = {"zh-TW": ("要我幫你記下來了嗎？", "等你吃了我再幫你打勾。", "這一筆還沒記好，你在首頁按一下打勾就行。", "好，那記得要吃喔。"),
+          "en": ("Shall I have it marked as taken?", "It hasn't been marked as taken yet.", "Okay, take your time."),
+          "ja": ("記録しましょうか？", "記録できませんでした。ホーム画面で押してください。")}
+    HEARD = {"zh-TW": "吃過了", "en": "I took it already", "ja": "もう飲みました"}
+
+    def _st(self, text, locale="zh-TW", **extra):
+        return {"turn_ai_text": text, "user_buf": self.HEARD[locale], "can_log_dose": True,
+                "voice_locale_profile": {"sessionLocale": locale}, **extra}
+
+    def test_claims_without_a_tick_are_corrected(self):
+        for locale, lines in self.CLAIMS.items():
+            for line in lines:
+                self.assertTrue(care.dose_claim_in(line, locale, self.HEARD[locale]), line)
+                st = self._st(line, locale)
+                self.assertTrue(v.queue_unfulfilled_claim_cue("t", st, now=100.0), line)
+                self.assertIn("log_medication_taken", st["pending_promise_cue"], line)
+                self.assertNotIn("{", st["pending_promise_cue"])
+
+    def test_questions_and_honest_lines_are_left_alone(self):
+        for locale, lines in self.OK.items():
+            for line in lines:
+                self.assertEqual(care.dose_claim_in(line, locale, self.HEARD[locale]), "", line)
+
+    def test_true_claims_are_not_corrected(self):
+        line = "好，記好了。"
+        self.assertEqual(v.queue_unfulfilled_claim_cue("t", self._st(line, turn_any_write_ok=True), now=100.0), "")
+        self.assertEqual(v.queue_unfulfilled_claim_cue("t", self._st(line, dose_logged=True), now=900.0), "")
+        # 剛存成功一筆，下一輪才說「都記好了」：是實話
+        self.assertEqual(v.queue_unfulfilled_claim_cue("t", self._st("不客氣，都幫你記好了。", last_write_ok_at=80.0), now=100.0), "")
+        # 舊版 App 沒有打勾工具；講的是要問醫生的問題
+        self.assertEqual(v.queue_unfulfilled_claim_cue("t", self._st(line, can_log_dose=False), now=100.0), "")
+        self.assertEqual(v.queue_unfulfilled_claim_cue("t", self._st(line, user_buf="膝蓋一直痠，想問醫生"), now=100.0), "")
+
+    def test_not_taken_yet_never_offers_the_tick(self):
+        """他說還沒、等一下、忘了：更正那段不可以提到打勾工具（實測提了就有一半會勾下去）。"""
+        for locale, heard in (("zh-TW", "還沒，我等一下再吃"), ("zh-TW", "欸我不記得有沒有吃了"), ("en", "Not yet, I'll take it later"), ("ja", "まだです、あとで飲みます")):
+            st = self._st(self.CLAIMS[locale][0], locale, user_buf=heard)
+            self.assertEqual(v.queue_unfulfilled_claim_cue("t", st, now=100.0), "dose", heard)
+            self.assertNotIn("log_medication_taken", st["pending_promise_cue"], heard)
+        self.assertIn("**不可以打勾**", care.dose_not_logged_cue("記好了", "zh-TW", "我先把碗洗好"))
+        for heard in ("我先把碗洗好", "等一下再吃"):
+            self.assertIn("不要叫他補吃", care.dose_not_logged_cue("記好了", "zh-TW", heard))
+
+    def test_failed_tick_still_says_it_failed(self):
+        st = self._st("好，記好了。", turn_write_failed="log_medication_taken")
+        self.assertEqual(v.queue_unfulfilled_claim_cue("t", st, now=100.0), "write_failed")
+
+    def test_refusals_ask_again_instead_of_giving_up(self):
+        src = inspect.getsource(v._run_voice_session)
+        self.assertIn("care_opening.DOSE_RETRY_MESSAGES", src)
+        self.assertIn('st["dose_logged"] = True', src)
+        for error, message in care.DOSE_RETRY_MESSAGES.items():
+            out = v.tool_response_for_model({"status": "error", "error": error, "message": message, "retryable": True})
+            self.assertEqual((out["message"], out["retryable"]), (message, True))
+            self.assertIn("哪一餐", message)
+        app = open(os.path.join(HERE, "..", "web", "src", "app.js"), encoding="utf-8").read()
+        for error in care.DOSE_RETRY_MESSAGES:
+            self.assertIn("error: '%s'" % error, app, "App 與伺服器的代號要一樣")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

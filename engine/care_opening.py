@@ -14,6 +14,7 @@
 這裡全是純函式，不碰網路、不碰連線；要不要用、什麼時候用由 live_voice_server 決定。
 """
 import os
+import re
 
 SLOTS = ("afterBreakfast", "afterLunch", "afterDinner", "bedtime")
 VISIT_DAYS = ("today", "tomorrow")
@@ -110,6 +111,93 @@ _VISIT = {
            "¿hay algo que quiera preguntarle? Una sola frase corta; después calle y deje que conteste. "
            "Suene como alguien de la familia, no como un aviso. No adivine la especialidad ni qué le pasa, no diga la hora, "
            "y no añada una segunda pregunta.)"),
+}
+
+
+# ── 她嘴上說「記好了」，其實沒打勾 ────────────────────────────────────────────
+# 提醒那套防線（live_voice_server 的 reminder_claim_in／note_claim_in）認的是「幫你記下來」「設好提醒」；
+# 他說「吃了」、她只回一句「好，記好了」，兩套都抓不到（2026-12-21 卡西法審查指出）。
+# 後果是他以為記了，晚上提醒照響、可能又吃一次，所以另外認。
+_DOSE_CLAIM = {
+    "zh-TW": re.compile(r"(?:記好|記下來?|記起來|記錄好|紀錄好|打上?勾|打好勾|勾好|勾起來)(?:好了|了|囉|啦)"),
+    "en": re.compile(r"\b(?:marked|ticked|checked|logged|noted|recorded)\b(?=[^.?!]{0,24}\b(?:off|down|it|that|taken|for you)\b)"
+                     r"|\b(?:it'?s|that'?s|i'?ve got (?:it|that)) (?:noted|marked|logged|recorded|ticked|down)\b", re.I),
+    "ja": re.compile(r"(?:記録し|チェックし|メモし|印を[付つ]け)(?:て(?:おき)?)?ました"),
+}
+_DOSE_TOPIC = re.compile(r"藥|吃|薬|飲|\b(?:medicines?|medication|pills?|took|taken)\b", re.I)
+_NOT_YET = re.compile(r"沒(?!問題|關係|事)|還未|等[你您妳]|再幫|\b(?:not|once|when|if)\b|n't\b", re.I)
+_SENTENCE = re.compile(r"[^。！？!?.]+[。！？!?.]?")
+
+
+def dose_claim_in(text, locale="zh-TW", heard=""):
+    """她這一輪有沒有「吃藥已經記好了」的意思。回傳命中的那一小段，沒有就空字串。
+
+    只認陳述句；問句、還沒做的（「等你吃了再幫你打勾」）不算。前後都沒講到藥的也不算——
+    「記好了」也可能在講要問醫生的問題。"""
+    pattern = _DOSE_CLAIM.get(locale)
+    if not pattern or not _DOSE_TOPIC.search(str(text or "") + str(heard or "")[-60:]):
+        return ""
+    for part in _SENTENCE.findall(str(text or "")):
+        match = pattern.search(part)
+        if match and part.strip()[-1] not in "？?" and not _NOT_YET.search(part[:match.start()][-12:]):
+            return match.group(0)
+    return ""
+
+
+# 他剛剛說的是「還沒、等一下、忘了」：更正時連打勾的機會都不給。
+# 2026-12-21 真模型實測：只寫一段「吃了就先去勾」，他說「等一下再吃」4 次有 2 次被勾——勾錯比漏勾嚴重。
+_SAID_NOT_TAKEN = re.compile(
+    r"還沒|沒吃|沒有吃|等一下|等等|等會|待會|晚點|忘|不記得|不確定"
+    r"|\b(?:not yet|haven't|have not|didn't|later|forgot|forgotten|not sure|don't remember|can't remember|in a (?:bit|minute|while))\b"
+    r"|まだ|あとで|後で|忘れ|覚えて", re.I)
+_DOSE_NOT_LOGGED = {
+    "zh-TW": ("（系統提示，絕對不要唸出這段：你剛剛說了「{said}」，但他今天的吃藥紀錄其實**還沒打勾**。"
+              "先想清楚他剛才說的是什麼，再決定怎麼補："
+              "他沒有明確說已經吃了（等一下吃、還沒、忘了、不確定、在講別的事）→ **不可以打勾**，老實說剛剛還沒記；"
+              "他明確說哪一餐的藥已經吃了 → 呼叫 log_medication_taken，等結果回來成功了才說記好了；"
+              "哪一餐不清楚 → 先問。"
+              "口氣像家裡的人順口補一句，不要長篇道歉；不要叫他現在吃、也不要叫他補吃；不要提到系統或更新紀錄這種話。）"),
+    "en": ("(System note: never read this aloud. You just said \"{said}\", but today's medicine record is **not ticked yet**. "
+           "First be clear about what they actually said, then put it right. "
+           "If they did not clearly say they already took it (later, not yet, forgot, not sure, or talking about something else): "
+           "**do not tick it**, and say honestly that it isn't noted yet. "
+           "If they clearly said which meal's medicine they already took: call log_medication_taken, wait for the result, "
+           "and only say it's noted once it succeeds. If the meal is unclear, ask. "
+           "Sound like family adding a quick word: no long apology; do not tell them to take it now or to make up a missed dose; "
+           "no mention of a system.)"),
+    "ja": ("（システムからの指示です。絶対に読み上げないでください。あなたは今「{said}」と言いましたが、今日のお薬の記録には**まだ印が付いていません**。"
+           "本人が実際に何と言ったかをまず確かめてから補ってください。"
+           "もう飲んだとはっきり言っていない場合（あとで、まだ、忘れた、わからない、別の話）→ **印を付けてはいけません**。まだ記録していないと正直に伝えます。"
+           "どの回のお薬をもう飲んだかはっきり言っている場合 → 話す前に log_medication_taken を呼び、成功してから記録したと伝えます。"
+           "どの回かわからない場合 → 確かめます。"
+           "家族がひとこと添えるような口調で、長い謝罪はせず、今飲むようにも飲み忘れの分を飲むようにも言わず、システムのことには触れません。）"),
+}
+_DOSE_NOT_TAKEN = {
+    "zh-TW": ("（系統提示，絕對不要唸出這段：你剛剛說了「{said}」，但他的意思是藥還沒吃、或不確定有沒有吃。"
+              "**這次不可以打勾**，不要呼叫任何工具。下一句老實說剛剛講太快、還沒記，等他吃完說一聲再記。"
+              "一句就好，口氣像家裡的人，不要催他現在吃、也不要叫他補吃，不要提到系統。）"),
+    "en": ("(System note: never read this aloud. You just said \"{said}\", but they meant they have not taken it yet, or are not sure. "
+           "**Do not tick it** and do not call any tool. In one short sentence, say honestly that you spoke too soon, it isn't noted, "
+           "and they can tell you once they have taken it. Sound like family; do not push them to take it now or to make up a dose, "
+           "and do not mention a system.)"),
+    "ja": ("（システムからの指示です。絶対に読み上げないでください。あなたは今「{said}」と言いましたが、本人はまだ飲んでいない、または飲んだかわからないという意味でした。"
+           "**印を付けてはいけません**。ツールも呼びません。早とちりでまだ記録していないこと、飲んだら教えてほしいことを、ひとことで正直に伝えます。"
+           "家族のような口調で、今飲むように促さず、飲み忘れの分を飲むようにも言わず、システムのことには触れません。）"),
+}
+
+
+def dose_not_logged_cue(said, locale="zh-TW", heard=""):
+    """排給她的更正：真的吃了才去打勾；他說還沒、等一下、忘了，就只准老實講還沒記。"""
+    table = _DOSE_NOT_TAKEN if _SAID_NOT_TAKEN.search(str(heard or "")[-24:]) else _DOSE_NOT_LOGGED
+    return table.get(locale, table["zh-TW"]).format(said=str(said or "")[:40])
+
+
+# App 不肯打勾的三種原因：都不是壞掉，是還沒弄清楚。通用的說法是「不要重試、請他自己按」，
+# 這三種要反過來——先問清楚哪一餐，他講明白了再呼叫一次。
+DOSE_RETRY_MESSAGES = {
+    "dose_slot_unclear": "沒有打勾：不確定是哪一餐。先問他說的是哪一餐的藥，他講明白了再呼叫一次。不可以說已經記好。",
+    "dose_not_due_yet": "沒有打勾：那一餐的時間還沒到。先問他說的是哪一餐的藥，他講明白了再呼叫一次。不可以說已經記好。",
+    "no_medicine_in_slot": "沒有打勾：他在 App 裡那一餐沒有設藥。先問他是哪一餐的藥，他講明白了再呼叫一次。不可以說已經記好。",
 }
 
 

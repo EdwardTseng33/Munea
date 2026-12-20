@@ -748,6 +748,7 @@ def tool_response_for_model(response):
 
 
 _CLAIM_CUE_MIN_GAP_S = 20.0
+_CLAIM_AFTER_WRITE_S = 45.0
 
 
 def queue_unfulfilled_claim_cue(cid, st, now=None):
@@ -766,18 +767,28 @@ def queue_unfulfilled_claim_cue(cid, st, now=None):
     st["turn_write_failed"] = ""
     if written_any or not text:
         return ""
+    now = time.monotonic() if now is None else now
     reminder_claim = reminder_claim_in(text)
     note_claim = note_claim_in(text)
+    # 剛剛才真的存成功過：下一輪再說一次「都幫你記著了」是實話，不要更正它
+    written_at = st.get("last_write_ok_at")
+    just_written = written_at is not None and now - written_at < _CLAIM_AFTER_WRITE_S
+    if just_written:
+        note_claim = ""
+    locale = (st.get("voice_locale_profile") or {}).get("sessionLocale") or "zh-TW"
+    dose_claim = "" if (just_written or not st.get("can_log_dose") or st.get("dose_logged")) \
+        else care_opening.dose_claim_in(text, locale, st.get("user_buf") or "")
     kind, said = "", ""
-    if failed and (note_claim or reminder_claim):
-        kind, said = "write_failed", (note_claim or reminder_claim)
+    if failed and (note_claim or reminder_claim or dose_claim):
+        kind, said = "write_failed", (note_claim or reminder_claim or dose_claim)
     elif reminder_claim:
         kind, said = "reminder", reminder_claim
     elif note_claim:
         kind, said = "note", note_claim
+    elif dose_claim:
+        kind, said = "dose", dose_claim
     if not kind:
         return ""
-    now = time.monotonic() if now is None else now
     last = st.get("claim_cue_at")
     if last is not None and now - last < _CLAIM_CUE_MIN_GAP_S:
         _diag(cid, "claim.unfulfilled_after_cue", kind=kind, said=said[:30])
@@ -785,7 +796,9 @@ def queue_unfulfilled_claim_cue(cid, st, now=None):
     if st.get("pending_promise_cue"):
         return ""
     st["pending_promise_cue"] = (
-        write_failed_cue(said) if kind == "write_failed" else reminder_unfulfilled_cue(said, bool(st.get("can_log_dose")))
+        write_failed_cue(said) if kind == "write_failed"
+        else care_opening.dose_not_logged_cue(said, locale, st.get("user_buf") or "") if kind == "dose"
+        else reminder_unfulfilled_cue(said, bool(st.get("can_log_dose")))
     )
     st["claim_cue_at"] = now
     _diag(cid, "claim.without_write", kind=kind, said=said[:30], tool=failed or "-")
@@ -5471,11 +5484,16 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                                     response = {"status": "error", "error": "app_write_timeout"}
                                 finally:
                                     st["action_results"].pop(action_id, None)
+                                if function_name == "log_medication_taken" and response.get("error") in care_opening.DOSE_RETRY_MESSAGES:
+                                    response.update(message=care_opening.DOSE_RETRY_MESSAGES[response["error"]], retryable=True)
                                 response = tool_response_for_model(response)
                                 if function_name in _REMINDER_WRITE_TOOLS and response.get("status") == "ok":
                                     st["turn_reminder_written"] = True
                                 if response.get("status") == "ok":
                                     st["turn_any_write_ok"] = True
+                                    st["last_write_ok_at"] = time.monotonic()
+                                    if function_name == "log_medication_taken":
+                                        st["dose_logged"] = True
                                 else:
                                     st["turn_write_failed"] = function_name or "?"
                             responses.append(types.FunctionResponse(id=getattr(fc, "id", None), name=fc.name, response=response))
