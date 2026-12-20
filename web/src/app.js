@@ -1071,7 +1071,7 @@ async function muneaAuthHeaders(base = {}, options = {}) {
 // 沒按過「同意」之前：同意畫面蓋住整個 App（不能登入、不能填資料），使用事件也不往雲端送。
 // 內容有實質變動時把版本往上加，所有人會重新被問一次。
 const DATA_CONSENT_KEY = 'munea.consent.data.v1';
-const DATA_CONSENT_VERSION = '2026-12-17';
+const DATA_CONSENT_VERSION = '2026-12-20';
 function readDataConsent() {
   try {
     const parsed = JSON.parse(localStorage.getItem(DATA_CONSENT_KEY) || 'null');

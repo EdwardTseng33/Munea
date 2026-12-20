@@ -1340,7 +1340,7 @@
   "consent.detail": "Leer primero el aviso de privacidad",
   "consent.dataTitle": "Antes de empezar, así se tratan tus datos",
   "consent.dataPoint1Title": "Lo que escribes y dices solo se usa para acompañarte y recordarte",
-  "consent.dataPoint1Body": "Incluye tu nombre preferido, año y mes de nacimiento, ciudad, medicamentos, citas, datos de salud, estado de ánimo y lo esencial de las conversaciones. Nunca se vende ni se usa para anuncios",
+  "consent.dataPoint1Body": "Incluye tu nombre preferido, año y mes de nacimiento, ciudad, medicamentos, citas, datos de salud, estado de ánimo y lo esencial de las conversaciones. Cuando hablas, los procesa la IA de Google. Nunca se venden ni se usan para anuncios",
   "consent.dataPoint2Title": "Tus datos se cifran y se guardan en la nube en el extranjero",
   "consent.dataPoint2Body": "Te acompañan al iniciar sesión en otro teléfono. Puedes verlos, cambiarlos o borrarlos cuando quieras en “Mis datos”",
   "consent.dataPoint3Title": "Una parte se cifra y se guarda en este teléfono",

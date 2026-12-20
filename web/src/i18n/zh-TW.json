@@ -1340,7 +1340,7 @@
   "consent.detail": "先看完整隱私說明",
   "consent.dataTitle": "開始使用前，先跟你說清楚",
   "consent.dataPoint1Title": "你填的和你說的，只用來陪你、提醒你",
-  "consent.dataPoint1Body": "包含稱呼、出生年月、縣市、用藥、回診、健康數值、心情和對話重點；不販售、不做廣告",
+  "consent.dataPoint1Body": "包含稱呼、出生年月、縣市、用藥、回診、健康數值、心情和對話重點；聊天時會交給 Google 的 AI 處理。不販售、不做廣告",
   "consent.dataPoint2Title": "資料會加密傳到國外的雲端保存",
   "consent.dataPoint2Body": "換手機登入也找得到；你隨時能在「我的資料」查看、修改或刪除",
   "consent.dataPoint3Title": "一部分會加密存在這支手機",

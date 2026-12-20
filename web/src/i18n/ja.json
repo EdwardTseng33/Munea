@@ -1340,7 +1340,7 @@
   "consent.detail": "先にプライバシーの説明を読む",
   "consent.dataTitle": "ご利用の前に、データの扱いをお伝えします",
   "consent.dataPoint1Title": "入力した内容やお話は、寄り添いとお知らせのためだけに使います",
-  "consent.dataPoint1Body": "呼び名、生年月、お住まいの地域、お薬、通院、健康の数値、気分、会話の要点が含まれます。販売や広告利用はしません",
+  "consent.dataPoint1Body": "呼び名、生年月、お住まいの地域、お薬、通院、健康の数値、気分、会話の要点が含まれます。お話しするときは、GoogleのAIで処理されます。販売や広告利用はしません",
   "consent.dataPoint2Title": "データは暗号化して海外のクラウドに保存します",
   "consent.dataPoint2Body": "機種変更してもログインすれば引き継げます。「自分のデータ」でいつでも確認・変更・削除できます",
   "consent.dataPoint3Title": "一部は暗号化してこのスマホに保存します",
