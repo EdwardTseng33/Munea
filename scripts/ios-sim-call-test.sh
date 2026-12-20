@@ -104,6 +104,6 @@ kill "$LAUNCH_PID" >/dev/null 2>&1 || true
 echo "== summary =="
 grep -ao 'MUNEA_SIM .*' "$CONSOLE" | cut -c1-1400 > "$OUT/summary.txt"
 wc -l "$OUT/summary.txt" "$CONSOLE"
-grep -aE 'MUNEA_SIM (CSP_|JS_|MISSING|LAYOUT|BRACKET|SEED_|NO_|TOUR_DONE|SCENARIO_)' "$OUT/summary.txt" | cut -c1-900
+grep -aE 'MUNEA_SIM (CSP_|JS_|MISSING|LAYOUT|SWEEP|SEED_|NO_|TOUR_DONE|SCENARIO_)' "$OUT/summary.txt" | cut -c1-900
 ls -la "$OUT"
 exit 0

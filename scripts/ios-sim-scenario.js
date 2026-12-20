@@ -100,24 +100,39 @@
     await firstRun();
     try { if ((window.MuneaAuth.state() || {}).status !== 'signed-in') await window.MuneaAuth.signInAsDeveloper({ reason: 'sim_scenario' }); } catch (e) {}
     await sleep(1500);
-    // Every sentence that holds an opening bracket: read the lines the eye sees, with the new marks and without them.
-    var lines = function (el) {
-      var out = [], top = null, w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), n;
-      while ((n = w.nextNode())) for (var i = 0; i < n.nodeValue.length; i++) {
-        var r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + 1); var b = r.getClientRects()[0]; if (!b || !b.width) continue;
-        if (top === null || Math.abs(b.top - top) > 8) { out.push(''); top = b.top; } out[out.length - 1] += n.nodeValue[i];
-      }
-      return out;
+    // SWEEP-BEGIN: one real sentence, every width, three ways of marking: none / after punctuation only (old) / also before an opening bracket (new).
+    await at('settings', ['#planChangeBtn']); await sleep(800); bottom(); await stop('會員訂閱-下');
+    var SWEEP = function () {
+      var P = '，。、；：！？」）', O = '「『（';
+      var after = new RegExp('([' + P + '])(?=[^\\s' + P + '])', 'g'), before = new RegExp('([^\\s\\u0000' + O + '])([' + O + '])', 'g');
+      var host = [].slice.call(document.querySelectorAll('p, small, div')).filter(function (e) { return e.getClientRects().length && [].some.call(e.childNodes, function (n) { return n.nodeType === 3 && n.nodeValue.indexOf('iPhone「') >= 0; }); })[0];
+      if (!host) return { error: 'no sentence' };
+      var css = getComputedStyle(host), box = document.createElement('div'); box.className = host.className;
+      box.style.cssText = 'position:fixed;left:0;top:0;margin:0;padding:0;border:0;visibility:hidden;display:block;font:' + css.font + ';letter-spacing:' + css.letterSpacing + ';word-break:' + css.wordBreak + ';overflow-wrap:' + css.overflowWrap + ';line-break:' + css.lineBreak + ';text-wrap:' + (css.textWrap || 'wrap');
+      (host.parentNode || document.body).appendChild(box);
+      var texts = { zh: '透過 Apple 帳號自動續訂，可隨時在 iPhone「設定」取消，取消後用到本期結束。', zh2: '暫時無法開啟訂閱管理，請到 iPhone「設定 → Apple 帳號 → 訂閱項目」操作。', zh3: '下載副本後，請在「我的資料」按下（確認）再刪除，資料就不會留下。', ja: 'iPhoneの「設定」でいつでも解約でき、解約後も現在の期間の終わりまで使えます。' };
+      var modes = { none: function (t) { return t; }, old: function (t) { return t.replace(after, '$1\u0000'); }, now: function (t) { return t.replace(after, '$1\u0000').replace(before, '$1\u0000$2'); } };
+      var res = { native: !document.querySelector('wbr.lb'), wordBreak: css.wordBreak, font: css.fontSize, hang: {}, lead: {}, sample: {} };
+      Object.keys(texts).forEach(function (k) { Object.keys(modes).forEach(function (m) {
+        box.textContent = ''; modes[m](texts[k]).split('\u0000').forEach(function (part, i) { if (i) box.appendChild(document.createElement('wbr')); box.appendChild(document.createTextNode(part)); });
+        var chars = [], w = document.createTreeWalker(box, NodeFilter.SHOW_TEXT), n; while ((n = w.nextNode())) for (var i = 0; i < n.nodeValue.length; i++) chars.push([n, i, n.nodeValue[i]]);
+        var topOf = function (c) { var r = document.createRange(); r.setStart(c[0], c[1]); r.setEnd(c[0], c[1] + 1); var b = r.getClientRects()[0]; return b ? b.top : null; };
+        var hang = [], lead = [];
+        for (var width = 180; width <= 440; width += 2) {
+          box.style.width = width + 'px';
+          for (var x = 0; x < chars.length - 1; x++) {
+            if (O.indexOf(chars[x][2]) >= 0 && topOf(chars[x + 1]) - topOf(chars[x]) > 8) { hang.push(width); break; }
+          }
+          for (var y = 1; y < chars.length; y++) {
+            if (P.indexOf(chars[y][2]) >= 0 && topOf(chars[y]) - topOf(chars[y - 1]) > 8) { lead.push(width); break; }
+          }
+        }
+        res.hang[k + ':' + m] = hang.length; res.lead[k + ':' + m] = lead.length; if (hang.length) res.sample[k + ':' + m] = hang.slice(0, 6);
+      }); });
+      box.remove(); return res;
     };
-    var check = function (name) {
-      [].slice.call(topLayer().querySelectorAll('p, span, small, li, div')).filter(function (e) { return e.getClientRects().length && [].some.call(e.childNodes, function (n) { return n.nodeType === 3 && /[「『（]/.test(e.textContent); }); }).slice(0, 12).forEach(function (e) {
-        var after = lines(e), marks = [].slice.call(e.querySelectorAll('wbr.lb')).filter(function (m) { return m.nextSibling && /^[「『（]/.test(m.nextSibling.nodeValue || ''); });
-        var count = marks.length; marks.forEach(function (m) { m.remove(); });
-        e.normalize(); log('BRACKET', { name: name, w: innerWidth, marks: count, before: lines(e), after: after });
-      });
-    };
-    await at('settings', ['#planChangeBtn']); await stop('會員訂閱-上'); bottom(); await stop('會員訂閱-下'); check('會員訂閱');
-    await at('settings', ['#privacyRow']); await stop('下載或刪除資料'); check('下載或刪除資料');
+    log('SWEEP', SWEEP());
+    // SWEEP-END
     log('TOUR_DONE', {});
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { main().catch(function (e) { log('SCENARIO_FAILED', { m: String(e).slice(0, 300) }); }); });
