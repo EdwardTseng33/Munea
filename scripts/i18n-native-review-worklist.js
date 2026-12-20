@@ -46,6 +46,7 @@ const JA_SHARED_SOURCE_KEYS = Object.freeze([
   'subscription.perYearShort',
   'subscription.planPlus',
   'subscription.planPro',
+  'subscription.rowPrice',
   'tab.settings',
   'version.subtitle',
   'weather.thunder',

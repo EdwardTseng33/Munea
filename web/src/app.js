@@ -354,15 +354,16 @@ function localizePurchasePlanContent() {
     ['subscription.purchasedCreditsTitle', 'Purchased credits', 'subscription.purchasedCreditsBody', 'They do not expire.'],
     ['subscription.deductionOrderTitle', 'Credit order', 'subscription.deductionOrderBody', 'Monthly credits are used before purchased credits.'],
   ];
-  $$('#subPlans .credit-rules .cr-row, #subPoints .credit-rules .cr-row').forEach((row, index) => {
-    const keys = creditRuleKeys[index % creditRuleKeys.length];
+  $$('#subPlans .credit-rules .cr-row').forEach((row, index) => {
+    const keys = creditRuleKeys[index];
+    if (!keys) return;
     const title = row.querySelector('b');
     const body = row.querySelector('.cr-note');
     if (title) title.textContent = muneaT(keys[0], keys[1]);
     if (body) body.textContent = muneaT(keys[2], keys[3]);
   });
-  // 2026-11-20 Edward 核可設計稿 P1：每張方案卡只講兩件事——每月幾分鐘（一天約幾分鐘）、家人圈幾個人。
-  // 2026-11-25／26 Edward：沒有共用分鐘的概念 → 只講人數上限，不講「一起用」「爸媽不用另外付費」。
+  // 2026-12-20 重新設計：兩張卡上下排。收起來的那張一行講完；選到的那張攤開講三件事——每月幾分鐘、家人圈幾個人、看得到多久的變化。
+  // 沒有共用分鐘（Edward 2026-11-25／26）→ 人數底下直接寫「分鐘各用各的」，不讓人以為 4 個人分 100 分鐘。
   const planCardFacts = {
     plus: { minutes: 100, members: 4 },
     pro: { minutes: 200, members: 12 },
@@ -370,46 +371,43 @@ function localizePurchasePlanContent() {
   $$('#planPick .ppk').forEach((card) => {
     const facts = planCardFacts[card.dataset.t];
     if (!facts) return;
-    const tag = card.querySelector('.ppk-tag');
-    if (tag) tag.textContent = muneaT('subscription.mostPopular', 'Recommended');
+    const nf = new Intl.NumberFormat(muneaLocale());
+    const brief = card.querySelector('.ppk-bt');
+    if (brief) brief.textContent = muneaT('subscription.planBrief', '{minutes} min a month, family circle of {members}', {
+      minutes: nf.format(facts.minutes), members: facts.members,
+    });
     const minutesLine = card.querySelector('.ppk-min');
     if (minutesLine) {
-      const nf = new Intl.NumberFormat(muneaLocale());
-      const daily = document.createElement('span');
-      const dailyText = muneaT('subscription.planDailyMinutes', '· about {minutes} a day', {
-        minutes: nf.format(Math.round(facts.minutes / 30)),
-      });
-      // 2026-11-25 改版提案：兩張方案卡並排，「每月幾分鐘」是兩張卡唯一真正的差別——數字放大單獨一行，
-      // 單位「分鐘／月」接在後面，「一天約幾分鐘」另起一行（去掉開頭的「・」）。整句仍留給螢幕報讀。
+      const daily = nf.format(Math.round(facts.minutes / 30));
       const num = document.createElement('b');
       num.className = 'ppk-num';
       num.textContent = nf.format(facts.minutes);
-      const unit = document.createElement('i');
+      const unit = document.createElement('span');
       unit.className = 'ppk-unit';
-      unit.textContent = muneaT('subscription.planMinutesUnit', 'min / month');
-      daily.className = 'ppk-daily';
-      daily.textContent = dailyText.replace(/^[・·]\s*/, '');
+      unit.textContent = muneaT('subscription.planMinutesLine', 'min / month, about {daily} a day', { daily });
+      // 螢幕報讀念完整的一句，不要念成「100」「分鐘／月」兩截
       minutesLine.setAttribute('aria-label', muneaT('subscription.planMonthlyMinutes', '{minutes} minutes a month', {
         minutes: nf.format(facts.minutes),
-      }) + ' ' + daily.textContent);
-      minutesLine.replaceChildren(num, unit, daily);
+      }));
+      minutesLine.replaceChildren(num, unit);
     }
-    const membersLine = card.querySelector('.ppk-ln');
+    const membersLine = card.querySelector('.ppk-ln .ppk-lt');
     if (membersLine) {
-      // 2026-11-25 改版提案：卡片並排後一行放不下整句，拆成「最多 4 人」（粗）＋「家人圈一起用」兩行；整句留給螢幕報讀
-      const full = muneaT('subscription.familyMemberLimit', 'Up to {members} people in your family circle', { members: facts.members });
-      const people = document.createElement('b');
-      people.textContent = muneaT('subscription.familyMembersShort', 'Up to {members} people', { members: facts.members });
-      const caption = document.createElement('span');
-      caption.textContent = muneaT('subscription.familyCircleCaption', 'in your family circle');
-      membersLine.setAttribute('aria-label', full);
-      membersLine.replaceChildren(people, caption);
+      const people = document.createElement('span');
+      people.textContent = muneaT('subscription.familyMemberLimit', 'Up to {members} people in your family circle', { members: facts.members });
+      const own = document.createElement('span');
+      own.textContent = muneaT('subscription.minutesSeparate', 'Everyone uses their own minutes');
+      membersLine.replaceChildren(people, own);
     }
+    const trendLine = card.querySelector('.ppk-tr .ppk-lt');
+    if (trendLine) trendLine.textContent = muneaT('subscription.healthTrendAccess', 'Full 7-day and 30-day health trends');
   });
-  const familyNote = $('#planFamilyNoteText');
-  if (familyNote) {
-    familyNote.textContent = muneaT('subscription.healthTrendBoth', 'Both plans include 7-day and 30-day health trends.');
-  }
+  // 分鐘用完、升級提醒那兩張小單上面的「寧寧・AI 健康管家」。升級提醒那段是 index.html 的行內程式（有內容安全雜湊鎖著），
+  // 所以名字用樣式變數給，兩張單共用一個地方。
+  // 中文一行「寧寧・AI 健康管家」；其他語言字長，名字和身分各一行（\a 是樣式字串裡的換行）。
+  document.documentElement.style.setProperty('--mate-line', [
+    muneaT('companion.nening.name', 'Nina'), muneaT('home.companionRole', 'AI health companion'),
+  ].map((text) => JSON.stringify(text)).join(/^zh/.test(muneaLocale()) ? ' "・" ' : ' "\\a" '));
   const legalTerms = $('#legalTermsLink');
   const legalPrivacy = $('#legalPrivacyLink');
   const legalLine = $('#subPlans .sub-legal');
@@ -1314,7 +1312,7 @@ function syncCompanionUI() {
   const nameInput = $('#companionNameInput');
   if (nameInput && document.activeElement !== nameInput && nameInput.value !== display) nameInput.value = display;
   const fimg = $('#faceImg'); if (fimg) { fimg.src = fullSrc; fimg.classList.toggle('sq', !t.fullAsset); }
-  $$('.bc-avatar img').forEach(i => { i.src = homeSrc; });
+  $$('.bc-avatar img, .mate-ava img').forEach(i => { i.src = homeSrc; });
   $$('.mr-face').forEach(i => { i.src = thumbSrc; });   // 同意卡、吃藥提醒卡的小臉也跟著角色（2026-10-28 沐沐回歸後抓到）
   // 狀態頁用藥卡那行小字要看他有沒有設藥，由 MMMED（index.html）決定；這裡只是角色名可能變了，請它照現況重畫。
   // 以前這裡直接寫「還沒設定用藥」：帳號資料從伺服器回來（會再跑一次這支）後，有設藥的人那行也被蓋成沒設藥（2026-11-26）。
@@ -8444,7 +8442,12 @@ function muneaShortDate(value) {
   const raw = String(value);
   const d = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? new Date(raw + 'T12:00:00') : new Date(raw);
   if (Number.isNaN(d.getTime())) return '';
-  try { return new Intl.DateTimeFormat(muneaLocale(), { month: 'numeric', day: 'numeric' }).format(d); }
+  // 「1/9」容易被讀成分數，也分不出哪個是月：中日文寫「1 月 9 日」，其他語言用月份縮寫（Jan 9）
+  const locale = muneaLocale();
+  try {
+    const text = new Intl.DateTimeFormat(locale, { month: /^(?:zh|ja)/.test(locale) ? 'long' : 'short', day: 'numeric' }).format(d);
+    return /^zh/.test(locale) ? text.replace(/\d+/g, ' $& ').trim() : text;
+  }
   catch (e) { return (d.getMonth() + 1) + '/' + d.getDate(); }
 }
 const POINTS = { total: 0, used: 0, serverRemaining: null,    // 方案與雲端錢包載入後再填入，不預設舊方案額度
@@ -8675,10 +8678,11 @@ function renderPointsPopupCopy(root) {
   const go = popup.querySelector('[data-points-action="top-up"]');
   const no = popup.querySelector('[data-points-action="dismiss"]');
   if (title) title.textContent = muneaT('credits.exhaustedTitle', '點數用完了');
-  if (body) body.textContent = muneaT(
-    'credits.exhaustedBody',
-    '聊天會用到點數，這批剛好用完囉。補一些點數，就能繼續跟沐寧聊。',
-  );
+  // 有月額度的人先講「哪天會再給幾分鐘」，不是只叫他買
+  const next = typeof window.__muneaTopUpFacts === 'function' ? window.__muneaTopUpFacts() : null;
+  if (body) body.textContent = next && next.next
+    ? muneaT('credits.exhaustedNext', 'You get {minutes} more on {date}. To keep talking now, buy more minutes.', { date: next.next, minutes: next.grant })
+    : muneaT('credits.exhaustedBody', "You've used up your minutes. Buy more to keep talking with Munea.");
   if (go) go.textContent = muneaT('settings.topUpCredits', '補充點數');
   if (no) no.textContent = muneaT('common.notNow', '先不用');
 }
@@ -9505,7 +9509,7 @@ async function connectCall() {
   // 少一條路都不會漏。免費 5 分鐘綁帳號的原則不變，只是把關卡從門口移到這一刻。
   if (!requireLogin(muneaT(
     'auth.chatSignInRequired',
-    '請先使用 Google 或 Apple 登入才能使用聊聊。登入後，前 7 天每天可以聊 10 分鐘。',
+    '請先使用 Google 或 Apple 登入才能使用聊聊。登入後送你 5 分鐘。',
   ), 'chat')) return;
   if (callPreflightPending || callDialing || callConnected) return;
   setCallPreflightPending(true);
@@ -10424,7 +10428,7 @@ function init() {
     if (!callConnected && !isLoggedIn()) {
       requireLogin(muneaT(
         'auth.chatSignInRequired',
-        '請先使用 Google 或 Apple 登入才能使用聊聊。登入後，前 7 天每天可以聊 10 分鐘。',
+        '請先使用 Google 或 Apple 登入才能使用聊聊。登入後送你 5 分鐘。',
       ), 'chat');
       return;
     }
@@ -11690,10 +11694,7 @@ function init() {
         ? '—'
         : fmtCreditPrice(credits);
     });
-    [
-      ['#topUpModal .tu-card.on', '#tuBuyBtn'],
-      ['#subPoints .tu-card.on', '#tuBuyBtn2'],
-    ].forEach(([cardSelector, buttonSelector]) => {
+    [['#topUpModal .tu-card.on', '#tuBuyBtn']].forEach(([cardSelector, buttonSelector]) => {
       const card = document.querySelector(cardSelector);
       const button = $(buttonSelector);
       if (!button) return;
@@ -11756,21 +11757,24 @@ function init() {
         );
         priceEl.replaceChildren(document.createTextNode(fmtPrice(pl, _subCyc)), period);
       }
-      const saveEl = $('#save' + Cap);
-      if (saveEl) {
-        if (_subCyc === 'year') {
-          saveEl.textContent = muneaT('subscription.savePercent', 'Save {percent}%', { percent: 20 });
-          saveEl.style.display = '';
-        }
-        else saveEl.style.display = 'none';
-      }
     });
-    document.querySelectorAll('.ppk').forEach(c => { c.classList.toggle('sel', c.dataset.t === _subPlan); c.classList.toggle('is-cur', c.dataset.t === cur); });
+    document.querySelectorAll('.ppk').forEach(c => {
+      c.classList.toggle('sel', c.dataset.t === _subPlan);
+      c.classList.toggle('is-cur', c.dataset.t === cur);
+      c.setAttribute('aria-pressed', String(c.dataset.t === _subPlan));
+    });
+    // 標題照他現在的方案講：免費講「多一點時間」、Plus 講可以換 Pro、Pro 講他已經是最多的
+    const headline = $('#subHeadline');
+    if (headline) headline.textContent = cur === 'pro'
+      ? muneaT('subscription.headlinePro', "You're on Pro, the plan with the most minutes.")
+      : cur === 'plus'
+        ? muneaT('subscription.headlinePlus', 'Want to talk longer? Switch to Pro.')
+        : muneaT('subscription.headline', 'A little more time to talk, every month.');
     // 2026-11-25：已訂閱的人一眼看得出哪張是「目前方案」（原本只有按鈕寫「你目前就是 Plus」）
     document.querySelectorAll('.ppk').forEach(c => {
       let tag = c.querySelector('.ppk-cur');
       if (c.dataset.t === cur) {
-        if (!tag) { tag = document.createElement('span'); tag.className = 'ppk-cur'; c.appendChild(tag); }
+        if (!tag) { tag = document.createElement('span'); tag.className = 'ppk-cur'; (c.querySelector('.ppk-top') || c).appendChild(tag); }
         tag.textContent = muneaT('subscription.currentPlanTag', 'Your plan');
       } else if (tag) tag.remove();
     });
@@ -11815,40 +11819,46 @@ function init() {
       }
     }
     renderCreditPurchaseButtons();
-    // 免費不能買點數（Edward 7/17 拍板 Ⓐ）：點數是會員的東西，免費走一次性 5 分鐘體驗、不吃點數。
-    // 只剩一個分頁的切換器像壞掉 → 整個收起來，免費只看得到訂閱方案。訂閱後才長出來。
-    const seg = $('#subSeg');
-    if (seg) seg.style.display = cur === 'free' ? 'none' : '';
+    // 免費不能買分鐘（Edward 7/17 拍板 Ⓐ）：加買是會員的東西 → 那一列入口只給已訂閱的人看，免費只看得到訂閱方案。
+    const topUpRow = $('#planTopUpRow');
+    if (topUpRow) topUpRow.style.display = cur === 'free' ? 'none' : '';
     const unlock = $('#pointsUnlockNotice');
     if (unlock) unlock.style.display = cur === 'free' ? '' : 'none';
-    if (cur === 'free') showSubPane('plans');
     renderPlanTrialChip();
     renderTopUpLeft();
     // 確認欄開著就跟著重畫，畫面寫的跟等下要扣的永遠一致
     if (typeof syncPlanConfirm === 'function') syncPlanConfirm();
   }
-  // 付費頁最上面的狀態小標：免費的人才講「免費・還能聊 M 分鐘」（註冊送的那份還剩多少）
+  // 付費頁最上面的狀態小標：手上還能聊幾分鐘。免費＝登入送的那份；有訂閱＝這個月剩的＋加買的。拿不到數字就不出現。
   function renderPlanTrialChip() {
     const chip = $('#planTrialChip');
     if (!chip) return;
-    const a = muneaAllowance();
-    const left = a && a.mode === 'free_once' ? muneaNonNegInt(a.remaining) : null;
-    const show = circlePlan() === 'free' && left !== null;
-    chip.hidden = !show;
-    chip.textContent = show
-      ? muneaT('subscription.trialChip', 'Free · {minutes} min left', { minutes: left })
-      : '';
+    const nf = new Intl.NumberFormat(muneaLocale());
+    let text = '';
+    if (circlePlan() === 'free') {
+      const a = muneaAllowance();
+      if (a && a.mode === 'free_once') text = muneaT('subscription.trialChip', '{minutes} min left', { minutes: nf.format(muneaNonNegInt(a.remaining)) });
+    } else {
+      const f = planMonthFacts();
+      if (f) text = muneaT('subscription.planChip', '{plan} · {minutes} min left', {
+        plan: muneaT(f.plan === 'pro' ? 'subscription.planPro' : 'subscription.planPlus', f.plan === 'pro' ? 'Pro' : 'Plus'),
+        minutes: nf.format(f.remaining + muneaNonNegInt(CREDIT_META.purchased)),
+      });
+    }
+    chip.hidden = !text;
+    chip.textContent = text;
   }
-  // 加買分鐘最上面那列：「這個月只剩 N 分鐘｜12/1 再給 100 分鐘」。只有真的有月額度時才出現；缺哪個就不講哪個，不編。
+  // 加買分鐘最上面那兩行：「這個月還有 N 分鐘／1 月 9 日再給 100 分鐘」。只有真的有月額度時才出現；缺哪個就不講哪個，不編。
   function topUpLeftFacts() {
     const f = planMonthFacts();
     if (!f) return null;
     const nf = new Intl.NumberFormat(muneaLocale());
-    return { left: nf.format(f.remaining), next: muneaShortDate(f.renewsAt), grant: nf.format(f.grant) };
+    return { left: nf.format(f.remaining), next: muneaShortDate(f.grantsAt), grant: nf.format(f.grant) };
   }
+  window.__muneaTopUpFacts = topUpLeftFacts;
   function renderTopUpLeft() {
     const facts = topUpLeftFacts();
-    ['#topUpLeft', '#topUpLeft2'].forEach((selector) => {
+    ['#topUpLeft'].forEach((selector) => {
       const row = $(selector);
       if (!row) return;
       row.hidden = !facts;
@@ -11897,11 +11907,29 @@ function init() {
   }
   // 有訂閱的人這個月的方案分鐘：方案、每月給幾分、還剩幾分、哪天續訂。只算自己的（沒有共用）。
   // 舊後端（#732）還會回 familyShare＝圈主自己的方案月額，先用它；#752 之後改讀自己錢包的 includedMonthly。
+  // 下一次給分鐘是哪一天。分鐘每個月照訂閱那一天給（伺服器 credit_period_window 同一個算法）：
+  // 月繳＝到期日那天；年繳的到期日在一年後，要從到期日一個月一個月往回數，找離現在最近的那天。
+  // 已經取消續訂的人，到期那天不會再給 → 沒有下一次就回空字串，畫面不講。
+  function nextMinutesAt(sub) {
+    const end = sub && sub.status === 'active' && sub.expiresAt ? new Date(sub.expiresAt) : null;
+    if (!end || Number.isNaN(end.getTime())) return '';
+    let next = end;
+    for (let back = 1; back <= 12; back += 1) {
+      const day = new Date(end.getTime());
+      day.setUTCDate(1);
+      day.setUTCMonth(day.getUTCMonth() - back);
+      const lastDay = new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth() + 1, 0)).getUTCDate();
+      day.setUTCDate(Math.min(end.getUTCDate(), lastDay));
+      if (day.getTime() <= Date.now()) break;
+      next = day;
+    }
+    return next === end && sub.willRenew === false ? '' : next.toISOString();
+  }
   function planMonthFacts() {
     const fam = muneaFamilyShare();
     if (fam) {
       const grant = muneaNonNegInt(fam.monthGrant);
-      return { plan: fam.plan === 'pro' ? 'pro' : 'plus', grant, remaining: Math.min(grant, muneaNonNegInt(fam.monthRemaining)), renewsAt: fam.renewsAt };
+      return { plan: fam.plan === 'pro' ? 'pro' : 'plus', grant, remaining: Math.min(grant, muneaNonNegInt(fam.monthRemaining)), renewsAt: fam.renewsAt, grantsAt: fam.renewsAt };
     }
     const plan = circlePlan();
     if (plan === 'free' || CREDIT_META.includedMonthly === null) return null;
@@ -11912,6 +11940,8 @@ function init() {
       grant,
       remaining: grant ? Math.min(grant, CREDIT_META.includedMonthly) : CREDIT_META.includedMonthly,
       renewsAt: sub && sub.status === 'active' ? sub.expiresAt : '',
+      ends: !!sub && sub.willRenew === false,
+      grantsAt: nextMinutesAt(sub),
     };
   }
   // 三種樣子（#planCard 的 data-mode）：legacy＝後端還沒給新欄位的舊排法／free＝註冊送的分鐘還剩多少／
@@ -11971,7 +12001,9 @@ function init() {
         plan: muneaT(planKey, shownPlan === 'pro' ? 'Pro' : 'Plus'),
       });
       const renew = facts ? muneaShortDate(facts.renewsAt) : '';
-      if (headMeta) headMeta.textContent = renew ? muneaT('settings.renewsOn', 'Renews {date}', { date: renew }) : '';
+      if (headMeta) headMeta.textContent = !renew ? '' : facts.ends
+        ? muneaT('settings.endsOn', 'Ends {date}', { date: renew })   // 已取消續訂：不能再寫「續訂」
+        : muneaT('settings.renewsOn', 'Renews {date}', { date: renew });
       const bar = $('#pcBar');
       let fill = bar && bar.querySelector('i');
       if (bar && !fill) { fill = document.createElement('i'); fill.style.width = '0%'; bar.replaceChildren(fill); }
@@ -11991,16 +12023,6 @@ function init() {
     if (fill) { fill.style.transition = 'none'; fill.style.width = '0%'; void fill.offsetWidth; fill.style.transition = ''; }
     requestAnimationFrame(() => { try { renderPlanCard(); } catch (e) {} });
   };
-  // 切換「訂閱方案 / 點數購買」：唯一入口，免費被上面擋住不會走到 points
-  function showSubPane(pane) {
-    document.querySelectorAll('.sseg-btn').forEach((x, i) => {
-      const on = x.dataset.pane === pane;
-      x.classList.toggle('on', on);
-      if (on) { const th = $('#ssegThumb'); if (th) th.style.transform = 'translateX(' + (i * 100) + '%)'; }
-    });
-    if ($('#subPlans')) $('#subPlans').style.display = pane === 'plans' ? '' : 'none';
-    if ($('#subPoints')) $('#subPoints').style.display = pane === 'points' ? '' : 'none';
-  }
   // 手上真的還剩多少點＝伺服器錢包（ptsLeft 優先用 /credits/balance 回來的餘額）。
   // 不可以用 localStorage 的「歷史累計買過」（POINTS.bought）：那個數字只增不減，
   // 而且後台發的點從來不會寫進本機。
@@ -12053,7 +12075,7 @@ function init() {
           )
           : muneaT(
             'subscription.freePlanNote',
-            'You are on the Free plan. After you sign in, you can talk for 10 minutes a day for the first 7 days, then 10 minutes a week. Plus and Pro add monthly minutes, longer history, and family invitations.',
+            "You're on the Free plan. Sign in to get 5 minutes to talk, and invite 1 family member to your family circle. With Plus or Pro you get minutes to talk every month, longer history, and room for more family.",
           )));
   }
   // renderPoints 在頂層 scope、方案額度表（PLAN_POINTS）在這層，所以掛出去給它呼叫
@@ -12094,12 +12116,6 @@ function init() {
     renderSubUI();
   }
   window.__muneaRenderPlanState = renderPlanState;
-  // 分段 tab（訂閱方案 / 點數購買）
-  document.querySelectorAll('.sseg-btn').forEach(b => b.addEventListener('click', () => {
-    if (b.dataset.pane === 'points' && circlePlan() === 'free') return;   // 雙保險：免費點不到點數購買
-    hidePlanConfirm();   // 訂閱與分鐘包共用同一條確認欄：換分頁＝放棄剛剛那一筆，不把它帶到另一頁
-    showSubPane(b.dataset.pane);
-  }));
   // 月/年繳
   document.querySelectorAll('.scyc-btn').forEach((b, i) => b.addEventListener('click', () => {
     document.querySelectorAll('.scyc-btn').forEach(x => x.classList.toggle('on', x === b));
@@ -12124,16 +12140,21 @@ function init() {
   //   4.1.3.1.2 可拒絕：欄上有「取消」，按了只收欄。唯一會叫出商店付款視窗的是 payFromConfirmBar（欄上的確認鍵）。
   //   4.1.3.2.3(3) 預授權宣告：訂閱另外寫扣款週期、每期金額、會自動續訂。
   //   4.1.3.1.3 付款完成通知：買成功後同一條欄改寫「付款完成」＋商品、金額、時間，旁邊的鍵通到購買紀錄。
-  // 訂閱頁用 #planConfirm、加買分鐘那張單用 #topUpConfirm；host＝欄開著時要墊高的那塊內容。
+  // 訂閱頁用 #planConfirm、加買分鐘那張單用 #topUpConfirm；host＝欄開著時要墊高的那塊內容
+  // （訂閱頁的條款要捲得到；加買是張小單、後面整片壓暗，墊高只會讓它突然往上跳，所以沒有 host）。
   const CONFIRM_BARS = {
     plan: { bar: '#planConfirm', text: '#planConfirmText', yes: '#planYes', no: '#planNo', host: '#planModal .sub-body' },
-    topUp: { bar: '#topUpConfirm', text: '#topUpConfirmText', yes: '#topUpYes', no: '#topUpNo', host: '#topUpModal .tu-sheet' },
+    topUp: { bar: '#topUpConfirm', text: '#topUpConfirmText', yes: '#topUpYes', no: '#topUpNo' },
   };
-  // 欄裡的字沿用原本的三段：標題（商品＋金額）／內容／小字（扣款週期、交易方式），不另造樣式
+  // 單子裡的字：標題（要做什麼）→ 一列一件事（每月幾分、幾個人、多少錢）→ 小字（扣款週期、交易方式）。文字全部來自 rendererCopy。
   function confirmBarHtml(view) {
-    const lines = [view.title, view.facts].filter(Boolean).map(muneaEscapeHtml);
+    const last = (view.rows || []).length - 1;
+    const rows = (view.rows || []).filter((row) => row && row[1]).map((row, index) =>
+      `<span class="pc-row${index === last ? ' is-price' : ''}"><span>${muneaEscapeHtml(row[0])}</span><b>${muneaEscapeHtml(row[1])}</b></span>`).join('');
     const small = [view.renewal, view.body].filter(Boolean).map(muneaEscapeHtml);
-    return lines.join('<br>') + '<br><small>' + small.join('<br>') + '</small>';
+    return `<b class="pc-t">${muneaEscapeHtml(view.heading || view.title)}</b>`
+      + (rows ? `<span class="pc-rows">${rows}</span>` : '')
+      + `<small>${small.join('<br>')}</small>`;
   }
   function planConfirmHtml(plan, cyc) {
     const rendererCopy = muneaRendererCopy();
@@ -12157,11 +12178,14 @@ function init() {
           'Apple will handle the payment. You can manage or cancel anytime in the App Store.',
         ),
         cancel: muneaT('subscription.cancel', 'Cancel'),
-        facts: muneaT(
-          'subscription.confirmFacts',
-          '{credits} credits each month · Up to {members} care circle members',
-          values,
-        ),
+        heading: muneaT('subscription.confirmHeading', 'Subscribe to {plan}', {
+          plan: muneaT(`subscription.plan${plan === 'pro' ? 'Pro' : 'Plus'}`, circlePlanLabel(plan)),
+        }),
+        rows: [
+          [muneaT('subscription.rowMinutes', 'Each month'), muneaT('purchase.creditsAmount', '{credits} minutes', values)],
+          [muneaT('subscription.rowCircle', 'Family circle'), muneaT('subscription.familyMembersShort', 'Up to {members} people', values)],
+          [muneaT('subscription.rowPrice', 'Price'), periodPrice],
+        ],
         renewal: muneaT(
           cyc === 'year' ? 'subscription.confirmRenewYearly' : 'subscription.confirmRenewMonthly',
           cyc === 'year' ? 'Renews automatically every year at {price}.' : 'Renews automatically every month at {price}.',
@@ -12192,6 +12216,8 @@ function init() {
         action: muneaT('subscription.confirmAction', 'Confirm with Apple'),
         body: muneaT('purchase.confirmBody', 'Apple will handle the payment. This is a one-time charge and does not renew.'),
         cancel: muneaT('subscription.cancel', 'Cancel'),
+        heading: muneaT('purchase.confirmHeading', 'Buy {credits} minutes', { credits: values.creditsLabel }),
+        rows: [[muneaT('subscription.rowPrice', 'Price'), values.price]],
         title: muneaT('purchase.confirmTitle', 'Confirm {credits} extra minutes · {price}', {
           credits: values.creditsLabel,
           price: values.price,
@@ -12211,7 +12237,7 @@ function init() {
     const no = $(ui.no); if (no) no.textContent = noText;
     bar.style.display = '';
     // 欄是釘在畫面下方的，內容要墊高，最底下的按鈕與說明才不會被蓋住
-    const body = document.querySelector(ui.host);
+    const body = ui.host ? document.querySelector(ui.host) : null;
     if (body) body.style.paddingBottom = (bar.offsetHeight + 18) + 'px';
     return true;
   }
@@ -12222,7 +12248,7 @@ function init() {
     if (_packPick && _packPick.where === where) _packPick = null;
     if (_receiptAt === where) _receiptAt = null;
     const bar = $(ui.bar); if (bar) bar.style.display = 'none';
-    const body = document.querySelector(ui.host);
+    const body = ui.host ? document.querySelector(ui.host) : null;
     if (body) body.style.paddingBottom = '';
   }
   function closeTopUpModal() {
@@ -12242,7 +12268,7 @@ function init() {
   function syncCreditConfirm() {
     if (!_packPick || _payInFlight) return;
     const where = _packPick.where;
-    const card = document.querySelector((where === 'topUp' ? '#topUpModal' : '#subPoints') + ' .tu-card.on');
+    const card = document.querySelector('#topUpModal .tu-card.on');
     const credits = card ? Number(card.dataset.p || 0) : 0;
     if (!credits || !showCreditConfirm(credits, where)) closeConfirmBar(where);
   }
@@ -12310,9 +12336,11 @@ function init() {
       })
       : null;
     const html = view
-      ? muneaEscapeHtml(view.title)
-        + '<br>' + muneaEscapeHtml([view.item, view.price].filter(Boolean).join(' · '))
-        + '<br><small>' + muneaEscapeHtml([view.time, view.store].filter(Boolean).join('・')) + '</small>'
+      ? '<span class="mate-row"><span class="mate-ava"><img class="ava-img" src="avatars/ningning-face.webp" alt=""></span>'
+        + `<span class="mate-who"><span>${muneaEscapeHtml(muneaT('companion.nening.name', 'Nina'))}</span><span class="mate-role">${muneaEscapeHtml(muneaT('home.companionRole', 'AI health companion'))}</span></span></span>`
+        + `<b class="pc-t">${muneaEscapeHtml(view.title)}</b><span class="pc-rows">`
+        + `<span class="pc-row"><span>${muneaEscapeHtml(view.item)}</span><b>${muneaEscapeHtml(view.price)}</b></span>`
+        + `<span class="pc-row is-note"><span>${muneaEscapeHtml(view.time)}</span><span>${muneaEscapeHtml(view.store)}</span></span></span>`
       : '';
     if (!view || !openConfirmBar(where, html, view.done, view.history)) {
       // 欄開不起來就退回原本那一行提示，至少讓人知道買成功了
@@ -12387,7 +12415,8 @@ function init() {
     if (where === 'topUp' && wasReceipt) closeTopUpModal(); else closeConfirmBar(where);
     if (!wasReceipt) return;
     // 購買紀錄是另一張全螢幕頁；先把付費頁收掉，回來時直接看到設定頁上更新後的方案與分鐘
-    if (where === 'plan') { const page = $('#planModal'); if (page) page.classList.remove('show'); }
+    // （加買那張單也可能是從付費頁打開的，所以不分哪一條都收）
+    { const page = $('#planModal'); if (page) page.classList.remove('show'); }
     openPurchaseHistory();
   }
   // 確認欄上左邊那顆主鍵：付款完成通知上是「知道了」；平常是「向商店確認」
@@ -12430,6 +12459,12 @@ function init() {
     toast(subscriptionSuccessMessage(picked), 4200);
   });
   if ($('#planNo')) $('#planNo').addEventListener('click', () => dismissConfirmBar('plan'));
+  // 按單子外面暗掉的地方＝取消（付款完成通知上＝知道了）；商店付款視窗開著時不理它
+  document.querySelectorAll('.pc-scrim').forEach((scrim) => scrim.addEventListener('click', () => {
+    if (_payInFlight) return;
+    const where = scrim.dataset.where === 'topUp' ? 'topUp' : 'plan';
+    if (!acknowledgeReceipt(where)) closeConfirmBar(where);
+  }));
   // 加買分鐘那張單上的確認欄：同一套規則
   if ($('#topUpYes')) $('#topUpYes').addEventListener('click', async () => {
     if (acknowledgeReceipt('topUp')) return;
@@ -12444,7 +12479,7 @@ function init() {
   // 截圖與測試用：網頁預覽沒有商店，直接把分鐘包確認欄與付款完成通知叫出來看畫面（安裝版不開這個口）
   if (devShortcutsAllowed()) {
     window.__purchaseConfirmTest = {
-      credits: (credits, where) => showCreditConfirm(credits, where === 'plan' ? 'plan' : 'topUp'),
+      credits: (credits) => showCreditConfirm(credits, 'topUp'),
       receipt: (where, order) => showPurchaseReceipt(where === 'plan' ? 'plan' : 'topUp', order),
     };
   }
@@ -12518,31 +12553,11 @@ function init() {
   if ($('#legalTermsLink')) $('#legalTermsLink').addEventListener('click', e => { e.preventDefault(); openInAppReader('terms'); });
   if ($('#legalPrivacyLink')) $('#legalPrivacyLink').addEventListener('click', e => { e.preventDefault(); openInAppReader('privacy'); });
   if ($('#purchaseHistoryBtn')) $('#purchaseHistoryBtn').addEventListener('click', () => openPurchaseHistory());
-  // 點數購買
-  if ($('#subPoints')) $('#subPoints').addEventListener('click', e => {
-    const card = e.target.closest('.tu-card'); if (!card) return;
-    $('#subPoints').querySelectorAll('.tu-card').forEach(x => x.classList.remove('on')); card.classList.add('on');
-    renderCreditPurchaseButtons();
-  });
-  if ($('#tuBuyBtn2')) $('#tuBuyBtn2').addEventListener('click', async () => {
-    const sel = document.querySelector('#subPoints .tu-card.on');
-    const p = sel ? +sel.dataset.p : 0;
-    if (!p) { toast(muneaT('purchase.selectPack', 'Choose a credit pack')); return; }
-    // App 裡：這顆鍵只開確認欄（跟訂閱同一條 #planConfirm），按欄上的確認才叫商店付款視窗
-    if (window.MuneaStore && window.MuneaStore.available()) {
-      requestCreditPurchase(p, 'plan');
-      return;
-    }
-    // 同上：安裝版沒有付款層就老實說買不了，不在本機自己加點數
-    if (!devShortcutsAllowed()) {
-      toast(muneaT('purchase.storeUnavailable', 'The App Store is unavailable right now. Please try again later.'), 4200);
-      return;
-    }
-    try { localStorage.setItem('munea.ptsBought', String((POINTS.bought || 0) + p)); } catch (e2) {}
-    pushWallet(); renderPoints();
-    toast(muneaT('purchase.success', '{credits} credits were added to your account.', {
-      credits: new Intl.NumberFormat(muneaLocale()).format(p),
-    }));
+  // 付費頁上的「這個月不夠用？加買分鐘」：走設定頁「加買分鐘」那顆鍵同一條路（向商店要價格、確認單從乾淨狀態開始）
+  if ($('#planTopUpRow')) $('#planTopUpRow').addEventListener('click', () => {
+    if (circlePlan() === 'free') return;   // 雙保險：免費不能加買
+    hidePlanConfirm();
+    const open = $('#topUpBtn'); if (open) open.click();
   });
   renderPlanState();
   // 蘋果內購（StoreKit）購買成功 → 前端生效的唯一入口。

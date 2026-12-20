@@ -429,7 +429,7 @@ setTimeout(function () {
           <div class="pc-big pc-modern" id="pcBig" aria-live="polite"></div>
           <div class="pc-bar" id="pcBar" aria-hidden="true"></div>
           <div class="pc-foot pc-modern"><span id="pcHeadMeta"></span><span class="pc-extra" id="pcExtra" hidden></span></div>
-        <div class="low-strip" id="lowPtsStrip" style="display:none"><svg class="ic" viewBox="0 0 24 24"><path d="M12 9v4M12 17h.01"/><circle cx="12" cy="12" r="9"/></svg><span data-i18n="settings.lowPtsStrip">分鐘快用完了——用完聊天會先停，到這裡加買就能繼續</span></div>
+        <div class="low-strip" id="lowPtsStrip" style="display:none"><svg class="ic" viewBox="0 0 24 24"><path d="M12 9v4M12 17h.01"/><circle cx="12" cy="12" r="9"/></svg><span data-i18n="settings.lowPtsStrip">分鐘用完時，聊聊會先停。加買就能繼續。</span></div>
           <div class="pts-note pc-legacy" data-i18n="settings.ptsNote">分鐘用來聊天；用完會先停，加買就能繼續</div>
           <div class="plan-actions">
             <!-- 不掛 data-i18n（2026-11-20）：字依方案由 renderPlanState 決定，掛了翻譯鍵會被蓋回固定那一句。 -->
@@ -1015,25 +1015,23 @@ setTimeout(function () {
         <p id="topUpConfirmText"></p>
         <div class="pc-actions"><button class="modal-btn" id="topUpYes" type="button">Confirm with Apple</button><button class="btn-quiet" id="topUpNo" type="button">Cancel</button></div>
       </div>
+      <div class="pc-scrim" data-where="topUp"></div>
     </div>
   </div>
 
-  <!-- 付費頁（2026-11-20 Edward 核可設計稿 P1）：拿掉大插圖與四項功能列；計費規則收進最下面
-       「分鐘怎麼算、用完怎麼辦 ›」，點開才看得到（規則本身一字不少，蘋果要看的自動續訂說明與條款連結照舊在最下面）。 -->
+  <!-- 付費頁（2026-12-20 重新設計）：只做一件事——選一個月要聊多少，然後一顆按鈕。
+       兩張方案上下排，選到的那張攤開；計費規則收在最下面「分鐘怎麼算」。
+       加買分鐘只有一張單（#topUpModal），這一頁給已訂閱的人一列入口，不再另放一個分頁。 -->
   <div class="reader-page sub-page" id="planModal">
     <div class="sub-top">
       <button class="sub-x" id="planClose" type="button" aria-label="Close" data-i18n-aria-label="accessibility.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       <span class="sub-status" id="planTrialChip" hidden></span>
     </div>
     <div class="sub-body">
-      <h1 class="sub-h" data-i18n="subscription.headline">Someone for Mom and Dad to talk to every day</h1>
-      <!-- 分段 tab（已訂閱的人才看得到：方案／加買分鐘）-->
-      <div class="sub-seg" id="subSeg">
-        <div class="sseg-thumb" id="ssegThumb"></div>
-        <button class="sseg-btn on" data-pane="plans" type="button" data-i18n="subscription.plansTab">Subscription plans</button>
-        <button class="sseg-btn" data-pane="points" type="button" data-i18n="subscription.creditsTab">Buy minutes</button>
+      <div class="sub-hero">
+        <div class="mate-row"><span class="mate-ava"><img class="ava-img" src="avatars/ningning-face.webp" alt=""></span><span class="mate-who"><span data-i18n="companion.nening.name">Nina</span><span class="mate-role" data-i18n="home.companionRole">AI health companion</span></span></div>
+        <h1 class="sub-h" id="subHeadline">A little more time to talk, every month.</h1>
       </div>
-      <!-- 訂閱方案 -->
       <div id="subPlans">
         <div class="sub-cycle" id="subCycle">
           <div class="scyc-thumb" id="scycThumb"></div>
@@ -1041,35 +1039,31 @@ setTimeout(function () {
           <button class="scyc-btn" data-cyc="year" type="button">Yearly <em class="scyc-badge">Save 20%</em></button>
         </div>
         <div class="plan-pick" id="planPick">
-          <button class="ppk plus sel" data-t="plus" type="button">
-            <span class="ppk-tag" data-i18n="subscription.mostPopular">Recommended</span>
-            <span class="ppk-radio"></span>
-            <div class="ppk-top"><span class="ppk-name">Plus</span><span class="ppk-price" id="pricePlus">—<small>/month</small></span></div>
-            <span class="ppk-save" id="savePlus" style="display:none"></span>
-            <ul class="ppk-feats">
+          <button class="ppk plus sel" data-t="plus" type="button" aria-pressed="true">
+            <span class="ppk-top"><span class="ppk-radio"></span><span class="ppk-name">Plus</span><span class="ppk-price" id="pricePlus">—<small>/month</small></span></span>
+            <span class="ppk-brief"><span class="ppk-bt">100 min a month, family circle of 4</span></span>
+            <span class="ppk-more"><ul class="ppk-feats">
               <li class="ppk-min">100 minutes a month<span> · about 3 a day</span></li>
-              <li class="ppk-ln">Up to 4 people in your family circle</li>
-            </ul>
+              <li class="ppk-ln"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg><span class="ppk-lt">Up to 4 people in your family circle</span></li>
+              <li class="ppk-tr"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg><span class="ppk-lt">Full 7-day and 30-day health trends</span></li>
+            </ul></span>
           </button>
-          <button class="ppk pro" data-t="pro" type="button">
-            <span class="ppk-radio"></span>
-            <div class="ppk-top"><span class="ppk-name">Pro</span><span class="ppk-price" id="pricePro">—<small>/month</small></span></div>
-            <span class="ppk-save" id="savePro" style="display:none"></span>
-            <ul class="ppk-feats">
+          <button class="ppk pro" data-t="pro" type="button" aria-pressed="false">
+            <span class="ppk-top"><span class="ppk-radio"></span><span class="ppk-name">Pro</span><span class="ppk-price" id="pricePro">—<small>/month</small></span></span>
+            <span class="ppk-brief"><span class="ppk-bt">200 min a month, family circle of 12</span></span>
+            <span class="ppk-more"><ul class="ppk-feats">
               <li class="ppk-min">200 minutes a month<span> · about 7 a day</span></li>
-              <li class="ppk-ln">Up to 12 people in your family circle</li>
-            </ul>
+              <li class="ppk-ln"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg><span class="ppk-lt">Up to 12 people in your family circle</span></li>
+              <li class="ppk-tr"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg><span class="ppk-lt">Full 7-day and 30-day health trends</span></li>
+            </ul></span>
           </button>
-        </div>
-        <div class="sub-fam" id="planFamilyNote">
-          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg>
-          <span id="planFamilyNoteText">Both plans include 7-day and 30-day health trends.</span>
         </div>
         <!-- 2026-11-25：自動續訂說明與條款連結搬到訂閱鈕正上方——按鈕黏在畫面下方時，這段不能被它蓋住或被擠到看不到的地方 -->
         <p class="sub-legal">Renews automatically through your Apple Account. Cancel anytime in iPhone Settings; you keep access until the end of the current period. See <a href="#" id="legalTermsLink">Terms of Service</a> and <a href="#" id="legalPrivacyLink">Privacy Policy</a>.</p>
         <button class="sub-cta" id="subCta" type="button">Subscribe to Plus</button>
-        <!-- 「管理訂閱／恢復購買」已搬到設定頁的「我的訂閱」卡（Edward 2026-07-31）：
-             這一頁只留一條路——選方案 → 訂閱。想改或想救回舊訂閱的人會去設定找，不該在這裡分心。 -->
+        <!-- 「管理訂閱／恢復購買」在設定頁的「我的訂閱」卡（Edward 2026-07-31）：這一頁只留一條路——選方案 → 訂閱。 -->
+        <div class="sub-rows">
+        <button class="sub-row" id="planTopUpRow" type="button" style="display:none"><span data-i18n="subscription.topUpEntry">Need more this month? Buy minutes</span><span class="sub-more-chev" aria-hidden="true">›</span></button>
         <details class="sub-more">
           <summary><span data-i18n="subscription.minutesHelp">How minutes work and what happens when they run out</span><span class="sub-more-chev" aria-hidden="true">›</span></summary>
           <p class="sub-intro" id="pointsUnlockNotice"><b data-i18n="subscription.unlockCredits">Subscribe to Plus or Pro to buy extra minutes.</b></p>
@@ -1088,42 +1082,15 @@ setTimeout(function () {
           </div>
         </div>
         </details>
+        </div>
         <span id="planHeroName" hidden></span><span id="planHeroPts" hidden></span><span id="planHeroMeta" hidden></span>
-      </div>
-      <!-- 付費頁裡的「加買分鐘」分頁：跟加買分鐘那張單一樣的排法（P2 一併統一） -->
-      <div id="subPoints" style="display:none">
-        <div class="tu-left" id="topUpLeft2" hidden><span class="tu-left-now"></span><span class="tu-left-next"></span></div>
-        <p class="tu-note" data-i18n="purchase.topUpNote">Purchased minutes never expire. They are used only after your plan's minutes run out.</p>
-        <div class="tu-grid">
-          <button class="tu-card" data-p="100" type="button"><b>100 minutes</b><span class="tu-price">—</span></button>
-          <button class="tu-card on" data-p="300" type="button"><b>300 minutes</b><span class="tu-price">—</span></button>
-          <button class="tu-card" data-p="600" type="button"><b>600 minutes</b><span class="tu-price">—</span></button>
-          <button class="tu-card" data-p="1000" type="button"><b>1,000 minutes</b><span class="tu-price">—</span></button>
-        </div>
-        <button class="sub-cta" id="tuBuyBtn2" type="button">Buy 300 minutes</button>
-        <details class="sub-more">
-          <summary><span data-i18n="subscription.minutesHelp">How minutes work and what happens when they run out</span><span class="sub-more-chev" aria-hidden="true">›</span></summary>
-        <div class="credit-rules points-rules" aria-label="Minute rules" data-i18n-aria-label="subscription.topUpCreditRulesTitle">
-          <div class="cr-row">
-            <span class="cr-ic" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="M8 2v4M16 2v4M3 9h18M5 4h14a2 2 0 0 1 2 2v14H3V6a2 2 0 0 1 2-2z"/></svg></span>
-            <b>Monthly plan minutes</b><i></i><span class="cr-note">Issued again each billing period</span>
-          </div>
-          <div class="cr-row">
-            <span class="cr-ic" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v5c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 11v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5"/></svg></span>
-            <b>Purchased minutes</b><i></i><span class="cr-note">They do not expire</span>
-          </div>
-          <div class="cr-row">
-            <span class="cr-ic" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h7"/><path d="m16 16 2 2 3-4"/></svg></span>
-            <b>Minute order</b><i></i><span class="cr-note">Monthly minutes are used first</span>
-          </div>
-        </div>
-        </details>
       </div>
     </div>
     <div class="plan-confirm-bar" id="planConfirm" style="display:none">
       <p id="planConfirmText"></p>
       <div class="pc-actions"><button class="modal-btn" id="planYes" type="button">Confirm with Apple</button><button class="btn-quiet" id="planNo" type="button">Cancel</button></div>
     </div>
+    <div class="pc-scrim" data-where="plan"></div>
   </div>
 
 

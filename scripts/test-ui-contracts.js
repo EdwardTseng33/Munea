@@ -137,13 +137,12 @@ assert(css.includes('--danger-d: #B0392D;'), 'Accessible danger color token must
     'Primary actions (start chat, modal confirm, sign in, start call) must use the black primary fill');
   assert(/\.sub-cta \{[^}]*background: var\(--btn-green\)/.test(css)
     && /#planModal \.sub-cta \{[^}]*font-weight: 700; font-size: 19px/.test(css)
-    && /#topUpModal \.tu-buy, #subPoints #tuBuyBtn2 \{[^}]*background: var\(--btn-green\);[^}]*font-weight: 700; font-size: 19px/.test(css),
+    && /#topUpModal \.tu-buy \{[^}]*background: var\(--btn-green\);[^}]*font-weight: 700; font-size: 19px/.test(css),
     'Paywall and top-up primary buttons keep the 2026-07-30 mint fill and 19px bold until that ruling is revisited');
   // 一套字：Poppins 只留給商標
   const displayUsers = cssNoComments.split('}').filter(rule => /font-family:\s*var\(--display\)/.test(rule))
     .map(rule => rule.trim().split('{')[0].trim());
-  // 付費頁與買分鐘那幾塊（.ppk／.tu-／.sub-cta）這一批沒動，等付費頁那一批一起換
-  const allowedDisplay = /^\.brand$|^\.boot-word$|#planModal|#topUpModal|#subPoints|^\.ppk|^\.tu-|^\.sub-cta|^\.plan-confirm/;
+  const allowedDisplay = /^\.brand$|^\.boot-word$/;
   assert(displayUsers.every(selector => allowedDisplay.test(selector)),
     `Poppins (--display) is reserved for the wordmark; UI text uses --sans: ${displayUsers.filter(s => !allowedDisplay.test(s)).slice(0, 3).join(' | ')}`);
   // 新分頁列：白色膠囊＋會滑的黑膠囊（滑到哪一格、那格的字就是白的）；聊聊不再是凸出圓鈕；
@@ -741,15 +740,12 @@ assert(!/predicate: nil/.test(fs.readFileSync('ios/App/App/HealthPlugin.swift', 
 // 消費者揭露一直都在，紅的是守門。改照上面的三層守——節點在 → 由哪個 key 餵 → 文案表真的講到。
 const subscriptionSheet = html.match(/<div class="reader-page sub-page" id="planModal">([\s\S]*?)<div class="modal-mask" id="visitModal">/)?.[1] || '';
 assert(subscriptionSheet, 'Subscription sheet markup not found (planModal)');
-// ① 結構：訂閱方案／加購點數兩個分頁，各要有一組完整三行的點數規則
-const pointsPaneStart = subscriptionSheet.indexOf('<div id="subPoints"');
-assert(pointsPaneStart > 0, 'Subscription sheet must keep the separate credit-purchase pane');
-const plansPane = subscriptionSheet.slice(0, pointsPaneStart);
-const pointsPane = subscriptionSheet.slice(pointsPaneStart);
-[['訂閱方案', plansPane], ['加購點數', pointsPane]].forEach(([paneName, pane]) => {
-  assert((pane.match(/class="credit-rules/g) || []).length === 1, `${paneName}分頁必須有一組點數使用規則`);
-  assert((pane.match(/class="cr-row"/g) || []).length === 3, `${paneName}分頁的點數規則必須是三行：月點數／加購點數／扣點順序`);
-});
+// ① 結構（2026-12-20）：付費頁只賣方案，加買分鐘只有一張單（#topUpModal），不再有第二個分頁。
+// 完整三行的分鐘規則留在付費頁；加買那張單自己要講清楚買的分鐘怎麼算。
+const plansPane = subscriptionSheet;
+assert(!/id="subPoints"|class="sseg/.test(html), '加買分鐘只能有一張單，付費頁不再放第二份');
+assert((plansPane.match(/class="credit-rules/g) || []).length === 1, '付費頁必須有一組分鐘使用規則');
+assert((plansPane.match(/class="cr-row"/g) || []).length === 3, '付費頁的分鐘規則必須是三行：每月的／加買的／先用哪個');
 // ② 接線：三行由哪三組 key 餵，且兩個分頁都要跟著換語言（少接一邊＝加購頁會停在英文）
 [
   'subscription.monthlyCreditsTitle', 'subscription.monthlyCreditsBody',
@@ -758,7 +754,7 @@ const pointsPane = subscriptionSheet.slice(pointsPaneStart);
 ].forEach((key) => {
   assert(app.includes(`'${key}'`), `點數規則必須由 ${key} 餵，四語系才會一起換`);
 });
-assert(/#subPlans \.credit-rules \.cr-row[^']*#subPoints \.credit-rules \.cr-row/.test(app), '加購點數分頁的規則也要跟著換語言，不能只換訂閱分頁');
+assert(app.includes("$$('#subPlans .credit-rules .cr-row')"), '付費頁的分鐘規則要跟著換語言');
 // ③ 文案：三條規則各自要講到不遞延／不過期／先扣月點
 assertCatalogSays('subscription.monthlyCreditsBody', { 'zh-TW': /不會累積|不留到下/, en: /do not roll over/i }, '每月方案點數必須說明不會留到下一期');
 assertCatalogSays('subscription.purchasedCreditsBody', { 'zh-TW': /不會到期/, en: /do not expire/i }, '加購點數必須說明不會過期');
@@ -766,7 +762,7 @@ assertCatalogSays('subscription.purchasedCreditsBody', { 'zh-TW': /不會到期/
 assertCatalogSays('subscription.deductionOrderBody', { 'zh-TW': /每月(?:點數|的分鐘)[\s\S]*加(?:購點數|買的分鐘)/, en: /before purchased (?:credits|minutes)/i }, '扣點順序必須說明先扣每月的、再扣加買的');
 // 每張付費方案卡的點數那一行都要講清楚「這個方案每月給幾點」。
 // 原本寫死 .length === 2，方案一增減就會誤紅；改成從畫面上真的有幾張方案卡推出來。
-const planCards = [...plansPane.matchAll(/<button class="ppk[^"]*" data-t="([a-z]+)" type="button">([\s\S]*?)<\/button>/g)]
+const planCards = [...plansPane.matchAll(/<button class="ppk[^"]*" data-t="([a-z]+)" type="button"[^>]*>([\s\S]*?)<\/button>/g)]
   .map(([, plan, body]) => ({ plan, body }));
 assert(planCards.length >= 2, '付費方案卡片必須留在畫面上（至少 Plus 與 Pro）');
 const creditsStated = planCards.filter(({ body }) => /\d+\s*(?:voice-companion\s*)?(?:credits|minutes)/i.test(body.match(/<li[^>]*>([\s\S]*?)<\/li>/)?.[1] || ''));
@@ -863,14 +859,15 @@ assert(app.includes("body.style.paddingBottom = (bar.offsetHeight + 18)"), 'Cont
 // 賣他點數＝收了錢給不出東西（蘋果也會擋）。但已經買過的點必須看得到、留著。
 const renderPlanStateBody = app.match(/function renderPlanState\(\) \{[\s\S]*?\n  \}/)?.[0] || '';
 assert(renderPlanStateBody, 'renderPlanState must remain a readable single function');
-assert(renderSubUiBody.includes("seg.style.display = cur === 'free' ? 'none' : ''"), 'Free members must not see the points-purchase switcher at all');
+assert(renderSubUiBody.includes("topUpRow.style.display = cur === 'free' ? 'none' : ''"), 'Free members must not see the buy-more-minutes row at all');
+assert(/id="planTopUpRow"[^>]*style="display:none"/.test(html), 'The buy-more-minutes row must start hidden so a free member never sees it flash');
 assert(renderSubUiBody.includes("unlock.style.display = cur === 'free' ? '' : 'none'"), 'Free members must be told when points purchasing unlocks');
 // 2026-07-30 改寫：這句已經搬進文案表（subscription.unlockCredits），HTML 裡只剩英文底稿。
 assert(/id="pointsUnlockNotice"[\s\S]{0,200}?data-i18n="subscription\.unlockCredits"/.test(html), '免費會員必須看得到「訂閱之後才能加購點數」的說明，且由文案表餵');
 assertCatalogSays('subscription.unlockCredits', { 'zh-TW': [/訂閱/, /分鐘/], en: /minute/i }, '免費會員必須被告知加買分鐘要先訂閱');
-assert(renderSubUiBody.includes("if (cur === 'free') showSubPane('plans')"), 'Free members must be forced onto the subscription pane');
-assert(/dataset\.pane === 'points' && circlePlan\(\) === 'free'\) return;/.test(app), 'Clicking the points tab must be blocked for free members as a second guard');
-assert(app.includes('function showSubPane'), 'Pane switching must go through one function so the free guard cannot be bypassed');
+const topUpRowHandler = app.match(/\$\('#planTopUpRow'\)\.addEventListener\('click', \(\) => \{[\s\S]*?\n  \}\);/)?.[0] || '';
+assert(topUpRowHandler.includes("if (circlePlan() === 'free') return;"), 'Clicking the buy-more-minutes row must be blocked for free members as a second guard');
+assert(topUpRowHandler.includes("$('#topUpBtn')") && !/purchase\(/.test(topUpRowHandler), 'The paywall row must reuse the settings top-up entry, never start a purchase itself');
 assert(renderPlanStateBody.includes("_tBtn.style.display = _isFreeP ? 'none' : ''"), 'The top-up button must stay hidden for free members');
 // 只要有點數就一定看得到餘額（Edward 親訓）。
 // 2026-07-30 晚改寫：餘額與說明句從 renderPlanState 搬進 renderCreditRow，且改讀伺服器錢包。
