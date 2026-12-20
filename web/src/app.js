@@ -15189,16 +15189,21 @@ function init() {
     if (typeof window.__muneaApplyUserAvatar === 'function') window.__muneaApplyUserAvatar();
   }
   if ($('#bookStartBtn')) $('#bookStartBtn').addEventListener('click', () => { $('#bookBack').click(); $('#newChalBtn').click(); });
+  // 記錄簿跟家人頁共用同一個捲軸：進去從最上面開始（標題與返回鍵看得到），返回時回到原來看的位置
+  let famTopBeforeBook = 0;
   function openBook() {
+    const sc = $('#family');
+    if (sc && !$('#viewBook').classList.contains('active')) famTopBeforeBook = sc.scrollTop;
     showView('family');
     $$('#family .fam-view').forEach(v => v.classList.remove('active'));
     $('#viewBook').classList.add('active');
     try { renderFamilyBook(); } catch (e) {}
+    if (sc) sc.scrollTop = 0;
   }
   if ($('#bookBtn')) $('#bookBtn').addEventListener('click', openBook);
   const peekCard = document.querySelector('.fam-peek');
   if (peekCard) { peekCard.style.cursor = 'pointer'; peekCard.addEventListener('click', openBook); }
-  if ($('#bookBack')) $('#bookBack').addEventListener('click', () => { $('#viewBook').classList.remove('active'); $('#viewAll').classList.add('active'); });
+  if ($('#bookBack')) $('#bookBack').addEventListener('click', () => { $('#viewBook').classList.remove('active'); $('#viewAll').classList.add('active'); $('#family').scrollTop = famTopBeforeBook; });
 
   // 聊聊：日常語音陪聊 · [ENGINE] 正式版換中文（台灣）/英文即時語音 + 反射腦
   const SR2 = window.SpeechRecognition || window.webkitSpeechRecognition;
