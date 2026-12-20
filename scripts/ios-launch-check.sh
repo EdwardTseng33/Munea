@@ -59,7 +59,8 @@ test -f ios/App/App/public/index.html || { echo "FAIL run 'npx cap sync ios' fir
 SDK="$(xcrun --sdk iphonesimulator --show-sdk-version)"
 echo "Xcode: $(xcodebuild -version | tr '\n' ' ') / simulator SDK $SDK"
 
-echo "== pick the newest iPhone simulator =="
+# 先比系統大版本，同一大版本裡優先挑 Pro Max（App Review 常用的那種）；摺疊機有兩個螢幕，截圖指令不支援
+echo "== pick an iPhone simulator on the newest iOS =="
 PICK="$(xcrun simctl list devices available -j | python3 -c '
 import json, sys
 best = None
@@ -71,7 +72,7 @@ for runtime, devices in json.load(sys.stdin)["devices"].items():
         name = device.get("name", "")
         if not name.startswith("iPhone"):
             continue
-        score = (version, name.endswith("Pro Max"), name)
+        score = (version[0], name.endswith("Pro Max"), "Duo" not in name, version, name)
         if best is None or score > best[0]:
             best = (score, device["udid"], ".".join(map(str, version)), name)
 print("|".join(best[1:]) if best else "")
@@ -130,19 +131,19 @@ echo "$OPENED"
 PID="${OPENED##*: }"
 [[ "$PID" =~ ^[0-9]+$ ]] || fail "open: the App did not start."
 stays_alive "$ALIVE_SECONDS" "$PID" "open"
-sc 60 io "$UDID" screenshot "$OUT/1-open.png" >/dev/null 2>&1 || echo "screenshot failed"
+sc 60 io "$UDID" screenshot "$OUT/1-open.png" 2>&1 | tail -1 || echo "screenshot failed"
 
 echo "== to the background and back =="
 sc 120 launch "$UDID" com.apple.Preferences >/dev/null
 stays_alive 5 "$PID" "background"
 launch >/dev/null
 stays_alive 10 "$PID" "back to foreground"
-sc 60 io "$UDID" screenshot "$OUT/2-back.png" >/dev/null 2>&1 || echo "screenshot failed"
+sc 60 io "$UDID" screenshot "$OUT/2-back.png" 2>&1 | tail -1 || echo "screenshot failed"
 
 echo "== opened by a link while running =="
 sc 60 openurl "$UDID" "munea://launch-check" || echo "openurl not delivered"
 stays_alive 5 "$PID" "open link"
-sc 60 io "$UDID" screenshot "$OUT/3-link.png" >/dev/null 2>&1 || echo "screenshot failed"
+sc 60 io "$UDID" screenshot "$OUT/3-link.png" 2>&1 | tail -1 || echo "screenshot failed"
 
 # 網頁真的跑起來過的旁證：加密儲存的檔案是網頁寫出來的（只列數量，不讀內容）
 DATA="$(sc 60 get_app_container "$UDID" "$BUNDLE" data 2>/dev/null || true)"
