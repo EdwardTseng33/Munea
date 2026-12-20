@@ -102,43 +102,42 @@
     await sleep(1500);
     // SWEEP-BEGIN: one real sentence, every width, three ways of marking: none / after punctuation only (old) / also before an opening bracket (new).
     await at('settings', ['#planChangeBtn']); await sleep(800); bottom(); await stop('會員訂閱-下');
-    var SWEEP = function () {
-      var P = '，。、；：！？」）', O = '「『（';
-      var after = new RegExp('([' + P + '])(?=[^\\s' + P + '])', 'g'), before = new RegExp('([^\\s\\u0000' + O + '])([' + O + '])', 'g');
-      var host = [].slice.call(document.querySelectorAll('p, small, div')).filter(function (e) { return e.getClientRects().length && e.children.length < 12 && /iPhone「設定」/.test(e.textContent); }).pop();
-      if (!host) return { error: 'no sentence' };
-      var css = getComputedStyle(host), box = document.createElement('div'); box.className = host.className;
-      box.style.cssText = 'position:fixed;left:0;top:0;margin:0;padding:0;border:0;visibility:hidden;display:block;font:' + css.font + ';letter-spacing:' + css.letterSpacing + ';word-break:' + css.wordBreak + ';overflow-wrap:' + css.overflowWrap + ';line-break:' + css.lineBreak + ';text-wrap:' + (css.textWrap || 'wrap');
-      (host.parentNode || document.body).appendChild(box);
-      var texts = { zh: '透過 Apple 帳號自動續訂，可隨時在 iPhone「設定」取消，取消後用到本期結束。', zh2: '暫時無法開啟訂閱管理，請到 iPhone「設定 → Apple 帳號 → 訂閱項目」操作。', zh3: '下載副本後，請在「我的資料」按下（確認）再刪除，資料就不會留下。', ja: 'iPhoneの「設定」でいつでも解約でき、解約後も現在の期間の終わりまで使えます。' };
-      var W = '\u0000', J = '\u2060', old = function (t) { return t.replace(after, '$1' + W); }, now = function (t) { return old(t).replace(before, '$1' + W + '$2'); };
-      var glue = function (t) { return t.replace(/([「『（])/g, '$1' + J); };
-      var modes = {
-        none: [function (t) { return t; }, ''], marks: [now, ''],
-        strict: [function (t) { return t; }, 'strict'], strictMarks: [now, 'strict'], normal: [function (t) { return t; }, 'normal'],
-        glue: [glue, ''], glueMarks: [function (t) { return glue(now(t)); }, ''], span: [now, '', true],
-      };
-      var res = { native: !document.querySelector('wbr.lb'), ua: (navigator.userAgent.match(/OS [0-9_]+|Version\/[0-9.]+/g) || []).join(' '), font: css.fontSize, hang: {}, lead: {}, over: {} };
-      Object.keys(modes).forEach(function (m) { res.hang[m] = []; res.lead[m] = []; res.over[m] = []; Object.keys(texts).forEach(function (k) {
-        box.style.lineBreak = modes[m][1] || css.lineBreak; box.textContent = '';
-        modes[m][0](texts[k]).split(W).forEach(function (part, i) {
-          if (i) box.appendChild(document.createElement('wbr'));
-          if (modes[m][2] && O.indexOf(part[0]) >= 0) { var sp = document.createElement('span'); sp.style.whiteSpace = 'nowrap'; sp.textContent = part.slice(0, 2); box.appendChild(sp); part = part.slice(2); }
-          box.appendChild(document.createTextNode(part));
-        });
-        var chars = [], w = document.createTreeWalker(box, NodeFilter.SHOW_TEXT), n; while ((n = w.nextNode())) for (var i = 0; i < n.nodeValue.length; i++) if (n.nodeValue[i] !== J) chars.push([n, i, n.nodeValue[i]]);
-        var topOf = function (c) { var r = document.createRange(); r.setStart(c[0], c[1]); r.setEnd(c[0], c[1] + 1); var b = r.getClientRects()[0]; return b ? b.top : null; };
-        var hang = 0, lead = 0, over = 0;
-        for (var width = 180; width <= 440; width += 2) {
-          box.style.width = width + 'px'; var tops = chars.map(topOf), h = false, l = false;
-          for (var x = 1; x < chars.length; x++) { if (tops[x] - tops[x - 1] > 8) { if (O.indexOf(chars[x - 1][2]) >= 0) h = true; if (P.indexOf(chars[x][2]) >= 0) l = true; } }
-          hang += h; lead += l; over += box.scrollWidth > box.clientWidth + 1;
+    var SWEEP = async function () {
+      var P = '，。、；：！？」』）', O = '「『（', TEXTS = {"zh": ["12 答對最多（12 題）", "12並列第一（12 題）", "「12」結束了（12 有去），收進12", "「12」結算了——12 答對最多（12 題），收進12", "「12」開獎了——12 抽中（12 號）！", "「解除連接」是叫沐寧不要再讀，iPhone 給的授權還是開著的——要完全收回，請到「健康」App →個人照片→「App 與服務」→沐寧 關掉項目。", "也可以從手機的「設定」→「健康」→「資料取用與裝置」→「沐寧」進去，是同一個地方。開好之後切回沐寧就會自動重讀。", "付款驗證暫時失敗，請勿重複購買，稍後使用「恢復購買」。", "你填的稱呼、出生年月、所在縣市會安全同步到雲端（主機在國外），換手機登入也找得到；隨時能在這裡修改或清空。照片只留在這支手機、不會上傳。", "你說的話會送到 Google 的 AI（在國外）處理", "免費方案可以看「今天」的狀態；想看過去 7 天、30 天的身體與心情變化，升級 Plus 解鎖。", "圈裡還沒有家人。先到家人頁「邀請家人加入」，之後就能在這裡找他們一起。", "好，「12」12記下了，12會12提醒你", "家人打開 App 就會看到，回「去 / 沒空」；過了那天卡片會自動收進記錄簿", "家人打開 App 就會看到，回「去／沒空」", "家庭圈裡找不到「12」，請先確認家人名稱", "已經連上 Apple 健康，但我還讀不到資料。到「健康」App → 個人照片 →「App 與服務」→ 沐寧，把要給我看的項目打開就好。", "心情連續 12 天在 12 級以下（12）。", "心情連續 12 次有紀錄都在 12 級以下（12，中間幾天沒有紀錄）。", "想繼續聊，再按一次「開始聊聊」就好。", "我在用「沐寧 Munea」，AI 健康管家陪全家顧健康。我的家庭圈邀請碼是 12，打開沐寧的「家人」，點右上角、再點「我有邀請碼」輸入，我們就連上了！", "把家人給你的邀請碼打進去（例：MUNEA-284753）", "把要給沐寧看的項目一項一項打開（預設是關的）", "按「同意」之後才會開始蒐集和儲存。不同意的話，沐寧不會留下你的資料，也就沒辦法使用。", "按下「連接」後，把要給沐寧看的項目一項一項打開，再按允許。", "數據帳本開張了。今天的數據會自動記成歷史，明天起這裡就開始長出變化（目前累積第 12 天）。", "數據累積中（第 12 天）。每天的數據會自動記下來，這裡會長出趨勢。", "暫時無法開啟訂閱管理，請到 Google Play「個人頭像 → 付款與訂閱 → 訂閱」操作。", "暫時無法開啟訂閱管理，請到 iPhone「設定 → Apple 帳號 → 訂閱項目」操作。", "更早的（到 2025 年 8 月）也都在，往下會自動接著列。", "最後一次通話是 12，已經 12 天沒聯絡（設定：12 天提醒）。", "正在跟「健康」App 要今天的資料，稍等一下。", "沐寧目前讀不到資料。授權畫面只會跳一次，所以按「連接」我會帶你到「健康」App，在那裡把沐寧的項目打開就好。", "沐寧還讀不到任何一項。可能是授權時項目沒有打開，也可能是這支手機還沒有這些紀錄。按上面的按鍵去「健康」App 把項目打開就好。", "沒有連上，晚點在「連接裝置」再試一次也可以。", "用藥提醒已設定：12服用「12」", "看診提醒設好了：12 · 12（12）", "看醫生前我會提醒你（12 個問題）", "要停止自動續訂，請回上一頁按「管理訂閱」。", "記下來了，看醫生前我會提醒你（12 個問題）", "請到 Google Play「個人頭像 → 付款與訂閱 → 訂閱」管理或取消訂閱。", "請到 iPhone「設定 → Apple 帳號 → 訂閱項目」管理或取消訂閱。", "透過 Apple 帳號自動續訂，可隨時在 iPhone「設定」取消，取消後用到本期結束。詳見", "透過 Google Play 帳戶自動續訂，可隨時在 Google Play「訂閱」取消，取消後用到本期結束。詳見", "這個授權視窗只會跳一次，之後要改都在「健康」App 裡。按上面那顆鍵我帶你過去。", "這支手機目前登入著帳號，也存有你之前的資料。要清掉的話，請按下面的「登出並清除這支手機的資料」；雲端的資料不會被刪除。", "這次沒有讀成功。按「再試一次」；還是不行的話，到「健康」App 看看沐寧的項目是不是被關掉了。", "這段期間沒有任何通話紀錄（設定：12 天提醒）。", "連上 12，每次打開沐寧會讀你的步數、心跳、血壓（收縮壓、舒張壓）、血氧和睡眠。這不是醫療儀器，不舒服請看醫生。", "連上 Apple 健康後，每次打開 Munea 會讀你的步數、心跳、血壓（收縮壓、舒張壓）、血氧和睡眠。這不是醫療儀器，不舒服請看醫生。", "連上了，但我還讀不到資料。按上面那顆鍵過去，在清單裡點「沐寧」，把項目打開就好。", "選到「區」——天氣、附近餐廳與在地話題會更準", "點上面「發起活動」，揪全家走走、猜謎、投票或聚餐", "點上面「邀請」把家人拉進來，就看得到大家的狀態"], "ja": ["12が同率1位（12問）", "12さんがいちばん正解（12問）", "12さんが当選（12番）", "12と連携すると、Muneaを開くたびに歩数・心拍数・血圧（最高・最低）・血中酸素・睡眠を読み取ります。医療機器ではありません。体調がすぐれないときは医師にご相談ください。", "12のお薬「12」の時間です。飲んだら教えてください。", "12人（12は最大12人）", "Apple Accountを通じて自動更新されます。iPhoneの「設定」でいつでも解約でき、解約後も現在の期間の終わりまで使えます。詳しくは", "Appleヘルスケアとは連携済みですが、まだデータを読み取れません。ヘルスケアAppのプロフィールから「Appとサービス」→ Munea を開き、共有する項目をオンにしてください。", "Appleヘルスケアと連携すると、Muneaを開くたびに歩数・心拍数・血圧（最高・最低）・血中酸素・睡眠を読み取ります。医療機器ではありません。体調がすぐれないときは医師にご相談ください。", "Google Playの「プロフィール アイコン → お支払いと定期購入 → 定期購入」から管理または解約してください。", "Google Playアカウントを通じて自動更新されます。Google Playの「定期購入」でいつでも解約でき、解約後も現在の期間の終わりまで使えます。詳しくは", "Munea に見せたい項目を一つずつオンに（最初はすべてオフです）", "iPhoneの「設定 → Apple Account → サブスクリプション」から管理または解約してください。", "「12」の投票は終了しました——「12」が最多票。「12」に残ります。", "「12」の抽選結果——12さんが当選（12番）！", "「12」は終了しました——12がいちばん正解（12問）。「12」に残ります。", "「12」は終了しました——12さんがいちばん正解（12問）。「12」に残ります。", "「12」は終了しました。「12」に残ります。", "「12」は終了しました（参加：12）。「12」に残ります。", "「Munea」を使っています。家族みんなの健康を見守るAIパートナーです。招待コードは 12 です。Muneaの「家族」を開き、右上のボタンから「招待コードを持っています」で入力すると、つながります！", "「設定」→「ヘルスケア」→「データアクセスとデバイス」→「Munea」からでも同じ場所です。設定後に Munea に戻ると自動で読み直します。", "「連携」を押したら、Muneaに見せたい項目を一つずつオンにして「許可」を押してください。", "いちばん気分が沈んでいた日（12）の言葉：12", "いまデータを読み取れません。許可画面は一度しか出ないため、「連携」を押すとヘルスケアへご案内します。そこで Munea の項目をオンにしてください。", "お支払いの確認を一時的に行えません。再購入せず、後ほど「購入を復元」をお試しください。", "お茶の「あと味がいい」とはどういうこと？", "お薬のリマインダーを設定しました：12に「12」", "お薬の名前を入力してください（薬の袋のとおりで大丈夫です）。", "お話しした内容は、GoogleのAIに送られて処理されます（国外で処理されることがあります）", "このスマホはログイン中で、以前のデータが残っています。消すには下の「ログアウトしてこのスマホのデータを消す」を押してください。クラウドのデータは削除されません。", "この期間の通話記録はありません（12日でお知らせする設定）。", "この点数を選んだ理由は何ですか？（任意）", "ご家族からもらった招待コードを入力してください（例：MUNEA-284753）", "ご家族がアプリを開くと表示され、「行く / 行けない」で返信できます", "ご家族がアプリを開くと表示され、「行く / 行けない」で返信できます。当日を過ぎると、カードは「家族の記録」に移ります", "それ以前（2025年8月まで）もあります。下にスクロールすると続きます。", "つながりましたが、まだ読み取れません。上のボタンを押して、一覧から「Munea」を選び、項目をオンにしてください。", "つながりませんでした。あとで「機器と連携」からもう一度どうぞ。", "はい、「12」12を記録しました。12に12がお知らせします", "みんなが見たら「家族の記録」へ · 最大3日間", "サブスクリプション管理を開けませんでした。Google Playの「プロフィール アイコン → お支払いと定期購入 → 定期購入」から操作してください。", "サブスクリプション管理を開けませんでした。iPhoneの「設定 → Apple Account → サブスクリプション」から操作してください。", "テストアカウントのログインに失敗（12）", "データを記録中（12日目）。毎日のデータは自動で記録され、ここに傾向が表示されます。", "ロック解除がブロックされました（12）", "上の「招待」から家族を迎えると、みんなのようすが見られます", "上の「活動を始める」から、家族でお散歩・クイズ・投票・食事会を楽しみましょう", "下にスクロールして「App とサービス」", "今回は読み取れませんでした。「もう一度」を押してください。それでもだめなら、ヘルスケアで Munea の項目がオフになっていないか確認してください。", "今日の気分は​「12」のようです", "保存先は日本（東京）のクラウドです。機種変更しても引き継げます。写真はこの端末にだけ残ります", "健康の記録を始めました。今日のデータは履歴として残り、明日から変化が見え始めます（現在12日目）。", "元の録音は保存しません。記録は「設定」から保存や削除ができます。", "入力した呼び名・生年月・お住まいの地域は、クラウドに安全に保存されます（サーバーは海外にあります）。機種変更してもログインすれば引き継げ、ここでいつでも修正・消去できます。写真はこのスマホにだけ残り、アップロードされません。", "受診の前にお知らせします（質問 12 件）", "右上のご自分の写真（またはイニシャル）", "同一ラインからローカルに戻りました（12）。顔を閉じて待機します", "名前を変えました。これからは「12」です", "大阪のあいさつ「もうかりまっか」の意味は？", "家族サークルに「12」が見つかりません。お名前をご確認ください", "家族サークルにまだ誰もいません。まず「家族」ページから招待しましょう", "家族サークルにまだ誰もいません。まず「家族」ページの「家族を招待」から招待すると、ここで一緒に選べます。", "家族サークルに入るには、まずログインしてください（機種変更しても引き継げます）", "映像再生がブロックされました（12）", "昨日の気分は​「12」だったようです", "最後の通話は12で、12日間連絡がありません（12日でお知らせする設定）。", "機種変更してもログインすれば引き継げます。「設定」でいつでも確認・変更・削除できます", "気分が12日続けてレベル12以下でした（12）。", "気分の記録が12回続けてレベル12以下でした（12、間の日は記録なし）。", "無料プランでは「今日」のようすまで。過去7日・30日の体と気分の変化は、Plusで見られます。", "続きを話すときは、もう一度「お話を始める」を押してください。", "自動更新を止めるには、前の画面に戻って「サブスクリプションを管理」を押してください。", "記録しました。受診前にお知らせします（12件）。", "詳しい内容（具体的だと早く改善できます）", "送信しました。「ご家族のようす」に表示されます。", "通院リマインダーを設定しました：12 · 12（12）", "過去7日はおもに12。色は「ようす」画面の気分アイコンと同じです。", "音が出ていないと判断→ローカルへ（少し遅くなります）", "順位は1日だけ表示され、明日「家族の記録」に移ります", "顔が固まりました（音はあるのに4秒間新しいフレームなし）"]};
+      var host = [].slice.call(document.querySelectorAll('p')).filter(function (e) { return e.getClientRects().length && getComputedStyle(e).wordBreak === 'keep-all'; })[0];
+      if (!host) return { error: 'no host' };
+      var css = getComputedStyle(host), box = document.createElement('div');
+      box.style.cssText = 'position:fixed;left:0;top:0;margin:0;padding:0;border:0;visibility:hidden;display:block;font:' + css.font + ';letter-spacing:' + css.letterSpacing + ';word-break:keep-all;overflow-wrap:' + css.overflowWrap + ';line-break:' + css.lineBreak;
+      document.body.appendChild(box);
+      var lines = function () {
+        var w = document.createTreeWalker(box, NodeFilter.SHOW_TEXT), n, out = [], top = null;
+        while ((n = w.nextNode())) for (var i = 0; i < n.nodeValue.length; i++) {
+          var r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + 1);
+          var rects = [].slice.call(r.getClientRects()).filter(function (b) { return b.width > 0; }), b = rects[rects.length - 1];
+          if (b && (top === null || b.top - top > 8)) { out.push(''); top = b.top; }
+          if (out.length) out[out.length - 1] += n.nodeValue[i];
         }
-        res.hang[m].push(hang); res.lead[m].push(lead); res.over[m].push(over);
-      }); });
+        return out.map(function (l) { return l.trim(); });
+      };
+      var res = { ua: (navigator.userAgent.match(/Version\/[0-9.]+|Chrome\/[0-9]+/g) || []).join(' '), apple: CSS.supports('-webkit-touch-callout', 'none'), marks: 0, checked: 0, hang: {}, lead: {}, sample: {} };
+      var keys = Object.keys(TEXTS);
+      for (var k = 0; k < keys.length; k++) for (var t = 0; t < TEXTS[keys[k]].length; t++) {
+        // 真的 App 程式：放進頁面，讓它自己的觀察器補記號
+        box.textContent = TEXTS[keys[k]][t]; await sleep(0); await sleep(0);
+        var marks = box.querySelectorAll('wbr').length; res.marks += marks;
+        ['app', 'bare'].forEach(function (mode) {
+          if (mode === 'bare') { [].slice.call(box.querySelectorAll('wbr')).forEach(function (m) { m.remove(); }); box.normalize(); }
+          [246, 294, 310, 342, 358, 392].forEach(function (width) {
+            box.style.width = width + 'px'; var ls = lines(), key = keys[k] + ':' + mode; res.checked++;
+            var h = ls.some(function (l, i) { return i < ls.length - 1 && O.indexOf(l[l.length - 1]) >= 0; }), d = ls.some(function (l, i) { return i && P.indexOf(l[0]) >= 0; });
+            res.hang[key] = (res.hang[key] || 0) + h; res.lead[key] = (res.lead[key] || 0) + d;
+            [['hang', h], ['lead', d]].forEach(function (x) { var q = x[0] + ':' + key; if (x[1] && (res.sample[q] = res.sample[q] || []).length < 2) res.sample[q].push(width + ' ' + ls.join('/')); });
+          });
+        });
+      }
       box.remove(); return res;
     };
-    log('SWEEP', SWEEP());
+    log('SWEEP', await SWEEP());
     // SWEEP-END
     log('TOUR_DONE', {});
   }
