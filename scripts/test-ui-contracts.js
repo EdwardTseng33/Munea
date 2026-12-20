@@ -1125,6 +1125,16 @@ assert(/function openBook\(\) \{[\s\S]{0,700}?sc\.scrollTop = 0/.test(app), 'Fam
 assert(/!parent\.hasAttribute\('data-i18n'\)/.test(app), 'legacy copy translation must skip elements that already carry data-i18n');
 // iPhone 不在標點後換行：補記號的小工具要接在開機與翻譯之間（2026-12-20 模擬器抓到）
 assert(/startLineBreakMarks\(\)/.test(app) && /withoutLineBreakMarks\(localizeLegacyStaticCopy\)/.test(app), 'iPhone line-break marks must start at boot and be lifted while legacy copy is translated');
+{
+  const lineBreaks = fs.readFileSync('web/src/i18n/line-breaks.js', 'utf8');
+  const pick = name => { const line = lineBreaks.split(/\r?\n/).find(row => row.startsWith(`const ${name} = `)); assert(line, `line-breaks.js must keep ${name}`); return line; };
+  const split = new Function('text', `${['PUNCTUATION', 'AFTER_PUNCTUATION', 'OPENING', 'BEFORE_OPENING'].map(pick).join('\n')}
+    return text.replace(AFTER_PUNCTUATION, '$1\\u0000').replace(BEFORE_OPENING, '$1\\u0000$2').split('\\u0000').join('|');`);
+  // 上引號要跟著後面的字走，不可以自己掛在行尾（2026-12-21）
+  assert(split('可隨時在 iPhone「設定」取消，詳見') === '可隨時在 iPhone|「設定」|取消，|詳見', 'iPhone line-break marks must keep an opening bracket with the words that follow it');
+  assert(split('說：「好。」') === '說：|「好。」', 'iPhone line-break marks must not double up around adjacent punctuation');
+  assert(!/\(\?<[=!]/.test(lineBreaks), 'line-breaks.js must not use regex lookbehind: older iPhones cannot parse it');
+}
 require('./test-i18n-layout-risk-worklist.js');
 require('./test-i18n-platform-variants.js');
 require('./test-l3-purchase-confirm.js');

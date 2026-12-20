@@ -5,11 +5,15 @@
    最後硬切——同意單出現一行用「、」「，」開頭，方案頁把「Pro，」擠到下一行。
 
    做法：開機時先量這支手機會不會在標點後換行。會 → 這支檔案什麼都不做。
-   不會 → 在標點後面插一個「這裡可以換行」的記號（<wbr>）。記號不是字，textContent 不變。 */
+   不會 → 在標點後面插一個「這裡可以換行」的記號（<wbr>）。記號不是字，textContent 不變。
+   上引號前面也要插：不然「iPhone「設定」」整段硬切時，上引號會自己掛在行尾（2026-12-21）。 */
 
 const MARK_CLASS = 'lb';
 const PUNCTUATION = '\uFF0C\u3002\u3001\uFF1B\uFF1A\uFF01\uFF1F\u300D\uFF09';
 const AFTER_PUNCTUATION = new RegExp(`([${PUNCTUATION}])(?=[^\\s${PUNCTUATION}])`, 'g');
+// 不用「往前看」的寫法（?<=）：舊 iPhone 讀不懂，整支程式會載不進來
+const OPENING = '\u300C\u300E\uFF08';
+const BEFORE_OPENING = new RegExp(`([^\\s\\u0000${OPENING}])([${OPENING}])`, 'g');
 const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'TEXTAREA', 'OPTION', 'TITLE']);
 let active = false;
 
@@ -27,7 +31,7 @@ function breaksAfterPunctuation() {
 function markTextNode(node) {
   const parent = node.parentElement;
   if (!parent || SKIP_TAGS.has(parent.tagName) || parent.isContentEditable) return;
-  const parts = node.nodeValue.replace(AFTER_PUNCTUATION, '$1\u0000').split('\u0000');
+  const parts = node.nodeValue.replace(AFTER_PUNCTUATION, '$1\u0000').replace(BEFORE_OPENING, '$1\u0000$2').split('\u0000');
   if (parts.length < 2) return;
   const style = getComputedStyle(parent);
   // 並排版面（flex／grid）裡的記號會自己變成一格，把一句話拆成好幾欄，所以跳過
