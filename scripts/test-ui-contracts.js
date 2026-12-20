@@ -1117,6 +1117,10 @@ require('./test-ipa-binary-identity.js');
 require('./test-ios-build-identity.js');
 require('./test-i18n-app-e2e-evidence.js');
 require('./test-ios-export-i18n-binary-gate.js');
+// 外框不准被捲動：2026-12-20 抓到「新增一種藥」把整個 App 往上推 48 點，之後每一頁的標題都被切掉。
+assert(/\.app-shell \{[^}]*overflow: hidden; overflow: clip;/.test(css), 'App shell must not be scrollable, not even by scrollIntoView');
+assert(/\.tab-bar::before \{[^}]*bottom: calc\(-1 \* var\(--tab-gap\)\)/.test(css), 'Tab bar backdrop must end at the bottom edge of the App shell');
+assert(/function openBook\(\) \{[\s\S]{0,700}?sc\.scrollTop = 0/.test(app), 'Family journal must open from the top');
 require('./test-i18n-layout-risk-worklist.js');
 require('./test-i18n-platform-variants.js');
 require('./test-l3-purchase-confirm.js');

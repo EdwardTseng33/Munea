@@ -88,8 +88,10 @@ button, input, select, textarea, optgroup { font-family: inherit; }
 
 .ic { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; display: block; flex-shrink: 0; }
 
+/* 外框不准被捲動：hidden 仍會被「捲到某一格」悄悄推走，整個 App 往上移、標題被切掉（2026-12-20 抓到）。
+   clip 連程式都捲不動；iPhone iOS 15 不認得 clip，會用前面的 hidden，所以裡面的東西也不能伸出外框底邊。 */
 .app-shell {
-  width: 100%; max-width: 400px; margin: 0 auto; height: 100vh; max-height: 866px; min-height: 640px; position: relative; overflow: hidden; border-radius: var(--r-card);
+  width: 100%; max-width: 400px; margin: 0 auto; height: 100vh; max-height: 866px; min-height: 640px; position: relative; overflow: hidden; overflow: clip; border-radius: var(--r-card);
   display: flex; flex-direction: column;
   background: var(--ground);
 }
@@ -427,7 +429,8 @@ html[data-font-scale="lg"] .task-check, html[data-font-scale="xl"] .task-check {
   position: absolute;
   left: 16px;
   right: 16px;
-  bottom: max(12px, calc(env(safe-area-inset-bottom) - 8px));
+  --tab-gap: max(12px, calc(env(safe-area-inset-bottom, 0px) - 8px));
+  bottom: var(--tab-gap);
   z-index: 20;
   display: flex;
   align-items: center;
@@ -437,7 +440,7 @@ html[data-font-scale="lg"] .task-check, html[data-font-scale="xl"] .task-check {
 }
 /* 白色膠囊本體，與它後面墊的一截頁面底色（卷到底的內容不會從膠囊四周露出來）。 */
 .tab-bar::after { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: var(--r-pill); background: var(--card); pointer-events: none; }
-.tab-bar::before { content: ""; position: absolute; left: -16px; right: -16px; top: -8px; bottom: -60px; z-index: -2; background: var(--ground); pointer-events: none; }
+.tab-bar::before { content: ""; position: absolute; left: -16px; right: -16px; top: -8px; bottom: calc(-1 * var(--tab-gap)); z-index: -2; background: var(--ground); pointer-events: none; }
 .tab-bar.hidden { display: none; }
 /* 聊聊＝沉浸式：收起底部分頁列 */
 body:has(#chat.active) .tab-bar { display: none; }
