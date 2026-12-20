@@ -733,7 +733,7 @@ body:not(.debug) .ai-dev-panel { display: none !important; }
 .modal-sub { margin: 0 0 var(--sp-block); font-size: var(--t4); line-height: var(--t4-lh); color: var(--ink-2); text-wrap: balance; }
 .modal-sub:empty { display: none; }
 /* 中文短句在標點處換行，不把詞切成兩行；長句不套，免得標點被擠到行首 */
-:is(:is(#safetyModal, #interestsModal, #companionSheet, #notificationInboxModal, #feedbackModal) .modal-sub, .safety-sos, .safety-picks .iv-empty, .inbox-none, .cn-desc, .cn-privacy span, .auth-ai, #consentSheet .mr-say span):lang(zh) { word-break: keep-all; overflow-wrap: anywhere; }
+:is(.modal-sub, .safety-sos, .safety-picks .iv-empty, .inbox-none, .cn-desc, .cn-privacy span, .auth-ai, #consentSheet .mr-say span):lang(zh) { word-break: keep-all; overflow-wrap: anywhere; }
 html[data-font-scale="xl"] #consentSheet .mr-say span { padding-inline: 12px; }   /* 特大字：「開始聊之前，」六個字要放得進一行 */
 .cname { white-space: nowrap; }   /* 她的名字不拆成兩行 */
 .modal h2:not(.set-section):not(:has(+ .modal-sub)) { margin-bottom: 16px; }   /* 沒有說明字的小視窗：標題別貼著下面的卡 */
@@ -1187,7 +1187,7 @@ html[data-font-scale="xl"] .pf-birth { grid-template-columns: minmax(0, 1fr); }
 .auth-terms a { font-weight: 500; color: var(--ink-1); }
 .auth-ai { display: block; margin-top: 8px; }
 .auth-dev-btn:not([hidden]) { display: block; width: 100%; min-height: 48px; margin-top: var(--sp-in); text-align: center; text-decoration: underline; }
-:is(.consent-points small, .consent-note, .notification-privacy-note, .auth-terms, .auth-message, .st-ct):lang(zh) { word-break: keep-all; overflow-wrap: anywhere; }   /* 說明字在標點處換行 */
+:is(.consent-points small, .consent-note, .notification-privacy-note, .notification-setting-row small, .auth-terms, .auth-message, .st-ct, .bc-p, .sub-legal, .cr-note, .vs-pend, #visitDateText, :is(#rptBody, #rptTop) .sr-main, .qp-txt):lang(zh) { word-break: keep-all; overflow-wrap: anywhere; }   /* 說明字在標點處換行 */
 .auth-message { margin: 0 0 var(--sp-block); font-weight: 500; color: var(--ink-1); }
 .auth-message:empty { display: none; }
 .auth-message.is-error { font-weight: 500; color: var(--danger-d); }
@@ -1700,6 +1700,8 @@ html[data-font-scale="xl"] .prize-row .pz-name { flex: 1 1 100%; }
 .font-opt[data-f="std"] b { font-size: 16px; } .font-opt[data-f="lg"] b { font-size: 19px; } .font-opt[data-f="xl"] b { font-size: 22px; }   /* 字本身就是預覽 */
 .mpc-photo .ic { width: 28px; height: 28px; }
 #dataConsentSheet .modal { max-height: calc(100% - env(safe-area-inset-top, 0px) - 24px); padding-top: var(--sp-pad); }   /* 沒有把手、沒有關閉：只能選同意或不同意；拉高一點，最後一句才看得完整 */
+#dataConsentSheet .consent-points { gap: var(--sp-in); }
+#dataConsentSheet .consent-note { margin-block: var(--sp-in); }
 
 /* ── 開場三頁 ── 跟裡面同一個 App：大標在上、一句話，下面是寧寧本人與真元件排的小畫面，最後一顆黑鈕 */
 .onb { position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center; background: var(--ground); }
