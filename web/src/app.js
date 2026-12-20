@@ -1071,7 +1071,7 @@ async function muneaAuthHeaders(base = {}, options = {}) {
 // 沒按過「同意」之前：同意畫面蓋住整個 App（不能登入、不能填資料），使用事件也不往雲端送。
 // 內容有實質變動時把版本往上加，所有人會重新被問一次。
 const DATA_CONSENT_KEY = 'munea.consent.data.v1';
-const DATA_CONSENT_VERSION = '2026-12-17';
+const DATA_CONSENT_VERSION = '2026-12-20';
 function readDataConsent() {
   try {
     const parsed = JSON.parse(localStorage.getItem(DATA_CONSENT_KEY) || 'null');
@@ -15360,7 +15360,7 @@ function refreshLocalizedDynamicUi() {
       // 急難號碼跟安全區走、不跟語言走：安全區接線前，中文＝台灣現行（119/1925 粗體），
       // 其他語言用區域安全政策的「聯絡當地緊急服務」通用句、不輸出台灣號碼。
       const zhSafety = (muneaLocale() || 'zh-TW').startsWith('zh');
-      consentNote.textContent = muneaT('consent.custody', '資料由沐寧（Munea）保管，只在你使用期間保存；隨時可查詢、更正或要求刪除。沐寧是陪伴、不是緊急服務。');
+      consentNote.textContent = muneaT('consent.custody', '資料會留到你自己刪除，隨時可以看、改、刪。沐寧是陪伴，不是緊急服務。');
       // 急難電話自己一段、排在最上面：小手機、英文版不用往下捲就看得到（2026-12-20 信任關卡）
       const consentSos = $('#consentSos');
       if (consentSos) consentSos.innerHTML = muneaT('consent.emergency', '遇到急難請撥 {emergency}，想找人說說話可撥 {talkline}。', {
