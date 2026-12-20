@@ -188,7 +188,7 @@
       "data.description",
       "data.export",
       "data.delete",
-      "data.policyHint"
+      "data.deleteHint"
     ],
     "font": [
       "font.title",

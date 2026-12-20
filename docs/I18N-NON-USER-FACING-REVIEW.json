@@ -629,15 +629,6 @@
       "evidence": "scripts/test-i18n-deferred-buckets.js"
     },
     {
-      "id": "b39-family-92a7ed08",
-      "path": "web/src/app.js",
-      "text": "<b>你</b>完成了機智問答，答對",
-      "kind": "string",
-      "expectedOccurrences": 1,
-      "reasonCode": "family-feed-recipient-locale",
-      "evidence": "scripts/test-i18n-deferred-buckets.js"
-    },
-    {
       "id": "b39-family-b6e41ead",
       "path": "web/src/app.js",
       "text": "<b>你</b>給${who}${b.dataset.react || '送上心意'}，${cname()}會在下次聊天時帶到",
@@ -786,7 +777,7 @@
       "path": "web/src/app.js",
       "text": "你",
       "kind": "string",
-      "expectedOccurrences": 25,
+      "expectedOccurrences": 34,
       "reasonCode": "legacy-storage-identity",
       "evidence": "scripts/test-i18n-deferred-buckets.js"
     },
@@ -998,15 +989,6 @@
       "evidence": "scripts/test-i18n-deferred-buckets.js"
     },
     {
-      "id": "b39-legacy-b26dc365",
-      "path": "web/src/app.js",
-      "text": "小寶",
-      "kind": "string",
-      "expectedOccurrences": 1,
-      "reasonCode": "legacy-storage-identity",
-      "evidence": "scripts/test-i18n-deferred-buckets.js"
-    },
-    {
       "id": "b39-legacy-550331cf",
       "path": "web/src/app.js",
       "text": "小昀",
@@ -1058,15 +1040,6 @@
       "kind": "string",
       "expectedOccurrences": 1,
       "reasonCode": "family-feed-recipient-locale",
-      "evidence": "scripts/test-i18n-deferred-buckets.js"
-    },
-    {
-      "id": "b39-legacy-87aca1de",
-      "path": "web/src/app.js",
-      "text": "志明",
-      "kind": "string",
-      "expectedOccurrences": 1,
-      "reasonCode": "legacy-storage-identity",
       "evidence": "scripts/test-i18n-deferred-buckets.js"
     },
     {
@@ -1322,15 +1295,6 @@
       "evidence": "scripts/test-i18n-deferred-buckets.js"
     },
     {
-      "id": "b39-legacy-17b3ca51",
-      "path": "web/src/app.js",
-      "text": "美華",
-      "kind": "string",
-      "expectedOccurrences": 1,
-      "reasonCode": "legacy-storage-identity",
-      "evidence": "scripts/test-i18n-deferred-buckets.js"
-    },
-    {
       "id": "b39-legacy-7cc1ec77",
       "path": "web/src/app.js",
       "text": "美食餐廳",
@@ -1520,30 +1484,12 @@
       "evidence": "scripts/test-i18n-deferred-buckets.js"
     },
     {
-      "id": "b39-legacy-9cd1a56b",
-      "path": "web/src/app.js",
-      "text": "阿嬤",
-      "kind": "string",
-      "expectedOccurrences": 1,
-      "reasonCode": "legacy-storage-identity",
-      "evidence": "scripts/test-i18n-deferred-buckets.js"
-    },
-    {
       "id": "b39-legacy-33c56f93",
       "path": "web/src/app.js",
       "text": "阿宏",
       "kind": "string",
       "expectedOccurrences": 1,
       "reasonCode": "legacy-storage-identity",
-      "evidence": "scripts/test-i18n-deferred-buckets.js"
-    },
-    {
-      "id": "b39-family-f9016981",
-      "path": "web/src/app.js",
-      "text": "題，等大家玩完看排名",
-      "kind": "string",
-      "expectedOccurrences": 1,
-      "reasonCode": "family-feed-recipient-locale",
       "evidence": "scripts/test-i18n-deferred-buckets.js"
     },
     {

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self' capacitor:; script-src 'self' capacitor: 'sha256-8mLbqHU5nYmtG/tfpVzFGN63uQcM6wC24FzcBMVviAY=' 'sha256-UChQErcTRHvMr7/xYP5tNXxLig33tXXLniiv2UsXaaI=' 'sha256-ON4nI9/KrzAYMqLWHRvn5gozTrWCGFU4DEl64mctLtY=' 'sha256-RWOCNzp1+1jRQgloW28YID2m83tnSzJp42js2hCVsiU=' 'sha256-p5wk1sCPjRg1173vbS37QVyIgBzUtoSxtpSyG0Ff3es=' 'sha256-GwInfspmZSYUM+Ye1CewSNOp9ZQtEzP44xQwiPZQwYA='; style-src 'self' capacitor: 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' capacitor: data: https://fonts.gstatic.com; img-src 'self' capacitor: data: blob: https:; media-src 'self' capacitor: data: blob: https:; connect-src 'self' capacitor: data: blob: https://*.run.app wss://*.run.app https://*.supabase.co wss://*.supabase.co https://api.open-meteo.com https://geocoding-api.open-meteo.com https://*.glows.ai:* wss://*.glows.ai:* https://*.proxy.runpod.net wss://*.proxy.runpod.net https://*.modal.run wss://*.modal.run http://127.0.0.1:* ws://127.0.0.1:* http://localhost:* ws://localhost:*; worker-src 'self' capacitor: blob:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'" />
   <!-- 手機端本機資料加密儲存（資安檢測 4.1.2.3.6）：一定要是整頁第一支程式，才接得住後面每一次 localStorage 讀寫 -->
-  <script src="src/secure-store.js?v=20261220c-v1075"></script>
+  <script src="src/secure-store.js?v=20261220d-v1076"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#3AA8A0" />
   <title data-i18n="app.title">Munea 沐寧</title>
@@ -16,7 +16,7 @@
        同一句話就出現兩種粗細（Edward 2026-08-01 在日文版看到）。iOS 會優先用內建的
        Hiragino、用不到這份；這份是給瀏覽器與非 Apple 裝置的保底。 -->
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;800&family=Noto+Serif+JP:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="src/styles.css?v=20261220c-v1075" />
+  <link rel="stylesheet" href="src/styles.css?v=20261220d-v1076" />
 </head>
 <body>
 
@@ -87,19 +87,38 @@ setTimeout(function () {
   <div class="onb-inner">
     <div class="onb-track" id="onbTrack">
       <section class="onb-page">
-        <div class="onb-art"><img src="onboarding-assets/onboarding-1.webp" alt="" width="900" height="900"></div>
-        <h2 class="onb-title"><span data-i18n="onboarding.p1.titleLine1">家人的健康，</span><span data-i18n="onboarding.p1.titleLine2">終於有人一直記得</span></h2>
-        <p class="onb-body" data-i18n="onboarding.p1.body">沐寧有臉、有聲音，開口就能陪爸媽聊天，還會記得上次聊到的重點。</p>
+        <h2 class="onb-title"><span id="onbHello"></span><span data-i18n="onboarding.p1.titleLine2">你的 AI 健康管家</span></h2>
+        <p class="onb-body" data-i18n="onboarding.p1.body">想記的事、想聊的事，開口說就好。</p>
+        <!-- 跟聊聊頁同一張寧寧、同一個拱門（同一組素材，不另存圖）。她固定在原地，進場只淡入 -->
+        <div class="onb-art" aria-hidden="true">
+          <div class="onb-arch onb-in"><div class="onb-her"><img src="avatars/ningning-rig/body.webp" alt=""></div></div>
+          <div class="onb-said onb-in"><i><svg class="ic" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></svg></i><span data-i18n="onboarding.p1.say">「下週三十點，我要回診。」</span></div>
+        </div>
       </section>
       <section class="onb-page">
-        <div class="onb-art"><img src="onboarding-assets/onboarding-2.webp" alt="" width="900" height="900" loading="lazy"></div>
-        <h2 class="onb-title"><span data-i18n="onboarding.p2.titleLine1">想記什麼，</span><span data-i18n="onboarding.p2.titleLine2">跟她說一聲就好</span></h2>
-        <p class="onb-body" data-i18n="onboarding.p2.body">吃藥、回診、要問醫生的事——用講的就記下來，時間到了手機會提醒你。</p>
+        <h2 class="onb-title"><span data-i18n="onboarding.p2.titleLine1">吃藥、回診，</span><span data-i18n="onboarding.p2.titleLine2">我幫你記著</span></h2>
+        <p class="onb-body" data-i18n="onboarding.p2.body">時間到了，手機會通知你；看醫生那天，摘要打開就能給醫生看。</p>
+        <div class="onb-art" aria-hidden="true">
+          <div class="onb-pair">
+            <div class="onb-tile med onb-in"><span class="onb-ico"><svg class="ic" viewBox="0 0 24 24"><path d="M10.5 20.5 3.5 13.5a5 5 0 0 1 7-7l7 7a5 5 0 0 1-7 7z"/><path d="M8.5 8.5l7 7"/></svg></span><i class="onb-tick"></i><b>08:00</b><span data-i18n="onboarding.p2.med">早餐的藥</span></div>
+            <div class="onb-tile visit onb-in"><span class="onb-ico"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M8 2v4M16 2v4M3 10h18"/></svg></span><b>10:00</b><span data-i18n="onboarding.p2.visit">下週三回診</span></div>
+          </div>
+          <div class="onb-sum onb-in">
+            <div class="onb-sum-h"><span class="onb-ico"><svg class="ic" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg></span><span data-i18n="visit.summaryTitle">就診摘要</span></div>
+            <ul><li data-i18n="onboarding.p2.sumMed">藥吃了幾次、漏了幾次</li><li data-i18n="onboarding.p2.sumVital">在家量的血壓、心率</li><li data-i18n="onboarding.p2.sumAsk">想問醫生的問題</li></ul>
+          </div>
+        </div>
       </section>
       <section class="onb-page">
-        <div class="onb-art"><img src="onboarding-assets/onboarding-3.webp" alt="" width="900" height="900" loading="lazy"></div>
-        <h2 class="onb-title"><span data-i18n="onboarding.p3.titleLine1">不只陪爸媽，</span><span data-i18n="onboarding.p3.titleLine2">是陪一家人</span></h2>
-        <p class="onb-body" data-i18n="onboarding.p3.body">把家人加進家庭圈，健康和心情互相看得見；一起比步數、玩機智問答，在外地的人也放得下心。</p>
+        <h2 class="onb-title"><span data-i18n="onboarding.p3.titleLine1">全家的狀態，</span><span data-i18n="onboarding.p3.titleLine2">互相看得到</span></h2>
+        <p class="onb-body" data-i18n="onboarding.p3.body">家人加進健康圈，就看得到彼此的心情、健康數字和吃藥紀錄；聊天原文看不到。</p>
+        <!-- 示意用的四格，樣子跟家人頁「全家狀態」一樣；這裡不讀真資料 -->
+        <div class="onb-art onb-fams" aria-hidden="true">
+          <div class="onb-fam onb-in" data-mood="0"><span class="onb-fam-top"><span class="onb-face"><svg viewBox="0 0 24 24" aria-hidden="true"><g class="eyes"><path d="M6.4 10.4q1.7-2.6 3.4 0" fill="none" stroke="#17171A" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M14.2 10.4q1.7-2.6 3.4 0" fill="none" stroke="#17171A" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></g><path class="mouth" d="M7 13.4h10a5 5 0 0 1-10 0z" fill="#17171A"/></svg></span><span data-i18n="mood.happy">開心</span></span><b data-i18n="onboarding.p3.mom">媽媽</b><span class="onb-ok" data-i18n="family.status.okay">安好</span></div>
+          <div class="onb-fam onb-in" data-mood="2"><span class="onb-fam-top"><span class="onb-face"><svg viewBox="0 0 24 24" aria-hidden="true"><g class="eyes"><path d="M6.6 10.2q1.7 1.7 3.4 0" fill="none" stroke="#17171A" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 10.2q1.7 1.7 3.4 0" fill="none" stroke="#17171A" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></g><g class="mouth"><path d="M9.4 14.8q2.6 1.6 5.2 0" fill="none" stroke="#17171A" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></g></svg></span><span data-i18n="mood.calm">平靜</span></span><b data-i18n="onboarding.p3.dad">爸爸</b><span class="onb-ok" data-i18n="family.status.okay">安好</span></div>
+          <div class="onb-fam onb-in" data-mood="1"><span class="onb-fam-top"><span class="onb-face"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.4" cy="13.6" r="1.7" fill="#F08C7E" opacity=".55"/><circle cx="18.6" cy="13.6" r="1.7" fill="#F08C7E" opacity=".55"/><circle class="eye" cx="8.4" cy="10.2" r="1.4" fill="#17171A"/><circle class="eye" cx="15.6" cy="10.2" r="1.4" fill="#17171A"/><g class="mouth"><path d="M8 14.2q4 3.8 8 0" fill="none" stroke="#17171A" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></g></svg></span><span data-i18n="mood.glad">愉快</span></span><b data-i18n="onboarding.p3.daughter">女兒</b><span class="onb-ok" data-i18n="family.status.okay">安好</span></div>
+          <div class="onb-fam onb-in" data-mood="3"><span class="onb-fam-top"><span class="onb-face"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.4 8.8l3.2-1.2" fill="none" stroke="#17171A" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M17.6 8.8l-3.2-1.2" fill="none" stroke="#17171A" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><circle class="eye" cx="8.6" cy="11.2" r="1.3" fill="#17171A"/><circle class="eye" cx="15.4" cy="11.2" r="1.3" fill="#17171A"/><g class="mouth"><path d="M8.6 16.8q3.4-3 6.8 0" fill="none" stroke="#17171A" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></g></svg></span><span data-i18n="mood.tired">疲累</span></span><b data-i18n="onboarding.p3.grandpa">阿公</b><span class="onb-ok watch" data-i18n="family.status.needsAttention">需留意</span></div>
+        </div>
       </section>
     </div>
     <div class="onb-foot">
@@ -276,7 +295,7 @@ setTimeout(function () {
     <!-- 連線卡：什麼時候出現、寫哪一句，都由 MMDEV 照「真的讀到什麼」決定 -->
     <button type="button" class="st-connect" id="stConnectCard" hidden>
       <span class="st-ci"><svg class="ic" viewBox="0 0 24 24"><rect x="6" y="7" width="12" height="10" rx="3"/><path d="M9 7l.5-3h5l.5 3M9 17l.5 3h5l.5-3M12 10.5v2l1.4.8"/></svg></span>
-      <span class="st-ct"><span id="stConnectMsg"></span> <b data-i18n="status.manageDevices">管理裝置 ›</b></span>
+      <span class="st-ct"><span id="stConnectMsg"></span> <b id="stConnectGo" data-i18n="status.manageDevices" data-i18n-live>管理裝置 ›</b></span>
     </button>
     </div>
   </section>
@@ -300,6 +319,11 @@ setTimeout(function () {
         </div>
         <!-- 空狀態＝真活動卡的插入錨點（renderActCard 靠它定位，別拆）；有卡時由 JS 隱藏 -->
         <div class="quest-empty" id="actEmpty"><b data-i18n="family.noActivities">還沒有進行中的活動</b><span data-i18n="activity.emptyHint">點上面「發起活動」，揪全家走走、猜謎、投票或聚餐</span></div>
+        <!-- 已結束的活動收成一列，點了才攤開；進行中的照常一張一張。列由 renderEndedRow() 放進來 -->
+        <div class="act-ended" id="actEnded" hidden>
+          <button type="button" class="ae-head" id="actEndedBtn" aria-expanded="false" aria-controls="actEndedList"><span id="actEndedLabel"></span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+          <div class="ae-list" id="actEndedList" hidden></div>
+        </div>
         <!-- 家人動態（2026-12-19 從首頁「幫你留意」搬來；蘋果審核要求的「移除這則／檢舉」跟著過來）。
              沒有動態就整張收起來，不放示範句子。內容由 renderFamilyFeed() 寫，節點不掛 data-i18n。 -->
         <div class="fam-feed" id="famFeedCard" hidden>
@@ -365,26 +389,12 @@ setTimeout(function () {
       </div>
       <div class="fam-view" id="viewBook">
         <div class="nav-head"><button class="nav-back" id="bookBack" aria-label="回全家" data-i18n-aria-label="accessibility.backToFamily"><svg class="ic" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button><span class="nav-title" data-i18n="family.journal">家庭記錄簿</span><span></span></div>
-        <!-- 一場活動都還沒辦過時才顯示這兩行與下面的範例卡；辦過就換成真的記錄（renderFamilyBook） -->
-        <div class="book-month" id="bookSampleTag" data-i18n="common.sampleTag">範例</div>
-        <div class="book-demo-note" id="bookSampleNote" data-i18n="activity.sampleHint">以下為範例——開始你們的第一個活動，就會記在這裡。</div>
-        <div class="book-timeline" id="bookTimeline">
-        <div id="bookRealEntries"></div>
-        <div id="bookDemoEntries">
-        <div class="book-entry">
-          <div class="be-head"><div class="be-title"><span class="be-medal"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="8" r="6"/><path d="M15.5 12.9 17 22l-5-3-5 3 1.5-9.1"/></svg></span><span data-i18n="demo.activity.walkTitle">一起走路 30,000 步</span></div><div class="be-date">6/19</div></div>
-          <div class="be-foot"><span class="be-result"><svg class="ic" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg><span data-i18n="demo.activity.walkResult">達成！全家慶祝</span></span><div class="be-members"><span class="be-mem"><span class="init-ava p-ama" data-i18n="demo.family.gmInit">嬤</span></span><span class="be-mem"><span class="init-ava p-mei" data-i18n="demo.family.d1Init">華</span></span><span class="be-mem"><span class="init-ava p-bao" data-i18n="demo.family.g1Init">寶</span></span></div></div>
+        <!-- 一場都還沒辦過：一句話＋一個出口。辦過就一場一格（renderFamilyBook） -->
+        <div class="book-empty" id="bookEmpty" hidden>
+          <p data-i18n="book.empty">第一場活動結束後，就會記在這裡。</p>
+          <button type="button" class="modal-btn" id="bookStartBtn" data-i18n="family.startActivity">發起活動</button>
         </div>
-        <div class="book-entry">
-          <div class="be-head"><div class="be-title"><span class="be-medal"><svg class="ic" viewBox="0 0 24 24"><path d="M8 21h8M12 17v4M17 5H7v5a5 5 0 0 0 10 0V5z"/><path d="M17 6h3a1 1 0 0 1 1 1c0 2-1.5 3.5-3.5 3.8M7 6H4a1 1 0 0 0-1 1c0 2 1.5 3.5 3.5 3.8"/></svg></span><span data-i18n="demo.activity.sleepTitle">早睡一週</span></div><div class="be-date">6/12</div></div>
-          <div class="be-foot"><span class="be-result"><svg class="ic" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg><span data-i18n="demo.activity.doneShort">達成！</span></span><div class="be-members"><span class="be-mem"><span class="init-ava p-ama" data-i18n="demo.family.gmInit">嬤</span></span><span class="be-mem"><span class="init-ava p-mei" data-i18n="demo.family.d1Init">華</span></span><span class="be-mem"><span class="init-ava p-zhi" data-i18n="demo.family.s1Init">明</span></span></div></div>
-        </div>
-        <div class="book-entry">
-          <div class="be-head"><div class="be-title"><span class="be-medal"><svg class="ic" viewBox="0 0 24 24"><path d="M3 11h18M5 11V7a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v4M6 11v8M18 11v8M9 15h6"/></svg></span><span data-i18n="demo.activity.waterTitle">每天喝水</span></div><div class="be-date">6/5</div></div>
-          <div class="be-foot"><span class="be-result" data-i18n="demo.activity.missedResult">參加過 · 差一點點，下次再來</span><div class="be-members"><span class="be-mem"><span class="init-ava p-ama" data-i18n="demo.family.gmInit">嬤</span></span><span class="be-mem"><span class="init-ava p-mei" data-i18n="demo.family.d1Init">華</span></span></div></div>
-        </div>
-        </div>
-        </div>
+        <div class="book-grid" id="bookRealEntries"></div>
       </div>
 
       <!-- 發起挑戰 面板 -->
@@ -429,7 +439,7 @@ setTimeout(function () {
           <div class="pc-big pc-modern" id="pcBig" aria-live="polite"></div>
           <div class="pc-bar" id="pcBar" aria-hidden="true"></div>
           <div class="pc-foot pc-modern"><span id="pcHeadMeta"></span><span class="pc-extra" id="pcExtra" hidden></span></div>
-        <div class="low-strip" id="lowPtsStrip" style="display:none"><svg class="ic" viewBox="0 0 24 24"><path d="M12 9v4M12 17h.01"/><circle cx="12" cy="12" r="9"/></svg><span data-i18n="settings.lowPtsStrip">分鐘快用完了——用完聊天會先停，到這裡加買就能繼續</span></div>
+        <div class="low-strip" id="lowPtsStrip" style="display:none"><svg class="ic" viewBox="0 0 24 24"><path d="M12 9v4M12 17h.01"/><circle cx="12" cy="12" r="9"/></svg><span data-i18n="settings.lowPtsStrip">分鐘用完時，聊聊會先停。加買就能繼續。</span></div>
           <div class="pts-note pc-legacy" data-i18n="settings.ptsNote">分鐘用來聊天；用完會先停，加買就能繼續</div>
           <div class="plan-actions">
             <!-- 不掛 data-i18n（2026-11-20）：字依方案由 renderPlanState 決定，掛了翻譯鍵會被蓋回固定那一句。 -->
@@ -458,7 +468,7 @@ setTimeout(function () {
       <h2 class="set-more" data-i18n="settings.moreSettings">更多設定</h2>
       <div class="set-list">
         <div class="set-row" id="profileRow" style="cursor:pointer"><span class="sr-ico"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M6 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"/></svg></span><span class="sr-main"><span data-i18n="settings.profile">個人資料</span></span><span class="sr-arrow">›</span></div>
-        <div class="set-row" id="privacyRow" style="cursor:pointer"><span class="sr-ico"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span><span class="sr-main"><span data-i18n="settings.myData">我的資料</span></span><span class="sr-arrow">›</span></div>
+        <div class="set-row" id="privacyRow" style="cursor:pointer"><span class="sr-ico"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span><span class="sr-main"><span data-i18n="settings.myData">下載或刪除資料</span></span><span class="sr-arrow">›</span></div>
         <div class="set-row" id="setDevices" style="cursor:pointer"><span class="sr-ico"><svg class="ic" viewBox="0 0 24 24"><path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7Z"/></svg></span><span class="sr-main"><span data-i18n="settings.appleHealth">Apple 健康</span></span><span class="sr-on" id="healthSettingsState"><span class="d"></span><span id="healthSettingsStateLabel" data-i18n="health.notConnected">未連接</span></span></div>
         <div class="set-row" id="safetyRow" style="cursor:pointer"><span class="sr-ico"><svg class="ic" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg></span><span class="sr-main"><span data-i18n="settings.safetyNotifications">安全通知</span></span><span class="sr-arrow"><b id="safetyCount"></b> ›</span></div>
         <div class="set-row" id="visitSummaryRow" style="cursor:pointer"><span class="sr-ico"><svg class="ic" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg></span><span class="sr-main"><span data-i18n="settings.visitSummary">就診摘要</span></span><span class="sr-arrow"><b id="visitSummaryPeriodLabel"></b> ›</span></div>
@@ -591,7 +601,7 @@ setTimeout(function () {
 
       <div class="cn-row">
         <span class="cn-ico"><svg class="ic" viewBox="0 0 24 24"><path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7Z"/></svg></span>
-        <div class="cn-mid"><div class="cn-name" data-i18n="settings.appleHealth">Apple 健康</div><div class="cn-desc" id="cnHealthDetail" data-i18n="health.detailLine">自動含手錶與其他裝置 · 步數/心率/睡眠/血壓/血氧</div></div>
+        <div class="cn-mid"><div class="cn-name" data-i18n="settings.appleHealth">Apple 健康</div><div class="cn-desc" id="cnHealthDetail" data-i18n="health.detailLine">手錶和其他裝置也算在內</div></div>
         <button class="cn-btn" id="cnHealthBtn" type="button" aria-pressed="false" data-i18n="health.connect">連接</button>
       </div>
       <!-- ⚠ 這行不可以掛 data-i18n（Edward 2026-08-01 抓到）：文字由 renderConnectionState()
@@ -612,7 +622,7 @@ setTimeout(function () {
         <svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
         <p id="cnNoDataText"></p>
       </div>
-      <div class="cn-privacy"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg><span data-i18n="legacyUi.connectPrivacyNote">健康資料只有你授權的家人看得到</span></div>
+      <div class="cn-privacy"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg><span data-i18n="legacyUi.connectPrivacyNote">加入你健康圈的家人，都看得到你的健康數字</span></div>
     </div>
   </section>
 
@@ -621,8 +631,11 @@ setTimeout(function () {
       <div class="modal-grab"></div>
       <button class="auth-close" id="quizCloseX" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       <h2 data-i18n="activity.quiz">機智問答</h2>
-      <p class="modal-sub" id="quizProgress" data-i18n="activity.quizProgressInitial" data-i18n-live>第 1 題／共 5 題</p>
-      <div class="quiz-q" id="quizQ">—</div>
+      <p class="modal-sub" id="quizProgress" role="status" aria-live="polite" data-i18n="activity.quizProgressInitial" data-i18n-live>第 1 題／共 5 題</p>
+      <div class="quiz-card" id="quizCard">
+        <div class="quiz-bar" id="quizBar" aria-hidden="true"></div>
+        <div class="quiz-q" id="quizQ">—</div>
+      </div>
       <div class="quiz-opts" id="quizOpts"></div>
     </div>
   </div>
@@ -633,20 +646,21 @@ setTimeout(function () {
       <button class="auth-close mx-close" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       <h2 data-i18n="activity.startTitle">發起活動</h2>
       <p class="modal-sub" data-i18n="legacyUi.activitySubtitle">找一件事，全家一起做做看。</p>
-      <div class="field-label" data-i18n="activity.type">活動類型</div>
-      <div class="chal-types">
-        <button class="chal-type active" data-kind="walk"><svg class="ic" viewBox="0 0 24 24"><path d="M4 16v-2.4c0-2.1-1-3.1-1-5.6 0-2.7 1.5-6 4.5-6C9.4 2 10 3.8 10 5.5c0 3.1-2 5.7-2 8.7V16a2 2 0 1 1-4 0Z"/><path d="M20 20v-2.4c0-2.1 1-3.1 1-5.6 0-2.7-1.5-6-4.5-6C14.6 6 14 7.8 14 9.5c0 3.1 2 5.7 2 8.7V20a2 2 0 1 0 4 0Z"/></svg><span data-i18n="activity.exercise">一起運動</span></button>
+      <div class="chal-types" role="group" aria-label="活動類型" data-i18n-aria-label="activity.type">
+        <button class="chal-type" data-kind="walk"><svg class="ic" viewBox="0 0 24 24"><path d="M4 16v-2.4c0-2.1-1-3.1-1-5.6 0-2.7 1.5-6 4.5-6C9.4 2 10 3.8 10 5.5c0 3.1-2 5.7-2 8.7V16a2 2 0 1 1-4 0Z"/><path d="M20 20v-2.4c0-2.1 1-3.1 1-5.6 0-2.7-1.5-6-4.5-6C14.6 6 14 7.8 14 9.5c0 3.1 2 5.7 2 8.7V20a2 2 0 1 0 4 0Z"/></svg><span data-i18n="activity.exercise">一起運動</span></button>
         <button class="chal-type" data-kind="quiz"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 5 .3c0 1.7-2.5 2.2-2.5 3.7M12 17h.01"/></svg><span data-i18n="activity.quiz">機智問答</span></button>
         <button class="chal-type" data-kind="event"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 11h18M9 16h6"/></svg><span data-i18n="activity.event">揪一攤</span></button>
         <button class="chal-type" data-kind="vote"><svg class="ic" viewBox="0 0 24 24"><path d="M5 12l4 4L19 6"/><rect x="3" y="14" width="18" height="7" rx="2"/></svg><span data-i18n="activity.vote">投票</span></button>
         <button class="chal-type" data-kind="draw"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M5 12v9h14v-9"/><path d="M7.5 8a2.5 2.5 0 1 1 0-5C10 3 12 5.5 12 8c0-2.5 2-5 4.5-5a2.5 2.5 0 1 1 0 5"/></svg><span data-i18n="activity.draw">抽獎</span></button>
       </div>
+      <!-- 先選一件事，下面才長出那件事要填的（applyChalKind）。送出前都在同一張單上，不分步驟頁 -->
+      <div class="chal-body" id="chalBody" hidden>
       <div id="walkFields">
-        <div class="field-label" data-i18n="legacyUi.activityGoal">目標步數（大家一起累積）</div>
+        <div class="field-label" data-i18n="legacyUi.activityGoal">大家一起走多少步</div>
         <div class="range-row"><input type="range" id="walkGoal" min="10000" max="120000" step="1000" value="84000" aria-label="調整目標步數" data-i18n-aria-label="activity.adjustGoal" /><b id="walkGoalVal"></b></div>
         <input type="range" id="walkDays" min="1" max="30" step="1" value="7" hidden aria-hidden="true" tabindex="-1" />
         <div class="goal-hint" id="goalHint"></div>
-        <div class="field-label" data-i18n="legacyUi.activityDeadline">挑戰截止（到期自動結算）</div>
+        <div class="field-label" data-i18n="legacyUi.activityDeadline">什麼時候截止</div>
         <div class="dt-row">
           <input class="chal-input" type="date" id="walkDue" aria-label="挑戰截止日期" data-i18n-aria-label="activity.deadlineDate" />
           <input class="chal-input" type="time" id="walkDueTime" value="20:00" step="300" aria-label="挑戰截止時間" data-i18n-aria-label="activity.deadlineTime" />
@@ -655,7 +669,7 @@ setTimeout(function () {
       <div id="quizFields" style="display:none">
         <div class="field-label" data-i18n="activity.quizCountLabel">要玩幾題</div>
         <div class="range-row"><input type="range" id="quizN" min="5" max="20" step="5" value="10" aria-label="調整題目數量" data-i18n-aria-label="activity.quizQuestionCountAria" /><b id="quizNVal" data-i18n="activity.questionsChipDefault" data-i18n-live>10 題</b></div>
-        <div class="field-label" data-i18n="activity.quizDeadlineLabel">答題截止（到期自動結算排名）</div>
+        <div class="field-label" data-i18n="activity.quizDeadlineLabel">什麼時候截止</div>
         <div class="dt-row">
           <input class="chal-input" type="date" id="quizDue" aria-label="答題截止日期" data-i18n-aria-label="activity.quizDeadlineDate" />
           <input class="chal-input" type="time" id="quizDueTime" value="20:00" step="300" aria-label="答題截止時間" data-i18n-aria-label="activity.quizDeadlineTime" />
@@ -666,7 +680,7 @@ setTimeout(function () {
         <input class="chal-input" id="eventName" maxlength="40" placeholder="例：阿嬤生日聚餐" data-i18n-placeholder="activity.eventNamePlaceholder" />
         <div class="field-label" data-i18n="activity.eventPlaceLabel">在哪裡</div>
         <input class="chal-input" id="eventPlace" maxlength="60" placeholder="例：老王海鮮餐廳、阿嬤家" data-i18n-placeholder="activity.eventPlacePlaceholder" />
-        <div class="field-label" data-i18n="activity.whenPickLabel">哪一天・幾點（點一下直接選）</div>
+        <div class="field-label" data-i18n="activity.whenPickLabel">什麼時候</div>
         <div class="dt-row">
           <input class="chal-input" type="date" id="evDate" aria-label="聚會日期" data-i18n-aria-label="activity.eventDate" />
           <input class="chal-input" type="time" id="evTime" value="18:00" step="300" aria-label="聚會時間" data-i18n-aria-label="activity.eventTime" />
@@ -681,7 +695,7 @@ setTimeout(function () {
           <div class="rw-row"><span class="vo-no">B</span><input class="rw-in" id="vo2" maxlength="10" placeholder="例：阿嬤家自己煮" data-i18n-placeholder="activity.voteOptionPlaceholder" /></div>
           <div class="rw-row"><span class="vo-no">C</span><input class="rw-in" id="vo3" maxlength="10" placeholder="想到再加（可留白）" data-i18n-placeholder="activity.voteOptionPlaceholder" /></div>
         </div>
-        <div class="field-label" data-i18n="activity.voteDeadlineLabel">投票截止（到期自動公布結果）</div>
+        <div class="field-label" data-i18n="activity.voteDeadlineLabel">什麼時候截止</div>
         <div class="dt-row">
           <input class="chal-input" type="date" id="voteDue" aria-label="投票截止日期" data-i18n-aria-label="activity.voteDeadlineDate" />
           <input class="chal-input" type="time" id="voteDueTime" value="20:00" step="300" aria-label="投票截止時間" data-i18n-aria-label="activity.voteDeadlineTime" />
@@ -700,25 +714,29 @@ setTimeout(function () {
           </div>
         </div>
         <button type="button" class="pz-add" id="drawPrizeAdd" data-i18n="activity.prizeAdd">＋ 再加一個獎項</button>
-        <div class="field-label" data-i18n="activity.drawWhenLabel">什麼時候開獎</div>
+        <div class="field-label" data-i18n="activity.drawWhenLabel">什麼時候截止</div>
         <div class="dt-row">
           <input class="chal-input" type="date" id="drawDate" aria-label="開獎日期" data-i18n-aria-label="activity.drawDate" />
           <input class="chal-input" type="time" id="drawTime" value="20:00" step="300" aria-label="開獎時間" data-i18n-aria-label="activity.drawTime" />
         </div>
       </div>
-      <div class="field-label" id="inviteLabel" data-i18n="legacyUi.activityInvite">找誰一起（可以不選全部）</div>
+      <div class="field-label" id="inviteLabel" data-i18n="legacyUi.activityInvite">找誰一起</div>
       <!-- 注意：Edward 2026-07-02 拍板「運動邀請不顯示份額」；份額只是內部能力分配，改 applyChalKind 前必查 -->
       <!-- 名單由 app.js renderInviteList() 依全家健康圈真實成員產生（開窗時重畫；圈空時顯示邀請引導）-->
       <div class="invite-row" id="inviteList"></div>
       <div id="rewardFields">
-      <div class="field-label" data-i18n="legacyUi.activityReward">設個小獎勵（想到就填，不填也行）</div>
+      <button type="button" class="pz-add rw-add" id="rwAddBtn" data-i18n="activity.rewardAdd">＋ 加個小獎勵</button>
+      <div id="rwRows" hidden>
+      <div class="field-label" data-i18n="legacyUi.activityReward">前三名的小獎勵</div>
       <div class="rw-list">
         <div class="rw-row"><span class="rank-no n1">1</span><input class="rw-in" id="rw1" maxlength="14" placeholder="例：饗食天堂一頓" data-i18n-placeholder="activity.rewardPlaceholder" /></div>
         <div class="rw-row"><span class="rank-no n2">2</span><input class="rw-in" id="rw2" maxlength="14" placeholder="例：寶可夢卡包一包" data-i18n-placeholder="activity.rewardPlaceholder" /></div>
         <div class="rw-row"><span class="rank-no n3">3</span><input class="rw-in" id="rw3" maxlength="14" placeholder="例：冰淇淋一支" data-i18n-placeholder="activity.rewardPlaceholder" /></div>
       </div>
       </div>
+      </div>
       <button class="modal-btn" id="startChalBtn" data-i18n="activity.sendInvite">送出邀請</button>
+      </div>
     </div>
   </div>
 
@@ -737,7 +755,7 @@ setTimeout(function () {
       <div class="modal-grab"></div>
       <button class="auth-close mx-close" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       <h2 data-i18n="settings.feedback">給開發者的建議</h2>
-      <p class="modal-sub" data-i18n="legacyUi.feedbackSubtitle">你的每一句話我們都會看。挑一種，說給我們聽。</p>
+      <p class="modal-sub" data-i18n="legacyUi.feedbackSubtitle">每一則我們都會看。</p>
       <div class="topic-chips fb-types" id="fbTypes">
         <button type="button" class="topic-chip on" data-t="bug"><svg class="ic" viewBox="0 0 24 24"><rect x="8" y="7" width="8" height="11" rx="4"/><path d="M12 7V4M8.5 8.2 6 5.8M15.5 8.2 18 5.8M8 12.5H4M20 12.5h-4M8.5 16.5 6 19M15.5 16.5 18 19"/></svg><span data-i18n="feedback.categoryBug">回報問題</span></button>
         <button type="button" class="topic-chip" data-t="idea"><svg class="ic" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.4 10.9c.8.6 1.3 1.5 1.4 2.1h4a3.5 3.5 0 0 1 1.4-2.1A6 6 0 0 0 12 3z"/></svg><span data-i18n="feedback.categoryIdea">功能建議</span></button>
@@ -765,7 +783,7 @@ setTimeout(function () {
       </div>
       <div class="field-label" id="fbTextLabel" data-i18n="legacyUi.feedbackDetailLabel" data-i18n-live>想說的話（越具體我們修得越快）</div>
       <textarea class="chal-input" id="fbText" rows="4" maxlength="1000" placeholder="例：聊聊講到一半沒聲音了／希望可以幫我記血糖" data-i18n-placeholder="feedback.placeholder" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
-      <div class="field-label" id="fbPhotoLabel"><span data-i18n="feedback.photoLabel">附上圖片（選填）</span><span data-i18n="legacyUi.feedbackPhotoHint">　說不清楚時，拍個畫面給我們看</span></div>
+      <div class="field-label" id="fbPhotoLabel"><span data-i18n="feedback.photoLabel">附上圖片（選填）</span></div>
       <input type="file" id="fbPhotoInput" accept="image/*" style="display:none">
       <div id="fbPhotoWrap">
         <button type="button" class="fb-photo-add" id="fbPhotoAdd"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="11" r="2"/><path d="M3 17l5-4 4 3 3-2 6 5"/></svg><span data-i18n="feedback.choosePhoto">選一張圖片</span></button>
@@ -792,21 +810,18 @@ setTimeout(function () {
       <div class="modal-grab"></div>
       <button class="auth-close mx-close" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       <h2 data-i18n="legacyUi.safetyTitle">安全通知</h2>
-      <p class="modal-sub" data-i18n="legacyUi.safetyDescription">當你開啟沐寧並同步到超出留意範圍的健康數據時，事件會保留在通知中心。這不是即時或醫療用的量測。</p>
+      <p class="modal-sub" data-i18n="legacyUi.safetyDescription">數字不對勁，或聊天中聽起來讓人擔心時，會通知你選的家人。</p>
+      <p class="safety-sos" data-i18n="legacyUi.safetyEmergency">這不是即時通報，真的危急請直接撥 119。</p>
       <div class="field-label" data-i18n="legacyUi.safetyContacts">誰來當緊急聯絡人（最多 3 位）</div>
       <div class="safety-picks" id="safetyPicks"></div>
       <div class="field-label" data-i18n="legacyUi.safetyConditions">什麼情況會通知</div>
       <ul class="safety-triggers">
-        <li><span class="st-ic bp"><svg class="ic" viewBox="0 0 24 24"><path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7Z"/></svg></span><span data-i18n="safety.triggerBloodPressure">血壓過高或過低（如高於 180 或低於 90）</span></li>
-        <li><span class="st-ic hr"><svg class="ic" viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></span><span data-i18n="safety.triggerHeartRate">心率異常（過快或過慢）</span></li>
-        <li><span class="st-ic ox"><svg class="ic" viewBox="0 0 24 24"><path d="M12 2s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/></svg></span><span data-i18n="safety.triggerBloodOxygen">血氧偏低（低於 90%）</span></li>
+        <li><span class="st-ic bp"><svg class="ic" viewBox="0 0 24 24"><path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7Z"/></svg></span><span data-i18n="safety.triggerBloodPressure">血壓偏高或偏低</span></li>
+        <li><span class="st-ic hr"><svg class="ic" viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></span><span data-i18n="safety.triggerHeartRate">心率過快或過慢</span></li>
+        <li><span class="st-ic ox"><svg class="ic" viewBox="0 0 24 24"><path d="M12 2s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/></svg></span><span data-i18n="safety.triggerBloodOxygen">血氧低於 90%</span></li>
       </ul>
-      <div class="safety-flow">
-        <div class="sf-step"><b>1</b><span id="sfStep1Text"></span></div>
-        <div class="sf-step"><b>2</b><span data-i18n="legacyUi.safetyLog">記進通知中心，並通知你選的緊急聯絡人</span></div>
-        <div class="sf-step"><b>3</b><span data-i18n="legacyUi.safetyEmergency">真的危急請直接撥 119</span></div>
-      </div>
       <button class="modal-btn" id="safetySave" data-i18n="legacyUi.topic.save">存起來</button>
+      <button class="modal-btn" id="safetyInvite" type="button" data-i18n="familyCircle.invite" hidden>邀請家人</button>
     </div>
   </div>
 
@@ -815,11 +830,11 @@ setTimeout(function () {
       <div class="modal-grab"></div>
       <button class="auth-close" id="companionCloseBtn" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       <h2 data-i18n="companion.modalTitle">陪伴角色</h2>
-      <p class="modal-sub"><span data-i18n="companion.pickIntro">名字由你決定，個性、外觀和聲音不會變。</span><br><b data-i18n="legacyUi.companionMemory">換名字不會忘記你們聊過的事</b><span data-i18n="companion.memoryTail">，記憶一直都在。</span></p>
-      <label class="companion-name-label" for="companionNameInput" data-i18n="companion.nameLabel">幫角色取名稱</label>
+      <p class="modal-sub" data-i18n="companion.settingsIntro">名字可以自己取；換了名字，聊過的事也不會忘。</p>
+      <label class="companion-name-label" for="companionNameInput" data-i18n="companion.nameLabel">取個名字</label>
       <input class="companion-name-input" id="companionNameInput" value="寧寧" data-i18n-value="companion.nening.name" maxlength="12" autocomplete="off" placeholder="例：寧寧、小美、阿香" data-i18n-placeholder="companion.namePlaceholder" />
       <!-- 2026-10-28：沐沐回歸，選角清單重新打開（寧寧／沐沐）。 -->
-      <div class="field-label" data-i18n="legacyUi.companionRole">選擇互動 AI 角色</div>
+      <div class="field-label" data-i18n="legacyUi.companionRole">選一位 AI 健康管家</div>
       <div class="avatar-pick" id="avatarPick">
         <button class="avo on" data-ava="nening-real-female"><span class="avi"><img src="avatars/ningning-face.webp" alt=""></span><span class="avl"><b data-i18n="legacyUi.companionWarm">溫柔型</b><small data-i18n="legacyUi.companionWarmBody">像家人一樣照看你</small></span></button>
         <button class="avo" data-ava="mumu-flat-male"><span class="avi"><img src="avatars/mumu-face.webp" alt=""></span><span class="avl"><b data-i18n="legacyUi.companionSteady">穩重型</b><small data-i18n="legacyUi.companionSteadyBody">像哥哥一樣靠得住</small></span></button>
@@ -843,6 +858,7 @@ setTimeout(function () {
       <button class="nav-act" id="rptExportBtn" type="button" aria-label="匯出這份摘要" data-i18n-aria-label="visit.exportAria"><svg class="ic" viewBox="0 0 24 24"><path d="M12 16V3M8 7l4-4 4 4"/><path d="M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/></svg></button>
     </div>
     <div class="reader-scroll">
+      <div id="rptTop"></div>
       <div class="seg" id="rptPeriodTabs" role="tablist" aria-label="選擇涵蓋期間" data-i18n-aria-label="visit.periodAria">
         <button class="seg-btn" type="button" data-days="7" data-i18n="report.range7">7天</button>
         <button class="seg-btn on" type="button" data-days="14" data-i18n="report.range14">14天</button>
@@ -878,11 +894,11 @@ setTimeout(function () {
     <div class="modal">
       <div class="modal-grab"></div>
       <button class="auth-close" id="dataClose" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
-      <h2 data-i18n="data.title">我的資料</h2>
-      <p class="modal-sub" data-i18n="data.description">對話摘要、提醒與紀錄都是你的：登入後可以立即建立只屬於你的 JSON 資料副本，或永久刪除帳號與雲端資料。若有 Apple 訂閱，刪除帳號不會自動取消續訂，請先到「訂閱與點數」管理。</p>
-      <button class="modal-btn" id="dataExportBtn" data-i18n="report.exportButton">匯出一份給我</button>
-      <button class="modal-btn danger" id="dataDeleteBtn" data-i18n="data.delete" data-i18n-live>刪除我的資料</button>
-      <p class="modal-sub data-hint" data-i18n="data.policyHint">詳細規則在「隱私權政策」頁（設定裡可開）。</p>
+      <h2 data-i18n="data.title">下載或刪除資料</h2>
+      <p class="modal-sub" data-i18n="data.description">你的紀錄可以帶走，也可以全部刪掉。</p>
+      <button class="modal-btn" id="dataExportBtn" data-i18n="report.exportButton">下載一份</button>
+      <button class="modal-btn danger" id="dataDeleteBtn" data-i18n="data.delete" data-i18n-live>刪除帳號和資料</button>
+      <p class="data-hint" data-i18n="data.deleteHint">刪掉就找不回來了。Apple 的訂閱要另外取消。</p>
     </div>
   </div>
 
@@ -904,12 +920,12 @@ setTimeout(function () {
           </div>
           <input type="file" id="pfAvatarFile" accept="image/*" hidden />
         </div>
-        <div class="pf-field"><span class="pf-label" data-i18n="profile.name">名稱</span><input class="chal-input" id="pfName" maxlength="12" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" /></div>
-        <div class="pf-field"><span class="pf-label" data-i18n="profile.familyNickname">希望AI怎麼叫你</span><input class="chal-input" id="pfNick" maxlength="8" placeholder="例如：阿嬤、志明" data-i18n-placeholder="profile.familyNicknamePlaceholder" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" /></div>
-        <div class="pf-field"><span class="pf-label" data-i18n="profile.birthdate">生日</span>
+        <div class="pf-field"><span class="pf-label" data-i18n="profile.name">名字</span><input class="chal-input" id="pfName" maxlength="12" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" /></div>
+        <div class="pf-field"><span class="pf-label" data-i18n="profile.familyNickname">想被怎麼稱呼</span><input class="chal-input" id="pfNick" maxlength="8" placeholder="例如：阿嬤、志明" data-i18n-placeholder="profile.familyNicknamePlaceholder" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" /></div>
+        <div class="pf-field"><span class="pf-label" data-i18n="profile.birthdate">出生年月</span>
           <div class="pf-birth"><select class="chal-input" id="pfBirthY"></select><select class="chal-input" id="pfBirthM"></select></div>
         </div>
-        <div class="pf-field"><span class="pf-label" data-i18n="profile.location">所在地</span>
+        <div class="pf-field"><span class="pf-label" data-i18n="profile.location">住在哪裡</span>
           <input class="chal-input" id="pfCityFree" maxlength="40" data-i18n-placeholder="profile.locationPlaceholder" placeholder="例：台北市南港區" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" />
           <span class="pf-hint" id="pfLocationHint"></span></div>
       </div>
@@ -924,16 +940,12 @@ setTimeout(function () {
       <div class="modal-grab"></div>
       <button class="auth-close" id="famCircleClose" type="button" aria-label="關閉全家健康圈" data-i18n-aria-label="familyCircle.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       <h2 data-i18n="settings.careCircle">全家健康圈</h2>
-      <div class="fc-top">
-        <span class="fc-recip-av"><svg class="ic" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg></span>
-        <div class="fc-recip-info"><b data-i18n="legacyUi.familyTogether">全家一起</b><span data-i18n="legacyUi.familyTogetherBody">互相看著彼此的狀態</span></div>
-        <span class="fc-count" id="fcCount">—</span>
-      </div>
+      <p class="modal-sub" data-i18n="legacyUi.familyPrivacy">狀態、心情與本週摘要互相看得到，聊天原文看不到。</p>
+      <div class="fc-bar"><span id="fcCount">—</span><button class="fc-manage" id="fcManageBtn" type="button" aria-pressed="false" hidden></button></div>
       <div class="rl-wrap" id="fcRoster"></div>
       <button class="modal-btn" id="fcInviteBtn" data-i18n="legacyUi.familyInvite" data-i18n-live>邀請家人加入</button>
-      <button class="fc-link" id="fcJoinBtn" type="button" data-i18n="legacyUi.familyJoin">我有邀請碼 · 加入別人的健康圈</button>
+      <button class="fc-link" id="fcJoinBtn" type="button" data-i18n="legacyUi.familyJoin">我有邀請碼</button>
       <button class="fc-leave" id="fcLeaveBtn" type="button" data-i18n="legacyUi.familyLeave" data-i18n-live>退出這個健康圈</button>
-      <p class="fc-privacy" data-i18n="legacyUi.familyPrivacy">互相看得到狀態與關懷摘要；對話內容不會給任何人看。</p>
     </div>
   </div>
 
@@ -956,13 +968,12 @@ setTimeout(function () {
       <div class="modal-grab"></div>
       <button class="auth-close" id="inviteCloseX" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       <h2 data-i18n="legacyUi.inviteTitle">邀請家人</h2>
-      <p class="modal-sub" data-i18n="legacyUi.inviteDescription">家人加入後，互相看得到狀態、關懷摘要與家人動態；聊天內容永遠不會公開。把你的專屬邀請碼傳給家人，他在沐寧的「家人 → 加入全家健康圈」輸入，你們就連上了。</p>
+      <p class="modal-sub" data-i18n="legacyUi.inviteDescription">把這組碼傳給家人，他輸入後，彼此就看得到狀態與心情。</p>
       <div class="inv-code" id="invCode">MUNEA-····</div>
       <p class="inv-temp-note" id="invTempNote" style="display:none"></p><!-- 建立不了時，這裡照雲端回的理由顯示人話（見 app.js INVITE_FAIL_TEXT） -->
       <button class="modal-btn" id="invShareBtn" data-i18n="legacyUi.inviteMessage">用訊息傳邀請</button>
       <button class="inv-copy" id="invCopyBtn" type="button" data-i18n="invite.copy">複製邀請碼</button>
       <p class="inv-note" id="invLimitNote"></p>
-      <p class="inv-note" data-i18n="legacyUi.inviteExpiry">邀請碼 72 小時內有效；誰加入了，你會在全家健康圈名單裡看到。</p>
     </div>
   </div>
 
@@ -971,7 +982,7 @@ setTimeout(function () {
       <div class="modal-grab"></div>
       <button class="auth-close" id="joinCircleClose" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       <h2 data-i18n="legacyUi.joinTitle">加入全家健康圈</h2>
-      <p class="modal-sub" data-i18n="legacyUi.joinDescription">把家人給你的邀請碼打在這裡，對上就直接進圈——之後你們的動態、關懷摘要都會互相看得到。</p>
+      <p class="modal-sub" data-i18n="legacyUi.joinDescription">輸入家人傳給你的邀請碼，彼此就看得到狀態與心情。</p>
       <input class="chal-input jc-code" id="joinCodeInput" placeholder="例：MUNEA-2847" data-i18n-placeholder="join.codePlaceholder" maxlength="16" autocomplete="off" />
       <button class="modal-btn" id="joinCircleBtn" data-i18n="legacyUi.joinTitle" data-i18n-live>加入全家健康圈</button>
     </div>
@@ -998,11 +1009,11 @@ setTimeout(function () {
     <div class="modal tu-sheet">
       <div class="modal-grab"></div>
       <div class="tu-head">
-        <h2 data-i18n="purchase.topUpTitle">Buy call minutes</h2>
+        <h2 data-i18n="purchase.topUpTitle">Buy minutes</h2>
         <button class="tu-x" id="topUpClose" type="button" aria-label="Close" data-i18n-aria-label="purchase.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       </div>
       <div class="tu-left" id="topUpLeft" hidden><span class="tu-left-now"></span><span class="tu-left-next"></span></div>
-      <p class="tu-note" data-i18n="purchase.topUpNote">Purchased minutes never expire. They are used only after your plan's minutes run out.</p>
+      <p class="tu-note" data-i18n="purchase.topUpNote">They never expire, and are used after your plan's minutes.</p>
       <div class="tu-grid">
         <button class="tu-card" data-p="100" type="button"><b>100 minutes</b><span class="tu-price">—</span></button>
         <button class="tu-card on" data-p="300" type="button"><b>300 minutes</b><span class="tu-price">—</span></button>
@@ -1015,25 +1026,23 @@ setTimeout(function () {
         <p id="topUpConfirmText"></p>
         <div class="pc-actions"><button class="modal-btn" id="topUpYes" type="button">Confirm with Apple</button><button class="btn-quiet" id="topUpNo" type="button">Cancel</button></div>
       </div>
+      <div class="pc-scrim" data-where="topUp"></div>
     </div>
   </div>
 
-  <!-- 付費頁（2026-11-20 Edward 核可設計稿 P1）：拿掉大插圖與四項功能列；計費規則收進最下面
-       「分鐘怎麼算、用完怎麼辦 ›」，點開才看得到（規則本身一字不少，蘋果要看的自動續訂說明與條款連結照舊在最下面）。 -->
+  <!-- 付費頁（2026-12-20 重新設計）：只做一件事——選一個月要聊多少，然後一顆按鈕。
+       兩張方案上下排，選到的那張攤開；計費規則收在最下面「分鐘怎麼算」。
+       加買分鐘只有一張單（#topUpModal），這一頁給已訂閱的人一列入口，不再另放一個分頁。 -->
   <div class="reader-page sub-page" id="planModal">
     <div class="sub-top">
       <button class="sub-x" id="planClose" type="button" aria-label="Close" data-i18n-aria-label="accessibility.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       <span class="sub-status" id="planTrialChip" hidden></span>
     </div>
     <div class="sub-body">
-      <h1 class="sub-h" data-i18n="subscription.headline">Someone for Mom and Dad to talk to every day</h1>
-      <!-- 分段 tab（已訂閱的人才看得到：方案／加買分鐘）-->
-      <div class="sub-seg" id="subSeg">
-        <div class="sseg-thumb" id="ssegThumb"></div>
-        <button class="sseg-btn on" data-pane="plans" type="button" data-i18n="subscription.plansTab">Subscription plans</button>
-        <button class="sseg-btn" data-pane="points" type="button" data-i18n="subscription.creditsTab">Buy minutes</button>
+      <div class="sub-hero">
+        <div class="mate-row"><span class="mate-ava"><img class="ava-img" src="avatars/ningning-face.webp" alt=""></span><span class="mate-who"><span data-i18n="companion.nening.name">Nina</span><span class="mate-role" data-i18n="home.companionRole">AI health companion</span></span></div>
+        <h1 class="sub-h" id="subHeadline">A little more time to talk, every month.</h1>
       </div>
-      <!-- 訂閱方案 -->
       <div id="subPlans">
         <div class="sub-cycle" id="subCycle">
           <div class="scyc-thumb" id="scycThumb"></div>
@@ -1041,35 +1050,31 @@ setTimeout(function () {
           <button class="scyc-btn" data-cyc="year" type="button">Yearly <em class="scyc-badge">Save 20%</em></button>
         </div>
         <div class="plan-pick" id="planPick">
-          <button class="ppk plus sel" data-t="plus" type="button">
-            <span class="ppk-tag" data-i18n="subscription.mostPopular">Recommended</span>
-            <span class="ppk-radio"></span>
-            <div class="ppk-top"><span class="ppk-name">Plus</span><span class="ppk-price" id="pricePlus">—<small>/month</small></span></div>
-            <span class="ppk-save" id="savePlus" style="display:none"></span>
-            <ul class="ppk-feats">
-              <li class="ppk-min">100 minutes a month<span> · about 3 a day</span></li>
-              <li class="ppk-ln">Up to 4 people in your family circle</li>
-            </ul>
+          <button class="ppk plus sel" data-t="plus" type="button" aria-pressed="true">
+            <span class="ppk-top"><span class="ppk-radio"></span><span class="ppk-name">Plus</span><span class="ppk-price" id="pricePlus">—<small>/month</small></span></span>
+            <span class="ppk-brief"><span class="ppk-bt">100 min a month, family circle of 4</span></span>
+            <span class="ppk-more"><ul class="ppk-feats">
+              <li class="ppk-min">100 minutes a month</li>
+              <li class="ppk-ln"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg><span class="ppk-lt">Up to 4 people in your family circle</span></li>
+              <li class="ppk-tr"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg><span class="ppk-lt">Full 7-day and 30-day health trends</span></li>
+            </ul></span>
           </button>
-          <button class="ppk pro" data-t="pro" type="button">
-            <span class="ppk-radio"></span>
-            <div class="ppk-top"><span class="ppk-name">Pro</span><span class="ppk-price" id="pricePro">—<small>/month</small></span></div>
-            <span class="ppk-save" id="savePro" style="display:none"></span>
-            <ul class="ppk-feats">
-              <li class="ppk-min">200 minutes a month<span> · about 7 a day</span></li>
-              <li class="ppk-ln">Up to 12 people in your family circle</li>
-            </ul>
+          <button class="ppk pro" data-t="pro" type="button" aria-pressed="false">
+            <span class="ppk-top"><span class="ppk-radio"></span><span class="ppk-name">Pro</span><span class="ppk-price" id="pricePro">—<small>/month</small></span></span>
+            <span class="ppk-brief"><span class="ppk-bt">200 min a month, family circle of 12</span></span>
+            <span class="ppk-more"><ul class="ppk-feats">
+              <li class="ppk-min">200 minutes a month</li>
+              <li class="ppk-ln"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg><span class="ppk-lt">Up to 12 people in your family circle</span></li>
+              <li class="ppk-tr"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg><span class="ppk-lt">Full 7-day and 30-day health trends</span></li>
+            </ul></span>
           </button>
-        </div>
-        <div class="sub-fam" id="planFamilyNote">
-          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg>
-          <span id="planFamilyNoteText">Both plans include 7-day and 30-day health trends.</span>
         </div>
         <!-- 2026-11-25：自動續訂說明與條款連結搬到訂閱鈕正上方——按鈕黏在畫面下方時，這段不能被它蓋住或被擠到看不到的地方 -->
         <p class="sub-legal">Renews automatically through your Apple Account. Cancel anytime in iPhone Settings; you keep access until the end of the current period. See <a href="#" id="legalTermsLink">Terms of Service</a> and <a href="#" id="legalPrivacyLink">Privacy Policy</a>.</p>
         <button class="sub-cta" id="subCta" type="button">Subscribe to Plus</button>
-        <!-- 「管理訂閱／恢復購買」已搬到設定頁的「我的訂閱」卡（Edward 2026-07-31）：
-             這一頁只留一條路——選方案 → 訂閱。想改或想救回舊訂閱的人會去設定找，不該在這裡分心。 -->
+        <!-- 「管理訂閱／恢復購買」在設定頁的「我的訂閱」卡（Edward 2026-07-31）：這一頁只留一條路——選方案 → 訂閱。 -->
+        <div class="sub-rows">
+        <button class="sub-row" id="planTopUpRow" type="button" style="display:none"><span data-i18n="subscription.topUpEntry">Need more this month? Buy minutes</span><span class="sub-more-chev" aria-hidden="true">›</span></button>
         <details class="sub-more">
           <summary><span data-i18n="subscription.minutesHelp">How minutes work and what happens when they run out</span><span class="sub-more-chev" aria-hidden="true">›</span></summary>
           <p class="sub-intro" id="pointsUnlockNotice"><b data-i18n="subscription.unlockCredits">Subscribe to Plus or Pro to buy extra minutes.</b></p>
@@ -1088,42 +1093,15 @@ setTimeout(function () {
           </div>
         </div>
         </details>
+        </div>
         <span id="planHeroName" hidden></span><span id="planHeroPts" hidden></span><span id="planHeroMeta" hidden></span>
-      </div>
-      <!-- 付費頁裡的「加買分鐘」分頁：跟加買分鐘那張單一樣的排法（P2 一併統一） -->
-      <div id="subPoints" style="display:none">
-        <div class="tu-left" id="topUpLeft2" hidden><span class="tu-left-now"></span><span class="tu-left-next"></span></div>
-        <p class="tu-note" data-i18n="purchase.topUpNote">Purchased minutes never expire. They are used only after your plan's minutes run out.</p>
-        <div class="tu-grid">
-          <button class="tu-card" data-p="100" type="button"><b>100 minutes</b><span class="tu-price">—</span></button>
-          <button class="tu-card on" data-p="300" type="button"><b>300 minutes</b><span class="tu-price">—</span></button>
-          <button class="tu-card" data-p="600" type="button"><b>600 minutes</b><span class="tu-price">—</span></button>
-          <button class="tu-card" data-p="1000" type="button"><b>1,000 minutes</b><span class="tu-price">—</span></button>
-        </div>
-        <button class="sub-cta" id="tuBuyBtn2" type="button">Buy 300 minutes</button>
-        <details class="sub-more">
-          <summary><span data-i18n="subscription.minutesHelp">How minutes work and what happens when they run out</span><span class="sub-more-chev" aria-hidden="true">›</span></summary>
-        <div class="credit-rules points-rules" aria-label="Minute rules" data-i18n-aria-label="subscription.topUpCreditRulesTitle">
-          <div class="cr-row">
-            <span class="cr-ic" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="M8 2v4M16 2v4M3 9h18M5 4h14a2 2 0 0 1 2 2v14H3V6a2 2 0 0 1 2-2z"/></svg></span>
-            <b>Monthly plan minutes</b><i></i><span class="cr-note">Issued again each billing period</span>
-          </div>
-          <div class="cr-row">
-            <span class="cr-ic" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v5c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 11v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5"/></svg></span>
-            <b>Purchased minutes</b><i></i><span class="cr-note">They do not expire</span>
-          </div>
-          <div class="cr-row">
-            <span class="cr-ic" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h7"/><path d="m16 16 2 2 3-4"/></svg></span>
-            <b>Minute order</b><i></i><span class="cr-note">Monthly minutes are used first</span>
-          </div>
-        </div>
-        </details>
       </div>
     </div>
     <div class="plan-confirm-bar" id="planConfirm" style="display:none">
       <p id="planConfirmText"></p>
       <div class="pc-actions"><button class="modal-btn" id="planYes" type="button">Confirm with Apple</button><button class="btn-quiet" id="planNo" type="button">Cancel</button></div>
     </div>
+    <div class="pc-scrim" data-where="plan"></div>
   </div>
 
 
@@ -1132,23 +1110,23 @@ setTimeout(function () {
       <div class="modal-grab"></div>
       <button class="auth-close" id="visitClose" type="button" aria-label="關閉就診提醒" data-i18n-aria-label="appointment.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       <h2 data-i18n="appointment.title">就診提醒</h2>
-      <p class="modal-sub" data-i18n="legacyUi.appointmentSubtitle">記下就診時間，我會在當天提醒你、就診摘要也先準備好。可以記好幾筆。</p>
+      <p class="modal-sub" id="visitSub" data-i18n="legacyUi.appointmentSubtitle">看診前會提醒你，想問醫生的也先幫你記好。</p>
       <div class="visit-list" id="visitList"></div>
+      <button class="vs-add" type="button" id="visitAddOpen" data-i18n="appointment.addAnother" hidden>＋ 再記一筆看診</button>
+      <div class="add-form" id="visitForm">
       <div class="field-label" data-i18n="appointment.visitType">看什麼診</div>
-      <input class="chal-input" id="visitTitle" maxlength="16" placeholder="例：心臟科回診、眼科" data-i18n-placeholder="appointment.titlePlaceholder" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
-      <div class="field-label" data-i18n="legacyUi.appointmentDate">哪一天</div>
-      <!-- 原本是「未來 14 天」十四格：兩個月後的回診根本記不進來（Edward 2026-08-01）。
-           改成點日期欄叫出手機自己的年月日行事曆，往後多久都能選。
-           一度加過「今天／明天」兩顆快捷，Edward 當天就退掉——同一件事有兩個地方可以選，
-           使用者會猶豫該用哪個。選日期就只留一個地方。 -->
+      <input class="chal-input" id="visitTitle" maxlength="16" placeholder="例如：心臟科回診" data-i18n-placeholder="appointment.titlePlaceholder" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+      <!-- 日期用手機自己的年月日行事曆，往後多久都能選（Edward 2026-08-01：只給 14 天，兩個月後的回診記不進來）。
+           選日期只留一個地方：不加「今天／明天」快捷，同一件事有兩個地方選會讓人猶豫。 -->
       <div class="visit-when">
-        <label class="visit-datefield" id="visitDateField">
-          <span class="visit-datetext" id="visitDateText" aria-hidden="true"></span>
-          <input type="date" id="visitDate" aria-label="哪一天" data-i18n-aria-label="legacyUi.appointmentDate" />
-        </label>
+        <div><div class="field-label" data-i18n="legacyUi.appointmentDate">哪一天</div>
+          <label class="visit-datefield" id="visitDateField">
+            <span class="visit-datetext" id="visitDateText" aria-hidden="true"></span>
+            <input type="date" id="visitDate" aria-label="哪一天" data-i18n-aria-label="legacyUi.appointmentDate" />
+          </label></div>
+        <div><div class="field-label" data-i18n="appointment.time">幾點</div>
+          <input type="time" id="visitTime" class="visit-time" value="09:00" step="300" aria-label="幾點" data-i18n-aria-label="appointment.time"></div>
       </div>
-      <div class="field-label" data-i18n="appointment.time">看診時間</div>
-      <input type="time" id="visitTime" class="visit-time" value="09:00" step="300" aria-label="看診時間" data-i18n-aria-label="appointment.time">
       <!-- 提前多久提醒（Edward 2026-08-01）。原本寫死提前 2 小時（他 7/29 自己從 1 小時改的），
            改成他自己選。data-m 是提前的分鐘數，0 就是看診時間到才響。 -->
       <div class="field-label" data-i18n="appointment.remindBefore">提前多久提醒</div>
@@ -1159,7 +1137,8 @@ setTimeout(function () {
         <button type="button" class="mchip on" data-m="120" data-i18n="appointment.lead2h">2 小時前</button>
         <button type="button" class="mchip" data-m="1440" data-i18n="appointment.lead1d">1 天前</button>
       </div>
-      <button class="modal-btn" id="visitSaveBtn" data-i18n="appointment.add">加入這筆看診</button>
+      <button class="modal-btn" id="visitSaveBtn" data-i18n="appointment.add">記下這次看診</button>
+      </div>
     </div>
   </div>
 
@@ -1204,7 +1183,7 @@ setTimeout(function () {
       <p class="consent-note" id="consentSos"></p>
       <ul class="consent-points">
         <li><i class="cp-dot"></i><div><b data-i18n="consent.point1Title">你說的話會送到 Google 的 AI（在國外）處理</b><small data-i18n="consent.point1Body">你的健康數字和心情，也會給 AI 參考。不賣你的資料，也不拿來做廣告</small></div></li>
-        <li><i class="cp-dot"></i><div><b data-i18n="consent.point2Title">只留對話重點，原始錄音不保存</b><small data-i18n="consent.point2Body">你隨時能在「我的資料」查看或刪除</small></div></li>
+        <li><i class="cp-dot"></i><div><b data-i18n="consent.point2Title">只留對話重點，原始錄音不保存</b><small data-i18n="consent.point2Body">你隨時能在設定裡查看或刪除</small></div></li>
         <li><i class="cp-dot"></i><div><b data-i18n="consent.point3Title">聲音只用來聽懂你在說什麼</b><small data-i18n="consent.point3Body">聊天內容會用來整理重點和你的心情；健康圈裡的家人看得到心情，看不到聊天原文</small></div></li>
         <li><i class="cp-dot"></i><div><b data-i18n="consent.point4Title">你填的稱呼、出生年月、所在縣市會同步到雲端</b><small data-i18n="consent.point4Body">存在日本的雲端，換手機也找得到；照片只留在這支手機</small></div></li>
       </ul>
@@ -1225,7 +1204,7 @@ setTimeout(function () {
         <div class="mr-say"><img class="mr-face" src="avatars/ningning-face.webp" alt="" /><span data-i18n="consent.dataTitle">開始使用前，先跟你說清楚</span></div>
         <ul class="consent-points">
           <li><i class="cp-dot"></i><div><b data-i18n="consent.dataPoint1Title">你填的和你說的，只用來陪你、提醒你</b><small data-i18n="consent.dataPoint1Body">包含稱呼、出生年月、縣市、用藥、回診、健康數值、心情和對話重點；聊天時會交給 Google 的 AI 處理。不販售、不做廣告</small></div></li>
-          <li><i class="cp-dot"></i><div><b data-i18n="consent.dataPoint2Title">資料會加密傳到國外的雲端保存</b><small data-i18n="consent.dataPoint2Body">換手機登入也找得到；你隨時能在「我的資料」查看、修改或刪除</small></div></li>
+          <li><i class="cp-dot"></i><div><b data-i18n="consent.dataPoint2Title">資料會加密傳到國外的雲端保存</b><small data-i18n="consent.dataPoint2Body">換手機登入也找得到；你隨時能在設定裡查看、修改或刪除</small></div></li>
           <li><i class="cp-dot"></i><div><b data-i18n="consent.dataPoint3Title">一部分會加密存在這支手機</b><small data-i18n="consent.dataPoint3Body">登入狀態、用藥、回診和基本資料，沒有網路時也能提醒你；不會進手機備份</small></div></li>
           <li><i class="cp-dot"></i><div><b data-i18n="consent.dataPoint4Title">購買紀錄只留商品、時間和金額</b><small data-i18n="consent.dataPoint4Body">付款由手機的應用程式商店處理，沐寧不會經手你的卡號</small></div></li>
         </ul>
@@ -1264,10 +1243,9 @@ setTimeout(function () {
       <div class="mr-say"><img class="mr-face" src="avatars/ningning-face.webp" alt="" /><span id="medDueSay"></span></div>
       <div class="med-pill-card">
         <div class="mpc-row">
-          <div class="mpc-photo"><svg class="ic" viewBox="0 0 24 24"><path d="M10.5 20.5 3.5 13.5a5 5 0 0 1 7-7l7 7a5 5 0 0 1-7 7z"/><path d="M8.5 8.5l7 7"/></svg></div>
+          <div class="mpc-photo" id="medDuePhoto"><svg class="ic pill" viewBox="0 0 24 24"><path d="M10.5 20.5 3.5 13.5a5 5 0 0 1 7-7l7 7a5 5 0 0 1-7 7z"/><path d="M8.5 8.5l7 7"/></svg><svg class="ic ok" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg></div>
           <div><div class="mpc-name" id="medDueName"></div><div class="mpc-desc" id="medDueDesc"></div></div>
         </div>
-        <div class="mpc-streak" hidden><svg class="ic" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg></div>
       </div>
       <div class="med-actions">
         <button class="taken" id="medTaken"><svg class="ic" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg><span data-i18n="medicationReminder.taken">我吃過了</span></button>
@@ -1280,19 +1258,18 @@ setTimeout(function () {
     <div class="modal">
       <div class="modal-grab"></div>
       <h2 data-i18n="medication.reminderModalTitle">用藥提醒</h2>
-      <p class="modal-sub"><span data-i18n="medication.reminderSetupHint">設定好，到時間會用系統通知提醒你；開啟 App 後可確認是否已服用。</span><br><span class="cname" data-i18n="companion.nening.name">寧寧</span><span data-i18n="medication.reminderDisclaimer">只協助提醒，不是藥師，藥怎麼吃請聽醫生的。</span></p>
+      <p class="modal-sub med-sub"><span data-i18n="medicationManager.subtitle">時間到，手機會通知你。</span><span data-i18n="medicationManager.disclaimer">只幫你記時間，藥怎麼吃請聽醫師或藥師的。</span></p>
       <div id="medSlots"></div>
+      <button class="vs-add" type="button" id="medAddOpen" data-i18n="medicationManager.addOpen" hidden>＋ 新增一種藥</button>
+      <div class="add-form" id="medForm">
       <div class="field-label sect-new" data-i18n="medicationManager.addMedicine">新增一種藥</div>
-      <input class="chal-input" id="medName" maxlength="40" placeholder="藥名照藥袋抄（例：脈優）" data-i18n-placeholder="medication.namePlaceholder" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" />
-      <div class="med-photo-row">
-        <span class="med-photo-box" id="medPhotoBox"><svg class="ic" viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></span>
-        <div class="med-photo-side">
-          <button class="med-photo-btn" id="medPhotoBtn" type="button" data-i18n="medication.addPhotoButton">加藥物照片</button>
-          <span class="med-photo-hint" data-i18n="medication.addPhotoHint">選填 · 幫你記得藥長什麼樣</span>
-        </div>
-        <input type="file" id="medPhotoFile" accept="image/*" hidden />
-      </div>
-      <div class="field-label" data-i18n="medicationManager.scheduleMultiple">什麼時候吃（可多選）</div>
+      <input class="chal-input" id="medName" maxlength="40" placeholder="照著藥袋上的名字打" data-i18n-placeholder="medication.namePlaceholder" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" />
+      <button class="med-photo-btn" id="medPhotoBtn" type="button">
+        <span class="med-photo-box" id="medPhotoBox"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></span>
+        <span data-i18n="medicationManager.photo">加一張藥的照片（選填）</span>
+      </button>
+      <input type="file" id="medPhotoFile" accept="image/*" hidden />
+      <div class="field-label" data-i18n="medicationManager.scheduleMultiple">什麼時候吃（可以多選）</div>
       <div class="med-chips" id="medTimeChips">
         <!-- data-t 是存進藥單的內部值，不能改（改了對不上既有資料）；按鈕上的字才是給人看的
              （Edward 2026-07-29：直接寫餐別、不要飯前飯後）。顯示名對照見 app.js 的 MED_SLOT_LABEL。 -->
@@ -1313,6 +1290,7 @@ setTimeout(function () {
         <button class="mchip on" data-d="長期" data-i18n="medication.duration.longTerm">長期</button>
       </div>
       <button class="modal-btn" id="medAddBtn" data-i18n="medicationManager.add">加入提醒</button>
+      </div>
       <button class="auth-close" id="medMgrClose" type="button" aria-label="關閉" data-i18n-aria-label="medicationManager.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
     </div>
   </div>
@@ -1324,13 +1302,13 @@ setTimeout(function () {
       <button class="auth-close" id="authCloseBtn" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       <h2 id="authSheetTitle" data-i18n="auth.sheetTitle">登入 Munea</h2>
       <p class="modal-sub" data-i18n="auth.sheetSubtitle">首次登入送你聊 5 分鐘，健康圈和方案也會保留。</p>
+      <p class="auth-message" id="authMessage"></p>
       <div class="auth-provider-list">
         <!-- Apple 官方商標（取自 Apple 官方 Sign in with Apple 元件、不可自繪——2026-07-22 送審 Guideline 4 退件後改）--><button class="auth-provider" id="authAppleBtn" type="button"><svg class="apple-mark" viewBox="20.5 16 15 19" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"><path fill="currentColor" fill-rule="nonzero" d="M28.2226562,20.3846154 C29.0546875,20.3846154 30.0976562,19.8048315 30.71875,19.0317864 C31.28125,18.3312142 31.6914062,17.352829 31.6914062,16.3744437 C31.6914062,16.2415766 31.6796875,16.1087095 31.65625,16 C30.7304687,16.0362365 29.6171875,16.640178 28.9492187,17.4494596 C28.421875,18.06548 27.9414062,19.0317864 27.9414062,20.0222505 C27.9414062,20.1671964 27.9648438,20.3121424 27.9765625,20.3604577 C28.0351562,20.3725366 28.1289062,20.3846154 28.2226562,20.3846154 Z M25.2929688,35 C26.4296875,35 26.9335938,34.214876 28.3515625,34.214876 C29.7929688,34.214876 30.109375,34.9758423 31.375,34.9758423 C32.6171875,34.9758423 33.4492188,33.792117 34.234375,32.6325493 C35.1132812,31.3038779 35.4765625,29.9993643 35.5,29.9389701 C35.4179688,29.9148125 33.0390625,28.9122695 33.0390625,26.0979021 C33.0390625,23.6579784 34.9140625,22.5588048 35.0195312,22.474253 C33.7773438,20.6382708 31.890625,20.5899555 31.375,20.5899555 C29.9804688,20.5899555 28.84375,21.4596313 28.1289062,21.4596313 C27.3554688,21.4596313 26.3359375,20.6382708 25.1289062,20.6382708 C22.8320312,20.6382708 20.5,22.5950413 20.5,26.2911634 C20.5,28.5861411 21.3671875,31.013986 22.4335938,32.5842339 C23.3476562,33.9129053 24.1445312,35 25.2929688,35 Z"/></svg><span data-i18n="auth.apple">使用 Apple 登入</span></button>
         <button class="auth-provider" id="authGoogleBtn" type="button"><svg class="ic" viewBox="0 0 24 24"><path d="M21.6 12.2c0-.7-.1-1.3-.2-1.9H12v3.6h5.4a4.6 4.6 0 0 1-2 3v2.5h3.2c1.9-1.7 3-4.3 3-7.2z"/><path d="M12 22c2.7 0 5-0.9 6.6-2.5l-3.2-2.5c-.9.6-2 .9-3.4.9-2.6 0-4.8-1.8-5.6-4.1H3.1v2.6A10 10 0 0 0 12 22z"/><path d="M6.4 13.8a6 6 0 0 1 0-3.6V7.6H3.1a10 10 0 0 0 0 8.8l3.3-2.6z"/><path d="M12 6.1c1.5 0 2.8.5 3.8 1.5l2.9-2.9A9.7 9.7 0 0 0 12 2 10 10 0 0 0 3.1 7.6l3.3 2.6C7.2 7.9 9.4 6.1 12 6.1z"/></svg><span data-i18n="auth.google">使用 Google 登入</span></button>
       </div>
       <p class="auth-terms"><a href="terms.html" target="_blank" rel="noopener"></a><a href="privacy.html" target="_blank" rel="noopener"></a></p>
       <button class="auth-dev-btn" id="authDeveloperBtn" type="button" data-label-default="使用開發者模式" data-label-gateway="使用測試帳號登入" hidden></button>
-      <p class="auth-message" id="authMessage"></p>
     </div>
   </div>
 
@@ -1352,22 +1330,22 @@ setTimeout(function () {
   </nav>
 
 </div>
-  <script src="src/version.js?v=20261220c-v1075"></script>
-  <script src="src/i18n.js?v=20261220c-v1075"></script>
-  <script src="src/i18n/app-renderer-copy.js?v=20261220c-v1075"></script>
+  <script src="src/version.js?v=20261220d-v1076"></script>
+  <script src="src/i18n.js?v=20261220d-v1076"></script>
+  <script src="src/i18n/app-renderer-copy.js?v=20261220d-v1076"></script>
   <script src="src/i18n/purchase-flow.js?v=20260730-four-locale1"></script>
   <script src="src/tw-districts.js?v=20260731-regions"></script><!-- 台灣行政區＋跨國註冊表；其他國家的清單在 src/regions/，用到才載 -->
   <script src="src/companion-profile.js?v=20260730-profile2"></script>
   <script src="src/seat-code.js?v=20261126-v1073"></script><!-- 機構開通碼視窗（設定 → 機構開通碼）；需要登入證的工具由 app.js 借給它 -->
   <script src="src/auth-config.js"></script><!-- 真帳號公開鑰匙（scripts/gen-auth-config.py 產生、不入庫）；沒有此檔=訪客模式、App 照常 -->
   <script src="src/vendor/supabase-js-2.120.1/supabase.js"></script><!-- 登入套件跟著 App 一起打包（2026-12-02）：不再開 App 時從外部網站下載；版本寫在資料夾名，換版要換資料夾 -->
-  <script src="src/auth.js?v=20261220c-v1075"></script>
-  <script src="src/health.js?v=20261115-health5"></script>
-  <script src="src/notify-android.js?v=20261220c-v1075"></script><!-- Android 本機提醒（官方 local-notifications 包成跟 iOS Notify 同一套介面）；iOS／瀏覽器不生效 -->
-  <script src="src/screen-guard.js?v=20261220c-v1075"></script><!-- Android：健康、用藥、個資、購買頁不給截圖（資安檢測 4.1.2.3.9）；iOS／瀏覽器不生效 -->
-  <script src="src/store.js?v=20261220c-v1075"></script>
-  <script src="src/notify.js?v=20261220c-v1075"></script>
-  <script src="src/medication.js?v=20261220c-v1075"></script>
+  <script src="src/auth.js?v=20261220d-v1076"></script>
+  <script src="src/health.js?v=20261220d-v1076"></script>
+  <script src="src/notify-android.js?v=20261220d-v1076"></script><!-- Android 本機提醒（官方 local-notifications 包成跟 iOS Notify 同一套介面）；iOS／瀏覽器不生效 -->
+  <script src="src/screen-guard.js?v=20261220d-v1076"></script><!-- Android：健康、用藥、個資、購買頁不給截圖（資安檢測 4.1.2.3.9）；iOS／瀏覽器不生效 -->
+  <script src="src/store.js?v=20261220d-v1076"></script>
+  <script src="src/notify.js?v=20261220d-v1076"></script>
+  <script src="src/medication.js?v=20261220d-v1076"></script>
   <script>
   window.muneaUiT = function(key, fallback, values) {
     return window.MuneaI18n
@@ -1434,12 +1412,12 @@ setTimeout(function () {
     return {RANK:RANK,FREE_TRIAL_CREDITS:FREE_TRIAL_CREDITS,CHAT_FREE_SEC:CHAT_FREE_SEC,get:get,set:set,atLeast:atLeast,isFree:isFree,chatUsedToday:chatUsedToday,chatTick:chatTick,chatRemainSec:chatRemainSec,upsell:upsell};
   })();
   </script>
-  <script src="src/voice-turn-policy.js?v=20261220c-v1075"></script>
-  <script src="src/voice-call-diagnostics.js?v=20261220c-v1075"></script>
-  <script src="src/voice-audio-clock.js?v=20261220c-v1075"></script><!-- 撥號前量聲音引擎時鐘＋分層救援（順序與量測；實際動作在 app.js） -->
+  <script src="src/voice-turn-policy.js?v=20261220d-v1076"></script>
+  <script src="src/voice-call-diagnostics.js?v=20261220d-v1076"></script>
+  <script src="src/voice-audio-clock.js?v=20261220d-v1076"></script><!-- 撥號前量聲音引擎時鐘＋分層救援（順序與量測；實際動作在 app.js） -->
   <script src="src/visit-summary-logo.js?v=20260730-brand"></script><!-- 就診摘要 PDF 的品牌標記（base64；離屏 webview 的 baseURL 是 nil，載不到外部檔） -->
-  <script src="src/companion-face.js?v=20261220c-v1075"></script><!-- 扁平插畫寧寧（Rive 檔做好前的過渡版） -->
-  <script type="module" src="src/app.js?v=20261220c-v1075"></script>
+  <script src="src/companion-face.js?v=20261220d-v1076"></script><!-- 扁平插畫寧寧（Rive 檔做好前的過渡版） -->
+  <script type="module" src="src/app.js?v=20261220d-v1076"></script>
 
 <!-- MUNEA-MOOD-ENGINE -->
 <script>
