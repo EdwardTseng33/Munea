@@ -11,7 +11,7 @@ const {
 
 const ROOT = path.resolve(__dirname, '..');
 const HOST = '127.0.0.1';
-const PORT = 4189;
+const PORT = Number(process.env.MUNEA_PRECHECK_PORT) || 4189;   // 換埠就能幾種語言分開同時跑
 const LOCALES = Object.freeze([
   Object.freeze({ locale: 'zh-TW', htmlLang: 'zh-Hant-TW' }),
   Object.freeze({ locale: 'en', htmlLang: 'en' }),
@@ -487,6 +487,18 @@ async function resetAndPrepareState(page, state) {
     await page.locator('#notificationInboxModal.show').waitFor();
   }
   await page.waitForTimeout(80);
+  // 等進場動畫播完才量、才拍：半透明的時候拍，上下兩層畫面會疊在一起，看不出真正的樣子。
+  // 一直循環的動畫（例如讀取中的點）永遠不會播完，不等它。
+  await page.evaluate(async () => {
+    const ending = document.getAnimations().filter((animation) => {
+      const end = animation.effect && animation.effect.getComputedTiming().endTime;
+      return Number.isFinite(end) && animation.playState === 'running';
+    });
+    await Promise.race([
+      Promise.all(ending.map((animation) => animation.finished.catch(() => {}))),
+      new Promise((resolve) => setTimeout(resolve, 2500)),
+    ]);
+  });
 }
 
 async function stateMetrics(page, surface, locale, catalogs) {
@@ -498,12 +510,12 @@ async function stateMetrics(page, surface, locale, catalogs) {
     const viewportHeight = document.documentElement.clientHeight;
     const viewportWidth = document.documentElement.clientWidth;
     const isUserContent = (child) => (
-      (state === 'screen:home' && child.closest('#careCard, #bcMsg'))
+      (state === 'screen:home' && child.closest('#bcSlides, .greet-name'))
       || (state === 'modal:medication-reminder' && child.closest('#medDueName'))
       || (
         state === 'screen:family'
         && child.closest(
-          '#famSwitch .fam-switch-item:not([data-person="all"]):not([data-person="invite"]), '
+          '#famFeedBody .feed-item p, #famSwitch .fam-switch-item:not([data-person="all"]):not([data-person="invite"]), '
           + '#healthList .hr-name, #healthList .init-ava, #viewAll .quest-card, '
           + '.person-top .pt-name, .mc-obs',
         )

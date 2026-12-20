@@ -23,7 +23,7 @@ function element(id) {
   return { attributes: match[2], inner: match[3] };
 }
 
-for (const id of ['bpSub', 'hrSub', 'bpChip', 'hrChip']) {
+for (const id of ['bpSub', 'hrSub', 'spo2Sub', 'bpChip', 'hrChip', 'spo2Chip']) {
   const { attributes, inner } = element(id);
   assert.strictEqual(
     inner.trim(), '',
@@ -34,10 +34,10 @@ for (const id of ['bpSub', 'hrSub', 'bpChip', 'hrChip']) {
     `#${id} 不可以掛 data-i18n：它的字由程式依數值決定`,
   );
 }
-for (const id of ['bpChip', 'hrChip']) {
+for (const id of ['bpChip', 'hrChip', 'spo2Chip']) {
   assert.ok(
-    /display\s*:\s*none/.test(element(id).attributes),
-    `#${id} 預設要藏著（display:none），有真數值才由程式點亮`,
+    /\bhidden\b/.test(element(id).attributes),
+    `#${id} 預設要藏著（hidden），有真數值才由程式點亮`,
   );
 }
 
@@ -48,12 +48,12 @@ assert.ok(
 );
 const vitals = html.slice(html.indexOf('function vitalsOf(){'), html.indexOf('function dataFor(period){'));
 assert.ok(vitals.length > 200, '找不到 vitalsOf()，這支測試的偵測方式壞了');
-const normalAt = vitals.indexOf("'health.bpNormalHint'");
+const normalAt = vitals.indexOf("'health.stable'");
 const judgedAt = vitals.indexOf('sys>=140||dia>=90');
 assert.ok(judgedAt > 0, 'vitalsOf() 要用收縮壓／舒張壓判斷偏高（門檻跟 app.js 的 __muneaSetHealth 同一組）');
 assert.ok(
   normalAt > judgedAt,
-  '「正常範圍內」只能寫在看過數值之後',
+  '「穩定」只能寫在看過數值之後',
 );
 assert.ok(/sys>0\s*&&\s*dia>0/.test(vitals), '兩個數值都有才下判斷');
 
@@ -68,17 +68,22 @@ assert.ok(
   /const odd = hr < 50 \|\| hr > 100;/.test(app) && /var odd=hrN<50\|\|hrN>100;/.test(vitals),
   '狀態頁心率門檻要跟 app.js 一致',
 );
+assert.ok(
+  /spo2 < 95/.test(app) && /warn:ox<95/.test(vitals),
+  '狀態頁血氧門檻要跟 app.js 一致（低於 95 才提醒）',
+);
+// 手機讀的是「最近一次心率」，不是靜息心率；寫成靜息＝講錯一件健康的事
+assert.ok(!vitals.includes('status.restingHeartRate'), '狀態頁不可以把最近一次心率說成靜息心率');
 
 /* 同一天查到的另一批：畫面檔裡寫死的「示範值」，蓋掉了程式算出來的真值。
  *   趨勢卡：不管真資料多少，永遠寫「日均 7.2 時」「日均 6,800 步」「7 天準時 6/7」
  *   吃藥提醒視窗：藥名永遠是「脈優」、說明永遠是「配溫開水就可以」、永遠「已連續完成 6 天」
  *   走路活動：滑桿怎麼拉都寫「84,000 步／3 人一起走」
  *   家人圈：不管什麼方案都寫「目前 Plus 方案 · 最多 4 人」
- *   觀察卡右上角：切到 7 天／30 天仍寫「今天」
  * 這些位置的字只能由程式寫：畫面檔不留預設字、不掛翻譯標籤。
  */
 for (const id of [
-  'obsPeriod', 'medTrendChip', 'sleepTrendChip', 'actChip',
+  'medTrendChip', 'sleepTrendChip', 'actChip',
   'medDueSay', 'medDueName', 'medDueDesc',
   'walkGoalVal', 'goalHint', 'invLimitNote', 'tuBuyBtn',
 ]) {
