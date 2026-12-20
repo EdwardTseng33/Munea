@@ -78,7 +78,6 @@ const VERIFIED_SAFE = new Map([
   ['chatName', '執行時拔標籤'],
   ['companionHomeName', '執行時拔標籤'],
   ['settingsCompanionName', '執行時拔標籤'],
-  ['settingsTemplateLabel', '執行時拔標籤'],
   // 純按鍵：程式設的就是同一個翻譯鍵，被蓋回去也是同一句
   ['medAddBtn', '同一句'],
   ['medPhotoBtn', '同一句'],

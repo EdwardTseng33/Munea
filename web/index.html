@@ -2,9 +2,9 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self' capacitor:; script-src 'self' capacitor: 'sha256-8mLbqHU5nYmtG/tfpVzFGN63uQcM6wC24FzcBMVviAY=' 'sha256-5n8Y1Q8BMnHWvxquNM719ncr+vSsRAgb6gguNvxSsy0=' 'sha256-UelAgQUphd0Wyl59+AA6U672K+VevIZ8OR8orRgXUdc=' 'sha256-HQ8f7iVgIS30jj6z86uKd91pI1T3EUYTX9ZuYxwjWTk=' 'sha256-kptfUyJNuo3LRXGBDxW4GHRjLhz+AkUmyoxw1FADAHU=' 'sha256-MdE0zw2DWa9CiQgiqShVMoKbP066mjet/jYniRSZ/Cc='; style-src 'self' capacitor: 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' capacitor: data: https://fonts.gstatic.com; img-src 'self' capacitor: data: blob: https:; media-src 'self' capacitor: data: blob: https:; connect-src 'self' capacitor: data: blob: https://*.run.app wss://*.run.app https://*.supabase.co wss://*.supabase.co https://api.open-meteo.com https://geocoding-api.open-meteo.com https://*.glows.ai:* wss://*.glows.ai:* https://*.proxy.runpod.net wss://*.proxy.runpod.net https://*.modal.run wss://*.modal.run http://127.0.0.1:* ws://127.0.0.1:* http://localhost:* ws://localhost:*; worker-src 'self' capacitor: blob:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' capacitor:; script-src 'self' capacitor: 'sha256-8mLbqHU5nYmtG/tfpVzFGN63uQcM6wC24FzcBMVviAY=' 'sha256-UChQErcTRHvMr7/xYP5tNXxLig33tXXLniiv2UsXaaI=' 'sha256-ON4nI9/KrzAYMqLWHRvn5gozTrWCGFU4DEl64mctLtY=' 'sha256-RWOCNzp1+1jRQgloW28YID2m83tnSzJp42js2hCVsiU=' 'sha256-p5wk1sCPjRg1173vbS37QVyIgBzUtoSxtpSyG0Ff3es=' 'sha256-GwInfspmZSYUM+Ye1CewSNOp9ZQtEzP44xQwiPZQwYA='; style-src 'self' capacitor: 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' capacitor: data: https://fonts.gstatic.com; img-src 'self' capacitor: data: blob: https:; media-src 'self' capacitor: data: blob: https:; connect-src 'self' capacitor: data: blob: https://*.run.app wss://*.run.app https://*.supabase.co wss://*.supabase.co https://api.open-meteo.com https://geocoding-api.open-meteo.com https://*.glows.ai:* wss://*.glows.ai:* https://*.proxy.runpod.net wss://*.proxy.runpod.net https://*.modal.run wss://*.modal.run http://127.0.0.1:* ws://127.0.0.1:* http://localhost:* ws://localhost:*; worker-src 'self' capacitor: blob:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'" />
   <!-- 手機端本機資料加密儲存（資安檢測 4.1.2.3.6）：一定要是整頁第一支程式，才接得住後面每一次 localStorage 讀寫 -->
-  <script src="src/secure-store.js?v=20261216-vault1"></script>
+  <script src="src/secure-store.js?v=20261220-v1075"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#3AA8A0" />
   <title data-i18n="app.title">Munea 沐寧</title>
@@ -16,7 +16,7 @@
        同一句話就出現兩種粗細（Edward 2026-08-01 在日文版看到）。iOS 會優先用內建的
        Hiragino、用不到這份；這份是給瀏覽器與非 Apple 裝置的保底。 -->
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;800&family=Noto+Serif+JP:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="src/styles.css?v=20261126-v1073" />
+  <link rel="stylesheet" href="src/styles.css?v=20261220-v1075" />
 </head>
 <body>
 
@@ -117,56 +117,65 @@ setTimeout(function () {
   <!-- ===== 首頁 ===== -->
   <section class="screen active" id="home">
     <div class="pad">
-      <div class="page-head home-head">
+      <!-- 首頁（2026-12-19 新設計）：日期在上、問候在下 → 寧寧卡（她今天要跟你說的事，最多三則，家人帶話永遠第一）
+           → 今天的心情 → 今天的計畫。原「幫你留意」輪播已拿掉：看診快到／連續吃藥／個人資料提醒進寧寧卡，
+           家人動態（含移除／檢舉）在家人頁的「家庭活動」區塊。 -->
+      <div class="home-head">
+        <div class="home-meta"><span class="home-date" id="metaDate">—</span><span id="homeWxWrap" style="display:none"><span class="home-sep">·</span><span id="homeWx"></span></span><span class="mem-badge free home-badge" id="homeMemberBadge" hidden>FREE</span></div>
         <h1 class="page-title" id="greetBig">晚上好</h1>
-        <span class="home-meta"><span class="mem-badge free home-badge" id="homeMemberBadge" hidden>FREE</span><span class="home-date" id="metaDate">—</span><span id="homeWxWrap" style="display:none"><span class="home-sep">·</span><b id="homeWx"></b></span></span>
       </div>
 
-      <!-- 家人帶話時，這張卡就是寧寧在轉達（Edward 2026-07-31）：她本來就是家裡的傳話人，
-           這是首頁最大的一塊、原本只放一句固定問候，把最有份量的話放在最顯眼的地方才對。 -->
-      <div class="butler-card" id="butlerCard">
-        <div class="bc-row">
-          <div class="bc-avatar"><img class="ava-img" src="avatars/ningning-face.webp" alt="寧寧" data-i18n-alt="companion.nening.name"></div>
-          <div class="bc-info">
-            <!-- 刻意不加「家人帶話」標籤（Edward 2026-07-31）：訊息開頭就是「太太要我提醒你」，
-                 誰帶的話已經講清楚了，再掛一個標籤只是把同一件事說兩遍。 -->
-            <div class="bc-name"><span id="companionHomeName" data-i18n="companion.nening.name">寧寧</span></div>
-            <div class="bc-msg"><span class="bc-msg-t" id="bcMsg"></span></div>
-            <button class="bc-relay-more" id="bcRelayMore" type="button" hidden data-i18n="home.relayMore">看全部</button>
+      <!-- 寧寧卡：一疊最多三張。最上面這張（.bc-face）是真的內容，後面兩片（.bc-back）只是露出來的邊，
+           .bc-wash 是選了心情後從她身上漫開的心情色——三片都不放字、不吃點擊。換張時飛出去的那一片由程式臨時複製。
+           每一則的字由程式寫進 #bcSlides（renderCompanionGreeting），所以這幾個節點都不掛 data-i18n。
+           家人帶話那一則刻意不加「家人帶話」標籤（Edward 2026-07-31）：訊息開頭就是「太太要我提醒你」，
+           誰帶的話已經講清楚了；太長會收成四行＋「看全部」。
+           卡片裡只有一顆主按鈕（開始聊聊）；定稿圖右下角的播放鍵不做（12/19 決定表）。 -->
+      <div class="butler-card" id="butlerCard" data-n="1" data-at="0">
+        <i class="bc-back bc-back-2" aria-hidden="true"></i>
+        <i class="bc-back bc-back-1" aria-hidden="true"></i>
+        <div class="bc-face" id="bcFace">
+          <i class="bc-wash" aria-hidden="true"></i>
+          <div class="bc-row">
+            <div class="bc-avatar"><img class="ava-img" src="avatars/ningning-face.webp" alt="寧寧" data-i18n-alt="companion.nening.name"></div>
+            <div class="bc-name"><span id="companionHomeName" data-i18n="companion.nening.name">寧寧</span><span class="bc-role" data-i18n="home.companionRole">AI 健康管家</span></div>
+            <button class="bc-count" id="bcCount" type="button" hidden></button>
           </div>
+          <div class="bc-slides" id="bcSlides" aria-live="polite"></div>
+          <button class="video-btn" id="startCall" type="button"><svg class="ic" viewBox="0 0 24 24" fill="none"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></svg><span data-i18n="home.startChat">開始聊聊</span></button>
         </div>
       </div>
-      <button class="video-btn" id="startCall"><svg class="ic" viewBox="0 0 24 24"><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg><span data-i18n="home.startChat">開始聊聊</span></button>
-      <div class="care-card" id="careCard">
-        <div class="care-head"><svg class="ic care-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-6.3 10-6.3S22 12 22 12s-3.6 6.3-10 6.3S2 12 2 12z"/><path d="M12 8.1c.42 1.83 1.16 2.57 2.99 2.99-1.83.42-2.57 1.16-2.99 2.99-.42-1.83-1.16-2.57-2.99-2.99 1.83-.42 2.57-1.16 2.99-2.99z" fill="currentColor" stroke="none"/></svg><span id="careHeading"></span><span class="care-dots" id="careDots"></span></div>
-        <div class="care-body" id="careBody"></div>
+
+      <!-- 今天的心情（從狀態頁搬來）：點一張臉就記下來，她的回話出現在上面那張寧寧卡。
+           這張卡有自己的節點；狀態頁的週／月回顧是另一個節點（#moodBody），兩邊不互相改寫。 -->
+      <div class="home-mood" id="homeMoodCard">
+        <h2 class="mood-title" data-i18n="home.moodTitle">今天心情如何？</h2>
+        <div class="mood-faces" id="moodFaces"><button class="moodface" type="button" data-i="0" aria-pressed="false"><span class="fring"><svg viewBox="0 0 24 24" aria-hidden="true"><g class="eyes"><path d="M6.4 10.4q1.7-2.6 3.4 0" fill="none" stroke="#17171A" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M14.2 10.4q1.7-2.6 3.4 0" fill="none" stroke="#17171A" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></g><path class="mouth" d="M7 13.4h10a5 5 0 0 1-10 0z" fill="#17171A"/></svg></span><span class="flab" data-i18n="mood.happy">開心</span></button><button class="moodface" type="button" data-i="1" aria-pressed="false"><span class="fring"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.4" cy="13.6" r="1.7" fill="#F08C7E" opacity=".55"/><circle cx="18.6" cy="13.6" r="1.7" fill="#F08C7E" opacity=".55"/><circle class="eye" cx="8.4" cy="10.2" r="1.4" fill="#17171A"/><circle class="eye" cx="15.6" cy="10.2" r="1.4" fill="#17171A"/><g class="mouth"><path d="M8 14.2q4 3.8 8 0" fill="none" stroke="#17171A" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></g></svg></span><span class="flab" data-i18n="mood.pleasant">愉快</span></button><button class="moodface" type="button" data-i="2" aria-pressed="false"><span class="fring"><svg viewBox="0 0 24 24" aria-hidden="true"><g class="eyes"><path d="M6.6 10.2q1.7 1.7 3.4 0" fill="none" stroke="#17171A" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 10.2q1.7 1.7 3.4 0" fill="none" stroke="#17171A" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></g><g class="mouth"><path d="M9.4 14.8q2.6 1.6 5.2 0" fill="none" stroke="#17171A" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></g></svg></span><span class="flab" data-i18n="mood.calm">平靜</span></button><button class="moodface" type="button" data-i="3" aria-pressed="false"><span class="fring"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.4 8.8l3.2-1.2" fill="none" stroke="#17171A" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M17.6 8.8l-3.2-1.2" fill="none" stroke="#17171A" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><circle class="eye" cx="8.6" cy="11.2" r="1.3" fill="#17171A"/><circle class="eye" cx="15.4" cy="11.2" r="1.3" fill="#17171A"/><g class="mouth"><path d="M8.6 16.8q3.4-3 6.8 0" fill="none" stroke="#17171A" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></g></svg></span><span class="flab" data-i18n="mood.low">低落</span></button><button class="moodface" type="button" data-i="4" aria-pressed="false"><span class="fring"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.2 7q2-1.3 3.9-.2" fill="none" stroke="#17171A" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M17.8 7q-2-1.3-3.9-.2" fill="none" stroke="#17171A" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="8.4" cy="10.8" r="2.4" fill="#FFFFFF"/><circle cx="15.6" cy="10.8" r="2.4" fill="#FFFFFF"/><g class="pupils"><circle cx="8.4" cy="10.8" r="1.05" fill="#17171A"/><circle cx="15.6" cy="10.8" r="1.05" fill="#17171A"/></g><g class="mouth"><path d="M7.6 16q1.1-1.5 2.2 0t2.2 0 2.2 0 2.2 0" fill="none" stroke="#17171A" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g></svg></span><span class="flab" data-i18n="mood.anxious">焦慮</span></button><button class="moodface" type="button" data-i="5" aria-pressed="false"><span class="fring"><svg viewBox="0 0 24 24" aria-hidden="true"><g class="brows"><path d="M6 7.6l4.2 2" fill="none" stroke="#17171A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M18 7.6l-4.2 2" fill="none" stroke="#17171A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g><circle class="eye" cx="8.6" cy="11.8" r="1.3" fill="#17171A"/><circle class="eye" cx="15.4" cy="11.8" r="1.3" fill="#17171A"/><g class="mouth"><path d="M8.8 16.8q3.2-2.4 6.4 0" fill="none" stroke="#17171A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g></svg></span><span class="flab" data-i18n="mood.angry">生氣</span></button></div>
       </div>
-      <!-- 2026-07-28：原「讓寧寧更認識你」獨立小卡已退役，提醒改收進上方「幫你留意」輪播的第一則 -->
 
-
-
-      <div class="sec-head">
-        <div><h2 data-i18n="home.todayTogether">今天一起完成</h2></div>
-        <span class="task-progress">0 / 3</span>
+      <div class="sec-head home-plan-head">
+        <h2 data-i18n="home.todayPlan">今天的計畫</h2>
+        <!-- 進度（做完幾件／共幾件）由程式寫；沒有任務可數時整個收起來，不顯示 0／0 -->
+        <span class="task-progress" id="taskProgress" hidden></span>
       </div>
       <div class="task-card" id="taskCard">
         <div class="task-item" data-task="pill">
           <span class="task-ico pill"><svg class="ic" viewBox="0 0 24 24"><path d="M10.5 20.5 3.5 13.5a5 5 0 0 1 7-7l7 7a5 5 0 0 1-7 7z"/><path d="M8.5 8.5l7 7"/></svg></span>
-          <div class="task-body"><div class="task-title" id="pillTitle" data-i18n="medication.reminderTitle" data-i18n-live>吃藥提醒</div><div class="task-sub" id="pillSub" data-i18n="medication.todayTitle">今天的藥</div></div>
-          <span class="task-time">14:00</span>
+          <div class="task-body"><div class="task-title" id="pillTitle" data-i18n="medication.reminderTitle" data-i18n-live>吃藥提醒</div><div class="task-sub" id="pillSub" data-i18n="medication.todayTitle" data-i18n-live>今天的藥</div></div>
+          <span class="task-time" id="pillTime"></span>
           <span class="task-check"><svg class="ic" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg></span>
         </div>
         <div class="task-item" data-task="visit" id="visitTask" style="display:none">
           <span class="task-ico visit"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M8 2v4M16 2v4M3 10h18"/></svg></span>
-          <div class="task-body"><div class="task-title" id="visitTaskTitle" data-i18n="visit.defaultTitle" data-i18n-live>回診</div><div class="task-sub" id="visitTaskSub" data-i18n="common.today">今天</div></div>
-          <span class="task-time coral" id="visitTaskTime" data-i18n="common.today">今天</span>
+          <div class="task-body"><div class="task-title" id="visitTaskTitle" data-i18n="visit.defaultTitle" data-i18n-live>回診</div><div class="task-sub" id="visitTaskSub" data-i18n="common.today" data-i18n-live>今天</div></div>
+          <span class="task-time coral" id="visitTaskTime" data-i18n="common.today" data-i18n-live>今天</span>
           <span class="task-check"><svg class="ic" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg></span>
         </div>
-        <!-- 行程卡（7/16 Edward）：揪一攤的約會/聚餐「當天」才出現在今天一起完成 -->
+        <!-- 行程卡（7/16 Edward）：揪一攤的約會/聚餐「當天」才出現在今天的計畫 -->
         <div class="task-item" data-task="event" id="eventTask" style="display:none">
           <span class="task-ico visit"><svg class="ic" viewBox="0 0 24 24"><path d="M9 20H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4"/><path d="M8 3v4M16 3v4M3 11h18"/><path d="M17.8 21.2c1.2-1.2 3.2-3 3.2-4.6a2 2 0 0 0-3.4-1.4l-.6.6-.6-.6a2 2 0 0 0-3.4 1.4c0 1.6 2 3.4 3.2 4.6l.8.8z"/></svg></span>
-          <div class="task-body"><div class="task-title" id="eventTaskTitle" data-i18n="schedule.title" data-i18n-live>行程</div><div class="task-sub" id="eventTaskSub" data-i18n="common.today">今天</div></div>
-          <span class="task-time coral" id="eventTaskTime" data-i18n="common.today">今天</span>
+          <div class="task-body"><div class="task-title" id="eventTaskTitle" data-i18n="schedule.title" data-i18n-live>行程</div><div class="task-sub" id="eventTaskSub" data-i18n="common.today" data-i18n-live>今天</div></div>
+          <span class="task-time coral" id="eventTaskTime" data-i18n="common.today" data-i18n-live>今天</span>
           <span class="task-check"><svg class="ic" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg></span>
         </div>
         <div class="task-item" data-task="walk">
@@ -175,167 +184,100 @@ setTimeout(function () {
           <span class="task-time coral" id="walkChip">隨時</span>
           <span class="task-check"><svg class="ic" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg></span>
         </div>
-        <div class="task-item" data-task="mood">
-          <span class="task-ico mood"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8.5 10h.01M15.5 10h.01M8.5 15s1.3 1.8 3.5 1.8 3.5-1.8 3.5-1.8"/></svg></span>
-          <div class="task-body"><div class="task-title" data-i18n="home.taskMoodTitle">心情筆記</div><div class="task-sub" id="moodTaskSub">記錄今天的心情</div></div>
-          <span class="task-time coral" id="moodTaskChip">隨時</span>
-          <span class="task-check"><svg class="ic" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg></span>
-        </div>
-        <div class="task-item" data-task="chat">
-          <span class="task-ico chat"><svg class="ic" viewBox="0 0 24 24"><path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8z"/></svg></span>
-          <div class="task-body"><div class="task-title" id="chatTaskTitle"></div><div class="task-sub" data-i18n="home.taskChatBody">說說今天的事</div></div>
-          <span class="task-time" data-i18n="home.taskAnytime">隨時</span>
-          <span class="task-check"><svg class="ic" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg></span>
-        </div>
+        <!-- 一件任務都沒有時才出現（不顯示 0／0、也不會被算成「全部完成」） -->
+        <div class="task-empty" id="taskEmpty" hidden><p class="task-empty-t" data-i18n="home.planEmptyTitle">今天沒有排定的事</p><p class="task-empty-b" data-i18n="home.planEmptyBody">設好用藥或看診，這裡就會幫你排好。</p></div>
       </div>
 
     </div>
   </section>
 
-  <!-- ===== 狀態 ===== -->
+  <!-- ===== 狀態（2026-12-19 新設計） =====
+       今天＝粉彩方塊；7 天／30 天＝心情回顧＋平均值＋三張趨勢。數字、標籤、說明都由下面的程式照真資料寫，畫面檔不留預設字。
+       「寧寧的觀察」已拿掉（12/17 Edward 點名）；健康資料有沒有連上、讀不讀得到，真話寫在最下面的連線卡（MMDEV）。 -->
   <section class="screen" id="status">
     <div class="pad">
+    <h1 class="page-title st-title" id="pageTitle" data-i18n="status.title" data-i18n-live>今天的狀態</h1>
+    <div class="st-seg">
+      <span class="st-thumb" id="segThumb" aria-hidden="true"></span>
+      <button type="button" data-period="today" aria-pressed="true" data-i18n="status.today">今天</button>
+      <button type="button" data-period="week" aria-pressed="false" data-i18n="status.past7Days">7 天</button>
+      <button type="button" data-period="month" aria-pressed="false" data-i18n="status.past30Days">30 天</button>
+    </div>
 
-  <div class="serif h1" style="margin-bottom:14px" id="pageTitle" data-i18n="status.title" data-i18n-live>今天的狀態</div>
-  <div class="row st-seg" style="position:relative;background:var(--ink);border-radius:100px;padding:4px;margin-bottom:16px;box-shadow:0 10px 22px -14px rgba(0,0,0,.5)">
-    <div id="segThumb" style="position:absolute;top:4px;left:4px;width:calc((100% - 8px)/3);height:calc(100% - 8px);background:var(--teal);border-radius:100px;transition:transform .32s cubic-bezier(.4,0,.2,1);z-index:0"></div>
-    <span style="position:relative;z-index:1;flex:1;text-align:center;padding:8px;font-weight:700;font-size:14px;color:#fff" data-period="today" data-i18n="status.today">今天</span>
-    <span style="position:relative;z-index:1;flex:1;text-align:center;padding:8px;font-weight:700;font-size:14px;color:rgba(244,240,232,.55)" data-period="week" data-i18n="status.past7Days">過去 7 天</span>
-    <span style="position:relative;z-index:1;flex:1;text-align:center;padding:8px;font-weight:700;font-size:14px;color:rgba(244,240,232,.55)" data-period="month" data-i18n="status.past30Days">過去 30 天</span></div>
+    <!-- 今天 -->
+    <div class="st-grid" id="vitalsRow">
+      <article class="st-tile wide" data-k="steps">
+        <div class="st-h"><span data-i18n="status.stepsToday">今日步數</span></div>
+        <p class="st-n"><b id="stepsNum">—</b><span id="stepsUnit"></span></p>
+        <p class="st-sub" id="stepsSub"></p>
+        <div class="st-viz" id="stepsBars"></div>
+        <button type="button" class="st-go" id="stGoWeek" aria-label="看過去 7 天" data-i18n-aria-label="status.seeWeek"><svg class="ic" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+      </article>
+      <article class="st-tile" data-k="sleep">
+        <div class="st-h"><svg class="ic" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg><span data-i18n="health.sleep">睡眠</span></div>
+        <p class="st-n"><b id="sleepNum">—</b><span id="sleepUnit"></span></p>
+        <p class="st-sub" id="sleepSub"></p>
+        <div class="st-viz" id="sleepBars"></div>
+      </article>
+      <article class="st-tile" data-k="hr">
+        <div class="st-h"><svg class="ic solid" viewBox="0 0 24 24"><path d="M20.8 8.6c0-3.2-2.5-5.4-5.3-5.4-1.6 0-2.9.7-3.5 1.9-.6-1.2-1.9-1.9-3.5-1.9-2.8 0-5.3 2.2-5.3 5.4C3.2 14 12 20 12 20s8.8-6 8.8-11.4Z"/></svg><span data-i18n="health.heartRate">心率</span></div>
+        <p class="st-n"><b id="hrNum">—</b><span id="hrUnit"></span></p>
+        <p class="st-judge" id="hrChip" hidden></p>
+        <p class="st-sub" id="hrSub"></p>
+        <div class="st-viz" id="hrBars"></div>
+      </article>
+      <div class="st-med" id="medCard" role="button" tabindex="0">
+        <span class="st-ci" id="medIcon"><svg class="ic" viewBox="0 0 24 24"><path d="M10.5 20.5 20 11a4.95 4.95 0 1 0-7-7l-9.5 9.5a4.95 4.95 0 1 0 7 7Z"/><path d="m8.5 8.5 7 7"/></svg></span>
+        <span class="st-mt"><span class="st-mh" data-i18n="status.medication">用藥狀態</span><span class="st-ms" id="medSub"></span></span>
+        <span class="st-tag" id="medChip"></span>
+      </div>
+      <article class="st-tile" data-k="bp">
+        <div class="st-h"><svg class="ic" viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><span data-i18n="health.bloodPressure">血壓</span></div>
+        <p class="st-n"><b id="bpNum">—</b><span id="bpUnit"></span></p>
+        <p class="st-judge" id="bpChip" hidden></p>
+        <p class="st-sub" id="bpSub"></p>
+      </article>
+      <article class="st-tile" data-k="spo2">
+        <div class="st-h"><svg class="ic" viewBox="0 0 24 24"><path d="M12 2s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11Z"/></svg><span data-i18n="health.bloodOxygen">血氧</span></div>
+        <p class="st-n"><b id="spo2Num">—</b><span id="spo2Unit"></span></p>
+        <p class="st-judge" id="spo2Chip" hidden></p>
+        <p class="st-sub" id="spo2Sub"></p>
+      </article>
+    </div>
 
-  <!-- 寧寧的觀察 -->
-  <div style="background:var(--deep);border-radius:20px;padding:14px 16px;margin-bottom:14px;color:#fff">
-    <div class="row" style="align-items:center;gap:10px;margin-bottom:10px">
-      <span class="obs-ava" style="flex:0 0 40px;width:40px;height:40px;border-radius:13px;overflow:hidden;flex-shrink:0;background:var(--mint2)"><img class="ava-img" src="avatars/ningning-face.webp" alt="" style="width:100%;height:100%;object-fit:cover;object-position:center 20%"></span>
-      <div style="flex:1">
-        <div class="serif obs-heading" id="obsHeading"></div>
-        <div id="obsReviewed" style="display:flex;align-items:center;gap:5px;margin-top:2px"><span style="width:5px;height:5px;border-radius:50%;background:#8FD4CC;display:inline-block"></span><span style="font-size:10.5px;color:#8FD4CC;font-weight:700" data-i18n="status.dataReviewed">剛剛幫你看過數據</span></div>
-      </div>
-      <span class="chip" id="obsPeriod" style="background:rgba(255,255,255,.14);color:#fff"></span>
+    <!-- 7 天／30 天：心情回顧。今天的心情卡在首頁（#homeMoodCard）；#moodBody 只由 MM.renderMood 寫週／月的圖。 -->
+    <div class="st-card" id="moodCheckinCard" hidden>
+      <div class="mood-title" data-i18n="status.moodMonitoring">心情紀錄</div>
+      <div id="moodBody"></div>
     </div>
-    <div id="obsText" style="font-size:15px;line-height:1.75;color:rgba(255,255,255,.95)"><span data-i18n="status.todayDataHint">今天的數據會即時整理在這裡。 </span><span style="color:#8FD4CC;font-weight:700" data-i18n="demo.status.healthEmptyAction">接上 Apple 健康或跟我聊聊</span><span data-i18n="demo.status.healthEmptyTail">，我就開始幫你看著。</span></div>
-  </div>
+    <!-- 7 天／30 天：心率與血壓的平均（以前寫在「寧寧的觀察」那句話裡，觀察卡拿掉後改成兩格；沒有紀錄就不出現） -->
+    <div class="st-grid st-avg" id="avgRow" hidden>
+      <article class="st-tile" data-k="hr" id="avgHrTile"><div class="st-h"><svg class="ic solid" viewBox="0 0 24 24"><path d="M20.8 8.6c0-3.2-2.5-5.4-5.3-5.4-1.6 0-2.9.7-3.5 1.9-.6-1.2-1.9-1.9-3.5-1.9-2.8 0-5.3 2.2-5.3 5.4C3.2 14 12 20 12 20s8.8-6 8.8-11.4Z"/></svg><span data-i18n="health.heartRate">心率</span></div><p class="st-n"><b id="avgHr"></b><span>bpm</span></p><p class="st-sub" data-i18n="status.average">平均</p></article>
+      <article class="st-tile" data-k="bp" id="avgBpTile"><div class="st-h"><svg class="ic" viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><span data-i18n="health.bloodPressure">血壓</span></div><p class="st-n"><b id="avgBp"></b></p><p class="st-sub" data-i18n="status.average">平均</p></article>
+    </div>
+    <article class="st-chart" id="medTrendCard" data-k="med" hidden>
+      <div class="st-h"><svg class="ic" viewBox="0 0 24 24"><path d="M10.5 20.5 20 11a4.95 4.95 0 1 0-7-7l-9.5 9.5a4.95 4.95 0 1 0 7 7Z"/><path d="m8.5 8.5 7 7"/></svg><span data-i18n="status.medicationRecords">用藥紀錄</span></div>
+      <p class="st-n" id="medTrendChip"></p>
+      <div class="st-viz" id="medTrendChart"></div>
+    </article>
+    <article class="st-chart" id="sleepTrendCard" data-k="sleep" hidden>
+      <div class="st-h"><svg class="ic" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg><span data-i18n="status.sleepQuality">睡眠品質</span></div>
+      <p class="st-n" id="sleepTrendChip"></p>
+      <div class="st-viz" id="sleepTrendChart"></div>
+      <div class="st-foot" id="sleepFoot"><span class="st-goal"><i></i><span data-i18n="status.sleepGoal">目標 7.5 小時</span></span></div>
+    </article>
+    <article class="st-chart" id="actCard" data-k="steps" hidden>
+      <div class="st-h"><svg class="ic" viewBox="0 0 24 24"><path d="M4 16v-2.38C4 11.5 2.97 10.5 3 8c.03-2.72 1.49-6 4.5-6C9.37 2 10 3.8 10 5.5c0 3.11-2 5.66-2 8.68V16a2 2 0 1 1-4 0Z"/><path d="M20 20v-2.38c0-2.12 1.03-3.12 1-5.62-.03-2.72-1.49-6-4.5-6C14.63 6 14 7.8 14 9.5c0 3.11 2 5.66 2 8.68V20a2 2 0 1 0 4 0Z"/></svg><span data-i18n="status.activity">活動量</span></div>
+      <p class="st-n" id="actChip"></p>
+      <div class="st-viz" id="actChart"></div>
+      <div class="st-foot" id="actLegend"><span class="st-goal"><i></i><span data-i18n="status.stepsGoal">目標 7,000 步</span></span><span id="actNote"></span></div>
+    </article>
 
-  <!-- 心情紀錄（產品核心 · 互動 hero）-->
-  <div id="moodCheckinCard" style="position:relative;overflow:hidden;border-radius:22px;padding:18px;margin-bottom:16px;background:var(--mint2);border:1px solid var(--line)">
-    <div class="row" style="justify-content:space-between;margin-bottom:15px">
-      <div style="display:flex;align-items:center;gap:8px">
-        <svg width="19" height="19" viewBox="0 0 24 24" style="flex-shrink:0" fill="none" stroke="var(--teal-dd)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><path d="M8.5 14.5c1.2 1.5 5.8 1.5 7 0"/><circle cx="9" cy="10" r=".85" fill="var(--coral)" stroke="none"/><circle cx="15" cy="10" r=".85" fill="var(--coral)" stroke="none"/></svg>
-        <div class="serif" style="font-size:20px;font-weight:700" data-i18n="status.moodMonitoring">心情紀錄</div>
-      </div>
-      <!-- ⚠ 這三個（moodChip／moodLabel／moodNote）都不可以掛 data-i18n（Edward 2026-08-01 抓到）：
-           它們的文字由 decorate() 依「他今天記了什麼心情」算出來，翻譯走程式裡的 muneaUiT()。
-           掛了標籤之後，畫面上那個一直在巡邏的翻譯層（MutationObserver）會在卡片重畫時把它們
-           蓋回寫死的那一組——點「愉悅」上面永遠停在「平靜」，跟 8/1 早上蘋果健康那行是同一個病。 -->
-      <span class="chip" id="moodChip" style="background:#fff;color:var(--teal-dd)">過去7天 ↗ 平穩</span>
-    </div>
-    <div id="moodBody"><div class="row" style="gap:13px;margin-bottom:14px">
-      <div id="moodOrb" style="flex:0 0 52px;width:52px;height:52px;border-radius:50%;background:radial-gradient(circle at 35% 30%,rgba(255,255,255,.42),rgba(255,255,255,0) 62%),#236C66;box-shadow:0 8px 18px -6px rgba(35,108,102,.5)"></div>
-      <div style="flex:1">
-        <div style="display:flex;align-items:baseline;gap:7px"><span id="moodLabel" class="serif" style="font-size:22px;font-weight:900;color:#236C66">平靜</span><span id="moodPeriodLabel" style="font-size:11.5px;color:var(--muted)">今天</span></div>
-        <!-- 這一行說明的是「這張卡在做什麼」，主詞是卡、不是使用者。
-             原本寫「今天心情平穩，膝蓋的痠有記著」——主詞是「你」，
-             於是憑空替使用者記了一件他沒說過的事。
-             Edward 2026-08-01：可以有基本的介紹或敘述，但不要帶使用者狀態。
-             這句話不管他今天開心難過、記過幾次，永遠成立。
-             寧寧對他個人說的話，一律放上面那張「{她}的觀察」卡。 -->
-        <!-- 這行是「她對你剛選的心情的回應」。六句固定文案，點哪個心情出哪一句。
-             不經過 AI——這一格是點下去就要出現的即時回饋，不能等網路、也不能有一絲說錯的機會。
-             安全線：只回應他自己選的那件事，不加任何他沒說過的細節
-             （原本寫死成「膝蓋的痠有記著」，就是越過了這條線）。
-             會隨真實對話變化的敘述，放上面那張「{她}的觀察」卡。
-             高度固定，換心情時版面不會跳。 -->
-        <div id="moodNote" class="mood-note"></div>
-      </div>
-    </div>
-    <div style="font-size:11px;color:var(--muted);font-weight:700;margin-bottom:9px" data-i18n="status.recordMood">記錄當下的心情</div>
-    <div class="row" id="moodFaces" style="justify-content:space-between"><button class="moodface" data-i="0"><span class="fring" style="background:#F4B63A"><svg width="20" height="20" viewBox="0 0 24 24"><path d="M7.3 9.6c.5-1 1.9-1 2.4 0" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round"/><path d="M14.3 9.6c.5-1 1.9-1 2.4 0" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round"/><path d="M7.6 14.6Q12 19.6 16.4 14.6Z" fill="#fff" stroke="none"/></svg></span><span class="flab" style="color:var(--muted)" data-i18n="mood.happy">開心</span></button><button class="moodface" data-i="1"><span class="fring" style="background:#2FB7A8"><svg width="20" height="20" viewBox="0 0 24 24"><circle cx="8.6" cy="9.6" r="1.2" fill="#fff"/><circle cx="15.4" cy="9.6" r="1.2" fill="#fff"/><path d="M8.5 15.3c1 1.3 5.5 1.3 7 0" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg></span><span class="flab" style="color:var(--muted)" data-i18n="mood.pleasant">愉悅</span></button><button class="moodface" data-i="2"><span class="fring" style="background:#236C66"><svg width="20" height="20" viewBox="0 0 24 24"><circle cx="8.6" cy="10.4" r="1.2" fill="#fff"/><circle cx="15.4" cy="10.4" r="1.2" fill="#fff"/><path d="M9 15h6" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg></span><span class="flab" style="color:var(--muted)" data-i18n="mood.calm">平靜</span></button><button class="moodface" data-i="3"><span class="fring" style="background:#6D7F91"><svg width="20" height="20" viewBox="0 0 24 24"><circle cx="8.6" cy="10.4" r="1.2" fill="#fff"/><circle cx="15.4" cy="10.4" r="1.2" fill="#fff"/><path d="M8.5 16.4c1.5-1.1 4.5-1.1 6 0" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg></span><span class="flab" style="color:var(--muted)" data-i18n="mood.low">低落</span></button><button class="moodface" data-i="4"><span class="fring" style="background:#D98A32"><svg width="20" height="20" viewBox="0 0 24 24"><circle cx="8.6" cy="10.4" r="1.2" fill="#fff"/><circle cx="15.4" cy="10.4" r="1.2" fill="#fff"/><path d="M7.3 9.3q1-1 2.3-.3M14.4 9q1.3-.7 2.3.3" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/><circle cx="8.6" cy="11.8" r="1.1" fill="#fff"/><circle cx="15.4" cy="11.8" r="1.1" fill="#fff"/><ellipse cx="12" cy="16.2" rx="1.3" ry="1.7" fill="#fff"/></svg></span><span class="flab" style="color:var(--muted)" data-i18n="mood.anxious">焦慮</span></button><button class="moodface" data-i="5"><span class="fring" style="background:#E95B4F"><svg width="20" height="20" viewBox="0 0 24 24"><path d="M7.4 8.7 10.5 10.4M16.6 8.7 13.5 10.4" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/><circle cx="9" cy="12.2" r="1.1" fill="#fff"/><circle cx="15" cy="12.2" r="1.1" fill="#fff"/><path d="M8.4 16.8c1.6-1.9 4.6-1.9 6.2 0" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg></span><span class="flab" style="color:var(--muted)" data-i18n="mood.angry">生氣</span></button></div></div>
-  </div>
-
-  <!-- 健康數據 -->
-  <div class="row" style="align-items:baseline;margin:4px 2px 12px">
-    <span class="serif" style="font-size:20px;font-weight:700" data-i18n="status.healthData">健康數據</span>
-  </div>
-  <div class="card" id="medCard" style="padding:14px 15px;margin-bottom:11px;display:none;cursor:pointer">
-    <div class="row" style="justify-content:space-between;gap:10px">
-      <div class="row" style="gap:11px;min-width:0">
-        <span id="medIcon" style="flex:0 0 38px;width:38px;height:38px;border-radius:12px;background:var(--coral);display:grid;place-items:center;color:#fff;transition:background .2s"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10.5 20.5 20 11a4.95 4.95 0 1 0-7-7l-9.5 9.5a4.95 4.95 0 1 0 7 7Z"/><path d="m8.5 8.5 7 7"/></svg></span>
-        <div style="min-width:0">
-          <div style="font-weight:700;font-size:14.5px" data-i18n="status.medication">用藥狀態</div>
-          <div style="font-size:12px;color:var(--muted);margin-top:1px" id="medSub"></div>
-        </div>
-      </div>
-      <span class="chip" id="medChip" style="flex-shrink:0;background:var(--coral-soft);color:var(--ink)">尚未服用</span>
-    </div>
-  </div>
-  <div class="row" id="vitalsRow" style="gap:11px;margin-bottom:11px;align-items:stretch">
-    <div class="card" style="padding:15px;flex:1">
-      <div class="row" style="justify-content:space-between;margin-bottom:12px"><span style="width:32px;height:32px;border-radius:10px;background:var(--teal);display:grid;place-items:center;color:#fff"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></span><span class="chip" id="bpChip" style="display:none;background:var(--mint);color:var(--teal-dd)"></span></div>
-      <div style="font-size:12px;color:var(--muted);margin-bottom:3px" data-i18n="health.bloodPressure">血壓</div>
-      <div><span class="mnum" id="bpNum" style="font-size:26px;color:var(--teal-dd)">—</span><span id="bpUnit" style="font-size:12.5px;color:var(--muted)"></span></div>
-      <div id="bpSub" style="font-size:11.5px;color:var(--muted);margin-top:6px"></div>
-    </div>
-    <div class="card" style="padding:15px;flex:1">
-      <div class="row" style="justify-content:space-between;margin-bottom:12px"><span style="width:32px;height:32px;border-radius:10px;background:var(--coral);display:grid;place-items:center;color:#fff"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M20.8 8.6c0-3.2-2.5-5.4-5.3-5.4-1.6 0-2.9.7-3.5 1.9-.6-1.2-1.9-1.9-3.5-1.9-2.8 0-5.3 2.2-5.3 5.4C3.2 14 12 20 12 20s8.8-6 8.8-11.4Z"/></svg></span><span class="chip" id="hrChip" style="display:none;background:var(--mint);color:var(--teal-dd)"></span></div>
-      <div style="font-size:12px;color:var(--muted);margin-bottom:3px" data-i18n="health.heartRate">心率</div>
-      <div><span class="mnum" id="hrNum" style="font-size:26px;color:var(--ink)">—</span><span id="hrUnit" style="font-size:12.5px;color:var(--muted)"></span></div>
-      <div id="hrSub" style="font-size:11.5px;color:var(--muted);margin-top:6px"></div>
-    </div>
-  </div>
-  <div class="card" id="miniStatsCard" style="display:flex;align-items:stretch;padding:0;overflow:hidden;margin-bottom:16px">
-    <div style="flex:1;padding:13px 14px">
-      <div style="display:flex;align-items:center;gap:6px;margin-bottom:8px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--teal)" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11Z"/></svg><span style="font-size:11.5px;color:var(--muted)" data-i18n="health.bloodOxygen">血氧</span></div>
-      <div><span class="mnum" id="spo2Num" style="font-size:21px;color:var(--teal-dd)">—</span><span id="spo2Unit" style="font-size:11px;color:var(--muted)"></span></div>
-    </div>
-    <div style="width:1px;background:var(--line);margin:12px 0"></div>
-    <div style="flex:1;padding:13px 14px">
-      <div style="display:flex;align-items:center;gap:6px;margin-bottom:8px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--gold)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg><span style="font-size:11.5px;color:var(--muted)" data-i18n="health.sleep">睡眠</span></div>
-      <div><span class="mnum" id="sleepNum" style="font-size:21px;color:#8A6410">—</span><span id="sleepUnit" style="font-size:11px;color:var(--muted)"></span></div>
-    </div>
-    <div style="width:1px;background:var(--line);margin:12px 0"></div>
-    <div style="flex:1;padding:13px 14px">
-      <div style="display:flex;align-items:center;gap:6px;margin-bottom:8px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--teal-dd)" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 16v-2.38C4 11.5 2.97 10.5 3 8c.03-2.72 1.49-6 4.5-6C9.37 2 10 3.8 10 5.5c0 3.11-2 5.66-2 8.68V16a2 2 0 1 1-4 0Z"/><path d="M20 20v-2.38c0-2.12 1.03-3.12 1-5.62-.03-2.72-1.49-6-4.5-6C14.63 6 14 7.8 14 9.5c0 3.11 2 5.66 2 8.68V20a2 2 0 1 0 4 0Z"/></svg><span style="font-size:11.5px;color:var(--muted)" data-i18n="health.steps">步數</span></div>
-      <div><span class="mnum" id="stepsNum" style="font-size:20px;color:var(--teal-dd)">—</span><span id="stepsUnit" style="font-size:11px;color:var(--muted)"></span></div>
-    </div>
-  </div>
-  <div class="card" id="medTrendCard" style="padding:16px;margin-bottom:16px;display:none">
-    <div class="row" style="justify-content:space-between;margin-bottom:12px">
-      <div style="display:flex;align-items:center;gap:7px">
-        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--coral-d)" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10.5 20.5 20 11a4.95 4.95 0 1 0-7-7l-9.5 9.5a4.95 4.95 0 1 0 7 7Z"/><path d="m8.5 8.5 7 7"/></svg>
-        <span class="serif" style="font-weight:900;font-size:15px" data-i18n="status.medicationRecords">用藥紀錄</span>
-      </div>
-      <span class="chip" id="medTrendChip" style="background:var(--coral-soft);color:var(--ink)"></span>
-    </div>
-    <div id="medTrendChart"></div>
-  </div>
-  <div class="card" id="sleepTrendCard" style="padding:16px;margin-bottom:16px;display:none">
-    <div class="row" style="justify-content:space-between;margin-bottom:12px">
-      <div style="display:flex;align-items:center;gap:7px">
-        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#8A6410" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
-        <span class="serif" style="font-weight:900;font-size:15px" data-i18n="status.sleepQuality">睡眠品質</span>
-      </div>
-      <span class="chip" id="sleepTrendChip" style="background:var(--gold-soft);color:#8A6410"></span>
-    </div>
-    <div id="sleepTrendChart"></div>
-    <div style="display:flex;align-items:center;gap:5px;font-size:11px;color:var(--muted);margin-top:8px"><i style="display:inline-block;width:12px;border-top:1.5px dashed rgba(90,105,99,.55)"></i><span data-i18n="status.sleepGoal">目標 7.5 小時</span></div>
-  </div>
-  <div class="card" id="actCard" style="padding:16px;margin-bottom:16px;display:none">
-    <div class="row" style="justify-content:space-between;margin-bottom:12px">
-      <div style="display:flex;align-items:center;gap:7px">
-        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--teal-dd)" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 16v-2.38C4 11.5 2.97 10.5 3 8c.03-2.72 1.49-6 4.5-6C9.37 2 10 3.8 10 5.5c0 3.11-2 5.66-2 8.68V16a2 2 0 1 1-4 0Z"/><path d="M20 20v-2.38c0-2.12 1.03-3.12 1-5.62-.03-2.72-1.49-6-4.5-6C14.63 6 14 7.8 14 9.5c0 3.11 2 5.66 2 8.68V20a2 2 0 1 0 4 0Z"/></svg>
-        <span class="serif" style="font-weight:900;font-size:15px" data-i18n="status.activity">活動量</span>
-      </div>
-      <span class="chip" id="actChip" style="background:var(--mint);color:var(--teal-dd)"></span>
-    </div>
-    <div id="actChart"></div>
-    <div id="actLegend" style="display:flex;align-items:center;justify-content:space-between;font-size:11px;color:var(--muted);margin-top:8px">
-      <span style="display:flex;align-items:center;gap:5px"><i style="display:inline-block;width:12px;border-top:1.5px dashed rgba(90,105,99,.55)"></i><span data-i18n="status.stepsGoal">目標 7,000 步</span></span>
-      <span id="actNote"></span>
-    </div>
-  </div>
-  <div class="card" id="stConnectCard" style="padding:14px 16px;display:flex;align-items:center;gap:12px;background:var(--mint);cursor:pointer">
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--teal-d)" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><rect x="6" y="7" width="12" height="10" rx="3"/><path d="M9 7l.5-3h5l.5 3M9 17l.5 3h5l.5-3M12 10.5v2l1.4.8"/></svg>
-    <div style="flex:1;font-size:13.5px;color:var(--ink2);line-height:1.5"><span data-i18n="status.deviceSyncBody">接上 Apple 健康，血壓、心率、血氧、活動、睡眠全部自動同步。</span> <b style="color:var(--teal-d)" data-i18n="status.manageDevices">管理裝置 ›</b></div></div>
+    <!-- 連線卡：什麼時候出現、寫哪一句，都由 MMDEV 照「真的讀到什麼」決定 -->
+    <button type="button" class="st-connect" id="stConnectCard" hidden>
+      <span class="st-ci"><svg class="ic" viewBox="0 0 24 24"><rect x="6" y="7" width="12" height="10" rx="3"/><path d="M9 7l.5-3h5l.5 3M9 17l.5 3h5l.5-3M12 10.5v2l1.4.8"/></svg></span>
+      <span class="st-ct"><span id="stConnectMsg"></span> <b data-i18n="status.manageDevices">管理裝置 ›</b></span>
+    </button>
     </div>
   </section>
 
@@ -344,15 +286,12 @@ setTimeout(function () {
     <div class="pad">
       <div class="page-head fam-page-head"><h1 class="page-title" data-i18n="family.title">全家健康圈</h1><button type="button" class="pt-nav" id="famManageBtn" aria-label="管理家人、移除或封鎖成員" data-i18n-aria-label="accessibility.manageFamily"><svg class="ic" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg></button></div>
 
+      <!-- 名單由 renderFamRoster() 依家庭圈重建，這裡只放「全家」與「邀請」兩顆固定的 -->
       <div class="hscroll-wrap"><div class="fam-switch" id="famSwitch">
-        <button class="fam-switch-item active" data-person="all"><span class="fs-av all"><svg class="ic" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg></span><span class="fs-name" data-i18n="family.all">全家</span></button>
-        <button class="fam-switch-item" data-person="美華" data-rel="女兒 · 45 歲" data-init="華" data-tint="p-mei"><span class="fs-av"><span class="init-ava p-mei" data-i18n="demo.family.d1Init">華</span></span><span class="fs-name" data-i18n="demo.family.d1Name">美華</span></button>
-        <button class="fam-switch-item" data-person="志明" data-rel="兒子 · 42 歲" data-init="明" data-tint="p-zhi"><span class="fs-av"><span class="init-ava p-zhi" data-i18n="demo.family.s1Init">明</span></span><span class="fs-name" data-i18n="demo.family.s1Name">志明</span></button>
-        <button class="fam-switch-item" data-person="小寶" data-rel="孫子 · 12 歲" data-init="寶" data-tint="p-bao"><span class="fs-av"><span class="init-ava p-bao" data-i18n="demo.family.g1Init">寶</span></span><span class="fs-name" data-i18n="demo.family.g1Name">小寶</span></button>
-        <button class="fam-switch-item invite" data-person="invite"><span class="fs-av plus"><svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span><span class="fs-name" data-i18n="family.invite">邀請</span></button>
-      </div><span class="hscroll-more" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></div>
+        <button type="button" class="fam-switch-item active" data-person="all"><span class="fs-av all"><svg class="ic" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg></span><span class="fs-name" data-i18n="family.all">全家</span></button>
+        <button type="button" class="fam-switch-item invite" data-person="invite"><span class="fs-av plus"><svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span><span class="fs-name" data-i18n="family.invite">邀請</span></button>
+      </div></div>
 
-      <!-- 全家總覽 -->
       <div class="fam-view active" id="viewAll">
         <div class="sec-head"><div><h2 data-i18n="family.activities">家庭活動</h2></div></div>
         <div class="chal-actions">
@@ -360,26 +299,17 @@ setTimeout(function () {
           <button class="chal-act book" id="bookBtn"><svg class="ic" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20M4 19.5A2.5 2.5 0 0 0 6.5 22H20V2H6.5A2.5 2.5 0 0 0 4 4.5z"/></svg><span data-i18n="family.journal">家庭記錄簿</span></button>
         </div>
         <!-- 空狀態＝真活動卡的插入錨點（renderActCard 靠它定位，別拆）；有卡時由 JS 隱藏 -->
-        <div class="quest-empty" id="actEmpty"><span data-i18n="family.noActivities">還沒有進行中的活動</span><br><span data-i18n="activity.emptyHint">點上面「發起活動」，揪全家走走、猜謎、投票或聚餐</span></div>
+        <div class="quest-empty" id="actEmpty"><b data-i18n="family.noActivities">還沒有進行中的活動</b><span data-i18n="activity.emptyHint">點上面「發起活動」，揪全家走走、猜謎、投票或聚餐</span></div>
+        <!-- 家人動態（2026-12-19 從首頁「幫你留意」搬來；蘋果審核要求的「移除這則／檢舉」跟著過來）。
+             沒有動態就整張收起來，不放示範句子。內容由 renderFamilyFeed() 寫，節點不掛 data-i18n。 -->
+        <div class="fam-feed" id="famFeedCard" hidden>
+          <h3 class="ff-h" data-i18n="home.care.familyFeedTitle">家人的動態</h3>
+          <div id="famFeedBody"></div>
+        </div>
 
         <div class="sec-head"><div><h2 data-i18n="legacyUi.familyAllStatus">全家狀態</h2></div><button type="button" class="more" id="careWeekBtn"><span data-i18n="careWeek.openButton">本週摘要</span> ›</button></div>
-        <div class="health-list" id="healthList">
-          <div class="health-row" data-person="美華" data-rel="女兒 · 45 歲" data-init="華" data-tint="p-mei">
-            <span class="hr-av"><span class="init-ava p-mei" data-i18n="demo.family.d1Init">華</span></span>
-            <div class="hr-info"><div class="hr-name" data-i18n="demo.family.d1Name">美華</div><div class="hr-state"><em class="mood-pill tired" data-i18n="demo.family.d1Mood">有點累</em><span data-i18n="demo.family.d1State">活動量達標 · 睡眠偏少</span></div></div>
-            <div class="hr-status watch"><span class="hr-dot"></span><span class="hr-slabel" data-i18n="demo.family.watchChip">留意</span></div>
-          </div>
-          <div class="health-row" data-person="志明" data-rel="兒子 · 42 歲" data-init="明" data-tint="p-zhi">
-            <span class="hr-av"><span class="init-ava p-zhi" data-i18n="demo.family.s1Init">明</span></span>
-            <div class="hr-info"><div class="hr-name" data-i18n="demo.family.s1Name">志明</div><div class="hr-state"><em class="mood-pill calm" data-i18n="demo.family.s1Mood">平穩</em><span data-i18n="demo.family.s1State">作息這週很規律</span></div></div>
-            <div class="hr-status ok"><span class="hr-dot"></span><span class="hr-slabel" data-i18n="demo.family.statusOk">安好</span></div>
-          </div>
-          <div class="health-row" data-person="小寶" data-rel="孫子 · 12 歲" data-init="寶" data-tint="p-bao">
-            <span class="hr-av"><span class="init-ava p-bao" data-i18n="demo.family.g1Init">寶</span></span>
-            <div class="hr-info"><div class="hr-name" data-i18n="demo.family.g1Name">小寶</div><div class="hr-state"><em class="mood-pill happy" data-i18n="mood.happy">開心</em><span data-i18n="demo.family.g1State">活蹦亂跳</span></div></div>
-            <div class="hr-status ok"><span class="hr-dot"></span><span class="hr-slabel" data-i18n="demo.family.statusOk">安好</span></div>
-          </div>
-        </div>
+        <!-- 一位家人一格：上面是心情（臉＋詞，只有當天或昨天的），下面是平安燈（安好／需留意／未連）。由 renderFamRoster() 畫。 -->
+        <div class="health-list" id="healthList"></div>
       </div>
 
       <!-- 個人健康（點某人後） -->
@@ -387,40 +317,36 @@ setTimeout(function () {
         <!-- 單列頭：返回＋頭像＋名字只出現一次＋右側左右換人；頁點/重複標題移除（Edward 7/9）-->
         <div class="person-top">
           <button class="pt-nav" id="personBack" type="button" aria-label="回全家" data-i18n-aria-label="accessibility.backToFamily"><svg class="ic" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
-          <span class="pt-av"><span class="init-ava init-ava-lg" id="ptAv" data-i18n="demo.family.gmInit" data-i18n-live>嬤</span></span><div style="flex:1;min-width:0"><div class="pt-name" id="ptName">—</div></div>
+          <h2 class="pt-name" id="ptName"></h2>
           <button class="pt-nav" id="ptPrev" type="button" aria-label="看上一位家人" data-i18n-aria-label="accessibility.previousFamily"><svg class="ic" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
           <button class="pt-nav" id="ptNext" type="button" aria-label="看下一位家人" data-i18n-aria-label="accessibility.nextFamily"><svg class="ic" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
         </div>
-        <!-- 健康數據：跟狀態頁「今天」同一套欄位設計（用藥卡＋血壓/心率雙卡＋血氧/睡眠/運動量三格）-->
+        <!-- 心情：家庭帳本帶回來的當天／昨天心情；沒有就整張不出現 -->
+        <div class="fam-mood" id="moodToday" hidden><span class="hr-face" id="mcFace"></span><p id="mcTitle"></p></div>
+        <!-- 健康數據：跟狀態頁「今天」同一套方塊。有什麼畫什麼，沒帶到的不擺空格。 -->
         <div id="personGrid"></div>
-
-        <div class="mood-card" id="moodToday">
-          <div class="mc-head">
-            <span class="mc-face" id="mcFace"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 10h.01M15 10h.01M8 14s1.5 2.5 4 2.5 4-2.5 4-2.5"/></svg><i class="mc-dot" id="mcDot"></i></span>
-            <div>
-              <div class="mc-title" id="mcTitle">今天聊得很開心</div>
-              <div class="mc-sub" id="mcSub"></div>
-            </div>
+        <!-- 走勢：跟狀態頁同一套柱圖（點得下去、可以左右滑），7 天／30 天一起切 -->
+        <div id="famTrends" hidden>
+          <div class="st-seg two" id="famRange">
+            <span class="st-thumb" aria-hidden="true"></span>
+            <button type="button" data-range="week" aria-pressed="true" data-i18n="status.past7Days">7 天</button>
+            <button type="button" data-range="month" aria-pressed="false" data-i18n="status.past30Days">30 天</button>
           </div>
-          <div class="mc-obs" id="mcObs"><span data-i18n="demo.family.voiceLabel">聲音</span><span data-i18n="demo.family.voiceState"> 有精神　</span><span data-i18n="demo.family.chatLabel">聊天</span><span data-i18n="demo.family.chatState"> 話匣子全開</span></div>
-          <div class="mc-topics" id="mcTopics"><i data-i18n="demo.family.topicGraduation">孫子畢業</i><i data-i18n="demo.family.topicSalesCall">推銷電話</i></div>
-          <!-- 心情週/月直接切換、不用點進去（Edward 7/9）-->
-          <div class="mc-range"><div class="trend-tabs" id="mcRangeTabs"><button class="active" data-r="week" data-i18n="family.rangeWeek">過去7天</button><button data-r="month" data-i18n="family.rangeMonth">過去30天</button></div></div>
-          <div class="mc-range-body" id="mcRangeBody"></div>
-          <div class="trend-note" id="mcRangeNote"></div>
-        </div>
-        <div class="trend-card">
-          <div class="trend-head"><h3 data-i18n="status.activity">活動量</h3><div class="trend-tabs" id="trendTabs"><button class="active" data-range="week" data-i18n="family.rangeWeek">過去7天</button><button data-range="month" data-i18n="family.rangeMonth">過去30天</button></div></div>
-          <div id="famActChart"></div>
-          <div class="trend-note" id="trendNote"></div>
-        </div>
-        <div class="trend-card">
-          <div class="trend-head"><h3 data-i18n="status.sleepQuality">睡眠品質</h3><div class="trend-tabs" id="sleepTabs"><button class="active" data-range="week" data-i18n="family.rangeWeek">過去7天</button><button data-range="month" data-i18n="family.rangeMonth">過去30天</button></div></div>
-          <div id="famSleepChart"></div>
-          <div class="trend-note" id="famSleepNote"></div>
+          <article class="st-chart" id="famActCard" data-k="steps">
+            <div class="st-h"><svg class="ic" viewBox="0 0 24 24"><path d="M4 16v-2.38C4 11.5 2.97 10.5 3 8c.03-2.72 1.49-6 4.5-6C9.37 2 10 3.8 10 5.5c0 3.11-2 5.66-2 8.68V16a2 2 0 1 1-4 0Z"/><path d="M20 20v-2.38c0-2.12 1.03-3.12 1-5.62-.03-2.72-1.49-6-4.5-6C14.63 6 14 7.8 14 9.5c0 3.11 2 5.66 2 8.68V20a2 2 0 1 0 4 0Z"/></svg><span data-i18n="status.activity">活動量</span></div>
+            <p class="st-n" id="famActChip"></p>
+            <div class="st-viz" id="famActChart"></div>
+            <div class="st-foot"><span class="st-goal"><i></i><span data-i18n="status.stepsGoal">目標 7,000 步</span></span></div>
+          </article>
+          <article class="st-chart" id="famSleepCard" data-k="sleep">
+            <div class="st-h"><svg class="ic" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg><span data-i18n="status.sleepQuality">睡眠品質</span></div>
+            <p class="st-n" id="famSleepChip"></p>
+            <div class="st-viz" id="famSleepChart"></div>
+            <div class="st-foot"><span class="st-goal"><i></i><span data-i18n="status.sleepGoal">目標 7.5 小時</span></span></div>
+          </article>
         </div>
 
-        <div class="react-row" id="reactRow">
+        <div class="react-row" id="reactRow" hidden>
           <button class="react-btn" data-react="送上愛心"><span class="re-ic coral"><svg class="ic" viewBox="0 0 24 24"><path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7Z"/></svg></span><span data-i18n="interaction.heart">愛心</span></button>
           <button class="react-btn" data-react="畫了張塗鴉"><span class="re-ic"><svg class="ic" viewBox="0 0 24 24"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="M2 2l7.586 7.586"/><circle cx="11" cy="11" r="2"/></svg></span><span data-i18n="interaction.doodle">塗鴉</span></button>
           <button class="react-btn" data-react="留了語音"><span class="re-ic"><svg class="ic" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></svg></span><span data-i18n="interaction.voice">語音</span></button>
@@ -470,43 +396,27 @@ setTimeout(function () {
   <section class="screen" id="settings">
     <div class="pad">
       <div class="page-head"><h1 class="page-title" data-i18n="settings.title">設定</h1></div>
-      <!-- 設定頁 B 案（2026-11-25 改版提案，跟 A 案並存、供 Edward 比較）：localStorage munea.settingsLayout＝"b" 才啟用。
-           啟用時 app.js 把下面原本的各列「搬」進這幾個容器（id 與點擊行為不變），A 案的區段標題與清單整組收起。
-           ①名片＋方案合成一張 ②最常用四件做成 2×2 大方塊 ③其他收成精簡清單 ④條款／隱私／版本收成「關於沐寧」一列。 -->
-      <div class="set-b set-b-hero" hidden></div>
-      <div class="set-b set-tiles" hidden></div>
-      <h2 class="set-b set-b-label" hidden data-i18n="settings.moreSettings">更多設定</h2>
-      <div class="set-b set-list set-b-list" hidden></div>
-      <details class="set-b set-b-about" hidden>
-        <summary class="set-row"><span class="sr-ico" style="background:transparent;padding:0"><img class="sa-icon" src="icons/munea-logo.png" alt="" style="width:38px;height:38px" /></span><span class="sr-main"><span data-i18n="settings.aboutMunea">關於沐寧</span><small data-i18n="settings.aboutMuneaSubtitle">版本、使用條款、隱私權政策</small></span><span class="sr-arrow set-b-chev">›</span></summary>
-        <div class="set-list set-b-about-list"></div>
-      </details>
-      <div class="auth-card" id="authCard" data-auth-state="guest">
-        <div class="auth-card-main">
-          <!-- 方案標籤搬到頭像正下方（Edward 2026-07-31）：它講的是「這個人是什麼會員」，
-               本來就該跟著人走。移出右欄之後，右邊只剩一顆按鍵，可以整個垂直置中，重心才穩。 -->
-          <div class="auth-id">
+      <!-- 2026-12-20 新設計：①帳號＋方案合成一張卡 ②最常用四件做成四格 ③其他收成一張清單 ④版本與條款收在「關於沐寧」。
+           每一格、每一列的 id 與點下去的行為都沒變。四格的第二行只寫真的資料（幾種藥、下一次就診、幾位家人），沒有就不出現。 -->
+      <div class="set-hero">
+        <div class="auth-card" id="authCard" data-auth-state="guest">
+          <div class="auth-card-main">
             <span class="auth-ava guest" id="authAvatar">
               <img class="auth-ava-img" id="authAvatarImg" alt="" hidden />
               <svg class="ic auth-ava-placeholder" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4"/><path d="M6 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"/></svg>
             </span>
-            <span class="mem-badge free" id="memBadge">FREE</span>
+            <div class="auth-copy">
+              <div class="auth-title" id="authStatusText">訪客模式</div>
+              <div class="auth-email" id="authEmailText"></div>
+            </div>
           </div>
-          <div class="auth-copy">
-            <div class="auth-title" id="authStatusText">訪客模式</div>
-            <div class="auth-email" id="authEmailText"></div>
+          <div class="auth-actions">
+            <button class="auth-primary" id="authSignInBtn" type="button" data-i18n="auth.signIn">登入</button>
           </div>
         </div>
-        <div class="auth-actions">
-          <button class="auth-primary" id="authSignInBtn" type="button" data-i18n="auth.signIn">登入</button>
-        </div>
-      </div>
-
-      <h2 class="set-section" data-i18n="settings.section.billing">方案與分鐘</h2>
-      <!-- 方案卡三種樣子：data-mode 由 app.js renderPlanCard() 決定。legacy＝後端還沒給新欄位的舊排法；
-           free＝登入送的分鐘還剩多少；plan＝有訂閱，自己的方案這個月還剩多少（2026-11-25／26 Edward：沒有共用分鐘、沒有「免費幾天」）。
-           卡上的字全由程式填，所以不掛 data-i18n。 -->
-      <div class="plan-card" id="planCard" data-mode="free">
+        <!-- 方案卡：data-mode 由 app.js renderPlanCard() 決定。free＝登入送的分鐘還剩多少；plan＝自己的方案這個月還剩多少
+             （2026-11-25／26 Edward：沒有共用分鐘、沒有「免費幾天」）。卡上的字全由程式填，所以不掛 data-i18n。 -->
+        <div class="plan-card" id="planCard" data-mode="free">
         <div class="plan-title-row pc-legacy">
           <span class="plan-name" id="setPlanName"></span>
           <span class="plan-payer" style="margin:0" data-i18n="settings.mySubscription">我的訂閱</span>
@@ -515,51 +425,49 @@ setTimeout(function () {
         <div class="plan-divider pc-legacy"></div>
         <div class="pts-label pc-legacy"><b id="ptsLeft">240</b><span class="pts-used"><i id="setPlanGrant" style="font-style:normal">200</i><i id="ptsUsed" style="font-style:normal">160</i></span></div>
         <div class="pts-bar pc-legacy"><i id="ptsBar" style="width:40%"></i></div>
-        <div class="pc-head pc-modern"><span class="pc-head-title" id="pcHeadTitle"></span><span class="pc-head-meta" id="pcHeadMeta"></span></div>
-        <div class="pc-big pc-modern" id="pcBig" aria-live="polite"></div>
-        <div class="pc-bar" id="pcBar" aria-hidden="true"></div>
-        <div class="pc-extra pc-modern" id="pcExtra" hidden></div>
+          <div class="pc-head pc-modern"><span class="pc-head-title" id="pcHeadTitle"></span><span class="mem-badge free" id="memBadge">FREE</span></div>
+          <div class="pc-big pc-modern" id="pcBig" aria-live="polite"></div>
+          <div class="pc-bar" id="pcBar" aria-hidden="true"></div>
+          <div class="pc-foot pc-modern"><span id="pcHeadMeta"></span><span class="pc-extra" id="pcExtra" hidden></span></div>
         <div class="low-strip" id="lowPtsStrip" style="display:none"><svg class="ic" viewBox="0 0 24 24"><path d="M12 9v4M12 17h.01"/><circle cx="12" cy="12" r="9"/></svg><span data-i18n="settings.lowPtsStrip">分鐘快用完了——用完聊天會先停，到這裡加買就能繼續</span></div>
-        <div class="pts-note pc-legacy" data-i18n="settings.ptsNote">分鐘用來聊天；用完會先停，加買就能繼續</div>
-        <div class="plan-actions">
-          <!-- 不掛 data-i18n（2026-11-20）：字依方案由 renderPlanState 決定（免費＝「看方案」、付費＝「訂閱方案」），
-               掛了翻譯鍵，巡邏的翻譯層會把它蓋回固定那一句。 -->
-          <button class="plan-btn ghost" id="managePlanBtn" type="button"></button>
-          <button class="plan-btn" id="topUpBtn" data-i18n="legacyUi.topUpTitle">加值點數</button>
-        </div>
-        <!-- 「管理訂閱／恢復購買」從訂閱方案頁搬來這裡（Edward 2026-07-31）。
-             原本它們並排在「升級」鍵正下方，跟主要動作搶注意力；Duolingo 也是放設定、不放付費牆。
-             「恢復購買」是蘋果的硬性要求（有訂閱就必須提供、可放設定或付費牆），所以只搬位置不移除；
-             刻意不學 Duolingo 收到設定最底——正式庫至今零筆成功的蘋果交易，購買流程還沒被證明過，
-             萬一有人付了錢權益沒進來，這顆是他唯一能自救的按鍵，得找得到。 -->
-        <div class="plan-links">
-          <!-- 「換方案」只在家人圈一起用（share）時出現：主按鈕變成「加買分鐘」，換方案退到連結列 -->
-          <button class="plan-link" id="planChangeBtn" type="button" data-i18n="settings.changePlan">換方案</button>
-          <button class="plan-link" id="planCancelBtn" type="button" data-i18n="purchase.manageSubscription" data-i18n-live>管理訂閱</button>
-          <button class="plan-link" id="restoreBtn" type="button" data-i18n="purchase.restore" data-i18n-live>恢復購買</button>
-          <!-- 購買紀錄（資安檢測 L3：交易記錄要查得到商品、時間、金額；訂閱每期扣款也在裡面） -->
-          <button class="plan-link" id="purchaseHistoryBtn" type="button" data-i18n="purchaseHistory.entry">購買紀錄</button>
-          <!-- 機構發的紙卡上印「點『設定』→『機構開通碼』」，這顆的字要跟卡片對得上（2026-11-17）。 -->
-          <button class="plan-link" id="seatCodeEntry" type="button" data-i18n="seatCode.entry">機構開通碼</button>
+          <div class="pts-note pc-legacy" data-i18n="settings.ptsNote">分鐘用來聊天；用完會先停，加買就能繼續</div>
+          <div class="plan-actions">
+            <!-- 不掛 data-i18n（2026-11-20）：字依方案由 renderPlanState 決定，掛了翻譯鍵會被蓋回固定那一句。 -->
+            <button class="plan-btn" id="managePlanBtn" type="button"></button>
+            <button class="plan-btn" id="topUpBtn" type="button" data-i18n="legacyUi.topUpTitle">加值點數</button>
+          </div>
+          <!-- 「恢復購買」是蘋果的硬性要求（有訂閱就必須提供、可放設定或付費牆）：付了錢權益沒進來的人靠它自救，
+               所以留在卡上、不收到清單裡。「購買紀錄」收進下面的「更多設定」。 -->
+          <div class="plan-links">
+            <button class="plan-link" id="planChangeBtn" type="button" data-i18n="settings.changePlan">換方案</button>
+            <button class="plan-link" id="planCancelBtn" type="button" data-i18n="purchase.manageSubscription" data-i18n-live>管理訂閱</button>
+            <button class="plan-link" id="restoreBtn" type="button" data-i18n="purchase.restore" data-i18n-live>恢復購買</button>
+            <!-- 機構發的紙卡上印「點『設定』→『機構開通碼』」，這顆的字要跟卡片對得上（2026-11-17）。 -->
+            <button class="plan-link" id="seatCodeEntry" type="button" data-i18n="seatCode.entry">機構開通碼</button>
+          </div>
         </div>
       </div>
 
-      <!-- 2026-11-25 設定頁改版提案（Edward：「設定頁的設計不是很滿意」）：照「多常用到」重新分組——
-           每天會用的提醒放最上面、家人與陪伴一組、健康資料一組、帳號與隱私（含整份刪除）收在下面；
-           每組圖示底色不同，長輩找東西可以先認顏色。每一列的 id 與點擊行為都沒變，只換位置。 -->
-      <h2 class="set-section" data-i18n="settings.section.reminders">每天的提醒</h2>
-      <div class="set-list set-group-remind">
-        <div class="set-row" id="medEntrySettings" style="cursor:pointer"><span class="sr-ico"><svg class="ic" viewBox="0 0 24 24"><path d="M10.5 20.5 3.5 13.5a5 5 0 0 1 7-7l7 7a5 5 0 0 1-7 7z"/><path d="M8.5 8.5l7 7"/></svg></span><span class="sr-main"><span data-i18n="settings.medicationReminders">用藥提醒</span><small data-i18n="settings.medicationRemindersSubtitle">到時間通知你，打開就能確認</small></span><span class="sr-arrow"><b id="medCountSettings"></b> ›</span></div>
-        <div class="set-row" id="visitEntry" style="cursor:pointer"><span class="sr-ico"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 11h18"/><path d="M9 16l2 2 4-4"/></svg></span><span class="sr-main"><span data-i18n="settings.appointmentReminders">就診提醒</span><small data-i18n="settings.appointmentRemindersSubtitle">就診當天提醒你</small></span><span class="sr-arrow"><b id="visitLabel"></b> ›</span></div>
-        <div class="set-row" id="safetyRow" style="cursor:pointer"><span class="sr-ico"><svg class="ic" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg></span><span class="sr-main"><span data-i18n="settings.safetyNotifications">安全通知</span><small data-i18n="settings.safetyNotificationsSubtitle">設定緊急聯絡人</small></span><span class="sr-arrow"><b id="safetyCount"></b> ›</span></div>
+      <div class="set-tiles">
+        <button type="button" class="set-tile" id="medEntrySettings" data-k="med"><span class="tl-t" data-i18n="settings.medicationReminders">用藥提醒</span><span class="tl-s" id="medCountSettings"></span><span class="tl-b"><svg class="ic" viewBox="0 0 24 24"><path d="M10.5 20.5 20 11a4.95 4.95 0 1 0-7-7l-9.5 9.5a4.95 4.95 0 1 0 7 7Z"/><path d="m8.5 8.5 7 7"/></svg><span class="tl-go"><svg class="ic" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></span></button>
+        <button type="button" class="set-tile" id="visitEntry" data-k="visit"><span class="tl-t" data-i18n="settings.appointmentReminders">就診提醒</span><span class="tl-s" id="visitLabel"></span><span class="tl-b"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 11h18"/><path d="M9 16l2 2 4-4"/></svg><span class="tl-go"><svg class="ic" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></span></button>
+        <button type="button" class="set-tile" id="famCircleRow" data-k="family"><span class="tl-t" data-i18n="settings.careCircle">全家健康圈</span><span class="tl-s" id="famCountSettings"></span><span class="tl-b"><svg class="ic" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg><span class="tl-go"><svg class="ic" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></span></button>
+        <button type="button" class="set-tile" id="companionRow" data-k="companion"><span class="tl-t" id="settingsCompanionName" data-i18n="companion.nening.name">寧寧</span><span class="tl-s" data-i18n="home.companionRole">AI 健康管家</span><span class="tl-b"><span class="tl-face"><img id="settingsCompanionImg" src="avatars/ningning-face.webp" alt=""></span><span class="tl-go"><svg class="ic" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></span></button>
       </div>
 
-      <h2 class="set-section" data-i18n="settings.section.familyCompanion">家人與陪伴</h2>
-      <div class="set-list set-group-family">
-        <div class="set-row" id="famCircleRow" style="cursor:pointer"><span class="sr-ico"><svg class="ic" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg></span><span class="sr-main"><span data-i18n="settings.careCircle">全家健康圈</span><small data-i18n="settings.careCircleSubtitle">有誰在裡面、邀請家人加入</small></span><span class="sr-arrow">›</span></div>
-        <div class="set-row" id="companionRow" style="cursor:pointer"><span class="sr-ico comp"><img id="settingsCompanionImg" src="avatars/ningning-face.webp" alt=""></span><span class="sr-main"><b id="settingsCompanionName" data-i18n="companion.nening.name">寧寧</b><small id="settingsTemplateLabel" data-i18n="companion.nening.label">溫柔型，像家人一樣照看你</small></span><span class="sr-arrow">›</span></div>
-        <div class="set-row" id="interestsRow" style="cursor:pointer"><span class="sr-ico"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3l2.5 5.4 5.9.7-4.4 4 1.2 5.8L12 16l-5.2 2.9 1.2-5.8-4.4-4 5.9-.7z"/></svg></span><span class="sr-main"><span data-i18n="settings.interests">想聊的話題</span><small id="interestsSubtitle"></small></span><span class="sr-arrow" id="interestsNow">›</span></div>
+      <h2 class="set-more" data-i18n="settings.moreSettings">更多設定</h2>
+      <div class="set-list">
+        <div class="set-row" id="profileRow" style="cursor:pointer"><span class="sr-ico"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M6 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"/></svg></span><span class="sr-main"><span data-i18n="settings.profile">個人資料</span></span><span class="sr-arrow">›</span></div>
+        <div class="set-row" id="privacyRow" style="cursor:pointer"><span class="sr-ico"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span><span class="sr-main"><span data-i18n="settings.myData">我的資料</span></span><span class="sr-arrow">›</span></div>
+        <div class="set-row" id="setDevices" style="cursor:pointer"><span class="sr-ico"><svg class="ic" viewBox="0 0 24 24"><path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7Z"/></svg></span><span class="sr-main"><span data-i18n="settings.appleHealth">Apple 健康</span></span><span class="sr-on" id="healthSettingsState"><span class="d"></span><span id="healthSettingsStateLabel" data-i18n="health.notConnected">未連接</span></span></div>
+        <div class="set-row" id="safetyRow" style="cursor:pointer"><span class="sr-ico"><svg class="ic" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg></span><span class="sr-main"><span data-i18n="settings.safetyNotifications">安全通知</span></span><span class="sr-arrow"><b id="safetyCount"></b> ›</span></div>
+        <div class="set-row" id="visitSummaryRow" style="cursor:pointer"><span class="sr-ico"><svg class="ic" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg></span><span class="sr-main"><span data-i18n="settings.visitSummary">就診摘要</span></span><span class="sr-arrow"><b id="visitSummaryPeriodLabel"></b> ›</span></div>
+        <div class="set-row" id="interestsRow" style="cursor:pointer"><span class="sr-ico"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3l2.5 5.4 5.9.7-4.4 4 1.2 5.8L12 16l-5.2 2.9 1.2-5.8-4.4-4 5.9-.7z"/></svg></span><span class="sr-main"><span data-i18n="settings.interests">想聊的話題</span></span><span class="sr-arrow" id="interestsNow">›</span></div>
+        <div class="set-row" id="fontRow" style="cursor:pointer"><span class="sr-ico"><svg class="ic" viewBox="0 0 24 24"><path d="M4 7V4h16v3M9 20h6M12 4v16"/></svg></span><span class="sr-main"><span data-i18n="settings.fontDisplay">字體與顯示</span></span><span class="sr-arrow" id="fontNow"></span></div>
+        <div class="set-row" id="purchaseHistoryBtn" style="cursor:pointer"><span class="sr-ico"><svg class="ic" viewBox="0 0 24 24"><path d="M5 3v18l2.5-1.5L10 21l2-1.5 2 1.5 2.5-1.5L19 21V3l-2.5 1.5L14 3l-2 1.5L10 3 7.5 4.5 5 3Z"/><path d="M9 9h6M9 13h6"/></svg></span><span class="sr-main"><span data-i18n="purchaseHistory.entry">購買紀錄</span></span><span class="sr-arrow">›</span></div>
+        <div class="set-row" id="feedbackRow" style="cursor:pointer"><span class="sr-ico"><svg class="ic" viewBox="0 0 24 24"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9 9 0 0 1-3.8-.8L3 20l1-4.9a8.4 8.4 0 1 1 17-3.6Z"/><path d="M8 10h8M8 13.5h5"/></svg></span><span class="sr-main"><span data-i18n="settings.feedback">給開發者的建議</span></span><span class="sr-arrow">›</span></div>
       </div>
+      <!-- Edward 2026-07-03 拍板：設定頁不放「AI 境外服務同意」常駐卡；同意收進登入流程（authSheet 條款一行）。請勿再加回。 -->
 
       <section class="ai-dev-panel" id="aiDevPanel" hidden>
         <div class="ai-dev-head">
@@ -581,38 +489,21 @@ setTimeout(function () {
         <pre class="ai-dev-json" id="aiDevJson">{}</pre>
       </section>
 
-      <h2 class="set-section" data-i18n="settings.section.healthData">健康資料</h2>
-      <div class="set-list set-group-health">
-        <div class="set-row" id="setDevices" style="cursor:pointer"><span class="sr-ico"><svg class="ic" viewBox="0 0 24 24"><path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7Z"/></svg></span><span class="sr-main"><span data-i18n="settings.appleHealth">Apple 健康</span><small data-i18n="settings.appleHealthSubtitle">步數・心率・睡眠</small></span><span class="sr-on" id="healthSettingsState"><span class="d"></span><span id="healthSettingsStateLabel" data-i18n="health.notConnected">未連接</span></span></div>
-        <div class="set-row" id="visitSummaryRow" style="cursor:pointer"><span class="sr-ico"><svg class="ic" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg></span><span class="sr-main"><span data-i18n="settings.visitSummary">就診摘要</span><small data-i18n="settings.visitSummarySubtitle">帶去給醫生看的一頁整理</small></span><span class="sr-arrow"><b id="visitSummaryPeriodLabel"></b> ›</span></div>
-      </div>
-
-      <h2 class="set-section" data-i18n="settings.section.accountPrivacy">帳號與隱私</h2>
-      <div class="set-list set-group-privacy">
-        <div class="set-row" id="profileRow" style="cursor:pointer"><span class="sr-ico"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M6 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"/></svg></span><span class="sr-main"><span data-i18n="settings.profile">個人資料</span><small data-i18n="settings.profileSubtitle">名稱、生日、所在地</small></span><span class="sr-arrow">›</span></div>
-        <div class="set-row" id="privacyRow" style="cursor:pointer"><span class="sr-ico"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span><span class="sr-main"><span data-i18n="settings.myData">我的資料</span><small data-i18n="settings.myDataSubtitle">匯出一份、或整份刪除</small></span><span class="sr-arrow">›</span></div>
-      </div>
-      <!-- Edward 2026-07-03 拍板：設定頁不放「AI 境外服務同意」常駐卡；同意收進登入流程（authSheet 條款一行），設定頁只留下面這行免責＋隱私連結。請勿再加回。 -->
-      <h2 class="set-section" data-i18n="settings.section.experience">App 體驗</h2>
-      <div class="set-list set-group-app">
-        <div class="set-row" id="feedbackRow" style="cursor:pointer"><span class="sr-ico"><svg class="ic" viewBox="0 0 24 24"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9 9 0 0 1-3.8-.8L3 20l1-4.9a8.4 8.4 0 1 1 17-3.6Z"/><path d="M8 10h8M8 13.5h5"/></svg></span><span class="sr-main"><span data-i18n="settings.feedback">給開發者的建議</span><small data-i18n="settings.feedbackSubtitle">回報問題、許願新功能、幫沐寧打分數</small></span><span class="sr-arrow">›</span></div>
-        <div class="set-row" id="fontRow" style="cursor:pointer"><span class="sr-ico"><svg class="ic" viewBox="0 0 24 24"><path d="M4 7V4h16v3M9 20h6M12 4v16"/></svg></span><span class="sr-main"><span data-i18n="settings.fontDisplay">字體與顯示</span><small data-i18n="settings.fontDisplaySubtitle">字級大小與閱讀舒適</small></span><span class="sr-arrow" id="fontNow"></span></div>
-      </div>
-
-      <h2 class="set-section" data-i18n="settings.section.about">關於</h2>
-      <div class="set-list set-group-about">
-        <div class="set-row" id="versionRow" style="cursor:pointer"><span class="sr-ico" style="background:transparent;padding:0"><img class="sa-icon" src="icons/munea-logo.png" alt="Munea" style="width:38px;height:38px" /></span><span class="sr-main"><span data-i18n="app.title">Munea 沐寧</span><small id="versionSubtitle"><span id="verRowNum">—</span></small></span><span class="sr-arrow">›</span></div>
-        <div class="set-row" id="termsRow" style="cursor:pointer"><span class="sr-ico"><svg class="ic" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8"/></svg></span><span class="sr-main"><span data-i18n="reader.termsTitle">使用條款</span><small data-i18n="settings.termsSubtitle">服務範圍與合理使用</small></span><span class="sr-arrow">›</span></div>
-        <div class="set-row" id="privacyPolicyRow" style="cursor:pointer"><span class="sr-ico"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span><span class="sr-main"><span data-i18n="reader.privacyTitle">隱私權政策</span><small data-i18n="settings.privacySubtitle">資料怎麼用、留多久</small></span><span class="sr-arrow">›</span></div>
-      </div>
-      <!-- 2026-11-25 改版提案：「登出」從帳號名片右上角搬到整頁最下面——它是會把人登出去的動作，
-           不該跟名字、信箱擠在一起（信箱還因此被切成「meiling@exampl…」）。仍是次要鍵、只在登入後出現。 -->
+      <details class="set-about">
+        <summary class="set-row"><span class="sr-ico"><img class="sa-icon" src="icons/munea-logo.png" alt="" /></span><span class="sr-main"><span data-i18n="settings.aboutMunea">關於沐寧</span><small data-i18n="settings.aboutMuneaSubtitle">版本、使用條款、隱私權政策</small></span><span class="sr-arrow set-chev">›</span></summary>
+        <div class="set-list">
+        <div class="set-row" id="versionRow" style="cursor:pointer"><span class="sr-ico"><img class="sa-icon" src="icons/munea-logo.png" alt="Munea" /></span><span class="sr-main"><span data-i18n="app.title">Munea 沐寧</span><small id="versionSubtitle"><span id="verRowNum">—</span></small></span><span class="sr-arrow">›</span></div>
+        <div class="set-row" id="termsRow" style="cursor:pointer"><span class="sr-ico"><svg class="ic" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8"/></svg></span><span class="sr-main"><span data-i18n="reader.termsTitle">使用條款</span></span><span class="sr-arrow">›</span></div>
+        <div class="set-row" id="privacyPolicyRow" style="cursor:pointer"><span class="sr-ico"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span><span class="sr-main"><span data-i18n="reader.privacyTitle">隱私權政策</span></span><span class="sr-arrow">›</span></div>
+        </div>
+      </details>
+      <!-- 「登出」放最下面：它會把人登出去，不跟名字、信箱擠在一起。只在登入後出現。 -->
       <div class="set-signout"><button class="auth-secondary" id="authSignOutBtn" type="button" hidden data-i18n="auth.signOut">登出</button></div>
     </div>
   </section>
 
   <!-- ===== 聊聊 ＝ 單一全屏管家臉（§6 收斂 聊聊+視訊 為一個畫面） ===== -->
-  <section class="screen face-screen" id="chat" data-state="idle">
+  <section class="screen face-screen" id="chat" data-state="idle" data-phase="idle">
     <!-- 全屏臉（佔畫面主體、置中偏上、像跟家人視訊）。會動時對嘴；現為靜態圖＋CSS 呼吸眨眼佔位（§6.5 降級層 1-2） -->
     <div class="face-bg">
       <img id="faceImg" src="avatars/ningning-rig/body.webp" alt="寧寧" data-i18n-alt="companion.nening.name">
@@ -633,26 +524,22 @@ setTimeout(function () {
       <div class="face-blink"></div>
       <div class="avatar-mouth" id="avatarMouth" aria-hidden="true"><span></span></div>
     </div>
-    <div class="face-topscrim" aria-hidden="true"></div>
     <!-- 內頁真版印章（2026-07-11 Edward「封面新內頁舊」事件後立）：顯示網頁內容的真實版本，
          不是 iOS 外殼標籤。截圖看這裡＝確認 Mac 有沒有把最新內容真的包進去。 -->
     <div id="webVerStamp" style="position:absolute;right:10px;bottom:12px;z-index:7;font:600 10px/1.3 var(--sans);color:rgba(255,255,255,.5);text-shadow:0 1px 3px rgba(0,0,0,.6);pointer-events:none;letter-spacing:.3px;"></div>
 
 
-    <!-- 關閉聊聊：X 鍵，放在原本 navbar「聊聊」的位置（底部中央），按了收掉通話回首頁 -->
-    <button class="face-exit" id="chatExit" aria-label="關閉聊聊，返回首頁" data-i18n-aria-label="accessibility.closeChat"><svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6l-12 12"/></svg></button>
-    <div class="face-name off"><span class="dot"></span><span id="chatName" data-i18n="companion.nening.name">寧寧</span><span class="fn-status">隨時可以聊</span></div>
-    <div class="face-hud">
-      <span class="hud-pill" id="callTimer">00:00</span>
-      <span class="hud-pill pts"></span>
+    <!-- 左上返回（2026-12-20 新設計）：只在沒有通話時出現；通話中先按「結束通話」。 -->
+    <button class="face-exit" id="chatExit" aria-label="關閉聊聊，返回首頁" data-i18n-aria-label="accessibility.closeChat"><svg class="ic" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
+    <div class="face-hud"><span class="hud-pill pts"></span></div>
+    <!-- 上方兩行：小字＝誰（接通後換成通話時間）；大字＝一句話，只在需要知道時出現。
+         大字與狀態一律由 app.js renderChatSay() 寫；.fn-detail 只在她辦好一件事時寫出實際設了什麼。 -->
+    <div class="face-name">
+      <div class="fn-who"><span id="chatName" data-i18n="companion.nening.name">寧寧</span><span class="fn-role" data-i18n="home.companionRole">AI 健康管家</span><span class="fn-time" id="callTimer">0:00</span></div>
+      <div class="fn-say"><svg class="ic fn-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span class="fn-status"></span><span class="fn-dots" aria-hidden="true"><i></i><i></i><i></i></span></div>
+      <div class="fn-detail"></div>
     </div>
     <div class="avatar-diagnostics" id="avatarDiagnostics" hidden></div>
-
-    <!-- 狀態指示：思考三點 / 收音波紋（只跟麥克風＝長輩的聲音；寧寧講話時靜止。畫在 canvas 上，見 app.js FaceWave） -->
-    <div class="face-cue">
-      <div class="cue cue-think"><i></i><i></i><i></i></div>
-      <div class="cue face-wave"><canvas id="faceWaveCanvas"></canvas></div>
-    </div>
 
     <!-- S2S 狀態提示：不顯示逐字稿，保持像視訊聊天 -->
     <div class="face-caption" id="chatCaption" data-i18n="voice.ready" data-i18n-live>直接說，我在這裡</div>
@@ -671,20 +558,20 @@ setTimeout(function () {
       </div>
     </div>
     <!-- 人物畫面上的招呼字泡（faceIdleHi）2026-07-16 Edward 拿掉：畫面保持乾淨、只留字幕與控制列 -->
-    <!-- 通話結束卡（2026-11-20 Edward 核可設計稿 P6）：正常講完回到聊聊畫面時，蓋在人物下半部（不擋眼睛），
-         只講「今天聊了幾分鐘＋下次還能聊多少」。刻意不放寧寧說的話——那是我們保證不了她會做的事。
+    <!-- 通話結束卡（2026-11-20 Edward 核可設計稿 P6）：正常講完回到聊聊畫面時，
+         只講「今天聊了幾分鐘＋下次還能聊多少」；2026-12-20 起用上方那兩行的位置講，底下一顆「好」。刻意不放寧寧說的話——那是我們保證不了她會做的事。
          字全由 app.js showCallEndCard() 填。 -->
     <div class="call-end-card" id="callEndCard" hidden role="status" aria-live="polite">
-      <div class="ce-today" id="callEndToday"></div>
       <div class="ce-next" id="callEndNext"></div>
+      <div class="ce-today" id="callEndToday"></div>
       <button class="ce-ok" id="callEndOk" type="button"></button>
     </div>
 
-    <!-- 底部單列：字幕開關｜麥克風開關｜通話（同一顆：綠=開始、紅=結束） -->
+    <!-- 底下：平常只有一顆「開始聊聊」；撥號與通話中變成「結束通話」，字幕與麥克風從它兩邊出來。 -->
     <div class="face-bar">
-      <button class="ctl-btn" id="captionToggle" aria-label="字幕開關" data-i18n-aria-label="accessibility.toggleCaptions"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 11h-3v3h3M17 11h-3v3h3"/></svg><span data-i18n="voice.caption.label">字幕</span></button>
-      <button class="ctl-btn" id="chatMic" aria-label="麥克風開關" data-i18n-aria-label="accessibility.toggleMicrophone"><svg class="ic" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></svg><span data-i18n="voice.microphone.label">麥克風</span></button>
-      <button class="call-btn start" id="callToggle" aria-label="開始或結束通話" data-i18n-aria-label="accessibility.toggleCall"><svg class="ic" viewBox="0 0 24 24"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3 19.5 19.5 0 0 1-6-6 19.8 19.8 0 0 1-3-8.7A2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.9a2 2 0 0 1-.4 2.1L8.1 10a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.9.6 2.9.7a2 2 0 0 1 1.6 2z"/></svg><span id="callToggleLabel">開始通話</span></button>
+      <button class="ctl-btn" id="captionToggle" aria-label="字幕開關" data-i18n-aria-label="accessibility.toggleCaptions"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 11h-3v3h3M17 11h-3v3h3"/></svg></button>
+      <button class="call-btn start" id="callToggle" aria-label="開始或結束通話" data-i18n-aria-label="accessibility.toggleCall"><svg class="ic cb-start" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></svg><svg class="ic cb-end" viewBox="0 0 24 24"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3 19.5 19.5 0 0 1-6-6 19.8 19.8 0 0 1-3-8.7A2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.9a2 2 0 0 1-.4 2.1L8.1 10a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.9.6 2.9.7a2 2 0 0 1 1.6 2z"/></svg><span id="callToggleLabel">開始聊聊</span></button>
+      <button class="ctl-btn" id="chatMic" aria-label="麥克風開關" data-i18n-aria-label="accessibility.toggleMicrophone"><svg class="ic" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/><path class="mic-slash" d="M3 3l18 18"/></svg></button>
     </div>
   </section>
 
@@ -695,8 +582,7 @@ setTimeout(function () {
   <!-- ===== 連接裝置（狀態頁引導串接三方裝置）===== -->
   <section class="screen" id="connect">
     <div class="pad">
-      <button class="cn-back" id="connectBack"><svg class="ic" viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg><span data-i18n="tab.status">狀態</span></button>
-      <div class="page-head"><h1 class="page-title" data-i18n="connect.title">連接裝置</h1></div>
+      <div class="cn-head"><button class="pt-nav" id="connectBack" type="button" aria-label="返回" data-i18n-aria-label="accessibility.back"><svg class="ic" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button><h1 data-i18n="connect.title">連接裝置</h1></div>
 
       <div class="cn-intro">
         <svg class="ic" viewBox="0 0 24 24"><path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7Z"/></svg>
@@ -733,7 +619,7 @@ setTimeout(function () {
   <div class="modal-mask" id="quizModal">
     <div class="modal">
       <div class="modal-grab"></div>
-      <button class="auth-close" id="quizCloseX" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close" style="position:absolute;right:16px;top:16px"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      <button class="auth-close" id="quizCloseX" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       <h2 data-i18n="activity.quiz">機智問答</h2>
       <p class="modal-sub" id="quizProgress" data-i18n="activity.quizProgressInitial" data-i18n-live>第 1 題／共 5 題</p>
       <div class="quiz-q" id="quizQ">—</div>
@@ -744,7 +630,7 @@ setTimeout(function () {
   <div class="modal-mask" id="chalModal">
     <div class="modal">
       <div class="modal-grab"></div>
-      <button class="auth-close mx-close" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close" style="position:absolute;right:16px;top:16px"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      <button class="auth-close mx-close" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       <h2 data-i18n="activity.startTitle">發起活動</h2>
       <p class="modal-sub" data-i18n="legacyUi.activitySubtitle">找一件事，全家一起做做看。</p>
       <div class="field-label" data-i18n="activity.type">活動類型</div>
@@ -840,7 +726,7 @@ setTimeout(function () {
   <div class="modal-mask" id="actDetailModal">
     <div class="modal">
       <div class="modal-grab"></div>
-      <button class="auth-close mx-close" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close" style="position:absolute;right:16px;top:16px"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      <button class="auth-close mx-close" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       <div id="actDetailBody"></div>
     </div>
   </div>
@@ -849,7 +735,7 @@ setTimeout(function () {
   <div class="modal-mask" id="feedbackModal">
     <div class="modal">
       <div class="modal-grab"></div>
-      <button class="auth-close mx-close" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close" style="position:absolute;right:16px;top:16px"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      <button class="auth-close mx-close" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       <h2 data-i18n="settings.feedback">給開發者的建議</h2>
       <p class="modal-sub" data-i18n="legacyUi.feedbackSubtitle">你的每一句話我們都會看。挑一種，說給我們聽。</p>
       <div class="topic-chips fb-types" id="fbTypes">
@@ -879,11 +765,11 @@ setTimeout(function () {
       </div>
       <div class="field-label" id="fbTextLabel" data-i18n="legacyUi.feedbackDetailLabel" data-i18n-live>想說的話（越具體我們修得越快）</div>
       <textarea class="chal-input" id="fbText" rows="4" maxlength="1000" placeholder="例：聊聊講到一半沒聲音了／希望可以幫我記血糖" data-i18n-placeholder="feedback.placeholder" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
-      <div class="field-label" id="fbPhotoLabel" style="margin-top:14px"><span data-i18n="feedback.photoLabel">附上圖片（選填）</span><span style="font-weight:400;color:var(--muted)" data-i18n="legacyUi.feedbackPhotoHint">　說不清楚時，拍個畫面給我們看</span></div>
+      <div class="field-label" id="fbPhotoLabel"><span data-i18n="feedback.photoLabel">附上圖片（選填）</span><span data-i18n="legacyUi.feedbackPhotoHint">　說不清楚時，拍個畫面給我們看</span></div>
       <input type="file" id="fbPhotoInput" accept="image/*" style="display:none">
       <div id="fbPhotoWrap">
-        <button type="button" class="fb-photo-add" id="fbPhotoAdd"><svg class="ic" viewBox="0 0 24 24" style="width:20px;height:20px"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="11" r="2"/><path d="M3 17l5-4 4 3 3-2 6 5"/></svg><span data-i18n="feedback.choosePhoto">選一張圖片</span></button>
-        <div id="fbPhotoPreview" style="display:none;position:relative;margin-top:10px"><img id="fbPhotoImg" alt="附圖預覽" data-i18n-alt="feedback.photoPreviewAlt" style="max-width:100%;max-height:180px;border-radius:12px;border:1px solid var(--line)"><button type="button" id="fbPhotoRemove" aria-label="移除圖片" data-i18n-aria-label="accessibility.removeImage" style="position:absolute;top:8px;right:8px;width:30px;height:30px;border-radius:50%;border:none;background:rgba(0,0,0,.55);color:#fff;font-size:16px;cursor:pointer">✕</button></div>
+        <button type="button" class="fb-photo-add" id="fbPhotoAdd"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="11" r="2"/><path d="M3 17l5-4 4 3 3-2 6 5"/></svg><span data-i18n="feedback.choosePhoto">選一張圖片</span></button>
+        <div class="fb-photo-preview" id="fbPhotoPreview" style="display:none"><img id="fbPhotoImg" alt="附圖預覽" data-i18n-alt="feedback.photoPreviewAlt"><button type="button" id="fbPhotoRemove" aria-label="移除圖片" data-i18n-aria-label="accessibility.removeImage"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
       </div>
       <button class="modal-btn" id="fbSend" data-i18n="feedback.submit">送出回饋</button>
     </div>
@@ -892,7 +778,7 @@ setTimeout(function () {
   <div class="modal-mask" id="interestsModal">
     <div class="modal">
       <div class="modal-grab"></div>
-      <button class="auth-close mx-close" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close" style="position:absolute;right:16px;top:16px"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      <button class="auth-close mx-close" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       <h2 data-i18n="settings.interests">想聊的話題</h2>
       <p class="modal-sub" id="interestsPickHint"></p>
       <div class="topic-chips" id="interestPicks"></div>
@@ -904,7 +790,7 @@ setTimeout(function () {
   <div class="modal-mask" id="safetyModal">
     <div class="modal">
       <div class="modal-grab"></div>
-      <button class="auth-close mx-close" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close" style="position:absolute;right:16px;top:16px"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      <button class="auth-close mx-close" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       <h2 data-i18n="legacyUi.safetyTitle">安全通知</h2>
       <p class="modal-sub" data-i18n="legacyUi.safetyDescription">當你開啟沐寧並同步到超出留意範圍的健康數據時，事件會保留在通知中心。這不是即時或醫療用的量測。</p>
       <div class="field-label" data-i18n="legacyUi.safetyContacts">誰來當緊急聯絡人（最多 3 位）</div>
@@ -927,9 +813,9 @@ setTimeout(function () {
   <div class="modal-mask" id="companionSheet">
     <div class="modal">
       <div class="modal-grab"></div>
-      <button class="auth-close" id="companionCloseBtn" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close" style="position:absolute;right:16px;top:16px"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      <button class="auth-close" id="companionCloseBtn" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       <h2 data-i18n="companion.modalTitle">陪伴角色</h2>
-      <p class="modal-sub"><span data-i18n="companion.pickIntro">名字由你決定，個性、外觀和聲音不會變。</span><br><b style="color:var(--teal-dd)" data-i18n="legacyUi.companionMemory">換名字不會忘記你們聊過的事</b><span data-i18n="companion.memoryTail">，記憶一直都在。</span></p>
+      <p class="modal-sub"><span data-i18n="companion.pickIntro">名字由你決定，個性、外觀和聲音不會變。</span><br><b data-i18n="legacyUi.companionMemory">換名字不會忘記你們聊過的事</b><span data-i18n="companion.memoryTail">，記憶一直都在。</span></p>
       <label class="companion-name-label" for="companionNameInput" data-i18n="companion.nameLabel">幫角色取名稱</label>
       <input class="companion-name-input" id="companionNameInput" value="寧寧" data-i18n-value="companion.nening.name" maxlength="12" autocomplete="off" placeholder="例：寧寧、小美、阿香" data-i18n-placeholder="companion.namePlaceholder" />
       <!-- 2026-10-28：沐沐回歸，選角清單重新打開（寧寧／沐沐）。 -->
@@ -975,11 +861,11 @@ setTimeout(function () {
       <h2 data-i18n="font.title">字體與顯示</h2>
       <p class="modal-sub" data-i18n="font.subtitle">選一個看得舒服的大小，全 App 一起變。</p>
       <div class="font-opts">
-        <button class="font-opt" data-f="std"><b style="font-size:16px" data-i18n="font.standard">標準</b><span data-i18n="font.standardBody">目前手機常用大小</span></button>
-        <button class="font-opt" data-f="lg"><b style="font-size:18px" data-i18n="font.large">大</b><span data-i18n="font.largeBody">看得更輕鬆</span></button>
-        <button class="font-opt" data-f="xl"><b style="font-size:20px" data-i18n="font.extraLarge">特大</b><span data-i18n="font.extraLargeBody">給眼睛最大的照顧</span></button>
+        <button class="font-opt" data-f="std"><b data-i18n="font.standard">標準</b><span data-i18n="font.standardBody">目前手機常用大小</span></button>
+        <button class="font-opt" data-f="lg"><b data-i18n="font.large">大</b><span data-i18n="font.largeBody">看得更輕鬆</span></button>
+        <button class="font-opt" data-f="xl"><b data-i18n="font.extraLarge">特大</b><span data-i18n="font.extraLargeBody">給眼睛最大的照顧</span></button>
       </div>
-      <button class="auth-close" id="fontClose" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close" style="position:absolute;right:16px;top:16px"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      <button class="auth-close" id="fontClose" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
     </div>
   </div>
 
@@ -991,19 +877,19 @@ setTimeout(function () {
   <div class="modal-mask" id="dataModal">
     <div class="modal">
       <div class="modal-grab"></div>
-      <button class="auth-close" id="dataClose" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close" style="position:absolute;right:16px;top:16px"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      <button class="auth-close" id="dataClose" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       <h2 data-i18n="data.title">我的資料</h2>
       <p class="modal-sub" data-i18n="data.description">對話摘要、提醒與紀錄都是你的：登入後可以立即建立只屬於你的 JSON 資料副本，或永久刪除帳號與雲端資料。若有 Apple 訂閱，刪除帳號不會自動取消續訂，請先到「訂閱與點數」管理。</p>
       <button class="modal-btn" id="dataExportBtn" data-i18n="report.exportButton">匯出一份給我</button>
-      <button class="modal-btn danger" id="dataDeleteBtn" style="margin-top:10px" data-i18n="data.delete" data-i18n-live>刪除我的資料</button>
-      <p class="modal-sub" style="margin-top:12px" data-i18n="data.policyHint">詳細規則在「隱私權政策」頁（設定裡可開）。</p>
+      <button class="modal-btn danger" id="dataDeleteBtn" data-i18n="data.delete" data-i18n-live>刪除我的資料</button>
+      <p class="modal-sub data-hint" data-i18n="data.policyHint">詳細規則在「隱私權政策」頁（設定裡可開）。</p>
     </div>
   </div>
 
   <div class="modal-mask" id="profileModal">
     <div class="modal">
       <div class="modal-grab"></div>
-      <button class="auth-close" id="profileClose" type="button" aria-label="關閉個人資料" data-i18n-aria-label="profile.close" style="position:absolute;right:16px;top:16px"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      <button class="auth-close" id="profileClose" type="button" aria-label="關閉個人資料" data-i18n-aria-label="profile.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       <h2 data-i18n="profile.title">個人資料</h2>
       <p class="pf-first-run-banner" id="pfFirstRunBanner" hidden></p>
       <div class="pf-form">
@@ -1028,23 +914,23 @@ setTimeout(function () {
           <span class="pf-hint" id="pfLocationHint"></span></div>
       </div>
       <p class="pf-first-run-disclosure" id="pfFirstRunDisclosure" hidden data-i18n="profile.firstRunDisclosure">你填的稱呼、出生年月、所在縣市會安全同步到雲端（主機在國外），換手機登入也找得到；隨時能在這裡修改或清空。照片只留在這支手機、不會上傳。</p>
-      <button class="modal-btn" id="pfSaveBtn" style="margin-top:14px" data-i18n="profile.saveButton">存好</button>
-      <button class="modal-btn quiet" id="pfSkipBtn" type="button" style="margin-top:8px" hidden data-i18n="profile.skip">先跳過</button>
+      <button class="modal-btn" id="pfSaveBtn" data-i18n="profile.saveButton">存好</button>
+      <button class="modal-btn quiet" id="pfSkipBtn" type="button" hidden data-i18n="profile.skip">先跳過</button>
     </div>
   </div>
 
   <div class="modal-mask" id="famCircleModal">
     <div class="modal">
       <div class="modal-grab"></div>
-      <button class="auth-close" id="famCircleClose" type="button" aria-label="關閉全家健康圈" data-i18n-aria-label="familyCircle.close" style="position:absolute;right:16px;top:16px"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      <button class="auth-close" id="famCircleClose" type="button" aria-label="關閉全家健康圈" data-i18n-aria-label="familyCircle.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       <h2 data-i18n="settings.careCircle">全家健康圈</h2>
       <div class="fc-top">
-        <span class="fc-recip-av init-ava" style="background:var(--teal);color:#fff"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:22px;height:22px"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg></span>
+        <span class="fc-recip-av"><svg class="ic" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg></span>
         <div class="fc-recip-info"><b data-i18n="legacyUi.familyTogether">全家一起</b><span data-i18n="legacyUi.familyTogetherBody">互相看著彼此的狀態</span></div>
         <span class="fc-count" id="fcCount">—</span>
       </div>
       <div class="rl-wrap" id="fcRoster"></div>
-      <button class="modal-btn" id="fcInviteBtn" style="margin-top:14px" data-i18n="legacyUi.familyInvite" data-i18n-live>邀請家人加入</button>
+      <button class="modal-btn" id="fcInviteBtn" data-i18n="legacyUi.familyInvite" data-i18n-live>邀請家人加入</button>
       <button class="fc-link" id="fcJoinBtn" type="button" data-i18n="legacyUi.familyJoin">我有邀請碼 · 加入別人的健康圈</button>
       <button class="fc-leave" id="fcLeaveBtn" type="button" data-i18n="legacyUi.familyLeave" data-i18n-live>退出這個健康圈</button>
       <p class="fc-privacy" data-i18n="legacyUi.familyPrivacy">互相看得到狀態與關懷摘要；對話內容不會給任何人看。</p>
@@ -1058,7 +944,7 @@ setTimeout(function () {
   <div class="modal-mask" id="careWeekModal">
     <div class="modal">
       <div class="modal-grab"></div>
-      <button class="auth-close" id="careWeekClose" type="button" aria-label="關閉本週摘要" data-i18n-aria-label="careWeek.close" style="position:absolute;right:16px;top:16px"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      <button class="auth-close" id="careWeekClose" type="button" aria-label="關閉本週摘要" data-i18n-aria-label="careWeek.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       <h2 data-i18n="careWeek.title">本週摘要</h2>
       <p class="modal-sub" id="cwSubtitle"></p>
       <div id="cwBody"></div>
@@ -1068,7 +954,7 @@ setTimeout(function () {
   <div class="modal-mask" id="inviteFamModal">
     <div class="modal">
       <div class="modal-grab"></div>
-      <button class="auth-close" id="inviteCloseX" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close" style="position:absolute;right:16px;top:16px"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      <button class="auth-close" id="inviteCloseX" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       <h2 data-i18n="legacyUi.inviteTitle">邀請家人</h2>
       <p class="modal-sub" data-i18n="legacyUi.inviteDescription">家人加入後，互相看得到狀態、關懷摘要與家人動態；聊天內容永遠不會公開。把你的專屬邀請碼傳給家人，他在沐寧的「家人 → 加入全家健康圈」輸入，你們就連上了。</p>
       <div class="inv-code" id="invCode">MUNEA-····</div>
@@ -1083,11 +969,11 @@ setTimeout(function () {
   <div class="modal-mask" id="joinCircleModal">
     <div class="modal">
       <div class="modal-grab"></div>
-      <button class="auth-close" id="joinCircleClose" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close" style="position:absolute;right:16px;top:16px"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      <button class="auth-close" id="joinCircleClose" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       <h2 data-i18n="legacyUi.joinTitle">加入全家健康圈</h2>
       <p class="modal-sub" data-i18n="legacyUi.joinDescription">把家人給你的邀請碼打在這裡，對上就直接進圈——之後你們的動態、關懷摘要都會互相看得到。</p>
       <input class="chal-input jc-code" id="joinCodeInput" placeholder="例：MUNEA-2847" data-i18n-placeholder="join.codePlaceholder" maxlength="16" autocomplete="off" />
-      <button class="modal-btn" id="joinCircleBtn" style="margin-top:14px" data-i18n="legacyUi.joinTitle" data-i18n-live>加入全家健康圈</button>
+      <button class="modal-btn" id="joinCircleBtn" data-i18n="legacyUi.joinTitle" data-i18n-live>加入全家健康圈</button>
     </div>
   </div>
 
@@ -1097,7 +983,7 @@ setTimeout(function () {
   <div class="modal-mask" id="seatCodeModal">
     <div class="modal">
       <div class="modal-grab"></div>
-      <button class="auth-close" id="seatCodeClose" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close" style="position:absolute;right:16px;top:16px"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      <button class="auth-close" id="seatCodeClose" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       <h2 class="sc-title" data-i18n="seatCode.title">輸入機構開通碼</h2>
       <p class="modal-sub" data-i18n="seatCode.body">機構給你的 8 個數字，輸入後就能用機構提供的方案。</p>
       <input class="chal-input jc-code sc-code" id="seatCodeInput" type="text" inputmode="numeric" autocomplete="off" maxlength="24" placeholder="例：1234-5678" data-i18n-placeholder="seatCode.placeholder" aria-label="開通碼" data-i18n-aria-label="seatCode.inputLabel" />
@@ -1214,7 +1100,7 @@ setTimeout(function () {
           <button class="tu-card" data-p="600" type="button"><b>600 minutes</b><span class="tu-price">—</span></button>
           <button class="tu-card" data-p="1000" type="button"><b>1,000 minutes</b><span class="tu-price">—</span></button>
         </div>
-        <button class="sub-cta" id="tuBuyBtn2" type="button" style="margin-top:14px">Buy 300 minutes</button>
+        <button class="sub-cta" id="tuBuyBtn2" type="button">Buy 300 minutes</button>
         <details class="sub-more">
           <summary><span data-i18n="subscription.minutesHelp">How minutes work and what happens when they run out</span><span class="sub-more-chev" aria-hidden="true">›</span></summary>
         <div class="credit-rules points-rules" aria-label="Minute rules" data-i18n-aria-label="subscription.topUpCreditRulesTitle">
@@ -1244,7 +1130,7 @@ setTimeout(function () {
   <div class="modal-mask" id="visitModal">
     <div class="modal">
       <div class="modal-grab"></div>
-      <button class="auth-close" id="visitClose" type="button" aria-label="關閉就診提醒" data-i18n-aria-label="appointment.close" style="position:absolute;right:16px;top:16px"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      <button class="auth-close" id="visitClose" type="button" aria-label="關閉就診提醒" data-i18n-aria-label="appointment.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       <h2 data-i18n="appointment.title">就診提醒</h2>
       <p class="modal-sub" data-i18n="legacyUi.appointmentSubtitle">記下就診時間，我會在當天提醒你、就診摘要也先準備好。可以記好幾筆。</p>
       <div class="visit-list" id="visitList"></div>
@@ -1280,10 +1166,10 @@ setTimeout(function () {
   <div class="modal-mask" id="historyModal">
     <div class="modal">
       <div class="modal-grab"></div>
-      <button class="auth-close" id="historyClose" type="button" aria-label="關閉紀錄" data-i18n-aria-label="history.close" style="position:absolute;right:16px;top:16px"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      <button class="auth-close" id="historyClose" type="button" aria-label="關閉紀錄" data-i18n-aria-label="history.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       <h2 data-i18n="history.title">過去紀錄</h2>
       <p class="modal-sub" id="retentionNotice"></p>
-      <div class="seg" id="histSeg" style="margin-bottom:14px">
+      <div class="seg" id="histSeg">
         <button class="seg-btn on" data-v="months" data-i18n="history.monthly">每月整理</button>
         <button class="seg-btn" data-v="range" data-i18n="history.dateRange">自選日期</button>
       </div>
@@ -1294,7 +1180,7 @@ setTimeout(function () {
         <button class="hist-row dim"><b data-i18n="demo.history.monthMar2026">2026 年 3 月</b><span data-i18n="demo.history.savedHint">已保存 · 點開看當月整理</span></button>
         <button class="hist-row dim"><b data-i18n="demo.history.monthFeb2026">2026 年 2 月</b><span data-i18n="demo.history.savedHint">已保存 · 點開看當月整理</span></button>
         <button class="hist-row dim"><b data-i18n="demo.history.monthJan2026">2026 年 1 月</b><span data-i18n="demo.history.savedHint">已保存 · 點開看當月整理</span></button>
-        <p class="modal-sub" style="margin-top:6px" data-i18n="demo.history.earlierHint">更早的（到 2025 年 8 月）也都在，往下會自動接著列。</p>
+        <p class="modal-sub" data-i18n="demo.history.earlierHint">更早的（到 2025 年 8 月）也都在，往下會自動接著列。</p>
       </div>
       <div id="histRange" style="display:none">
         <div class="rc-head">
@@ -1313,8 +1199,9 @@ setTimeout(function () {
   <div class="modal-mask" id="consentSheet">
     <div class="modal">
       <div class="modal-grab"></div>
-      <button class="auth-close mx-close" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close" style="position:absolute;right:16px;top:16px"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      <button class="auth-close mx-close" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       <div class="mr-say"><img class="mr-face" src="avatars/ningning-face.webp" alt="" /><span data-i18n="consent.title">開始聊之前，先跟你說一聲</span></div>
+      <p class="consent-note" id="consentSos"></p>
       <ul class="consent-points">
         <li><i class="cp-dot"></i><div><b data-i18n="consent.point1Title">你說的話會加密後送到國外的雲端處理</b><small data-i18n="consent.point1Body">全程加密傳輸，只用來聽懂你、記得你，你也能隨時查看——不外流、不販售、不做廣告</small></div></li>
         <li><i class="cp-dot"></i><div><b data-i18n="consent.point2Title">只留對話重點，原始錄音不保存</b><small data-i18n="consent.point2Body">你隨時能在「我的資料」查看或刪除</small></div></li>
@@ -1322,14 +1209,18 @@ setTimeout(function () {
         <li><i class="cp-dot"></i><div><b data-i18n="consent.point4Title">你填的稱呼、出生年月、所在縣市會同步到雲端</b><small data-i18n="consent.point4Body">雲端主機在國外；換手機、換裝置登入都找得到，你隨時能查看、修改或清空，照片只留在這支手機</small></div></li>
       </ul>
       <p class="consent-note" id="consentNote"></p>
-      <button type="button" class="consent-go" id="consentAgree" data-i18n="consent.agree">我知道了，開始聊</button>
-      <button type="button" class="consent-link" id="consentDetail" data-i18n="consent.detail">先看完整隱私說明</button>
+      <div class="consent-acts">
+        <button type="button" class="consent-go" id="consentAgree" data-i18n="consent.agree">我知道了，開始聊</button>
+        <div class="consent-more">
+          <button type="button" class="consent-link" id="consentDetail" data-i18n="consent.detail">先看完整隱私說明</button>
+        </div>
+      </div>
     </div>
   </div>
   <!-- 資料使用同意（資安檢測 L3：4.1.2.1.1／4.1.2.1.2／4.1.2.3.1／4.1.2.3.2）。
        沿用上面聊聊說明卡的樣式；沒有把手、沒有關閉鍵——只能選同意或不同意。 -->
   <div class="modal-mask" id="dataConsentSheet">
-    <div class="modal" style="padding-top:20px">
+    <div class="modal">
       <div id="dataConsentAsk">
         <div class="mr-say"><img class="mr-face" src="avatars/ningning-face.webp" alt="" /><span data-i18n="consent.dataTitle">開始使用前，先跟你說清楚</span></div>
         <ul class="consent-points">
@@ -1339,9 +1230,13 @@ setTimeout(function () {
           <li><i class="cp-dot"></i><div><b data-i18n="consent.dataPoint4Title">購買紀錄只留商品、時間和金額</b><small data-i18n="consent.dataPoint4Body">付款由手機的應用程式商店處理，沐寧不會經手你的卡號</small></div></li>
         </ul>
         <p class="consent-note" data-i18n="consent.dataNote">按「同意」之後才會開始蒐集和儲存。不同意的話，沐寧不會留下你的資料，也就沒辦法使用。</p>
-        <button type="button" class="consent-go" id="dataConsentAgree" data-i18n="consent.dataAgree">同意，開始使用</button>
-        <button type="button" class="consent-link" id="dataConsentDecline" data-i18n="consent.dataDecline">不同意</button>
-        <button type="button" class="consent-link" id="dataConsentDetail" data-i18n="consent.detail">先看完整隱私說明</button>
+        <div class="consent-acts">
+          <button type="button" class="consent-go" id="dataConsentAgree" data-i18n="consent.dataAgree">同意，開始使用</button>
+          <div class="consent-more">
+            <button type="button" class="consent-link" id="dataConsentDecline" data-i18n="consent.dataDecline">不同意</button>
+            <button type="button" class="consent-link" id="dataConsentDetail" data-i18n="consent.detail">先看完整隱私說明</button>
+          </div>
+        </div>
       </div>
       <div id="dataConsentDeclined" hidden>
         <div class="mr-say"><img class="mr-face" src="avatars/ningning-face.webp" alt="" /><span data-i18n="consent.declinedTitle">你選了不同意</span></div>
@@ -1355,7 +1250,7 @@ setTimeout(function () {
   <div class="modal-mask" id="versionSheet">
     <div class="modal">
       <div class="modal-grab"></div>
-      <button class="auth-close mx-close" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close" style="position:absolute;right:16px;top:16px"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      <button class="auth-close mx-close" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       <h2 data-i18n="version.title">版本更新</h2>
       <p class="modal-sub"><span data-i18n="app.shortName">沐寧</span> <span id="verCurrent">—</span><span id="verChannel"></span></p>
       <div id="changelogList" class="changelog"></div>
@@ -1365,16 +1260,16 @@ setTimeout(function () {
   <div class="modal-mask" id="medRemindModal">
     <div class="modal">
       <div class="modal-grab"></div>
-      <button class="auth-close mx-close" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close" style="position:absolute;right:16px;top:16px"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      <button class="auth-close mx-close" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       <div class="mr-say"><img class="mr-face" src="avatars/ningning-face.webp" alt="" /><span id="medDueSay"></span></div>
       <div class="med-pill-card">
         <div class="mpc-row">
-          <div class="mpc-photo"><svg class="ic" viewBox="0 0 24 24" style="width:28px;height:28px"><path d="M10.5 20.5 3.5 13.5a5 5 0 0 1 7-7l7 7a5 5 0 0 1-7 7z"/><path d="M8.5 8.5l7 7"/></svg></div>
+          <div class="mpc-photo"><svg class="ic" viewBox="0 0 24 24"><path d="M10.5 20.5 3.5 13.5a5 5 0 0 1 7-7l7 7a5 5 0 0 1-7 7z"/><path d="M8.5 8.5l7 7"/></svg></div>
           <div><div class="mpc-name" id="medDueName"></div><div class="mpc-desc" id="medDueDesc"></div></div>
         </div>
         <div class="mpc-streak" hidden><svg class="ic" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg></div>
       </div>
-      <div class="med-actions" style="margin-top:14px">
+      <div class="med-actions">
         <button class="taken" id="medTaken"><svg class="ic" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg><span data-i18n="medicationReminder.taken">我吃過了</span></button>
         <button class="snooze" id="medSnooze"><span data-i18n="medicationReminder.snoozeTenMinutes">等 10 分鐘</span><br><span data-i18n="medicationReminder.snoozeButton">再提醒</span></button>
       </div>
@@ -1418,7 +1313,7 @@ setTimeout(function () {
         <button class="mchip on" data-d="長期" data-i18n="medication.duration.longTerm">長期</button>
       </div>
       <button class="modal-btn" id="medAddBtn" data-i18n="medicationManager.add">加入提醒</button>
-      <button class="auth-close" id="medMgrClose" type="button" aria-label="關閉" data-i18n-aria-label="medicationManager.close" style="position:absolute;right:16px;top:16px"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      <button class="auth-close" id="medMgrClose" type="button" aria-label="關閉" data-i18n-aria-label="medicationManager.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
     </div>
   </div>
 
@@ -1426,13 +1321,9 @@ setTimeout(function () {
   <div class="modal-mask auth-sheet" id="authSheet" aria-hidden="true">
     <div class="modal auth-modal" role="dialog" aria-modal="true" aria-labelledby="authSheetTitle">
       <div class="modal-grab"></div>
-      <div class="auth-modal-head">
-        <div>
-          <h2 id="authSheetTitle" data-i18n="auth.sheetTitle">登入 Munea</h2>
-          <p class="modal-sub" data-i18n="auth.sheetSubtitle">同步陪伴角色、全家健康圈與訂閱權益</p>
-        </div>
-        <button class="auth-close" id="authCloseBtn" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
-      </div>
+      <button class="auth-close" id="authCloseBtn" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      <h2 id="authSheetTitle" data-i18n="auth.sheetTitle">登入 Munea</h2>
+      <p class="modal-sub" data-i18n="auth.sheetSubtitle">首次登入送你聊 5 分鐘，健康圈和方案也會保留。</p>
       <div class="auth-provider-list">
         <!-- Apple 官方商標（取自 Apple 官方 Sign in with Apple 元件、不可自繪——2026-07-22 送審 Guideline 4 退件後改）--><button class="auth-provider" id="authAppleBtn" type="button"><svg class="apple-mark" viewBox="20.5 16 15 19" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"><path fill="currentColor" fill-rule="nonzero" d="M28.2226562,20.3846154 C29.0546875,20.3846154 30.0976562,19.8048315 30.71875,19.0317864 C31.28125,18.3312142 31.6914062,17.352829 31.6914062,16.3744437 C31.6914062,16.2415766 31.6796875,16.1087095 31.65625,16 C30.7304687,16.0362365 29.6171875,16.640178 28.9492187,17.4494596 C28.421875,18.06548 27.9414062,19.0317864 27.9414062,20.0222505 C27.9414062,20.1671964 27.9648438,20.3121424 27.9765625,20.3604577 C28.0351562,20.3725366 28.1289062,20.3846154 28.2226562,20.3846154 Z M25.2929688,35 C26.4296875,35 26.9335938,34.214876 28.3515625,34.214876 C29.7929688,34.214876 30.109375,34.9758423 31.375,34.9758423 C32.6171875,34.9758423 33.4492188,33.792117 34.234375,32.6325493 C35.1132812,31.3038779 35.4765625,29.9993643 35.5,29.9389701 C35.4179688,29.9148125 33.0390625,28.9122695 33.0390625,26.0979021 C33.0390625,23.6579784 34.9140625,22.5588048 35.0195312,22.474253 C33.7773438,20.6382708 31.890625,20.5899555 31.375,20.5899555 C29.9804688,20.5899555 28.84375,21.4596313 28.1289062,21.4596313 C27.3554688,21.4596313 26.3359375,20.6382708 25.1289062,20.6382708 C22.8320312,20.6382708 20.5,22.5950413 20.5,26.2911634 C20.5,28.5861411 21.3671875,31.013986 22.4335938,32.5842339 C23.3476562,33.9129053 24.1445312,35 25.2929688,35 Z"/></svg><span data-i18n="auth.apple">使用 Apple 登入</span></button>
         <button class="auth-provider" id="authGoogleBtn" type="button"><svg class="ic" viewBox="0 0 24 24"><path d="M21.6 12.2c0-.7-.1-1.3-.2-1.9H12v3.6h5.4a4.6 4.6 0 0 1-2 3v2.5h3.2c1.9-1.7 3-4.3 3-7.2z"/><path d="M12 22c2.7 0 5-0.9 6.6-2.5l-3.2-2.5c-.9.6-2 .9-3.4.9-2.6 0-4.8-1.8-5.6-4.1H3.1v2.6A10 10 0 0 0 12 22z"/><path d="M6.4 13.8a6 6 0 0 1 0-3.6V7.6H3.1a10 10 0 0 0 0 8.8l3.3-2.6z"/><path d="M12 6.1c1.5 0 2.8.5 3.8 1.5l2.9-2.9A9.7 9.7 0 0 0 12 2 10 10 0 0 0 3.1 7.6l3.3 2.6C7.2 7.9 9.4 6.1 12 6.1z"/></svg><span data-i18n="auth.google">使用 Google 登入</span></button>
@@ -1446,31 +1337,37 @@ setTimeout(function () {
   <!-- ===== 底部 5 分頁 ===== -->
   <div class="toast" id="toast"></div>
   <nav class="tab-bar" id="tabBar">
-    <svg class="navbg" viewBox="0 0 358 84" preserveAspectRatio="none" aria-hidden="true"><path d="M20,28 L143,28 A8 6.5 0 0 0 151,23.5 A29.6 24.1 0 0 1 207,23.5 A8 6.5 0 0 0 215,28 L338,28 A20 20 0 0 1 358,48 L358,62 A20 20 0 0 1 338,82 L20,82 A20 20 0 0 1 0,62 L0,48 A20 20 0 0 1 20,28 Z"/></svg>
+    <span class="tab-pill" aria-hidden="true">
+      <span class="tab-ghost active" data-view="home"><svg class="ic" viewBox="0 0 24 24" fill="none"><path d="m3 11 9-8 9 8"/><path d="M5 10v10h14V10"/></svg><span data-i18n="tab.home">首頁</span></span>
+      <span class="tab-ghost" data-view="status"><svg class="ic" viewBox="0 0 24 24" fill="none"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><span data-i18n="tab.status">狀態</span></span>
+      <span class="tab-ghost" data-view="chat"><svg class="ic" viewBox="0 0 24 24" fill="none"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></svg><span data-i18n="tab.chat">聊聊</span></span>
+      <span class="tab-ghost" data-view="family"><svg class="ic" viewBox="0 0 24 24" fill="none"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M15.5 3.13a4 4 0 0 1 0 7.75"/></svg><span data-i18n="tab.family">家人</span></span>
+      <span class="tab-ghost" data-view="settings"><svg class="ic" viewBox="0 0 24 24" fill="none"><path d="M4 8h9M17 8h3M4 16h3M11 16h9"/><circle cx="15" cy="8" r="2.3"/><circle cx="9" cy="16" r="2.3"/></svg><span data-i18n="tab.settings">設定</span></span>
+    </span>
     <button class="tab-btn active" data-view="home"><svg class="ic" viewBox="0 0 24 24" fill="none"><path d="m3 11 9-8 9 8"/><path d="M5 10v10h14V10"/></svg><span data-i18n="tab.home">首頁</span></button>
     <button class="tab-btn" data-view="status"><svg class="ic" viewBox="0 0 24 24" fill="none"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><span data-i18n="tab.status">狀態</span></button>
-    <button class="tab-btn center" data-view="chat"><span class="center-fab"><svg class="ic" viewBox="0 0 24 24" fill="none"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></svg></span><span data-i18n="tab.chat">聊聊</span></button>
+    <button class="tab-btn" data-view="chat"><svg class="ic" viewBox="0 0 24 24" fill="none"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></svg><span data-i18n="tab.chat">聊聊</span></button>
     <button class="tab-btn" data-view="family"><svg class="ic" viewBox="0 0 24 24" fill="none"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M15.5 3.13a4 4 0 0 1 0 7.75"/></svg><span data-i18n="tab.family">家人</span></button>
     <button class="tab-btn" data-view="settings"><svg class="ic" viewBox="0 0 24 24" fill="none"><path d="M4 8h9M17 8h3M4 16h3M11 16h9"/><circle cx="15" cy="8" r="2.3"/><circle cx="9" cy="16" r="2.3"/></svg><span data-i18n="tab.settings">設定</span></button>
   </nav>
 
 </div>
-  <script src="src/version.js?v=20261126-v1073"></script>
-  <script src="src/i18n.js?v=20261217-platform1-v1073"></script>
-  <script src="src/i18n/app-renderer-copy.js?v=20261217-confirm1-v1073"></script>
+  <script src="src/version.js?v=20261220-v1075"></script>
+  <script src="src/i18n.js?v=20261220-v1075"></script>
+  <script src="src/i18n/app-renderer-copy.js?v=20261220-v1075"></script>
   <script src="src/i18n/purchase-flow.js?v=20260730-four-locale1"></script>
   <script src="src/tw-districts.js?v=20260731-regions"></script><!-- 台灣行政區＋跨國註冊表；其他國家的清單在 src/regions/，用到才載 -->
   <script src="src/companion-profile.js?v=20260730-profile2"></script>
   <script src="src/seat-code.js?v=20261126-v1073"></script><!-- 機構開通碼視窗（設定 → 機構開通碼）；需要登入證的工具由 app.js 借給它 -->
   <script src="src/auth-config.js"></script><!-- 真帳號公開鑰匙（scripts/gen-auth-config.py 產生、不入庫）；沒有此檔=訪客模式、App 照常 -->
   <script src="src/vendor/supabase-js-2.120.1/supabase.js"></script><!-- 登入套件跟著 App 一起打包（2026-12-02）：不再開 App 時從外部網站下載；版本寫在資料夾名，換版要換資料夾 -->
-  <script src="src/auth.js?v=20261126-v1073"></script>
+  <script src="src/auth.js?v=20261220-v1075"></script>
   <script src="src/health.js?v=20261115-health5"></script>
-  <script src="src/notify-android.js?v=20261120-android1"></script><!-- Android 本機提醒（官方 local-notifications 包成跟 iOS Notify 同一套介面）；iOS／瀏覽器不生效 -->
-  <script src="src/screen-guard.js?v=20261217-l3"></script><!-- Android：健康、用藥、個資、購買頁不給截圖（資安檢測 4.1.2.3.9）；iOS／瀏覽器不生效 -->
-  <script src="src/store.js?v=20261126-v1073"></script>
-  <script src="src/notify.js?v=20261217-midnight1-v1073"></script>
-  <script src="src/medication.js?v=20261209-med4"></script>
+  <script src="src/notify-android.js?v=20261220-v1075"></script><!-- Android 本機提醒（官方 local-notifications 包成跟 iOS Notify 同一套介面）；iOS／瀏覽器不生效 -->
+  <script src="src/screen-guard.js?v=20261220-v1075"></script><!-- Android：健康、用藥、個資、購買頁不給截圖（資安檢測 4.1.2.3.9）；iOS／瀏覽器不生效 -->
+  <script src="src/store.js?v=20261220-v1075"></script>
+  <script src="src/notify.js?v=20261220-v1075"></script>
+  <script src="src/medication.js?v=20261220-v1075"></script>
   <script>
   window.muneaUiT = function(key, fallback, values) {
     return window.MuneaI18n
@@ -1524,14 +1421,11 @@ setTimeout(function () {
       var d=MSG(values)[feature]||{t:window.muneaUiT('paywall.fallbackTitle','升級解鎖更多'),m:window.muneaUiT('paywall.fallbackBody','升級方案就能使用這個功能。')};
       var old=document.getElementById('mm-upsell'); if(old) old.remove();
       var m=document.createElement('div'); m.id='mm-upsell';
-      m.style.cssText='position:fixed;inset:0;z-index:10050;display:flex;align-items:center;justify-content:center;background:rgba(30,26,22,.5);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)';
-      m.innerHTML='<div style="width:min(322px,84vw);background:#F4F0E8;border-radius:24px;padding:26px 22px 18px;text-align:center;box-shadow:0 24px 60px -14px rgba(0,0,0,.5)">'
-        +'<div style="width:54px;height:54px;border-radius:16px;margin:0 auto 16px;background:linear-gradient(135deg,#3AA8A0,#2E8A83);display:grid;place-items:center"><svg viewBox="0 0 24 24" width="27" height="27" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l2.4 7.4H22l-6 4.6 2.3 7.4L12 17l-6.3 4.4L8 14 2 9.4h7.6z"/></svg></div>'
-        +'<div style="font-family:var(--sans,\'Noto Sans TC\',sans-serif);font-weight:700;font-size:20px;color:#3A352E;margin-bottom:10px">'+d.t+'</div>'
-        +'<div style="font-size:14px;line-height:1.75;color:#5A6963;margin-bottom:20px">'+d.m+'</div>'
-        +'<button id="mm-upsell-go" style="width:100%;border:none;background:#3AA8A0;color:#fff;font-weight:700;font-size:15.5px;padding:14px;border-radius:14px;cursor:pointer;margin-bottom:6px">'+window.muneaUiT('paywall.seePlans','看看方案')+'</button>'
-        +'<button id="mm-upsell-no" style="width:100%;border:none;background:none;color:#8A9691;font-weight:600;font-size:14px;padding:9px;cursor:pointer">'+window.muneaUiT('paywall.notNow','先不用')+'</button>'
-        +'</div>';
+      m.className='pts-pop';
+      m.innerHTML='<div class="pts-card" role="dialog" aria-modal="true"><span class="pts-ico star"><svg class="ic" viewBox="0 0 24 24"><path d="M12 2l2.4 7.4H22l-6 4.6 2.3 7.4L12 17l-6.3 4.4L8 14 2 9.4h7.6z"/></svg></span>'
+        +'<h3>'+d.t+'</h3><p>'+d.m+'</p>'
+        +'<button class="modal-btn" type="button" id="mm-upsell-go">'+window.muneaUiT('paywall.seePlans','看看方案')+'</button>'
+        +'<button class="modal-btn quiet" type="button" id="mm-upsell-no">'+window.muneaUiT('paywall.notNow','先不用')+'</button></div>';
       document.body.appendChild(m);
       m.addEventListener('click',function(e){ if(e.target===m||e.target.id==='mm-upsell-no') m.remove(); });
       var go=document.getElementById('mm-upsell-go');
@@ -1540,25 +1434,26 @@ setTimeout(function () {
     return {RANK:RANK,FREE_TRIAL_CREDITS:FREE_TRIAL_CREDITS,CHAT_FREE_SEC:CHAT_FREE_SEC,get:get,set:set,atLeast:atLeast,isFree:isFree,chatUsedToday:chatUsedToday,chatTick:chatTick,chatRemainSec:chatRemainSec,upsell:upsell};
   })();
   </script>
-  <script src="src/voice-turn-policy.js?v=20261126-v1073"></script>
-  <script src="src/voice-call-diagnostics.js?v=20261126-v1073"></script>
-  <script src="src/voice-audio-clock.js?v=20261126-v1073"></script><!-- 撥號前量聲音引擎時鐘＋分層救援（順序與量測；實際動作在 app.js） -->
+  <script src="src/voice-turn-policy.js?v=20261220-v1075"></script>
+  <script src="src/voice-call-diagnostics.js?v=20261220-v1075"></script>
+  <script src="src/voice-audio-clock.js?v=20261220-v1075"></script><!-- 撥號前量聲音引擎時鐘＋分層救援（順序與量測；實際動作在 app.js） -->
   <script src="src/visit-summary-logo.js?v=20260730-brand"></script><!-- 就診摘要 PDF 的品牌標記（base64；離屏 webview 的 baseURL 是 nil，載不到外部檔） -->
-  <script src="src/companion-face.js?v=20261028-front1"></script><!-- 扁平插畫寧寧（Rive 檔做好前的過渡版） -->
-  <script type="module" src="src/app.js?v=20261217-consent1-v1073"></script>
+  <script src="src/companion-face.js?v=20261220-v1075"></script><!-- 扁平插畫寧寧（Rive 檔做好前的過渡版） -->
+  <script type="module" src="src/app.js?v=20261220-v1075"></script>
 
 <!-- MUNEA-MOOD-ENGINE -->
 <script>
   /* ===== Munea 情緒球引擎（Edward 7/7 拍板：主色A / 5秒可改 / 手動優先 / 空狀態） ===== */
   window.MM = (function(){
   window.MOOD_NOTE_KEYS = ['happy','pleasant','calm','low','anxious','angry'];
+  // 心情六色（2026-12-19 定稿圖）：c＝臉的顏色（首頁六張臉、狀態頁回顧的圓點、家人頁軌跡同一組），t＝同色系的淡色（選了以後漫到寧寧卡）。
   var MOODS=[
-    {k:'開心',c:'#F4B63A',label:function(){return window.muneaUiT('mood.happy','開心');},note:function(){return window.muneaUiT('mood.note.happy','今天特別開心，還主動說想出去走走。',{companion:window.muneaUiCompanionName()});}},
-    {k:'愉快',c:'#2FB7A8',label:function(){return window.muneaUiT('mood.pleasant','愉悅');},note:function(){return window.muneaUiT('mood.note.pleasant','心情很好，剛剛還哼了首歌呢。',{companion:window.muneaUiCompanionName()});}},
-    {k:'平靜',c:'#236C66',label:function(){return window.muneaUiT('mood.calm','平靜');},note:function(){return window.muneaUiT('mood.note.calm','今天心情平穩，膝蓋的痠有記著。',{companion:window.muneaUiCompanionName()});}},
-    {k:'低落',c:'#6D7F91',label:function(){return window.muneaUiT('mood.low','低落');},note:function(){return window.muneaUiT('mood.note.low','今天話比較少，我多陪你一點。',{companion:window.muneaUiCompanionName()});}},
-    {k:'焦慮',c:'#D98A32',label:function(){return window.muneaUiT('mood.anxious','焦慮');},note:function(){return window.muneaUiT('mood.note.anxious','今天心裡悶悶的，要不要跟{companion}說說？',{companion:window.muneaUiCompanionName()});}},
-    {k:'生氣',c:'#E95B4F',label:function(){return window.muneaUiT('mood.angry','生氣');},note:function(){return window.muneaUiT('mood.note.angry','好像有點不開心，深呼吸一下，{companion}在。',{companion:window.muneaUiCompanionName()});}}
+    {k:'開心',c:'#F6D95C',t:'#F8E9A8',label:function(){return window.muneaUiT('mood.happy','開心');},note:function(){return window.muneaUiT('mood.note.happy','今天特別開心，還主動說想出去走走。',{companion:window.muneaUiCompanionName()});}},
+    {k:'愉快',c:'#A6DDB3',t:'#CFEBD4',label:function(){return window.muneaUiT('mood.pleasant','愉悅');},note:function(){return window.muneaUiT('mood.note.pleasant','心情很好，剛剛還哼了首歌呢。',{companion:window.muneaUiCompanionName()});}},
+    {k:'平靜',c:'#A6C9F5',t:'#D0E1F8',label:function(){return window.muneaUiT('mood.calm','平靜');},note:function(){return window.muneaUiT('mood.note.calm','今天心情平穩，膝蓋的痠有記著。',{companion:window.muneaUiCompanionName()});}},
+    {k:'低落',c:'#A9B7C9',t:'#D5DCE5',label:function(){return window.muneaUiT('mood.low','低落');},note:function(){return window.muneaUiT('mood.note.low','今天話比較少，我多陪你一點。',{companion:window.muneaUiCompanionName()});}},
+    {k:'焦慮',c:'#F8C593',t:'#FADDBF',label:function(){return window.muneaUiT('mood.anxious','焦慮');},note:function(){return window.muneaUiT('mood.note.anxious','今天心裡悶悶的，要不要跟{companion}說說？',{companion:window.muneaUiCompanionName()});}},
+    {k:'生氣',c:'#F3A398',t:'#F7CBC4',label:function(){return window.muneaUiT('mood.angry','生氣');},note:function(){return window.muneaUiT('mood.note.angry','好像有點不開心，深呼吸一下，{companion}在。',{companion:window.muneaUiCompanionName()});}}
   ];
   function moodLabel(i){ return MOODS[i].label(); }
   // 每個心情備了四句，點一次隨機出一句——不重複「上一次出過的那句」，
@@ -1597,8 +1492,6 @@ setTimeout(function () {
   var LEVELS=[5,4,3,2,2,1];
   // 聊聊觀察的心情詞 → 情緒球六色（球顯示時對齊）
   var BMAP={'開心':0,'愉快':1,'愉悅':1,'平穩':2,'平靜':2,'疲累':3,'低落':3,'煩躁':4,'焦慮':4,'緊張':4,'生氣':5,'憤怒':5};
-  var EMPTY='#C6CBCD';
-  var SH='radial-gradient(circle at 35% 30%,rgba(255,255,255,.42),rgba(255,255,255,0) 62%),';
   var HOUR=3600000, GRACE=12000, PWIN=600000, PN=10, PCOOL=1800000, LOG='munea.moodLog';
   var spitTimes=[], lastPopup=0;
   // 後端英文 mood 詞 → 六色編號（後端 moodKey=0 曾被誤退成英文字，見 supabase_adapter wellbeing_row_to_signal）
@@ -1608,12 +1501,10 @@ setTimeout(function () {
   function load(){ try{ var a=JSON.parse(localStorage.getItem(LOG))||[]; var out=[]; for(var k=0;k<a.length;k++){ var x=a[k]; if(!x) continue; var ni=normMoodKey(x.i); if(ni==null) continue; x.i=ni; if(!x.src) x.src='self'; out.push(x); } return out; }catch(e){return [];} }
   function save(a){ try{localStorage.setItem(LOG,JSON.stringify(a));}catch(e){} }
   function entries(){ return load().sort(function(a,b){return a.t-b.t;}); }
-  function lastSelf(){ var e=entries(); for(var j=e.length-1;j>=0;j--){ if(e[j].src==='self') return e[j]; } return null; }
-  function currentEntry(){ var e=entries(); if(!e.length) return null; var now=Date.now(); for(var j=e.length-1;j>=0;j--){ if(e[j].src==='self' && now-e[j].t<HOUR) return e[j]; } return e[e.length-1]; }
+  function todaySelf(){ var e=entries(), today=keyOf(Date.now()); for(var j=e.length-1;j>=0;j--){ if(e[j].src==='self' && keyOf(e[j].t)===today) return e[j]; } return null; }
   function pad(n){ return (n<10?'0':'')+n; }
   function keyOf(t){ var d=new Date(t); return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate(); }
   function hourKey(t){ var d=new Date(t); return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()+'-'+d.getHours(); }
-  function state(){ return entries().length? 'active' : 'empty'; }
   function record(i){ var e=load(); var nowH=hourKey(Date.now()), idx=-1; for(var j=e.length-1;j>=0;j--){ if(e[j].src==='self' && hourKey(e[j].t)===nowH){ idx=j; break; } } if(idx>=0){ e[idx].i=i; e[idx].t=Date.now(); } else { e.push({t:Date.now(),i:i,src:'self'}); } save(e); postLog(i); }
   function hasSelfReportToday(){ var today=keyOf(Date.now()); return entries().some(function(x){ return x.src==='self' && keyOf(x.t)===today; }); }
   // 規則④：當天主色 = 出現最多；平手取最近（自我回報優先）
@@ -1631,7 +1522,7 @@ setTimeout(function () {
       if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',go,{once:true}); else setTimeout(go,0);
     });
   }
-  function postLog(i){ _logMood=i; if(_logTimer) clearTimeout(_logTimer); _logTimer=setTimeout(function(){ var mi=_logMood; var body={mood:MOODS[mi].k,moodKey:mi,level:LEVELS[mi],moodColor:{colorKey:'orb'+mi,bg:MOODS[mi].c,fg:'#fff'}}; try{ viaApp('__muneaPostMood',body); }catch(e){} },2500); }
+  function postLog(i){ _logMood=i; if(_logTimer) clearTimeout(_logTimer); _logTimer=setTimeout(function(){ var mi=_logMood; var body={mood:MOODS[mi].k,moodKey:mi,level:LEVELS[mi],moodColor:{colorKey:'orb'+mi,bg:MOODS[mi].c,fg:'#17171A'}}; try{ viaApp('__muneaPostMood',body); }catch(e){} },2500); }
   function pull(){
     var localSelf=load().filter(function(x){return x.src==='self' && Date.now()-x.t<300000;});
     var request=viaApp('__muneaPullMood',{limit:400});
@@ -1645,52 +1536,104 @@ setTimeout(function () {
       }).catch(function(){ /* 離線：沿用本機快取 */ });
   }
 
-  function wobble(orb){ orb.animate([{transform:'scale(1,1)'},{transform:'scale(1.16,.84)',offset:.2},{transform:'scale(.88,1.14)',offset:.42},{transform:'scale(1.07,.94)',offset:.64},{transform:'scale(.97,1.03)',offset:.83},{transform:'scale(1,1)'}],{duration:820,easing:'cubic-bezier(.34,1.56,.64,1)'}); }
-  function flash(orb,color){ var g=document.createElement('span'); g.style.cssText='position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle at 50% 40%,'+color+',transparent 68%);opacity:0;pointer-events:none'; orb.style.position='relative'; orb.style.overflow='hidden'; orb.appendChild(g); g.animate([{opacity:0},{opacity:.8,offset:.35},{opacity:0}],{duration:760,easing:'ease-out'}).onfinish=function(){g.remove();}; }
-  function shake(orb){ orb.animate([{transform:'translateX(0)'},{transform:'translateX(-5px)'},{transform:'translateX(5px)'},{transform:'translateX(-3px)'},{transform:'translateX(0)'}],{duration:380,easing:'ease-in-out'}); }
-  function markFaces(i){ var faces=[].slice.call(document.querySelectorAll('#moodFaces .moodface')); faces.forEach(function(ff,j){ var ring=ff.querySelector('.fring'),lab=ff.querySelector('.flab'); ring.style.boxShadow=(j===i)?'0 0 0 3px #fff,0 0 0 5px '+MOODS[j].c:'none'; lab.style.color=(j===i)?MOODS[j].c:'var(--muted)'; }); }
-  function eatBall(f,i,wasEmpty){ var orb=document.getElementById('moodOrb'); if(!orb) return; var fr=f.querySelector('.fring').getBoundingClientRect(), orbR=orb.getBoundingClientRect(), sz=22; var ball=document.createElement('span'); ball.style.cssText='position:fixed;z-index:9999;width:'+sz+'px;height:'+sz+'px;border-radius:50%;pointer-events:none;background:'+SH+MOODS[i].c+';box-shadow:0 6px 14px -4px '+MOODS[i].c+';left:'+(fr.left+fr.width/2-sz/2)+'px;top:'+(fr.top+fr.height/2-sz/2)+'px;transition:transform .55s cubic-bezier(.5,0,.4,1),opacity .22s ease .38s'; document.body.appendChild(ball); var dx=(orbR.left+orbR.width/2)-(fr.left+fr.width/2), dy=(orbR.top+orbR.height/2)-(fr.top+fr.height/2); requestAnimationFrame(function(){ ball.style.transform='translate('+dx+'px,'+dy+'px) scale(.35)'; ball.style.opacity='0'; }); setTimeout(function(){ ball.remove(); flash(orb,MOODS[i].c); if(wasEmpty){ setTimeout(function(){ flash(orb,MOODS[i].c); },240); } },560); }
-  function spitBall(f,i){ var orb=document.getElementById('moodOrb'); if(!orb) return; var fr=f.querySelector('.fring').getBoundingClientRect(), orbR=orb.getBoundingClientRect(), sz=20; var ball=document.createElement('span'); var dx=(orbR.left+orbR.width/2)-(fr.left+fr.width/2), dy=(orbR.top+orbR.height/2)-(fr.top+fr.height/2); ball.style.cssText='position:fixed;z-index:9999;width:'+sz+'px;height:'+sz+'px;border-radius:50%;pointer-events:none;background:'+SH+MOODS[i].c+';left:'+(fr.left+fr.width/2-sz/2)+'px;top:'+(fr.top+fr.height/2-sz/2)+'px;transition:transform .3s cubic-bezier(.5,0,.5,1)'; document.body.appendChild(ball); requestAnimationFrame(function(){ ball.style.transform='translate('+(dx*0.68)+'px,'+(dy*0.68)+'px) scale(.85)'; }); setTimeout(function(){ shake(orb); ball.style.transition='transform .55s cubic-bezier(.3,1.25,.5,1),opacity .45s ease .28s'; ball.style.transform='translate('+(dx*0.68+(i%2?46:-46))+'px,'+(dy*0.68-64)+'px) scale(.5)'; ball.style.opacity='0'; },300); setTimeout(function(){ ball.remove(); },940); registerSpit(); }
+  // ===== 首頁心情卡的演出（2026-12-19 新設計；原本的「情緒球吃一口／吐一顆」已退場）=====
+  // 點一張臉：那張臉演一小段（每個心情不一樣）、一顆心情色的小球飛到寧寧的頭像，接著 app.js 讓寧寧卡回一句話、心情色從她身上漫開。
+  // 全部平塗（不用漸層、陰影）。系統設了「減少動態效果」就不演、不飛，直接選中。寧寧的頭像本身不動（12/19：她固定在同一個位置）。
+  var FLY=560;
+  function still(){ try{ return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); }catch(e){ return false; } }
+  var SEG={out:'cubic-bezier(.2,.8,.4,1)','in':'cubic-bezier(.6,0,.9,.4)'};
+  function T(el,tr,d){ if(!el||!el.animate) return; el.animate(tr.map(function(x){ return {transform:x[0],offset:x[1],easing:SEG[x[2]]||'cubic-bezier(.4,0,.6,1)'}; }),{duration:d,easing:'linear'}); }
+  // 小零件：從臉的中心冒出來的純色小東西（彩點、愛心、水波、眼淚、汗、青筋），演完自己消失
+  function bit(f,css,html,frames,d,delay){ var r=f.querySelector('.fring'), s=document.createElement('i'); s.setAttribute('aria-hidden','true'); s.style.cssText='position:absolute;left:50%;top:'+(r?r.offsetTop+r.offsetHeight/2:22)+'px;pointer-events:none;z-index:3;display:block;opacity:0;'+css; if(html) s.innerHTML=html; f.appendChild(s); var an=s.animate(frames,{duration:d,delay:delay||0,easing:'cubic-bezier(.2,.7,.3,1)',fill:'forwards'}); an.onfinish=function(){ s.remove(); }; }
+  var C='translate(-50%,-50%) ';
+  var HEART='<svg viewBox="0 0 24 24" width="13" height="13"><path d="M12 20.5C5.5 15.6 3 12.4 3 9a4.6 4.6 0 0 1 9-1.6A4.6 4.6 0 0 1 21 9c0 3.4-2.5 6.6-9 11.5z" fill="#F08C7E"/></svg>';
+  var VEIN='<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="#E5584A" stroke-width="3" stroke-linecap="round"><path d="M9 3c0 4-2 6-6 6"/><path d="M15 3c0 4 2 6 6 6"/><path d="M9 21c0-4-2-6-6-6"/><path d="M15 21c0-4 2-6 6-6"/></svg>';
+  var DROP='width:7px;height:10px;border-radius:50% 50% 50% 50% / 64% 64% 36% 36%;';
+  var ACTS=[
+    function(f,b,g){   // 開心：跳三下、嘴巴張大、彩點噴出來
+      T(b,[['translateY(0) scale(1,1)',0,'out'],['translateY(-9px) scale(.95,1.06)',.13,'in'],['translateY(0) scale(1.12,.88)',.26,'out'],['translateY(-8px) scale(.96,1.05)',.4,'in'],['translateY(0) scale(1.1,.9)',.54,'out'],['translateY(-5px) scale(.98,1.03)',.67,'in'],['translateY(0) scale(1.05,.95)',.8],['translateY(0) scale(1,1)',1]],1700);
+      T(g,[['rotate(0)',0],['rotate(-14deg)',.15],['rotate(14deg)',.4],['rotate(-10deg)',.65],['rotate(0)',1]],1700);
+      T(g.querySelector('.mouth'),[['scale(1)',0],['scale(1.25,1.4)',.2],['scale(1)',.35],['scale(1.25,1.4)',.5],['scale(1)',.7],['scale(1)',1]],1700);
+      for(var k=0;k<10;k++){ var ang=-Math.PI*(.08+.84*k/9), dist=30+(k%3)*9, x=Math.cos(ang)*dist, y=Math.sin(ang)*dist, bar=k%2;
+        bit(f,'width:'+(bar?4:7)+'px;height:'+(bar?10:7)+'px;border-radius:'+(bar?'2px':'50%')+';background:'+MOODS[k%6].c+';','',[{transform:C+'translate(0,0) scale(.3) rotate(0)',opacity:1},{transform:C+'translate('+x+'px,'+y+'px) scale(1) rotate('+(k*70)+'deg)',opacity:1,offset:.55},{transform:C+'translate('+(x*1.15)+'px,'+(y+16)+'px) scale(.8) rotate('+(k*110)+'deg)',opacity:0}],950,120+(k%4)*45); }
+    },
+    function(f,b,g){   // 愉快：左右搖、眨一隻眼、冒兩顆愛心
+      T(b,[['rotate(0)',0],['rotate(-18deg)',.16],['rotate(16deg)',.38],['rotate(-12deg)',.6],['rotate(8deg)',.8],['rotate(0)',1]],1600);
+      var eyes=g.querySelectorAll('.eye'); T(eyes[1],[['scaleY(1)',0],['scaleY(1)',.25],['scaleY(.1)',.34],['scaleY(.1)',.52],['scaleY(1)',.62],['scaleY(1)',1]],1600);
+      T(g.querySelector('.mouth'),[['scale(1)',0],['scale(1.18)',.4],['scale(1)',1]],1600);
+      [[-17,0],[18,260]].forEach(function(h){ bit(f,'',HEART,[{transform:C+'translate('+(h[0]*.5)+'px,-12px) scale(.2)',opacity:0},{transform:C+'translate('+h[0]+'px,-30px) scale(1.15)',opacity:1,offset:.35},{transform:C+'translate('+(h[0]*1.25)+'px,-48px) scale(.9)',opacity:0}],1150,200+h[1]); });
+    },
+    function(f,b,g){   // 平靜：深呼吸兩次、盪出兩圈水波
+      T(b,[['scale(1)',0],['scale(1.16)',.25],['scale(1)',.5],['scale(1.12)',.75],['scale(1)',1]],2200);
+      T(g,[['translateY(0)',0],['translateY(-1.5px)',.25],['translateY(0)',.5],['translateY(-1.5px)',.75],['translateY(0)',1]],2200);
+      var w=b.offsetWidth;
+      [0,520].forEach(function(dl){ bit(f,'width:'+w+'px;height:'+w+'px;border-radius:50%;border:2.5px solid '+MOODS[2].c+';box-sizing:border-box;z-index:0;','',[{transform:C+'scale(1)',opacity:.95},{transform:C+'scale(2)',opacity:0}],1250,dl); });
+    },
+    function(f,b,g){   // 低落：垂頭、嘴角更垮、掉兩滴淚
+      T(b,[['translateY(0) rotate(0)',0],['translateY(7px) rotate(-13deg)',.22],['translateY(7px) rotate(-13deg)',.78],['translateY(0) rotate(0)',1]],2000);
+      T(g,[['translateY(0)',0],['translateY(2.5px)',.22],['translateY(2.5px)',.78],['translateY(0)',1]],2000);
+      T(g.querySelector('.mouth'),[['scale(1)',0],['scale(1.12,1.35)',.25],['scale(1.12,1.35)',.78],['scale(1)',1]],2000);
+      [[-8,380],[5,980]].forEach(function(d){ bit(f,DROP+'background:#7DB0F0;','',[{transform:C+'translate('+d[0]+'px,2px) scale(.3)',opacity:0},{transform:C+'translate('+d[0]+'px,8px) scale(1)',opacity:1,offset:.25},{transform:C+'translate('+(d[0]-2)+'px,34px) scale(1,1.25)',opacity:0}],820,d[1]); });
+    },
+    function(f,b,g){   // 焦慮：發抖、眼珠左右亂飄、冒兩滴汗
+      var sh=[], n=16; for(var k=0;k<=n;k++) sh.push(['translateX('+(k===0||k===n?0:(k%2?-3:3)*(1-k/n*.4))+'px)',k/n]);
+      T(b,sh,1700);
+      T(g.querySelector('.pupils'),[['translateX(0)',0],['translateX(-1.4px)',.14],['translateX(1.4px)',.3],['translateX(-1.4px)',.46],['translateX(1.4px)',.62],['translateX(-1px)',.78],['translateX(0)',1]],1700);
+      T(g.querySelector('.mouth'),[['scaleX(1)',0],['scaleX(.82)',.25],['scaleX(1.05)',.5],['scaleX(.85)',.75],['scaleX(1)',1]],1700);
+      [[17,150],[-18,700]].forEach(function(d){ bit(f,DROP+'background:'+MOODS[2].c+';','',[{transform:C+'translate('+d[0]+'px,-17px) scale(.3)',opacity:0},{transform:C+'translate('+d[0]+'px,-13px) scale(1)',opacity:1,offset:.25},{transform:C+'translate('+d[0]+'px,5px) scale(1,1.2)',opacity:0}],800,d[1]); });
+    },
+    function(f,b,g){   // 生氣：鼓起來猛搖、眉毛壓下來、冒青筋
+      T(b,[['scale(1) translateX(0)',0],['scale(1.24) translateX(0)',.14],['scale(1.24) translateX(-5px)',.24],['scale(1.24) translateX(5px)',.34],['scale(1.24) translateX(-5px)',.44],['scale(1.24) translateX(5px)',.54],['scale(1.24) translateX(-4px)',.64],['scale(1.16) translateX(3px)',.78],['scale(1) translateX(0)',1]],1700);
+      T(g.querySelector('.brows'),[['translateY(0)',0],['translateY(1.6px)',.14],['translateY(1.6px)',.78],['translateY(0)',1]],1700);
+      T(g.querySelector('.mouth'),[['scale(1)',0],['scale(.8,1.3)',.14],['scale(.8,1.3)',.78],['scale(1)',1]],1700);
+      bit(f,'',VEIN,[{transform:C+'translate(20px,-20px) scale(0) rotate(0)',opacity:0},{transform:C+'translate(20px,-20px) scale(1.35) rotate(10deg)',opacity:1,offset:.18},{transform:C+'translate(20px,-20px) scale(.95) rotate(0)',opacity:1,offset:.34},{transform:C+'translate(20px,-20px) scale(1.3) rotate(10deg)',opacity:1,offset:.5},{transform:C+'translate(20px,-20px) scale(1) rotate(0)',opacity:1,offset:.8},{transform:C+'translate(20px,-20px) scale(.4)',opacity:0}],1500,120);
+    }
+  ];
+  function act(f,i){ var b=f.querySelector('.fring'), g=b&&b.querySelector('svg'); if(!g||!b.animate) return; (ACTS[i]||ACTS[1])(f,b,g); }
+  function flyBall(f,i){ var av=document.querySelector('#butlerCard .bc-avatar'), ring=f.querySelector('.fring'); if(!av||!ring||!ring.animate) return; var fr=ring.getBoundingClientRect(), ar=av.getBoundingClientRect(), sz=16; var ball=document.createElement('i'); ball.setAttribute('aria-hidden','true'); ball.style.cssText='position:fixed;z-index:9999;width:'+sz+'px;height:'+sz+'px;border-radius:50%;pointer-events:none;background:'+MOODS[i].c+';left:'+(fr.left+fr.width/2-sz/2)+'px;top:'+(fr.top+fr.height/2-sz/2)+'px'; document.body.appendChild(ball); var dx=(ar.left+ar.width/2)-(fr.left+fr.width/2), dy=(ar.top+ar.height/2)-(fr.top+fr.height/2); var an=ball.animate([{transform:'translate(0,0) scale(1)',opacity:1},{transform:'translate('+(dx*.5)+'px,'+(dy*.5-26)+'px) scale(1.2)',opacity:1,offset:.5},{transform:'translate('+dx+'px,'+dy+'px) scale(.5)',opacity:.9}],{duration:FLY,easing:'cubic-bezier(.4,0,.3,1)',fill:'forwards'}); an.onfinish=function(){ ball.remove(); }; }
+  // 選中的那張臉：加 .on（樣式把它放大一號）＋ aria-pressed；其他五張照舊。
+  function markFaces(i){ [].slice.call(document.querySelectorAll('#moodFaces .moodface')).forEach(function(ff,j){ var on=(j===i); ff.classList.toggle('on',on); ff.setAttribute('aria-pressed',on?'true':'false'); }); }
   function registerSpit(){ var now=Date.now(); spitTimes.push(now); spitTimes=spitTimes.filter(function(t){return now-t<PWIN;}); if(spitTimes.length>=PN && now-lastPopup>PCOOL){ lastPopup=now; spitTimes=[]; showPopup(); } }
-  function showPopup(){ if(document.getElementById('mm-popup')) return; var m=document.createElement('div'); m.id='mm-popup'; m.style.cssText='position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;background:rgba(30,26,22,.42);backdrop-filter:blur(2px);animation:mmFade .2s ease'; m.innerHTML='<div style="width:min(300px,82vw);background:var(--surface,#fff);border-radius:22px;padding:24px 20px 20px;text-align:center;box-shadow:0 22px 54px -12px rgba(0,0,0,.45)"><div style="width:58px;height:58px;border-radius:50%;margin:0 auto 14px;background:'+SH+'#236C66;box-shadow:0 8px 18px -7px rgba(35,108,102,.5)"></div><div style="font-family:var(--sans,\'Noto Sans TC\',sans-serif);font-weight:700;font-size:20px;color:var(--ink,#3A352E);margin-bottom:9px">'+window.muneaUiT('mood.limitTitle','我知道你現在心情很滿')+'</div><div style="font-size:13.5px;line-height:1.75;color:var(--ink2,#5A5349);margin-bottom:18px">'+window.muneaUiT('mood.limitBody','記一顆就好——記太多反而看不出真正的你。想抒發的話，隨時跟我聊聊都可以。')+'</div><button id="mm-popok" style="width:100%;border:none;background:var(--teal,#3AA8A0);color:#fff;font-weight:700;font-size:15px;padding:13px;border-radius:14px;cursor:pointer">'+window.muneaUiT('common.gotIt','好，我知道了')+'</button></div>'; document.body.appendChild(m); m.addEventListener('click',function(e){ if(e.target===m||e.target.id==='mm-popok') m.remove(); }); }
+  function showPopup(){ if(document.getElementById('mm-popup')) return; var m=document.createElement('div'); m.id='mm-popup'; m.className='pts-pop'; m.innerHTML='<div class="pts-card" role="dialog" aria-modal="true"><h3>'+window.muneaUiT('mood.limitTitle','我知道你現在心情很滿')+'</h3><p>'+window.muneaUiT('mood.limitBody','記一顆就好——記太多反而看不出真正的你。想抒發的話，隨時跟我聊聊都可以。')+'</p><button class="modal-btn" type="button" id="mm-popok">'+window.muneaUiT('common.gotIt','好，我知道了')+'</button></div>'; document.body.appendChild(m); m.addEventListener('click',function(e){ if(e.target===m||e.target.id==='mm-popok') m.remove(); }); }
 
-  function quickSquish(orb){ if(!orb) return; orb.animate([{transform:'scale(1)'},{transform:'scale(.9)',offset:.3},{transform:'scale(1.07)',offset:.62},{transform:'scale(1)'}],{duration:280,easing:'cubic-bezier(.34,1.5,.5,1)'}); }
   var burstTimes=[], lastNote=0;
   function registerBurst(){ var now=Date.now(); burstTimes.push(now); burstTimes=burstTimes.filter(function(t){return now-t<15000;}); if(burstTimes.length>=12 && now-lastNote>60000){ lastNote=now; burstTimes=[]; gentleNote(); } }
-  function gentleNote(){ var n=document.createElement('div'); n.style.cssText='position:fixed;left:50%;bottom:118px;transform:translateX(-50%) translateY(8px);z-index:9998;background:rgba(54,66,62,.94);color:#fff;font-size:13px;font-weight:600;padding:10px 16px;border-radius:999px;box-shadow:0 12px 28px -8px rgba(0,0,0,.42);opacity:0;transition:opacity .4s ease,transform .4s ease;pointer-events:none'; n.textContent=window.muneaUiT('mood.gentleNudge','有好多感覺呢，我都在 · 想聊聊嗎'); document.body.appendChild(n); requestAnimationFrame(function(){ n.style.opacity='1'; n.style.transform='translateX(-50%) translateY(0)'; }); setTimeout(function(){ n.style.opacity='0'; n.style.transform='translateX(-50%) translateY(8px)'; setTimeout(function(){ n.remove(); },450); },2800); }
+  function gentleNote(){ var n=document.createElement('div'); n.style.cssText='position:fixed;left:50%;bottom:118px;transform:translateX(-50%) translateY(8px);z-index:9998;background:var(--ink-1,#17171A);color:#fff;font-size:16px;font-weight:500;padding:12px 20px;border-radius:999px;opacity:0;transition:opacity .4s ease,transform .4s ease;pointer-events:none'; n.textContent=window.muneaUiT('mood.gentleNudge','有好多感覺呢，我都在 · 想聊聊嗎'); document.body.appendChild(n); requestAnimationFrame(function(){ n.style.opacity='1'; n.style.transform='translateX(-50%) translateY(0)'; }); setTimeout(function(){ n.style.opacity='0'; n.style.transform='translateX(-50%) translateY(8px)'; setTimeout(function(){ n.remove(); },450); },2800); }
   var _tapTimes=[];
   function bindFaces(){
-    var orb=document.getElementById('moodOrb');
-    if(orb && !orb._mmClick){ orb._mmClick=1; orb.style.cursor='pointer'; orb.addEventListener('click',function(){ wobble(orb); }); }   // 點球本身＝橡膠彈一下
-    var faces=[].slice.call(document.querySelectorAll('#moodFaces .moodface'));
-    faces.forEach(function(f){ f.onclick=function(){
-      var i=+f.getAttribute('data-i'); var o=document.getElementById('moodOrb');
+    [].slice.call(document.querySelectorAll('#moodFaces .moodface')).forEach(function(f){ f.onclick=function(){
+      var i=+f.getAttribute('data-i');
       var now=Date.now(); _tapTimes.push(now); _tapTimes=_tapTimes.filter(function(t){return now-t<1600;});
-      quickSquish(o);                                          // 按下：立刻縮一下
-      var wasEmpty=(state()==='empty'); record(i); eatBall(f,i,wasEmpty);
-      setTimeout(function(){ wobble(o); }, 520);               // 球進肚：橡膠氣球彈一下
-      if(_tapTimes.length>=3){ setTimeout(function(){ spitBall(f,i); }, 720); }   // 連點吃太多：吐一顆出來
-      _noteShown=null; decorate(); registerBurst();
-      if(typeof window.__muneaMoodRecorded==='function') window.__muneaMoodRecorded(MOODS[i]);
+      record(i); _noteShown=null; decorate(); registerBurst();
+      var quiet=still(); if(!quiet){ act(f,i); flyBall(f,i); }
+      if(_tapTimes.length>=3) registerSpit();   // 連點太多次：照舊累計，十分鐘內滿十次才溫和提醒一次
+      // 她的回話（六個心情各自既有的那幾句）交給 app.js 寫進寧寧卡；delay＝小球飛到她那裡要多久
+      if(typeof window.__muneaMoodRecorded==='function') window.__muneaMoodRecorded(MOODS[i],{i:i,note:stickyMoodNote(i),delay:quiet?0:FLY});
     }; });
   }
-  function decorate(){ var orb=document.getElementById('moodOrb'), label=document.getElementById('moodLabel'), note=document.getElementById('moodNote'), chip=document.getElementById('moodChip'); if(!orb||!label) return;
-    /* 這兩行的字是這支程式現算的（你剛點的心情），不是固定字串。
-       原本它們在 index.html 上掛著 data-i18n，翻譯層每次重掃就把算好的字蓋回範例值「平靜」——
-       使用者點任何一張臉，上面永遠顯示平靜，看起來像壞掉（Edward 2026-08-01 在日文版點出）。
-       跟同日蘋果健康那個「畫面在說假話」是同一個病：程式算出來的文字不能同時掛翻譯標籤。
-       第一次進來就把標籤拔掉，之後這兩行只由這裡寫。 */
-    if(label.hasAttribute('data-i18n')) label.removeAttribute('data-i18n');
-    if(note && note.hasAttribute('data-i18n')) note.removeAttribute('data-i18n'); var cur=currentEntry(), i=cur?cur.i:null, st=state(); if(i!=null&&!MOODS[i]) i=null; /* 防呆：怪編號一律當「還沒記錄」、絕不讓卡片死 */ orb.style.background=SH+(i==null?EMPTY:MOODS[i].c); orb.style.boxShadow=(i==null)?'0 8px 18px -8px rgba(0,0,0,.14)':'0 8px 18px -7px rgba(0,0,0,.28)'; orb.style.animation='orbJelly 5s ease-in-out infinite'; if(i==null){ label.textContent=window.muneaUiT('mood.notRecorded','還沒記錄'); label.style.color='#8A9297'; if(note) note.textContent=window.muneaUiT('mood.emptyPrompt','點下面的表情，餵情緒球第一口'); } else { label.textContent=moodLabel(i); label.style.color=MOODS[i].c; if(note) note.textContent=stickyMoodNote(i); } var sub=label.nextElementSibling; if(sub){ if(st==='empty') sub.textContent=''; else if(cur&&cur.src==='obs') sub.textContent=window.muneaUiT('mood.observedFromChat','{companion}從聊天感覺到的',{companion:window.muneaUiCompanionName()}); else sub.textContent=window.muneaUiT('status.today','今天'); } markFaces((cur&&cur.src==='self')?i:null); if(chip) { /* 這顆標籤只顯示「你正在看哪一段時間」（今天／7 天／30 天），由分頁切換那段程式管。
-       原本這裡會把它改寫成「還沒記錄」或「今天」，造成兩個問題（Edward 2026-08-01 抓到）：
-       ① 還沒記錄時，標籤和大字都寫「還沒記錄」——同一句話印兩次
-       ② 切到「7 天」時被蓋回「今天」——看的是七天、標籤卻說今天，等於標錯
-       有沒有記錄由中間那行大字負責講，這裡不重複。 */ } }
-  function weekHTML(){ var days=[],filled=0; for(var off=6;off>=0;off--){ var d=new Date(); d.setDate(d.getDate()-off); var i=dominant(d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()); if(i!=null) filled++; days.push({lab:weekdayLabel(d),i:i}); } var dots=days.map(function(x){ var col=(x.i==null)?'transparent':MOODS[x.i].c; var bd=(x.i==null)?'2px dashed #D2CCBE':'none'; return '<div style="text-align:center;flex:1"><div style="width:28px;height:28px;border-radius:50%;margin:0 auto;background:'+col+';border:'+bd+'"></div><div style="font-size:10px;color:var(--muted);margin-top:6px;font-weight:700">'+x.lab+'</div></div>'; }).join(''); var cap=filled?window.muneaUiT('mood.weekRecorded','這週記了 {days} 天的心情，繼續保持。',{days:filled}):window.muneaUiT('mood.weekEmpty','每天記一點，這裡會慢慢長出你的心情軌跡。'); return '<div style="display:flex;justify-content:space-between;margin-bottom:12px">'+dots+'</div><div style="font-size:12.5px;color:var(--ink2);line-height:1.6">'+cap+'</div>'; }
-  function monthHTML(){ var cells=[],filled=0; for(var off=29;off>=0;off--){ var d=new Date(); d.setDate(d.getDate()-off); var i=dominant(d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()); if(i!=null) filled++; cells.push(i); } var grid=cells.map(function(i){ var col=(i==null)?'transparent':MOODS[i].c; var bd=(i==null)?'1.5px dashed #DAD4C6':'none'; return '<div style="height:22px;border-radius:5px;background:'+col+';border:'+bd+'"></div>'; }).join(''); var cap=filled?window.muneaUiT('mood.monthRecorded','這個月記了 {days} 天，心情地圖正在長出來。',{days:filled}):window.muneaUiT('mood.monthEmpty','每天記一點，一個月後這裡就是你的心情地圖。'); return '<div style="display:grid;grid-template-columns:repeat(10,1fr);gap:5px;margin-bottom:12px">'+grid+'</div><div style="font-size:12.5px;color:var(--ink2);line-height:1.6">'+cap+'</div>'; }
-  function renderMood(mood){ var body=document.getElementById('moodBody'), chip=document.getElementById('moodChip'); if(!body) return; function paint(){ var b=document.getElementById('moodBody'); if(!b) return; if(mood==='today'){ if(window.__todayMoodHTML) b.innerHTML=window.__todayMoodHTML; decorate(); bindFaces(); } else if(mood==='week'){ b.innerHTML=weekHTML(); var c=document.getElementById('moodChip'); if(c) c.textContent=window.muneaUiT('status.past7Days','過去 7 天'); } else { b.innerHTML=monthHTML(); var c2=document.getElementById('moodChip'); if(c2) c2.textContent=window.muneaUiT('status.past30Days','過去 30 天'); } } paint(); pull().then(function(){ paint(); }); }
+  // 首頁六張臉的選中狀態：只有他「今天自己點的」才標；寧寧從聊天感覺到的（src:'obs'）不替他選，昨天點的也不算今天。
+  function decorate(){ var cur=todaySelf(), i=cur?cur.i:null; if(i!=null&&!MOODS[i]) i=null; /* 防呆：怪編號一律當「還沒記錄」、絕不讓卡片死 */ markFaces(i); }
+  // 心情回顧（2026-12-19）：記過的那天＝當天的心情色；7 天畫得下就畫那張臉（跟首頁同一張，直接借那六個圖），沒記的＝灰色圓。
+  function moodDays(n){ var out=[]; for(var off=n-1;off>=0;off--){ var d=new Date(); d.setDate(d.getDate()-off); out.push({d:d,i:dominant(d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate())}); } return out; }
+  function faceOf(i){ var f=document.querySelector('#moodFaces .moodface[data-i="'+i+'"] .fring'); return f?f.innerHTML:''; }
+  function moodName(x){ var day=''; try{ day=new Intl.DateTimeFormat(window.muneaUiLocale(),{month:'numeric',day:'numeric'}).format(x.d); }catch(e){} return day+(x.i==null?'':' '+MOODS[x.i].label()); }
+  function moodCap(text){ return '<p class="st-note">'+text+'</p>'; }
+  function weekHTML(){ var days=moodDays(7), filled=days.filter(function(x){return x.i!=null;}).length;
+    return '<div class="st-mweek">'+days.map(function(x,k){ return '<span class="'+(k===6?'now':'')+'" role="img" aria-label="'+moodName(x)+'"><i'+(x.i==null?'':' style="background:var(--mood-'+x.i+')"')+'>'+(x.i==null?'':faceOf(x.i))+'</i><em>'+weekdayLabel(x.d)+'</em></span>'; }).join('')+'</div>'+moodCap(filled?window.muneaUiT('mood.weekRecorded','這週記了 {days} 天的心情，繼續保持。',{days:filled}):window.muneaUiT('mood.weekEmpty','每天記一點，這裡會慢慢長出你的心情軌跡。')); }
+  // 30 天排成月曆的樣子：一欄一個星期幾，看得出「每逢週一就低落」這種事
+  function monthHTML(){ var days=moodDays(30), filled=days.filter(function(x){return x.i!=null;}).length, lead=days[0].d.getDay(), head='', blank='';
+    for(var w=0;w<7;w++) head+='<em>'+weekdayLabel(new Date(2024,0,7+w))+'</em>';
+    for(var k=0;k<lead;k++) blank+='<span></span>';
+    return '<div class="st-mmonth">'+head+blank+days.map(function(x,k){ return '<i class="'+(k===29?'now':'')+'" role="img" aria-label="'+moodName(x)+'"'+(x.i==null?'':' style="background:var(--mood-'+x.i+')"')+'></i>'; }).join('')+'</div>'+moodCap(filled?window.muneaUiT('mood.monthRecorded','這個月記了 {days} 天，心情地圖正在長出來。',{days:filled}):window.muneaUiT('mood.monthEmpty','每天記一點，一個月後這裡就是你的心情地圖。')); }
+  // 狀態頁只畫回顧：過去 7 天／30 天才有這張卡，「今天」那一期整張收起來——今天的心情在首頁（#homeMoodCard）。
+  // 兩邊各有自己的節點：#moodBody 只由這裡寫週／月的圖；首頁六張臉是畫面檔裡固定的節點，只切換選中狀態（decorate）。
+  // 以前兩種內容共用 #moodBody、切期間時整段互相覆蓋，表情的點擊也得每次重綁。
+  var _mode='today';
+  function paintMood(){ decorate(); var card=document.getElementById('moodCheckinCard'), body=document.getElementById('moodBody'); if(!card||!body) return; var review=(_mode==='week'||_mode==='month'); body.innerHTML=(_mode==='week')?weekHTML():(_mode==='month')?monthHTML():''; card.hidden=!review; }
+  function renderMood(mood){ _mode=mood; paintMood(); pull().then(function(){ paintMood(); }); }
   function currentMood(){ try{ var i=dominant(keyOf(Date.now())); return (i==null)?'':((MOODS[i]&&MOODS[i].k)||''); }catch(e){ return ''; } }
-  return { renderMood:renderMood, pull:pull, MOODS:MOODS, currentMood:currentMood, hasSelfReportToday:hasSelfReportToday };
+  bindFaces(); decorate();
+  return { renderMood:renderMood, pull:pull, MOODS:MOODS, currentMood:currentMood, hasSelfReportToday:hasSelfReportToday, refreshHome:decorate };
 })();
 </script>
 
@@ -1717,19 +1660,30 @@ function mmDoneMap(){
   if(window.MuneaMedication){ var events=window.MuneaMedication.dayEvents(mmMeds(),mmDateKey()),out={}; events.forEach(function(e){ if(e.status==='taken') out[e.slot+'|'+e.medicationName]=true; }); return out; }
   try{ return JSON.parse(localStorage.getItem('munea.medDone.'+mmDateKey()))||{}; }catch(e){ return {}; }
 }
-window.MMMED=function(period){ var card=document.getElementById('medCard'); if(!card) return; if(period&&period!=='today'){ card.style.display='none'; return; } var chip=document.getElementById('medChip'),icon=document.getElementById('medIcon'),sub=document.getElementById('medSub'); card.style.display='block'; if(chip){chip.style.padding='';chip.style.fontSize='';} var meds=mmMeds(); if(!meds.length){ if(sub) sub.textContent=window.muneaUiT('status.medicationUnset','還沒設定用藥，跟{companion}說一聲就好',{companion:window.muneaUiCompanionName()}); if(chip){ chip.textContent=window.muneaUiT('medication.goSet','去設定 ›'); chip.style.background='var(--teal)'; chip.style.color='#fff'; chip.style.padding='6px 13px'; chip.style.fontSize='13px'; } if(icon) icon.style.background='#B7BEC2'; return; } var slots=mmSlots(meds),done=mmDoneMap(),total=slots.length,doneN=0,next=null; for(var j=0;j<slots.length;j++){ if(done[slots[j].key]) doneN++; else if(!next) next=slots[j]; } if(next){ if(chip){ chip.textContent=window.muneaUiT('medication.notTaken','尚未服用'); chip.style.background='var(--coral-soft)'; chip.style.color='var(--coral-d)'; } if(icon) icon.style.background='var(--coral)'; if(sub) sub.textContent=window.muneaUiT('medication.nextDoseSummary','{name} · {slot}（今天 {done}/{total}）',{name:String(next.name).split(/\s+/)[0],slot:next.slot,done:doneN,total:total}); } else { if(chip){ chip.textContent=window.muneaUiT('medication.allDone','都完成了'); chip.style.background='var(--mint)'; chip.style.color='var(--teal-dd)'; } if(icon) icon.style.background='var(--teal)'; if(sub) sub.textContent=window.muneaUiT('medication.completedToday','今天 {total} 次都記到了',{total:total}); } };
+/* 藥名後面常帶劑量（「脈優 5mg」），中文只留第一段；英日文的藥名本身就會有空格（Vitamin D），整個留著 */
+function mmMedShort(name){ var s=String(name||''); return window.muneaUiLocale()==='zh-TW' ? s.split(/\s+/)[0] : s; }
+window.MMMED=function(period){
+  var card=document.getElementById('medCard'); if(!card) return;
+  if(period&&period!=='today') return;   // 7／30 天時整個「今天」那塊是收起來的，不用畫
+  var chip=document.getElementById('medChip'), sub=document.getElementById('medSub');
+  function show(state,chipText,subText){ card.setAttribute('data-state',state); if(chip) chip.textContent=chipText; if(sub) sub.textContent=subText; }
+  var meds=mmMeds();
+  if(!meds.length){ show('unset',window.muneaUiT('medication.goSet','去設定 ›'),window.muneaUiT('status.medicationUnset','還沒設定用藥，跟{companion}說一聲就好',{companion:window.muneaUiCompanionName()})); return; }
+  var slots=mmSlots(meds),done=mmDoneMap(),total=slots.length,doneN=0,next=null;
+  for(var j=0;j<slots.length;j++){ if(done[slots[j].key]) doneN++; else if(!next) next=slots[j]; }
+  if(next) show('next',window.muneaUiT('medication.notTaken','尚未服用'),window.muneaUiT('medication.nextDoseSummary','{name} · {slot}\n今天 {done}/{total}',{name:mmMedShort(next.name),slot:window.__muneaMedSlotLabel?window.__muneaMedSlotLabel(next.slot):next.slot,done:doneN,total:total}));
+  else show('done',window.muneaUiT('medication.allDone','都完成了'),window.muneaUiT('medication.completedToday','今天 {total} 次都記到了',{total:total}));
+};
 window.MMMEDCLICK=function(){ var meds=mmMeds(); if(!meds.length){ var mask=document.getElementById('medMgrModal'); if(mask){ if(typeof renderMedList==='function') renderMedList(); mask.classList.add('show'); } return; } if(window.MuneaMedication){ window.MuneaMedication.toggleNext(meds,'status'); return; } var slots=mmSlots(meds),done=mmDoneMap(),next=null; for(var j=0;j<slots.length;j++){ if(!done[slots[j].key]){ next=slots[j]; break; } } if(next){ done[next.key]=true; } else { var last=slots[slots.length-1]; if(last) delete done[last.key]; } try{ localStorage.setItem('munea.medDone.'+mmDateKey(), JSON.stringify(done)); }catch(e){} window.MMMED('today'); };
 </script>
 
 <!-- MUNEA-HEALTH-EMPTY -->
 <script>
 /* ② 健康數據誠實空值（Edward 7/7）：沒接裝置就不假裝有數字 */
+// 標籤（穩定／偏高／正常…）是對數值下的判斷：有字才亮，warn＝要他留意的那種（點是紅的）。app.js 的 __muneaSetHealth 也走這一支。
+window.MMJUDGE = function(id,txt,warn){ var el=document.getElementById(id); if(!el) return; el.textContent=txt||''; el.classList.toggle('warn',!!warn); el.hidden=!txt; };
 window.MMDEV = function(){
   function T(id,v){ var el=document.getElementById(id); if(el) el.textContent=v; }
-  function hide(id){ var el=document.getElementById(id); if(el) el.style.display='none'; }
-  function show(id){ var el=document.getElementById(id); if(el) el.style.display=''; }
-  // 標籤（穩定／偏高…）是對數值下的判斷：沒有字＝還沒有人依真數值判斷過，就不亮
-  function showIfJudged(id){ var el=document.getElementById(id); if(el) el.style.display = el.textContent.trim() ? '' : 'none'; }
   var H = window.MuneaHealth;
   // 真機：每一項的狀態由「真的讀到什麼」推導（health.js metricStates）。
   // 不可以用 munea.devicesOn 旗標判斷——那是我們自己在授權視窗關掉後就設的，
@@ -1743,49 +1697,40 @@ window.MMDEV = function(){
   }
   var off = st.bp === 'off';                                              // 沒連：五項同時 off
   var anyOk = KEYS.some(function(k){ return st[k] === 'ok'; });
+  var allOk = KEYS.every(function(k){ return st[k] === 'ok'; });
 
-  // 沒有真觀察可寫的時候，這句話由狀態決定——三種情況講三種話，不可以互相沿用。
-  // （只讀到一部分卻還說「讀不到資料」也是假的，一樣不行。）
-  // 「剛剛幫你看過數據」這行小字只有真的讀到健康資料才出現（2026-11-17）：
-  // 以前它寫死在畫面上，沒接裝置時上面說「剛剛幫你看過數據」、下面說「還沒接上健康裝置」，自相矛盾。
-  var reviewed=document.getElementById('obsReviewed');
-  if(reviewed) reviewed.style.display = (anyOk || window.__muneaObsReal) ? 'flex' : 'none';
-  var obs=document.getElementById('obsText');
-  if(obs && !window.__muneaObsReal) obs.textContent = off
-    ? window.muneaUiT('status.healthDeviceEmpty','還沒接上健康裝置。接上 Apple 健康，或先記個心情、跟我聊聊，我就開始幫你看著了。')
+  // 連線卡：三種情況講三種話，不可以互相沿用（只讀到一部分卻說「讀不到資料」也是假的）。五項都讀到了就不用出現。
+  var card=document.getElementById('stConnectCard');
+  if(card) card.hidden = allOk;
+  T('stConnectMsg', off
+    ? window.muneaUiT('status.deviceSyncBody','接上 Apple 健康，血壓、心率、血氧、活動、睡眠全部自動同步。')
     : !anyOk
       ? window.muneaUiT('status.healthConnectedNoData','已經連上 Apple 健康，但我還讀不到資料。到「健康」App → 個人照片 →「App 與服務」→ 沐寧，把要給我看的項目打開就好。')
-      : window.muneaUiT('status.healthPartialData','今天讀到的都整理在這裡了，還沒讀到的我也標了出來。');
+      : allOk ? '' : window.muneaUiT('status.healthPartialData','今天讀到的都整理在這裡了，還沒讀到的我也標了出來。'));
 
-  // 讀不到的項目：數字留「—」，標籤一定藏起來。
-  // bpChip/hrChip 預設寫死「穩定」「正常」、bpSub 寫「正常範圍內」——
-  // 一項都沒讀到還把它們顯示出來，等於對長輩做沒有根據的生理宣稱，絕對不行。
-  var miss = off
-    ? window.muneaUiT('status.connectAppleHealth','接 Apple 健康帶入')
-    : window.muneaUiT('status.healthMetricMissing','還沒讀到這一項');
-  if(st.bp !== 'ok'){ T('bpNum','—'); T('bpUnit',''); T('bpSub',miss); hide('bpChip'); } else { showIfJudged('bpChip'); }
-  if(st.hr !== 'ok'){ T('hrNum','—'); T('hrUnit',''); T('hrSub',miss); hide('hrChip'); } else { showIfJudged('hrChip'); }
-  if(st.spo2 !== 'ok'){ T('spo2Num','—'); T('spo2Unit',''); }
-  if(st.sleep !== 'ok'){ T('sleepNum','—'); T('sleepUnit',''); }
-  if(st.steps !== 'ok'){ T('stepsNum','—'); T('stepsUnit',''); }
+  // 讀不到的項目：數字留「—」，標籤一定收掉（沒讀到還寫「穩定」「正常」＝沒有根據的生理宣稱，絕對不行）。
+  // 已經連上、只是這一項沒讀到 → 在那一格照實說；根本沒連 → 不逐格重複，最下面那張連線卡講一次就好。
+  var miss = off ? '' : window.muneaUiT('status.healthMetricMissing','還沒讀到這一項');
+  KEYS.forEach(function(k){
+    if(st[k] === 'ok') return;
+    T(k+'Num','—'); T(k+'Unit',''); T(k+'Sub',miss); window.MMJUDGE(k+'Chip','');
+    var bars=document.getElementById(k+'Bars'); if(bars) bars.innerHTML='';
+  });
   if(!anyOk){
     var trendMsg = off
       ? window.muneaUiT('status.healthTrendAfterConnect','接上 Apple 健康後，這裡會長出你的趨勢')
       : window.muneaUiT('status.healthTrendAfterData','讀到資料後，這裡會長出你的趨勢');
-    ['sleepTrendChart','actChart'].forEach(function(id){ var el=document.getElementById(id); if(el && el.offsetParent!==null){ el.innerHTML='<div style="padding:16px 2px;font-size:12.5px;color:var(--muted);text-align:center">'+trendMsg+'</div>'; } });
-    hide('sleepTrendChip'); hide('actChip');
+    ['sleepTrend','act'].forEach(function(k){ var c=document.getElementById(k+'Chart'); if(c) c.innerHTML='<p class="st-note">'+trendMsg+'</p>'; T(k+'Chip',''); });
+    ['sleepFoot','actLegend'].forEach(function(id){ var el=document.getElementById(id); if(el) el.hidden=true; });
   }
 };
 </script>
 
 <script>
 (function(){
-  var todayMoodHTML = document.getElementById('moodBody').innerHTML;
-  window.__todayMoodHTML = todayMoodHTML;
   var currentPeriod='today';
 
   // （7/9 正式化：示範心情週/月區塊已拆——真版在 MM.renderMood）
-  var HL='color:#8FD4CC';
   function mmTodayLog(){
     var day=null; try{ var lg=JSON.parse(localStorage.getItem('munea.healthLog')||'{}'); day=lg[mmDateKey()]||null; }catch(e){}
     // 今天讀過 Apple 健康就以那份為準（跟觀察那句話、__muneaSetHealth 畫的是同一份），帳本補沒讀到的項目。
@@ -1801,95 +1746,74 @@ window.MMDEV = function(){
     return out;
   }
   // 7/9 正式化：狀態頁不再有寫死示範數字——今天=真日記帳（沒有就 —）、觀察句由真數據改寫
-  function paintChip(id,txt,warn){
-    var el=document.getElementById(id); if(!el) return;
-    el.textContent=txt||'';
-    el.style.display=txt?'':'none';
-    el.style.background=warn?'var(--coral-soft)':'var(--mint)';
-    el.style.color=warn?'var(--ink)':'var(--teal-dd)';
-  }
   function vitalsOf(){
     var t=mmTodayLog()||{};
     function n(v,f){ return (v||v===0)?String(f?f(v):v):'—'; }
-    function unit(s){ var locale=window.muneaUiLocale(); return ((locale==='en'||locale==='es')?' ':'')+s; }
     // 2026-11-17：以前只要有血壓數字就一律寫「正常範圍內」、沒有數字時畫面預設也寫「正常範圍內」。
     // 沒有數值＝不下任何判斷；有數值＝照數值判斷（門檻跟 app.js 的 __muneaSetHealth 同一組）。
     var sys=+t.bpSys||0, dia=+t.bpDia||0, hrN=+t.hr||0;
-    var bpV={chip:'',warn:false,sub:window.muneaUiT('status.connectAppleHealth','接 Apple 健康帶入')};
+    var bpV={chip:'',warn:false,sub:''};
     if(sys>0 && dia>0){
       var hi=sys>=140||dia>=90, lo=sys<90;
       bpV={ warn:hi||lo,
         chip: hi?window.muneaUiT('health.high','偏高'):lo?window.muneaUiT('health.low','偏低'):window.muneaUiT('health.stable','穩定'),
-        sub: hi?window.muneaUiT('health.bpHighRetryHint','比平常高一點，晚點再量一次'):lo?window.muneaUiT('health.bpLowHint','偏低一些，起身動作放慢'):window.muneaUiT('health.bpNormalHint','正常範圍內') };
+        sub: hi?window.muneaUiT('health.bpHighRetryHint','比平常高一點，晚點再量一次'):lo?window.muneaUiT('health.bpLowHint','偏低一些，起身動作放慢'):'' };   // 穩定就只亮標籤，不再多講一句
     } else if(sys>0){ bpV.sub=''; }   // 只有收縮壓、沒有舒張壓：數字照顯示，不下判斷
     var hrV={chip:'',warn:false};
     if(hrN>0){ var odd=hrN<50||hrN>100; hrV={ warn:odd, chip: odd?window.muneaUiT('health.attention','注意'):window.muneaUiT('health.normal','正常') }; }
+    var ox=+t.spo2||0, oxV={chip:'',warn:false};   // 血氧門檻跟 app.js 那一份一樣（低於 95 才提醒）
+    if(ox>0) oxV={ warn:ox<95, chip: ox<95?window.muneaUiT('health.low','偏低'):window.muneaUiT('health.normal','正常') };
     return {
-      bp:{num:n(t.bpSys), unit:(t.bpDia?'/'+t.bpDia+' mmHg':''), chip:bpV.chip, warn:bpV.warn, sub:bpV.sub},
-      hr:{num:n(t.hr), unit:(t.hr?' bpm':''), chip:hrV.chip, warn:hrV.warn, sub:(t.hr?window.muneaUiT('status.restingHeartRate','靜息心率'):window.muneaUiT('status.connectAppleHealth','接 Apple 健康帶入'))},
-      spo2:{num:n(t.spo2), unit:(t.spo2?' %':'')}, sleep:{num:n(t.sleepHours), unit:(t.sleepHours?unit(window.muneaUiT('health.unit.hoursShort','小時')):'')},
-      steps:{num:n(t.steps,function(v){return (+v).toLocaleString(window.muneaUiLocale());}), unit:(t.steps?unit(window.muneaUiT('health.unit.steps','步')):'')}
+      bp:{num:(sys>0&&dia>0)?sys+'/'+dia:n(t.bpSys), unit:'', chip:bpV.chip, warn:bpV.warn, sub:bpV.sub},
+      hr:{num:n(t.hr), unit:(t.hr?'bpm':''), chip:hrV.chip, warn:hrV.warn, sub:''},
+      spo2:{num:n(t.spo2), unit:(t.spo2?'%':''), chip:oxV.chip, warn:oxV.warn, sub:''},
+      sleep:{num:n(t.sleepHours), unit:(t.sleepHours?window.muneaUiT('health.unit.hoursShort','小時'):''), sub:''},
+      steps:{num:n(t.steps,function(v){return (+v).toLocaleString(window.muneaUiLocale());}), unit:(t.steps?window.muneaUiT('health.unit.steps','步'):''), sub:''}
     };
   }
-  function dataFor(period){
-    if(period==='week') return {
-      title:window.muneaUiT('status.period7Title','過去 7 天的狀態'),
-      moodChip:window.muneaUiT('status.past7Days','過去 7 天'),
-      mood:'week',
-      obsPeriod:window.muneaUiT('status.past7Days','過去 7 天'),
-      obs:window.muneaUiT('status.observationWeek','趨勢從你的真實紀錄長出來。每天記一點，一週後這裡就有你的節奏。')
-    };
-    if(period==='month') return {
-      title:window.muneaUiT('status.period30Title','過去 30 天的狀態'),
-      moodChip:window.muneaUiT('status.past30Days','過去 30 天'),
-      mood:'month',
-      obsPeriod:window.muneaUiT('status.past30Days','過去 30 天'),
-      obs:window.muneaUiT('status.observationMonth','一個月的健康地圖正在累積。持續記錄，我會幫你看出變化。')
-    };
-    return {
-      title:window.muneaUiT('status.title','今天的狀態'),
-      moodChip:window.muneaUiT('status.today','今天'),
-      mood:'today',
-      obsPeriod:window.muneaUiT('status.today','今天'),
-      obs:window.muneaUiT('status.observationToday','今天的數據會即時整理在這裡。接上 Apple 健康或跟我聊聊，我就開始幫你看著。')
-    };
+  function titleFor(period){
+    return period==='week' ? window.muneaUiT('status.period7Title','過去 7 天的狀態')
+      : period==='month' ? window.muneaUiT('status.period30Title','過去 30 天的狀態')
+      : window.muneaUiT('status.title','今天的狀態');
   }
 
   function refreshMedCard(period){ if(window.MMMED) window.MMMED(period); }
-  document.getElementById('medCard').addEventListener('click', function(){ if(window.MMMEDCLICK) window.MMMEDCLICK(); });
+  var medCard=document.getElementById('medCard');
+  medCard.addEventListener('click', function(){ if(window.MMMEDCLICK) window.MMMEDCLICK(); });
+  medCard.addEventListener('keydown', function(e){ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); medCard.click(); } });
 
-  function barsChartHTML(labels, values, goal, colorFn, highlightIdx){
-    var max = Math.max(goal, Math.max.apply(null, values)) * 1.15;
-    var goalPct = Math.min(96, Math.round((goal/max)*100));
-    var bars = values.map(function(v,i){
-      var h = Math.max(6, Math.round((v/max)*100));
-      var isHi = i===highlightIdx;
-      return '<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:6px;position:relative;z-index:1">'+
-        '<div style="width:100%;max-width:24px;height:'+h+'%;border-radius:7px 7px 3px 3px;background:'+colorFn(v)+'"></div>'+
-        '<div style="font-size:9.5px;color:'+(isHi?'var(--coral-d)':'var(--muted)')+';font-weight:'+(isHi?'900':'700')+'">'+labels[i]+'</div>'+
-      '</div>';
-    }).join('');
-    return '<div style="position:relative;display:flex;align-items:flex-end;gap:8px;height:78px">'+
-      '<div style="position:absolute;left:0;right:0;bottom:'+goalPct+'%;border-top:1.5px dashed rgba(90,105,99,.4)"></div>'+
-      bars+
-    '</div>';
+  // ===== 柱圖（今天的小方塊、7 天、30 天共用同一種）：圓頭柱子、最後一根＝今天＝黑色；沒紀錄的那天留一小截淡的，不畫成 0。 =====
+  function barsHTML(vals, goal){
+    var max=Math.max.apply(null, vals.concat([goal||0, 1]));
+    return '<div class="st-bars'+(vals.length>7?' thin':'')+'" style="--n:'+vals.length+'">'+(goal?'<u style="bottom:'+(goal/max*100).toFixed(1)+'%"></u>':'')+
+      vals.map(function(v,i){ var has=typeof v==='number'&&v>0; return '<i class="'+(has?'':'na')+(i===vals.length-1?' now':'')+'" style="--i:'+i+(has?';height:'+Math.max(10,Math.round(v/max*100))+'%':'')+'"></i>'; }).join('')+'</div>';
   }
-  var medDose = {full:{bg:'var(--teal)', icon:'✓'}, partial:{bg:'var(--gold)', icon:'◐'}, miss:{bg:'var(--coral)', icon:'✕'}};
-  function medWeekHTML(labels, taken){
-    var cells = taken.map(function(t,i){
-      var d = medDose[t] || medDose.miss;
-      return '<div style="text-align:center;flex:1">'+
-        '<div style="width:30px;height:30px;border-radius:10px;display:grid;place-items:center;margin:0 auto;font-size:14px;font-weight:900;background:'+d.bg+';color:#fff">'+d.icon+'</div>'+
-        '<div style="font-size:9.5px;color:var(--muted);margin-top:6px;font-weight:700">'+labels[i]+'</div>'+
-      '</div>';
-    }).join('');
-    return '<div style="display:flex;justify-content:space-between">'+cells+'</div>';
+  // 大數字那一行：整句照各語言原本的語序，只有數字放大。句子裡用 \u0001 數字 \u0002 標出要放大的那一段。
+  function big(v){ return '\u0001'+v+'\u0002'; }
+  function setBig(el, text){
+    if(!el) return; el.textContent='';
+    String(text).split(/(\u0001[^\u0002]*\u0002)/).forEach(function(part){ var t=part.replace(/[\u0001\u0002]/g,'').trim(); if(!t) return; var n=document.createElement(part.charAt(0)==='\u0001'?'b':'span'); if(t.charAt(0)==='/') n.className='tight'; n.textContent=t; el.appendChild(n); });
   }
-  function medMonthHTML(colors){
-    var cells = colors.map(function(c){ var d = medDose[c] || medDose.miss; return '<div style="height:20px;border-radius:5px;background:'+d.bg+'"></div>'; }).join('');
-    return '<div style="display:grid;grid-template-columns:repeat(10,1fr);gap:5px">'+cells+'</div>';
+  function dayName(d){ try{ return new Intl.DateTimeFormat(window.muneaUiLocale(),{month:'numeric',day:'numeric',weekday:'short'}).format(d); }catch(e){ return (d.getMonth()+1)+'/'+d.getDate(); } }
+  // 7／30 天的柱子點得下去：點哪一天，上面的大數字就換成那一天的；再點一次回到平均。手指按著左右滑也可以。
+  function drawTrend(chartId, chipId, days, vals, goal, average, dayText){
+    var chart=document.getElementById(chartId), chip=document.getElementById(chipId), n=vals.length;
+    chart.innerHTML=barsHTML(vals, goal)+(n===7
+      ? '<div class="st-days">'+days.map(function(x,i){ return '<span'+(i===6?' class="now"':'')+'>'+shortWeekday(x.d)+'</span>'; }).join('')+'</div>'
+      : '<div class="st-cap"><span>'+window.muneaUiT('status.thirtyDaysAgo','30 天前')+'</span><span>'+window.muneaUiT('status.today','今天')+'</span></div>');
+    var box=chart.querySelector('.st-bars'), bars=box.querySelectorAll('i'), picked=-1;
+    function pick(i){ picked=i; box.classList.toggle('picking',i>=0); [].forEach.call(bars,function(b,k){ b.classList.toggle('on',k===i); }); setBig(chip, i<0?average:dayName(days[i].d)+' '+(vals[i]>0?dayText(i):window.muneaUiT('status.noRecord','沒有紀錄'))); }
+    function at(e){ var r=box.getBoundingClientRect(); return Math.max(0,Math.min(n-1,Math.floor((e.clientX-r.left)/r.width*n))); }
+    var down=-1, moved=false;
+    box.onpointerdown=function(e){ down=at(e); moved=false; };
+    box.onpointermove=function(e){ if(down<0) return; var i=at(e); if(i!==down) moved=true; if(moved&&i!==picked) pick(i); };
+    box.onpointerup=function(e){ if(down<0) return; if(!moved){ var i=at(e); pick(i===picked?-1:i); } down=-1; };
+    box.onpointercancel=box.onpointerleave=function(){ down=-1; };
+    pick(-1);
   }
-  function sumAvg(arr,d){ var s=0; for(var i=0;i<arr.length;i++) s+=arr[i]; return (s/arr.length).toFixed(d); }
+  // 家人頁看家人的走勢用同一套柱圖（app.js renderFamTrends）
+  window.MMTREND={ days:function(n){ return mmWindow(n); }, draw:drawTrend, big:big };
+
 
   /* ===== 真數據帳本（munea.healthLog · App 每天自動寫）→ 7/30 分頁優先吃真的 ===== */
   function mmHL(){ try{ return JSON.parse(localStorage.getItem('munea.healthLog')||'{}'); }catch(e){ return {}; } }
@@ -1904,153 +1828,106 @@ window.MMDEV = function(){
     try{ var m=JSON.parse(localStorage.getItem('munea.medDone.'+iso)); if(!m) return null; var c=0,k; for(k in m){ if(m[k]) c++; } return {taken:c,expected:mmSlots(mmMeds()).length,status:c>0?'partial':'miss'}; }catch(e){ return null; }
   }
   function mmIsGuest(){ try{ var a=window.MuneaAuth; var s=a&&a.state?a.state():null; return !s||s.status!=='signed-in'; }catch(e){ return true; } }
-  function mmAccNote(el, n){ if(!el) return;
-    // 7/9 Edward：只有登入會員才記每天的數據→之後才有趨勢；訪客講清楚要登入
-    if(mmIsGuest()){ el.innerHTML='<div style="padding:16px 2px;font-size:13.5px;color:var(--muted);text-align:center;line-height:1.7">'+window.muneaUiT('status.signInTrendPrompt','登入後，我會開始幫你記錄每天的數據。之後這裡就會長出過去 7 天與 30 天的趨勢。')+'</div>'; return; }
-    el.innerHTML='<div style="padding:16px 2px;font-size:13.5px;color:var(--muted);text-align:center;line-height:1.7">'+window.muneaUiT('status.accumulatingTrend','數據累積中（第 {days} 天）。每天的數據會自動記下來，這裡會長出趨勢。',{days:Math.max(n,1)})+'</div>'; }
+  // 還沒累積到兩天：只講一句，不畫空柱子。只有登入會員才記每天的數據（7/9 Edward），所以訪客要講清楚要先登入。
+  function accNote(chartId, chipId, n){
+    document.getElementById(chipId).textContent='';
+    document.getElementById(chartId).innerHTML='<p class="st-note">'+(mmIsGuest()
+      ? window.muneaUiT('status.signInTrendPrompt','登入後，我會開始幫你記錄每天的數據。之後這裡就會長出過去 7 天與 30 天的趨勢。')
+      : window.muneaUiT('status.accumulatingTrend','數據累積中（第 {days} 天）。每天的數據會自動記下來，這裡會長出趨勢。',{days:Math.max(n,1)}))+'</p>';
+  }
   function shortWeekday(date){ try{ return new Intl.DateTimeFormat(window.muneaUiLocale(),{weekday:'narrow'}).format(date); }catch(e){ return [window.muneaUiT('mood.weekdayShortSun','日'),window.muneaUiT('mood.weekdayShortMon','一'),window.muneaUiT('mood.weekdayShortTue','二'),window.muneaUiT('mood.weekdayShortWed','三'),window.muneaUiT('mood.weekdayShortThu','四'),window.muneaUiT('mood.weekdayShortFri','五'),window.muneaUiT('mood.weekdayShortSat','六')][date.getDay()]; } }
+  function pickVals(agg,k){ return agg.days.map(function(x){ return x.v&&typeof x.v[k]==='number'&&x.v[k]>0 ? x.v[k] : null; }); }
+  function countOf(vals){ return vals.filter(function(v){return v!=null;}).length; }
   function mmRealTrends(period){
-    var n = (period==='week')?7:30;
-    var agg = mmAgg(n);
-    var actC=document.getElementById('actChart'), slpC=document.getElementById('sleepTrendChart'), medC=document.getElementById('medTrendChart');
-    var stepDays=agg.days.filter(function(x){return x.v&&typeof x.v.steps==='number';});
-    var sleepDays=agg.days.filter(function(x){return x.v&&typeof x.v.sleepHours==='number';});
-    var stepGoal=7000, sleepGoal=7.5;
-    // 活動量
-    if(stepDays.length>=2){
-      if(n===7){
-        var labels=agg.days.map(function(x){return shortWeekday(x.d);});
-        var vals=agg.days.map(function(x){return (x.v&&x.v.steps)||0;});
-        actC.innerHTML = barsChartHTML(labels, vals, stepGoal, function(v){return v>=stepGoal?'var(--teal)':'var(--gold)';}, agg.days.length-1);
-      } else {
-        var wl=[1,2,3,4].map(function(week){ return window.muneaUiT('status.weekNumber','第 {week} 週',{week:week}); }), wv=[0,0,0,0], wc=[0,0,0,0];
-        agg.days.forEach(function(x,idx){ var b=Math.min(3,Math.floor(idx/8)); if(x.v&&typeof x.v.steps==='number'){ wv[b]+=x.v.steps; wc[b]++; } });
-        var wavg=wv.map(function(s,j){return wc[j]?Math.round(s/wc[j]):0;});
-        actC.innerHTML = barsChartHTML(wl, wavg, stepGoal, function(v){return v>=stepGoal?'var(--teal)':'var(--gold)';}, 3);
-      }
-      document.getElementById('actChip').textContent=window.muneaUiT('status.dailyAverageSteps','日均 {steps} 步',{steps:(agg.steps||0).toLocaleString(window.muneaUiLocale())});
-      document.getElementById('actNote').textContent=window.muneaUiT('status.activityDaysRecorded','記到 {days} 天的活動量',{days:stepDays.length});
-    } else { mmAccNote(actC, agg.n); document.getElementById('actChip').textContent=window.muneaUiT('status.accumulating','累積中'); document.getElementById('actNote').textContent=window.muneaUiT('status.autoRecordMoreAccurate','每天會自動記，越看越準'); }
-    // 睡眠
-    if(sleepDays.length>=2){
-      if(n===7){
-        var sl=agg.days.map(function(x){return shortWeekday(x.d);});
-        var sv=agg.days.map(function(x){return (x.v&&x.v.sleepHours)||0;});
-        slpC.innerHTML = barsChartHTML(sl, sv, sleepGoal, function(v){return v>=7.5?'var(--teal)':(v>=6.5?'var(--gold)':'var(--coral)');}, agg.days.length-1);
-      } else {
-        var wl2=[1,2,3,4].map(function(week){ return window.muneaUiT('status.weekNumber','第 {week} 週',{week:week}); }), sv2=[0,0,0,0], sc2=[0,0,0,0];
-        agg.days.forEach(function(x,idx){ var b=Math.min(3,Math.floor(idx/8)); if(x.v&&typeof x.v.sleepHours==='number'){ sv2[b]+=x.v.sleepHours; sc2[b]++; } });
-        var savg=sv2.map(function(s,j){return sc2[j]?+(s/sc2[j]).toFixed(1):0;});
-        slpC.innerHTML = barsChartHTML(wl2, savg, sleepGoal, function(v){return v>=7.5?'var(--teal)':(v>=6.5?'var(--gold)':'var(--coral)');}, 3);
-      }
-      document.getElementById('sleepTrendChip').textContent=window.muneaUiT('status.dailyAverageHours','日均 {hours} 小時',{hours:agg.sleep||0});
-    } else { mmAccNote(slpC, agg.n); document.getElementById('sleepTrendChip').textContent=window.muneaUiT('status.accumulating','累積中'); }
-    // 用藥（吃真吃藥紀錄 munea.medDone.日期）
-    var meds = (typeof mmMeds==='function') ? mmMeds() : [];
-    var medCard = document.getElementById('medTrendCard');
-    if(!meds.length){ if(medCard) medCard.style.display='none'; }
-    else {
-      var total = (typeof mmSlots==='function') ? mmSlots(meds).length : 0;
-      var recDays = agg.days.filter(function(x){ return mmMedDaySummary(x.iso)!==null; });
-      if(recDays.length>=2 && total>0){
-        var st=agg.days.map(function(x){ var s=mmMedDaySummary(x.iso); if(!s) return 'miss'; if(s.status==='pending') return x.iso===mmDateKey()?'partial':'miss'; return s.status; });
-        if(n===7){ document.getElementById('medTrendChart').innerHTML = medWeekHTML(agg.days.map(function(x){return shortWeekday(x.d);}), st); }
-        else { document.getElementById('medTrendChart').innerHTML = medMonthHTML(st); }
-        var fullN=st.filter(function(t){return t==='full';}).length;
-        document.getElementById('medTrendChip').textContent = window.muneaUiT('status.fullMedicationDays','{done}/{days} 天完整服藥',{days:n,done:fullN});
-      } else { mmAccNote(document.getElementById('medTrendChart'), recDays.length); document.getElementById('medTrendChip').textContent=window.muneaUiT('status.accumulating','累積中'); }
+    var n=(period==='week')?7:30, agg=mmAgg(n), loc=window.muneaUiLocale();
+    var steps=pickVals(agg,'steps'), sleep=pickVals(agg,'sleepHours');
+    document.getElementById('actLegend').hidden=document.getElementById('sleepFoot').hidden=false;
+    if(countOf(steps)>=2){
+      drawTrend('actChart','actChip',agg.days,steps,7000,window.muneaUiT('status.dailyAverageSteps','日均 {steps} 步',{steps:big((agg.steps||0).toLocaleString(loc))}),function(i){ return window.muneaUiT('status.stepsValue','{steps} 步',{steps:big(Math.round(steps[i]).toLocaleString(loc))}); });
+      document.getElementById('actNote').textContent=window.muneaUiT('status.activityDaysRecorded','記到 {days} 天的活動量',{days:countOf(steps)});
+    } else { accNote('actChart','actChip',agg.n); document.getElementById('actLegend').hidden=true; }
+    if(countOf(sleep)>=2){
+      drawTrend('sleepTrendChart','sleepTrendChip',agg.days,sleep,7.5,window.muneaUiT('status.dailyAverageHours','日均 {hours} 小時',{hours:big(agg.sleep||0)}),function(i){ return window.muneaUiT('status.hoursValue','{hours} 小時',{hours:big(sleep[i])}); });
+    } else { accNote('sleepTrendChart','sleepTrendChip',agg.n); document.getElementById('sleepFoot').hidden=true; }
+    // 用藥（吃真吃藥紀錄 munea.medDone.日期）：柱子高度＝那天吃了幾成
+    var meds=mmMeds(), medTrend=document.getElementById('medTrendCard');
+    medTrend.hidden=!meds.length;
+    if(meds.length){
+      var sums=agg.days.map(function(x){ return mmMedDaySummary(x.iso); }), rec=sums.filter(function(s){return s!==null;}).length;
+      if(rec>=2 && mmSlots(meds).length>0){
+        var ratio=sums.map(function(s){ return s&&s.expected>0&&s.taken>0 ? Math.min(100,s.taken/s.expected*100) : null; });
+        var fullN=sums.filter(function(s){return s&&s.status==='full';}).length;
+        drawTrend('medTrendChart','medTrendChip',agg.days,ratio,0,window.muneaUiT('status.fullMedicationDays','{done}/{days} 天完整服藥',{days:n,done:big(fullN)}),function(i){ return window.muneaUiT('status.dosesValue','{done}/{total} 次',{done:big(sums[i].taken),total:sums[i].expected}); });
+      } else accNote('medTrendChart','medTrendChip',rec);
     }
-    return agg;
+    // 心率、血壓的期間平均：至少兩天有紀錄才算平均
+    var hrOk=countOf(pickVals(agg,'hr'))>=2&&agg.hr, bpOk=countOf(pickVals(agg,'bpSys'))>=2&&agg.bpS&&agg.bpD;
+    document.getElementById('avgHrTile').hidden=!hrOk; document.getElementById('avgBpTile').hidden=!bpOk;
+    document.getElementById('avgRow').hidden=!(hrOk||bpOk);
+    document.getElementById('avgHr').textContent=hrOk?agg.hr:''; document.getElementById('avgBp').textContent=bpOk?agg.bpS+'/'+agg.bpD:'';
+  }
+
+  // 今天那一頁的小柱圖＝近 7 天。7 天紀錄是付費功能：免費方案不畫（跟上面切到 7 天會跳升級說明同一條規則）。
+  function todayBars(){
+    var can=!(window.MMPLAN && window.MMPLAN.isFree()), agg=can?mmAgg(7):null;
+    [['steps','steps'],['sleep','sleepHours'],['hr','hr']].forEach(function(p){
+      var box=document.getElementById(p[0]+'Bars'); if(!box) return;
+      var vals=agg?pickVals(agg,p[1]):[];
+      box.innerHTML=countOf(vals)>=2 ? barsHTML(vals,0)+'<div class="st-cap"><span>'+window.muneaUiT('status.recent7Days','近 7 天')+'</span><span>'+window.muneaUiT('status.today','今天')+'</span></div>' : '';
+    });
   }
 
   function refreshTrendCards(period){
-    var show = period !== 'today';
-    document.getElementById('medTrendCard').style.display = show ? 'block':'none';
-    document.getElementById('sleepTrendCard').style.display = show ? 'block':'none';
-    document.getElementById('actCard').style.display = show ? 'block':'none';
-    if(!show) return;
-    // 用藥紀錄是 Munea 自己的帳本，不依賴 Apple Health；健康裝置只影響睡眠與活動量。
-    mmRealTrends(period);
+    var show=period!=='today';
+    document.getElementById('sleepTrendCard').hidden=document.getElementById('actCard').hidden=!show;
+    if(show) mmRealTrends(period);   // 用藥紀錄是 Munea 自己的帳本，不依賴 Apple Health；健康裝置只影響睡眠與活動量
+    else { document.getElementById('medTrendCard').hidden=true; document.getElementById('avgRow').hidden=true; }
   }
 
   function render(period){
     if(period!=='today'&&period!=='week'&&period!=='month') return;
     currentPeriod=period;
-    var d=dataFor(period);
-    refreshMedCard(period);
-    refreshTrendCards(period);
-    // 這行字會跟著你在看哪一段時間變（今天／過去 7 天／過去 30 天），是程式現算的。
-    // 但它掛著 data-i18n="status.title"（釘死在「今天的狀態」），翻譯層每次重掃就蓋回去——
-    // 於是切到 7 天，標籤變了、標題還寫「今天的狀態」，等於標錯（Edward 2026-08-01 抓到）。
-    // 這是同一個病今天的第五次：程式算出來的字不能同時掛翻譯標籤。
+    // 標題跟著你在看哪一段時間變，是程式現算的——不可以掛一般的翻譯標籤，翻譯層每次重掃會蓋回「今天的狀態」（Edward 2026-08-01 抓到）。
     var pt=document.getElementById('pageTitle');
     if(pt.hasAttribute('data-i18n')) pt.removeAttribute('data-i18n');
-    pt.textContent=d.title;
-    document.getElementById('moodChip').textContent=d.moodChip;
-    var body=document.getElementById('moodBody');
-    window.MM.renderMood(d.mood);
-    var showVitals = period==='today';
-    document.getElementById('vitalsRow').style.display = showVitals?'flex':'none';
-    document.getElementById('miniStatsCard').style.display = showVitals?'flex':'none';
-    if(showVitals){
-      d=Object.assign({},d,vitalsOf());
-      document.getElementById('bpNum').textContent=d.bp.num;
-      document.getElementById('bpUnit').textContent=d.bp.unit;
-      paintChip('bpChip',d.bp.chip,d.bp.warn);
-      document.getElementById('bpSub').textContent=d.bp.sub;
-      document.getElementById('hrNum').textContent=d.hr.num;
-      document.getElementById('hrUnit').textContent=d.hr.unit;
-      paintChip('hrChip',d.hr.chip,d.hr.warn);
-      document.getElementById('hrSub').textContent=d.hr.sub;
-      document.getElementById('spo2Num').textContent=d.spo2.num;
-      document.getElementById('spo2Unit').textContent=d.spo2.unit;
-      document.getElementById('sleepNum').textContent=d.sleep.num;
-      document.getElementById('sleepUnit').textContent=d.sleep.unit;
-      document.getElementById('stepsNum').textContent=d.steps.num;
-      document.getElementById('stepsUnit').textContent=d.steps.unit;
-      // 沒連／連了讀不到，各有各的說法：這個函式結尾的 MMDEV(period) 會再講一次，蓋過上面那句「接 Apple 健康帶入」
+    pt.textContent=titleFor(period);
+    window.MM.renderMood(period);
+    document.getElementById('vitalsRow').hidden=period!=='today';
+    refreshMedCard(period);
+    refreshTrendCards(period);
+    if(period==='today'){
+      var v=vitalsOf();
+      ['bp','hr','spo2','sleep','steps'].forEach(function(k){
+        document.getElementById(k+'Num').textContent=v[k].num;
+        document.getElementById(k+'Unit').textContent=v[k].unit;
+        document.getElementById(k+'Sub').textContent=v[k].sub;
+        window.MMJUDGE(k+'Chip',v[k].chip,v[k].warn);
+      });
+      document.getElementById('bpNum').classList.toggle('long',v.bp.num.length>6);
+      todayBars();
     }
-    // 重開 App、這次 Apple 健康還沒讀完：觀察那句話先照今天上次讀到的那份寫（app.js），不先寫「讀到的都整理在這裡」再跳成真的那句
-    if(period==='today' && !window.__muneaObsReal && window.__muneaRestoreHealthObs) window.__muneaRestoreHealthObs();
-    if(period==='today' && window.__muneaObsReal){ document.getElementById('obsText').innerHTML=window.__muneaObsReal; }
-    else { document.getElementById('obsText').textContent=d.obs; }
-    document.getElementById('obsPeriod').textContent=d.obsPeriod;
-    // 7/30 分頁的「寧寧的觀察」：接上裝置後一律講真數據（累積不足就老實說第幾天）
-    if(period!=='today' && localStorage.getItem('munea.devicesOn')){
-      var agg2 = mmAgg(period==='week'?7:30);
-      var oel = document.getElementById('obsText');
-      if(agg2.n>=2){
-        var ps=[];
-        if(agg2.bpS&&agg2.bpD) ps.push(window.muneaUiT('status.summaryBloodPressure','血壓平均 {value}',{value:agg2.bpS+'/'+agg2.bpD+' mmHg'}));
-        if(agg2.hr) ps.push(window.muneaUiT('status.summaryHeartRate','心率 {value}',{value:agg2.hr+' bpm'}));
-        if(agg2.sleep) ps.push(window.muneaUiT('status.summarySleep','睡眠平均 {value}',{value:window.muneaUiT('status.hoursValue','{hours} 小時',{hours:agg2.sleep})}));
-        if(agg2.steps!=null) ps.push(window.muneaUiT('status.summarySteps','日均 {value}',{value:window.muneaUiT('status.stepsValue','{steps} 步',{steps:agg2.steps.toLocaleString(window.muneaUiLocale())})}));
-        var separator=window.muneaUiT('common.listSeparator','、')+((window.muneaUiLocale()==='en'||window.muneaUiLocale()==='es')?' ':'');
-        oel.textContent = window.muneaUiT('status.observationRecordedDays','這段時間記到 {days} 天的數據：{details}。每天都會自動記下來，看得越久越準。',{days:agg2.n,details:ps.join(separator)});
-      } else {
-        oel.textContent = window.muneaUiT('status.observationFirstDay','數據帳本開張了。今天的數據會自動記成歷史，明天起這裡就開始長出變化（目前累積第 {days} 天）。',{days:Math.max(agg2.n,1)});
-      }
-      document.getElementById('obsPeriod').textContent = d.obsPeriod;
-    }
-    if(window.MMDEV) window.MMDEV(period);
+    if(window.MMDEV) window.MMDEV(period);   // 最後再過一次誠實層：沒讀到的收回「—」
   }
 
   var segs=[].slice.call(document.querySelectorAll('.st-seg [data-period]'));
-  var segThumb=document.getElementById('segThumb');
-  segs.forEach(function(sp,i){ sp.style.cursor='pointer'; sp.addEventListener('click',function(){
+  var segThumb=document.getElementById('segThumb'), statusEl=document.getElementById('status');
+  // 換期間、進這一頁：內容淡入、柱子由下往上長出來（系統開「減少動態效果」時，樣式表那邊會關掉）
+  var riseTimer=0;
+  function rise(){ statusEl.classList.remove('rise'); void statusEl.offsetWidth; statusEl.classList.add('rise'); clearTimeout(riseTimer); riseTimer=setTimeout(function(){ statusEl.classList.remove('rise'); },1500); }
+  window.__muneaStatusEnter=rise;
+  segs.forEach(function(sp,i){ sp.addEventListener('click',function(){
     var nextPeriod=sp.getAttribute('data-period');
     if(nextPeriod!=='today' && window.MMPLAN && window.MMPLAN.isFree()){ window.MMPLAN.upsell('status-history'); return; }
-    segs.forEach(function(s){s.style.color='rgba(244,240,232,.55)';});
-    sp.style.color='#fff';
+    if(nextPeriod===currentPeriod) return;
+    segs.forEach(function(s){ s.setAttribute('aria-pressed',s===sp?'true':'false'); });
     segThumb.style.transform='translateX('+(i*100)+'%)';
     render(nextPeriod);
+    rise();
   });});
+  // 步數卡右上角的箭頭＝去看 7 天（跟按上面的「7 天」同一條路，免費方案一樣會先說明）
+  document.getElementById('stGoWeek').addEventListener('click',function(){ segs[1].click(); statusEl.scrollTop=0; });
 
-  window.MM.renderMood('today');
-  refreshMedCard('today');
-  refreshTrendCards('today');
-  document.getElementById('obsPeriod').textContent=dataFor('today').obsPeriod;
-  if(window.MMDEV) window.MMDEV();
+  render('today');
   window.__muneaRefreshMedicationUi=function(){ render(currentPeriod); };
   window.addEventListener('munea:medication-change',function(){ window.__muneaRefreshMedicationUi(); });
   window.addEventListener('munea:locale-ready',function(){ render(currentPeriod); });

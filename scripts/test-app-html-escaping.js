@@ -24,11 +24,25 @@ assert.strictEqual(sandbox.esc(`<img src=x onerror="a('b')">&`), '&lt;img src=x 
 assert.strictEqual(sandbox.esc(null), '');
 assert.strictEqual(sandbox.esc(12), '12');
 
+// ---- 1b) 顯示守門不能把正常的長句當雜訊 ----
+// 英文只有 26 個字母，句子一長「不重複的字」比例一定低；以前英文超過約 60 個字母的家人帶話整則不顯示（2026-12-19）。
+const cleanSource = (app.match(/function muneaIsCleanDisplayText\(raw, maxLength = 160\) \{[\s\S]*?\n\}/) || [])[0];
+assert.ok(cleanSource, '找不到 muneaIsCleanDisplayText()');
+const cleanBox = { muneaLocale: () => 'en' };
+vm.runInNewContext(`${cleanSource}; this.clean = muneaIsCleanDisplayText;`, cleanBox);
+[
+  'It gets cold tonight, take a coat. The pills are in the second drawer in the living room. I will be there Saturday at ten.',
+  '夜は冷えるから上着を持ってね。薬はリビングの二段目の引き出しです。土曜の朝十時に着きます。想吃什麼先說。',
+  '晚上降溫，出門記得帶外套。藥放在客廳第二個抽屜，睡前那顆不要忘記了，我週六早上十點到。',
+].forEach((text) => assert.strictEqual(cleanBox.clean(text), true, `正常的家人帶話被當成雜訊：${text.slice(0, 20)}`));
+['哈哈哈哈哈哈哈哈', 'lalalalalalalalalalalalalalalalalalalalalalala', '<b>x</b>', 'javascript:alert(1)'].forEach((text) => assert.strictEqual(cleanBox.clean(text), false, `雜訊或標籤不該放行：${text}`));
+assert.strictEqual(cleanBox.clean('a long but ordinary family message. '.repeat(6), 240), true, '家人帶話上限要跟伺服器一樣 240 字');
+
 // ---- 2) 字幕實際跑一次 ----
 const capSource = (app.match(/function setCaption\(text, hint\) \{[\s\S]*?\n\}/) || [])[0];
 assert.ok(capSource, '找不到 setCaption()');
-const box = { innerHTML: '' };
-const capBox = { captionsOn: true, document: { querySelector: () => box, getElementById: () => null, createElement: () => box } };
+const box = { innerHTML: '', classList: { toggle() {} } };
+const capBox = { captionsOn: true, renderChatSay() {}, document: { querySelector: () => box, getElementById: () => null, createElement: () => box } };
 vm.runInNewContext(`${escSource}; ${capSource}; setCaption('<img src=x onerror=alert(1)>', '<b>粗體</b>');`, capBox);
 assert.ok(!/<img/i.test(box.innerHTML) && !/<b>/.test(box.innerHTML), '字幕：逐字稿或提示裡的標籤變成了真的元素');
 assert.ok(box.innerHTML.includes('&lt;img') && box.innerHTML.includes('<small>&lt;b&gt;粗體&lt;/b&gt;</small>'), '字幕：文字要原樣顯示（跳脫後）');
@@ -36,17 +50,20 @@ assert.ok(box.innerHTML.includes('&lt;img') && box.innerHTML.includes('<small>&l
 // ---- 3) 22 處：沒跳脫的寫法不准回來 ----
 const RAW_FORMS = [
   ["box.innerHTML = text + (hint ?", '字幕（AI 逐字稿）'],
-  ["'<div class=\"care-txt\"><p>' + it.title +", '首頁留意卡標題'],
-  ["'<small>' + it.sub + '</small>'", '首頁留意卡副標'],
+  ["'<p class=\"bc-h\">' + slide.title", '首頁寧寧卡標題'],
+  ["'<p class=\"bc-p\">' + slide.body", '首頁寧寧卡內文'],
+  ["'<div class=\"feed-item\"><p>' + row.text", '家人動態原文'],
   ["'<span>' + (typeof c.t === 'function' ? c.t() : c.t) + '</span>'", '心情日詳情的一句話'],
   ["'健康數據就會出現在這裡', { name: p ||", '家人頁空狀態的暱稱'],
-  ["{ day: familyDay }", '家人列的更新日'],
+  ["{ day: famDayLabel(rv) }", '家人個人頁的更新日'],
   ["'等{name}連上沐寧，這裡就會長出他的真數據', { name })", '家人圖表空狀態的暱稱'],
   ["'\">' + avInit + '</span></span>'", '排名的頭像首字'],
   ["'<b>' + actDisplayName(r2[0]) + '</b>'", '排名的暱稱'],
   ["'<b>' + act.title + '</b>'", '揪一攤的標題'],
   ["'</b>' + (act.place ? ' · ' + act.place : '')", '揪一攤的地點'],
   ["'<br>' + act.dateLabel : ''", '揪一攤的日期'],
+  ["'<b>' + act.dateLabel + '</b>'", '揪一攤的日期（新寫法）'],
+  ["'<span>' + act.place + '</span>'", '揪一攤的地點（新寫法）'],
   [".map(actDisplayName).join(", '名單直接接成一句'],
   ["{due}結算。', { due: act.dueLabel ||", '一起運動的截止標籤'],
   ["'<span class=\"qc-days\">' + chip + '</span>'", '活動卡片的標籤'],
@@ -77,10 +94,17 @@ assert.deepStrictEqual(back.map(([, label]) => label), [], '這些地方又把�
 
 const ESCAPED_FORMS = [
   'box.innerHTML = muneaEscapeHtml(text) +',
-  "<p>' + muneaEscapeHtml(it.title) + '</p>'",
+  "<p class=\"bc-h\">' + esc(slide.title) + '</p>'",   // 首頁寧寧卡：看診標題、藥名、他的稱呼都會進這裡
+  "esc(slide.body).replace(",
+  "bc-msg-t\">' + esc(slide.text) + '</span></div>'",   // 家人帶話原文
+  "<div class=\"feed-item\"><p>' + muneaEscapeHtml(row.text) + '</p>'",   // 家人頁的家人動態
   "muneaEscapeHtml(typeof c.t === 'function' ? c.t() : c.t)",
-  '{ day: muneaEscapeHtml(familyDay) }',
-  "<b>' + muneaEscapeHtml(act.title) + '</b>'",
+  '{ day: muneaEscapeHtml(famDayLabel(rv)) }',
+  "' · ' + muneaEscapeHtml(famDayLabel(rv))",   // 家人方塊的「· 昨天」
+  "muneaEscapeHtml(state.email).replace('@', '<wbr>@')",   // 設定頁的信箱
+  "<b>' + muneaEscapeHtml(act.dateLabel) + '</b>'",   // 揪一攤的日期（2026-12-20 起詳情卡只寫日期和地點，標題在上面寫過了）
+  "<span>' + muneaEscapeHtml(act.place) + '</span>'",   // 揪一攤的地點
+  "<div class=\"ad-title\">' + muneaEscapeHtml(title) + '</div>'",   // 活動詳情的標題
   "muneaEscapeHtml(chip) + '</span></div>'",
   "data-o=\"' + muneaEscapeHtml(o) + '\"",
   "data-id=\"' + muneaEscapeHtml(v.id) + '\"",
@@ -98,4 +122,15 @@ for (const form of ESCAPED_FORMS) {
 const runtime = fs.readFileSync('web/src/i18n/catalog-runtime.js', 'utf8');
 assert.ok(/String\(values\[name\]\)/.test(runtime), '翻譯函式的代入方式變了：重新確認要不要在呼叫端跳脫');
 
+// 2026-12-20：家庭活動跟家人同步。畫面自己算的東西（排名、狀態、進度）不准掛回 act——別人的資料裡先放好同名欄位就會直接畫進來；
+// 答對幾題、共幾題也是家人傳來的值，進畫面前要轉成數字。
+{
+  const source = app;
+  if (/\bact\._(?:rankHtml|stateTag|pct)\b/.test(source)) throw new Error('活動卡的暫存內容不可以掛在會同步的 act 上');
+  if (!/activity\.rankCorrectCount'[^\n]*count: Number\(r2\[1\]\) \|\| 0/.test(source)) throw new Error('排名的答對題數要先轉成數字');
+  for (const key of ['activity.quizWaitDetail', 'activity.quizReadyDetail']) {
+    const line = source.split('\n').find(row => row.includes(key) && row.includes('innerHTML'));
+    if (!line || /(?:total|count): act\.q\b/.test(line)) throw new Error(key + ' 的題數要先轉成數字');
+  }
+}
 console.log(`App HTML escaping guard PASS：${RAW_FORMS.length} 種沒跳脫寫法都不在、字幕實跑不會長出元素`);

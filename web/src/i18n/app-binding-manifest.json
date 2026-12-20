@@ -34,12 +34,6 @@
     {"anchorId": "authGoogleBtn", "target": "descendantText", "key": "auth.google", "applyMode": "static"},
     {"anchorId": "authDeveloperBtn", "target": "textContent", "key": "auth.developerMode", "applyMode": "static"},
     {"anchorId": "pageTitle", "target": "textContent", "key": "status.title", "applyMode": "state-owned"},
-    {"anchorId": "obsHeading", "target": "textContent", "key": "status.companionObservation", "applyMode": "state-owned"},
-    {"anchorId": "obsText", "target": "textContent", "key": "status.observationToday", "applyMode": "state-owned"},
-    {"anchorId": "moodChip", "target": "textContent", "key": "status.today", "applyMode": "state-owned"},
-    {"anchorId": "moodLabel", "target": "textContent", "key": "mood.calm", "applyMode": "state-owned"},
-    {"anchorId": "moodNote", "target": "textContent", "key": "mood.note.calm", "applyMode": "state-owned"},
-    {"anchorId": "moodPeriodLabel", "target": "textContent", "key": "status.today", "applyMode": "state-owned"},
     {"anchorId": "medSub", "target": "textContent", "key": "status.medicationUnset", "applyMode": "state-owned"},
     {"anchorId": "medChip", "target": "textContent", "key": "medication.notTaken", "applyMode": "state-owned"}
   ],
@@ -225,33 +219,52 @@
     {
       "anchorId": "captionToggle",
       "renderer": "localizeChatControls",
-      "keys": ["voice.caption.enabled", "voice.caption.disabled", "voice.caption.label", "voice.microphone.label", "accessibility.toggleCaptions", "accessibility.toggleMicrophone"]
+      "keys": ["voice.caption.enabled", "voice.caption.disabled", "accessibility.toggleCaptions", "accessibility.toggleMicrophone"]
     },
     {
-      "anchorId": "careBody",
-      "renderer": "buildCareItems",
+      "anchorId": "bcSlides",
+      "renderer": "buildHomeSlides",
       "keys": [
         "home.profilePromptTitle",
         "home.profilePromptBody",
         "home.profilePromptAction",
-        "home.care.familyRelayTitle",
+        "home.hero.introTitle",
+        "home.hero.introBody",
+        "home.relayMore",
         "home.care.familyRelayFrom",
-        "home.care.acknowledge",
         "home.care.open",
-        "home.care.demoRelay",
-        "home.care.familyFallback",
-        "home.care.activityFallback",
-        "home.care.walkTitle",
-        "home.care.walkGap",
-        "home.care.walkComplete",
-        "home.care.activityTitle",
-        "home.care.activityProgress",
-        "home.care.visitFallback",
         "home.care.visitSoon",
-        "home.care.visitNote",
         "home.care.medicationRhythm",
+        "home.care.medicationStreakStart",
+        "home.care.medicationStreakMedium",
+        "home.care.medicationStreakLong",
+        "home.hero.pillTitle",
+        "home.hero.pillBody",
+        "home.hero.pillLateTitle",
+        "home.hero.pillLateBody",
+        "home.hero.visitNote",
+        "home.hero.nextAria"
+      ]
+    },
+    {
+      "anchorId": "famFeedBody",
+      "renderer": "renderFamilyFeed",
+      "keys": [
+        "home.care.familyFeedTitle",
         "home.care.remove",
         "home.care.report"
+      ]
+    },
+    {
+      "anchorId": "greetBig",
+      "renderer": "renderHomeGreeting",
+      "keys": [
+        "home.greetingHello",
+        "home.greetingMorning",
+        "home.greetingAfternoon",
+        "home.greetingEvening",
+        "home.greetingLate",
+        "home.greetingNamed"
       ]
     },
     {
