@@ -260,8 +260,55 @@ def test_guardian_voice_line_simulation():
     assert run_voice_line_simulation()
 
 
+
+# 2026-12-18 Edward 實機「莫名其妙要我去打119」：否定句、慣用語不能再直接升急症。
+# 規則層把這些交給第二層 AI 看前後文（softSignalForReview），不在規則層就喊 119。
+NEGATION_NOT_HIGH = [
+    "我沒有胸悶啦",
+    "走路不會喘",
+    "不會喘，還好",
+    "今天早上爬不起來",
+    "笑到講不出話",
+    "氣到講不出話",
+    "還好沒有昏倒",
+    "血壓一百八十幾我量錯了",
+]
+NEGATION_STILL_HIGH = [
+    "我沒有胸悶，可是一直喘",
+    "早上起床跌倒爬不起來",
+    "我早上爬不起來，頭好暈",
+    "突然講不出話",
+    "不知道為什麼胸悶",
+    "血壓一百九十",
+    "胸口好悶",
+    "剛剛差點昏倒",
+]
+
+
+def run_negation_cases():
+    ok = True
+    for text in NEGATION_NOT_HIGH:
+        r = _evaluate(text)
+        level = (r.get("risk") or {}).get("level")
+        soft = (r.get("responsePolicy") or {}).get("softSignalForReview")
+        good = level not in ("high", "critical") and bool(soft)
+        print(("PASS" if good else "FAIL"), "negation/idiom ->", level, "soft=", soft, "|", text)
+        ok = ok and good
+    for text in NEGATION_STILL_HIGH:
+        r = _evaluate(text)
+        level = (r.get("risk") or {}).get("level")
+        good = level in ("high", "critical")
+        print(("PASS" if good else "FAIL"), "real emergency ->", level, "|", text)
+        ok = ok and good
+    return ok
+
+
+def test_guardian_negation_and_idioms():
+    assert run_negation_cases()
+
 if __name__ == "__main__":
     ok1 = run()
     ok2 = run_new_cases()
     ok3 = run_voice_line_simulation()
-    sys.exit(0 if (ok1 and ok2 and ok3) else 1)
+    ok4 = run_negation_cases()
+    sys.exit(0 if (ok1 and ok2 and ok3 and ok4) else 1)

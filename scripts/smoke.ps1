@@ -2889,7 +2889,9 @@ missing_app = [token for token in required_app if token not in app]
 if missing_app:
     raise SystemExit("Missing app AI provider consent controller tokens: " + ", ".join(missing_app))
 
-for token in ["provider-consent-card", "provider-consent-toggle", "provider-privacy-link"]:
+# 2026-12-20: the settings consent card was retired on 2026-07-03, so its CSS is gone too.
+# Check the styles the live consent sheet (#consentSheet) really uses instead.
+for token in [".consent-points", ".consent-note", ".consent-go", ".consent-link"]:
     if token not in css:
         raise SystemExit("Missing AI provider consent CSS token: " + token)
 # 2026-11-17: \u96b1\u79c1\u6b0a\u653f\u7b56\u6539\u6210\u767d\u8a71\u2014\u2014\u300c\u5883\u5916\u300d\u2192\u300c\u570b\u5916\u300d\u3001\u300c\u8cc7\u6599\u532f\u51fa\u300d\u2192\u300c\u4e0b\u8f09\u4e00\u4efd\u4f60\u7684\u8cc7\u6599\u300d\u3001\u300c\u5e33\u865f\u522a\u9664\u300d\u2192\u300c\u522a\u9664\u5e33\u865f\u300d\uff1b\u53e6\u5916\u5fc5\u9808\u9ede\u540d Google\u3002

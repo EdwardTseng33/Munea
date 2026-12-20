@@ -62,9 +62,9 @@
   const ADMIN_DATA_META_SCHEMA = "munea.admin-data-meta.v1";
   // 2026-10-26 Edward 拍板後台正式網址 admin.munea.net（Cloud Run 網域綁定、設定單 docs/後台網址-admin.munea.net-設定單-2026-10-26.md）
   const KNOWN_ADMIN_HOSTS = ["munea-brain-staging-491603544409.asia-east1.run.app", "admin.munea.net"];
-  // 相容目前已部署的薄門；它不是管理憑證。部署端可在載入本檔前設定
-  // window.MUNEA_ADMIN_APP_KEY，下一步即可把這個相容值從靜態資產移除。
-  const LEGACY_APP_KEY = "mnk_03d3a1545a3c5215b924c162c54e83f2ecd059e5";
+  // 2026-12-17（資安檢測 L3）：寫死的薄門通行碼已從這個檔拿掉。後台登入是公開接口（有來源限流＋
+  // 猜密碼次數上限），登入後每個請求帶的是管理憑證，雲端大門認那個。部署端仍可在載入本檔前設定
+  // window.MUNEA_ADMIN_APP_KEY（沒設就是不帶）。
   const state = { data: null, errors: {}, connected: false, loading: false, page: "overview", tabs: {}, base: "", token: "", mobileNavOpen: false };
   // 開頁時若記得上次登入，先別閃出登入框——等自動連線結果出來再決定
   let autoLoginInFlight = false;
@@ -132,7 +132,7 @@
   // 錯誤訊息是不是「鑰匙不對」——只有這種才該把人請回登入畫面；
   // 連不到伺服器 / 超時只是暫時的，重登也沒用，不要打斷他。
   function isAuthError(m){ return /invalid_admin_token|admin_token_not_configured|http_40[13]/.test(String(m||"")); }
-  function runtimeAppKey(){ return String(window.MUNEA_ADMIN_APP_KEY||LEGACY_APP_KEY||"").trim(); }
+  function runtimeAppKey(){ return String(window.MUNEA_ADMIN_APP_KEY||"").trim(); }
   function requestHeaders(extra){
     const headers=Object.assign({},extra||{}),key=runtimeAppKey();
     if(key) headers["X-Munea-Key"]=key;

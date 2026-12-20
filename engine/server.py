@@ -24,6 +24,7 @@ from admin_data_quality import admin_contract_response, latest_record_timestamp,
 import chat_engine as eng
 import ai_health
 import gemini_models
+import text_selftest
 import cloud_resync
 import clinic_visits
 import health_followup
@@ -463,6 +464,88 @@ PUBLIC_POST_PATHS = {
     "/auth-status", "/account-bootstrap", "/apple/notifications",
     "/enterprise/portal/summary",
 }
+
+# ── 薄門（2026-12-17 改：安裝包不再內建通行碼 · 資安檢測 L3 4.1.2.3.8／CWE-798）──
+# 以前：每一個 POST 都要帶對 X-Munea-Key（寫死在 App 裡的共用通行碼）。
+# 現在：下面四種有一種就過門，真正的身分檢查仍在門後（require_verified_auth／admin_authorized…）：
+#   1. 帶對通行碼——架上舊版 App（1.0.73 以前）照常能用。這條相容路要等舊版退場才拿掉。
+#   2. 帶登入憑證（Authorization: Bearer …）——新版 App 已登入的請求。
+#   3. 帶管理／供應商憑證標頭——後台、定時鬧鐘、金流回呼。
+#   4. 打的是「自己會驗身分」的公開接口（THIN_DOOR_OPEN_PATHS）——沒帶通行碼時要過來源 IP 限流；
+#      帶登入憑證的另算一個放寬十倍的額度（機構共用對外 IP 不誤擋，假憑證也不能無限打）。
+# 其餘什麼都沒帶的 POST 照舊 403。/apple/notifications 照舊例外（Apple 帶不了我們的東西，靠它的簽章驗）。
+# 後台登入本身就是「還沒有任何憑證」的那一步，所以也列在這裡；它自己另有猜密碼次數上限。
+THIN_DOOR_OPEN_PATHS = PUBLIC_POST_PATHS | {"/admin/login"}
+THIN_DOOR_OPEN_DEFAULT_LIMIT = 30     # 同一來源 IP 對同一條公開接口、每分鐘上限（沒帶通行碼時才算）
+THIN_DOOR_SIGNED_IN_MULTIPLIER = 10   # 帶登入憑證打公開接口：額度另算、放寬十倍（共用對外 IP 的機構場域）
+
+
+def thin_door_open_limit_per_minute():
+    raw = os.environ.get("MUNEA_THIN_DOOR_OPEN_LIMIT_PER_MINUTE", "")
+    try:
+        value = int(raw)
+    except (TypeError, ValueError):
+        value = THIN_DOOR_OPEN_DEFAULT_LIMIT
+    return max(1, value) if value else THIN_DOOR_OPEN_DEFAULT_LIMIT
+
+
+def thin_door_open_rate_limited(client_ip, path, now=None, multiplier=1, tag="door"):
+    """公開接口的來源 IP 限流。寫法同 ai_rate_limited（同一個滑動視窗、同一份計數表），
+    只是不看 AI 限流開關、上限另計。回 (True, 建議等待秒數) 或 (False, 0)。"""
+    now = time.time() if now is None else now
+    limit = thin_door_open_limit_per_minute() * max(1, int(multiplier or 1))
+    bucket = f"{tag}|{client_ip or 'unknown'}|{path}"
+    with _AI_RATE_LOCK:
+        if len(_AI_RATE_HITS) > _AI_RATE_PRUNE_THRESHOLD:
+            for key in [k for k, hits in _AI_RATE_HITS.items() if not hits or now - hits[-1] >= AI_RATE_WINDOW]:
+                _AI_RATE_HITS.pop(key, None)
+        hits = [t for t in _AI_RATE_HITS.get(bucket, []) if now - t < AI_RATE_WINDOW]
+        if len(hits) >= limit:
+            _AI_RATE_HITS[bucket] = hits
+            return True, max(1, int(AI_RATE_WINDOW - (now - hits[0])) + 1)
+        hits.append(now)
+        _AI_RATE_HITS[bucket] = hits
+        return False, 0
+
+
+def thin_door_check(request_path, headers, client_ip="", now=None):
+    """薄門判定。回 None＝放行；否則回 (HTTP 狀態, 錯誤碼, 訊息, 建議等待秒數)。
+
+    環境沒設 MUNEA_APP_KEY＝不啟用（本機／區網開發照舊）。判斷順序見上面那段說明。"""
+    door = os.environ.get("MUNEA_APP_KEY", "").strip()
+    if not door:
+        return None
+    headers = headers or {}
+    # Apple cannot attach our app key. This one public webhook is instead
+    # authenticated by Apple's nested JWS signatures before any mutation.
+    if request_path == "/apple/notifications":
+        return None
+    supplied = str(headers.get("X-Munea-Key") or "").strip()
+    if supplied and hmac.compare_digest(supplied.encode("utf-8"), door.encode("utf-8")):
+        return None
+    has_bearer = bool(extract_bearer_token(headers))
+    has_staff_header = bool(str(headers.get("X-Munea-Admin-Token") or "").strip()
+                            or str(headers.get("X-Munea-Provider-Token") or "").strip())
+    if request_path in THIN_DOOR_OPEN_PATHS:
+        # 公開接口一律過 IP 限流，分兩個額度：
+        #   什麼都沒帶 → 基本額度（預設每分鐘 30 次）。
+        #   帶登入憑證 → 另算、放寬 THIN_DOOR_SIGNED_IN_MULTIPLIER 倍：機構裡幾十台平板共用一個對外 IP，
+        #   已登入的人打 /account-bootstrap、/auth-status 不該被匿名額度誤擋；但也不能完全不限，
+        #   否則亂帶一張假憑證就能無限打、逼我們一直去問登入服務。
+        # 後台登入那一步本來就沒有登入憑證，帶了也不放寬。
+        signed_in = has_bearer and request_path != "/admin/login"
+        limited, retry_after = thin_door_open_rate_limited(
+            client_ip, request_path, now,
+            multiplier=THIN_DOOR_SIGNED_IN_MULTIPLIER if signed_in else 1,
+            tag="door-auth" if signed_in else "door")
+        if limited:
+            return 429, "rate_limited", "Too many requests, please slow down", retry_after
+        return None
+    if has_bearer or has_staff_header:
+        return None
+    return 403, "app_key_required", "App key required", 0
+
+
 ADMIN_POST_PATHS = {
     "/admin/accounts",
     "/admin/north-star",
@@ -1073,6 +1156,15 @@ def family_state_response(data):
     group = str(data.get("familyGroupId") or data.get("family_group_id") or "shared")
     group_uuid = group if _looks_like_uuid(group) else None
     use_supabase = bool(group_uuid) or group == "shared"
+    # 沒帶圈代號時，引擎本子不能落在「shared」這一格——那一格是所有人共用的，
+    # 甲存的回診清單乙讀得到。已登入的人改記在自己的圈（沒有圈就記在自己的帳號）底下。
+    json_group = group
+    if group == "shared":
+        _identity = REQUEST_DATA_IDENTITY.get() or {}
+        if _identity.get("familyGroupId"):
+            json_group = str(_identity["familyGroupId"])
+        elif _identity.get("accountId"):
+            json_group = "account-" + str(_identity["accountId"])
     # 別的帳號的圈：要有「現在還有效的 family_memberships」才進得來。
     # 7/14 原本用「自己是免費就擋」，但 7/31 起免費也能被邀進別人的圈（用圈主的名額），
     # 那條會把免費爸媽擋在子女的圈外（2026-11-20 改）。要防的情況不變：訂閱過期的人，
@@ -1107,7 +1199,7 @@ def family_state_response(data):
                 except Exception as e:
                     log_fallback_exception("load vitals for merge", e)
             if not current:
-                ent = (_family_state_json_all().get(group) or {}).get("vitals") or {}
+                ent = (_family_state_json_all().get(json_group) or {}).get("vitals") or {}
                 if isinstance(ent.get("value"), dict):
                     current = dict(ent["value"])
             current.update(incoming)
@@ -1129,7 +1221,7 @@ def family_state_response(data):
                     raise e
                 log_cloud_write_fallback("save family state to Supabase", e)
         allstate = _family_state_json_all()
-        g = allstate.setdefault(group, {})
+        g = allstate.setdefault(json_group, {})
         g[key] = {"value": value_to_store, "updatedAt": now_iso() if "now_iso" in globals() else time.strftime("%Y-%m-%dT%H:%M:%S")}
         write_json_file(FAMILY_STATE_STORE_PATH, allstate)
         return {"ok": True, "key": key, "backend": "json"}
@@ -1146,7 +1238,7 @@ def family_state_response(data):
                 raise e
             log_fallback_exception("load family state from Supabase", e)
     allstate = _family_state_json_all()
-    for k, v in (allstate.get(group) or {}).items():
+    for k, v in (allstate.get(json_group) or {}).items():
         if isinstance(v, dict):
             merged[k] = v.get("value")
     return {"ok": True, "state": merged, "backend": backend_name}
@@ -6693,6 +6785,7 @@ def load_admin_family_invitation_rows(days=30, limit=3000):
 def admin_family_health(data=None):
     """家庭圈健康度：有沒有家人在關心長輩——傳話、看家庭看板或家人訊息、參與家庭活動，任一都算『有人顧』。
     長輩自己的動作不算；這裡只看『有沒有動作』，不評斷家人感情好不好、也不做關係品質判讀。"""
+    import health_context  # 每日圖的日期要算台灣的（資料庫存世界標準時間）
     data = data or {}
     days = max(1, min(180, int(data.get("days") or 30)))
     limit = max(1, min(200, int(data.get("limit") or 50)))
@@ -6744,7 +6837,7 @@ def admin_family_health(data=None):
 
     for row in relay_rows:
         fg = row.get("familyGroupId")
-        day = str(row.get("createdAt") or "")[:10]
+        day = health_context.local_day_text(row.get("createdAt"))
         if day:
             daily_messages[day] = daily_messages.get(day, 0) + 1
         mark_active(fg, row.get("senderPersonId"))
@@ -6764,7 +6857,7 @@ def admin_family_health(data=None):
     for ev in engagement_events:
         fg = ev.get("familyGroupId")
         person_id = ev.get("personId")
-        day = str(ev.get("eventTime") or "")[:10]
+        day = health_context.local_day_text(ev.get("eventTime"))
         if day:
             daily_views[day] = daily_views.get(day, 0) + 1
         if person_id:
@@ -12231,12 +12324,28 @@ ADMIN_POST_ROUTES = {
 }
 
 
+_CLOUD_HOST_MARKERS = ("K_SERVICE", "K_REVISION", "K_CONFIGURATION")   # Cloud Run 一定會帶
+_CLOUD_ENV_NAMES = {"production", "prod", "staging", "stage"}
+
+
+def running_on_cloud_host():
+    """這台是不是雲端主機（同 live_voice_server.py 的判斷：Cloud Run 記號或環境名）。"""
+    if any(str(os.environ.get(name) or "").strip() for name in _CLOUD_HOST_MARKERS):
+        return True
+    return str(os.environ.get("MUNEA_ENV_NAME") or "").strip().lower() in _CLOUD_ENV_NAMES
+
+
 def dev_page_capture_allowed():
     """畫面存檔接口只給本機開發用，而且要主動開才開。
 
-    兩個條件都要成立：明確設了 MUNEA_ENABLE_DEV_PAGE_CAPTURE=1，而且沒有設大門鑰匙
-    MUNEA_APP_KEY（雲端環境一定有設）。2026-12-04 前只看第二個條件，等於「忘了設就開著」。
+    兩個條件都要成立：明確設了 MUNEA_ENABLE_DEV_PAGE_CAPTURE=1，而且這台不是雲端主機。
+    2026-12-17 起「是不是雲端」看主機本身（Cloud Run 一定會帶的 K_SERVICE 等記號，或
+    MUNEA_ENV_NAME 是正式／測試機），不再靠「有沒有設大門鑰匙 MUNEA_APP_KEY」——
+    通行碼之後會退場，退場那天這個接口不能跟著打開。有設通行碼仍然一律關（多一道，不是唯一依據）。
+    2026-12-04 前只看通行碼那個條件，等於「忘了設就開著」。
     """
+    if running_on_cloud_host():
+        return False
     if os.environ.get("MUNEA_APP_KEY", "").strip():
         return False
     return os.environ.get("MUNEA_ENABLE_DEV_PAGE_CAPTURE", "").strip() == "1"
@@ -12339,6 +12448,16 @@ class H(BaseHTTPRequestHandler):
                 "ai": ai_health.status(),
             })
             return
+        if path in ("/selftest/text", "/selftest/text/"):
+            # 自我檢查（2026-12-04）：真的叫一次文字模型，看門狗定時來打。
+            # 沒帶對薄門鑰匙一律 404、不叫模型；60 秒內只真的叫一次。細節見 text_selftest.py。
+            if not text_selftest.authorized(self.headers):
+                self._send(404, "text/plain; charset=utf-8", b"404")
+                return
+            status, body = text_selftest.response(
+                text_selftest.cached(lambda: text_selftest.run_text_selftest(eng.client)))
+            self._send(status, "application/json; charset=utf-8", body, extra_headers={"X-Robots-Tag": "noindex"})
+            return
         if path == "/enterprise/portal/report":
             # 機構窗口下載月報：不吃管理鑰匙、不吃會員登入證，吃的是網址裡那張簽章憑證。
             query_string = self.path.split("?", 1)[1] if "?" in self.path else ""
@@ -12358,14 +12477,17 @@ class H(BaseHTTPRequestHandler):
     def do_POST(self):
         scope_token = None
         try:
-            # 薄門（正式上線 · 7/9）：環境設了 MUNEA_APP_KEY 就要帶對 X-Munea-Key（App 自動帶、用戶無感）。
-            # 擋「雲端大門開了之後、陌生人拿網址直接來打」的流量。沒設 key＝不啟用、本機/區網照舊。
-            _door = os.environ.get("MUNEA_APP_KEY", "").strip()
+            # 薄門（正式上線 · 7/9；2026-12-17 改成不只認通行碼）：擋「陌生人拿網址直接來打」的流量。
+            # 帶對通行碼（舊版 App）、帶登入憑證、帶管理／供應商憑證，或打的是自己會驗身分的公開接口
+            # （沒帶通行碼時過 IP 限流）才進得來；規則全在 thin_door_check 一處。沒設 key＝不啟用。
             request_path = self.path.split("?", 1)[0]
-            # Apple cannot attach our app key. This one public webhook is instead
-            # authenticated by Apple's nested JWS signatures before any mutation.
-            if _door and request_path != "/apple/notifications" and self.headers.get("X-Munea-Key", "").strip() != _door:
-                self._json_error(403, "app_key_required", "App key required")
+            _door_block = thin_door_check(
+                request_path, self.headers,
+                client_ip_from_headers(self.headers, self.client_address[0] if self.client_address else ""))
+            if _door_block:
+                _door_status, _door_code, _door_message, _door_retry = _door_block
+                self._json_error(_door_status, _door_code, _door_message,
+                                 extra_headers={"Retry-After": _door_retry} if _door_status == 429 else None)
                 return
             data = self._read_json_body()
             # 後台寫入動作（發分鐘、改方案、刪帳號、月結…）→ 讀接口的 60 秒快取整個作廢，下一眼一定是新的。
@@ -12664,7 +12786,7 @@ class H(BaseHTTPRequestHandler):
                 self._json(response)
             elif self.path == "/dev/page-capture":
                 # 本機開發用：把前端傳來的畫面 HTML 原樣存檔。
-                # 要明確設 MUNEA_ENABLE_DEV_PAGE_CAPTURE=1 才開；雲端環境（有設大門鑰匙）一律當作沒有這個接口。
+                # 要明確設 MUNEA_ENABLE_DEV_PAGE_CAPTURE=1 才開；雲端主機一律當作沒有這個接口（見 dev_page_capture_allowed）。
                 if not dev_page_capture_allowed():
                     self._json_error(404, "not_found", "Not found")
                     return

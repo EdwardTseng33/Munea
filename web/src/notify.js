@@ -3,13 +3,8 @@ window.MuneaNotify = (function () {
   'use strict';
 
   var BRAIN_URL_DEFAULT = 'https://munea-brain-491603544409.asia-east1.run.app';
-  // 後端薄門的 App 通行碼。2026-11-17：以前這裡用 typeof 去借 app.js 最上層的通行碼常數，
-  // 但 app.js 是 <script type="module">——模組最上層的 const 不會出現在別支程式看得到的地方，
-  // 所以這支「永遠」拿不到、每個請求都沒帶通行碼，正式環境通知匣與通知設定全部被 403 擋掉。
-  // 改成跟 store.js 借（store.js 是一般程式、先載入，會掛 window.MuneaAppKey）；全 App 只留 app.js／store.js 兩份，
-  // scripts/test-app-key-headers.js 會比對，換鑰匙時漏改任何一份就紅。
-  // 通行碼跟 store.js 借（index.html 先載 store.js）；這支不自己抄一份。
-  function appKey() { try { return (typeof window !== 'undefined' && window.MuneaAppKey) || ''; } catch (e) { return ''; } }
+  // 2026-12-17（資安檢測 L3）：這支不再帶共用通行碼（安裝包裡已經沒有那把碼）。
+  // 下面 api() 沒有登入憑證就不送；雲端大門認登入憑證。
   var _syncTimer = null;
   var _listenersReady = false;
   var _permission = { status: 'not_determined', granted: false, canAsk: true, canOpenSettings: false };
@@ -102,12 +97,13 @@ window.MuneaNotify = (function () {
   }
 
   async function api(path, body, retried) {
+    if (dataConsentPending()) return null;   // 跟 app.js 的總出口同一條規矩：沒同意就不送（4.1.2.1.2）
     var auth = window.MuneaAuth;
     if (!auth || typeof auth.getAccessToken !== 'function') return null;
     var token = await auth.getAccessToken();
     if (!token) return null;
     await waitForAccount(false);
-    var headers = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token, 'X-Munea-Key': appKey() };
+    var headers = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token };
     var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
     var timeout = controller ? setTimeout(function () { controller.abort(); }, 5000) : null;
     try {
@@ -473,8 +469,7 @@ window.MuneaNotify = (function () {
     // 於是只有這一列的標題在外語版會折行（Edward 2026-08-01 連指兩次都還在）。
     row.innerHTML = settingsIcon()
       + '<span class="sr-main"><span>' + escapeHtml(t('notification.centerTitle', '通知中心'))
-      + '</span><small>' + escapeHtml(t('notification.centerSubtitle', '選擇這支手機要收到哪些提醒'))
-      + '</small></span><span class="sr-arrow"><b id="notificationCenterState"></b> ›</span>';
+      + '</span></span><span class="sr-arrow"><b id="notificationCenterState"></b> ›</span>';
     if (row.dataset.notificationBound !== '1') {
       row.dataset.notificationBound = '1';
       row.addEventListener('click', function () { void openNotificationSettings(); });
@@ -503,10 +498,10 @@ window.MuneaNotify = (function () {
     var familyTitle = escapeHtml(t('notification.family', '家人消息'));
     var safetyTitle = escapeHtml(t('notification.safety', '安全通知'));
     page.innerHTML = '<div class="nav-head"><button class="nav-back" id="notificationSettingsBack" type="button" aria-label="' + escapeHtml(t('common.close', '關閉')) + '"><svg class="ic" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button><span class="nav-title">' + centerTitle + '</span><span></span></div>' +
-      '<div class="reader-scroll notification-page-scroll"><p class="notification-page-sub">' + escapeHtml(t('notification.centerSubtitle', '選擇這支手機要收到哪些提醒')) + '</p>' +
+      '<div class="reader-scroll"><p class="notification-page-sub">' + escapeHtml(t('notification.centerSubtitle', '選擇這支手機要收到哪些提醒')) + '</p>' +
       '<div class="notification-setting-list">' +
-      '<div class="notification-setting-row notification-master-row"><span><b>' + pushTitle + '</b><small id="notificationPermissionMessage">' + escapeHtml(t('notification.pushOff', '開啟後才會收到提醒')) + '</small></span><button class="notification-switch" type="button" role="switch" data-notification-setting="pushEnabled" aria-label="' + pushTitle + '"><i></i></button></div>' +
-      '<p class="notification-setting-heading">' + escapeHtml(t('notification.reminderTypes', '提醒類型')) + '</p>' +
+      '<div class="notification-setting-row"><span><b>' + pushTitle + '</b><small id="notificationPermissionMessage">' + escapeHtml(t('notification.pushOff', '開啟後才會收到提醒')) + '</small></span><button class="notification-switch" type="button" role="switch" data-notification-setting="pushEnabled" aria-label="' + pushTitle + '"><i></i></button></div>' +
+      '</div><h2 class="notification-setting-heading">' + escapeHtml(t('notification.reminderTypes', '提醒類型')) + '</h2><div class="notification-setting-list">' +
       '<div class="notification-setting-row"><span><b>' + medicationTitle + '</b><small>' + escapeHtml(t('settings.medicationRemindersSubtitle', '到時間通知你，打開就能確認')) + '</small></span><button class="notification-switch" type="button" role="switch" data-notification-setting="medication" aria-label="' + medicationTitle + '"><i></i></button></div>' +
       '<div class="notification-setting-row"><span><b>' + clinicTitle + '</b><small>' + escapeHtml(t('settings.appointmentRemindersSubtitle', '回診前一天提醒你')) + '</small></span><button class="notification-switch" type="button" role="switch" data-notification-setting="clinic" aria-label="' + clinicTitle + '"><i></i></button></div>' +
       '<div class="notification-setting-row"><span><b>' + familyTitle + '</b></span><button class="notification-switch" type="button" role="switch" data-notification-setting="family" aria-label="' + familyTitle + '"><i></i></button></div>' +
@@ -661,6 +656,7 @@ window.MuneaNotify = (function () {
       if (key === 'pushEnabled') {
         var enable = !notificationMasterOn();
         if (enable) {
+          setEnableIntent();   // 先記下再跳系統視窗：視窗開著時 App 被系統收掉，重開才接得上（見 boot）
           if (!_permission.granted && _permission.status !== 'denied') await requestPermission();
           if (!_permission.granted) {
             setEnableIntent();
@@ -753,9 +749,33 @@ window.MuneaNotify = (function () {
     if (button) button.click();
   }
 
+  // 通知要帶人去的地方，不能被還開著的全螢幕子頁蓋住（2026-12-15 實測）：
+  // 在「通知中心 → 收到的通知」點一則，清單收了、目的頁也在底下打開了，
+  // 但通知中心那一頁還蓋在最上面——看起來就是「按了沒反應」。
+  // 方案頁、條款、就診摘要開著時點推播進來也一樣。換頁前先把這些子頁收掉。
+  var DEEP_LINK_ROUTES = ['munea://medications', 'munea://visits', 'munea://relay', 'munea://family', 'munea://health'];
+  function closeFullScreenPages() {
+    var pages = document.querySelectorAll('.reader-page.show');
+    for (var i = 0; i < pages.length; i += 1) {
+      pages[i].classList.remove('show');
+      pages[i].setAttribute('aria-hidden', 'true');
+    }
+  }
+
+  // 還沒按「資料使用同意」之前：不換頁、不收掉他正在看的隱私說明、也不送任何請求（2026-12-20 信任關卡）。
+  // 以前在同意視窗點「先看完整隱私說明」，這時點一則通知，條款頁被直接收掉，同意視窗也不會回來，等於沒同意就進了 App。
+  function dataConsentPending() {
+    try { return typeof window.__muneaDataConsentPending === 'function' && window.__muneaDataConsentPending() === true; }
+    catch (e) { return false; }
+  }
+
   function routeDeepLink(url) {
     if (!url || String(url).indexOf('munea://') !== 0) return false;
     var value = String(url);
+    var known = DEEP_LINK_ROUTES.some(function (prefix) { return value.indexOf(prefix) === 0; });
+    if (!known) return false;   // 不認得的連結不動畫面
+    if (dataConsentPending()) return false;   // 先留著（_pendingOpen），他按了同意再帶過去
+    closeFullScreenPages();
     if (value.indexOf('munea://medications') === 0) clickView('status');
     else if (value.indexOf('munea://visits') === 0) {
       // 就診推播點開＝直接看摘要（Edward 2026-07-29：跟就診提醒連動）。
@@ -801,13 +821,14 @@ window.MuneaNotify = (function () {
     mask.className = 'modal-mask';
     mask.id = 'notificationInboxModal';
     mask.setAttribute('aria-hidden', 'true');
-    mask.innerHTML = '<div class="modal" role="dialog" aria-modal="true" aria-labelledby="notificationInboxTitle"><div class="modal-grab"></div><div class="auth-modal-head"><div><h2 id="notificationInboxTitle">'
+    mask.innerHTML = '<div class="modal" role="dialog" aria-modal="true" aria-labelledby="notificationInboxTitle"><div class="modal-grab"></div><h2 id="notificationInboxTitle">'
       + escapeHtml(t('notification.inboxEntry', '收到的通知'))
       + '</h2><p class="modal-sub">' + escapeHtml(t('notification.inboxSubtitle', '推播沒有送達時，重要事件仍會保留在這裡。'))
-      + '</p></div><button class="auth-close" id="notificationInboxClose" type="button" aria-label="'
+      + '</p><button class="auth-close" id="notificationInboxClose" type="button" aria-label="'
       + escapeHtml(t('notification.close', '關閉通知中心'))
-      + '">×</button></div><div id="notificationInboxList" style="display:grid;gap:10px;padding-bottom:12px"></div></div>';
+      + '"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button><div class="inbox-list" id="notificationInboxList"></div></div>';
     document.body.appendChild(mask);
+    try { if (window.__muneaApplyFontScale) window.__muneaApplyFontScale(); } catch (e) {}   // 這個視窗是後來才長出來的，要補套一次使用者選的字級
     function close() {
       mask.classList.remove('show');
       mask.setAttribute('aria-hidden', 'true');
@@ -820,21 +841,18 @@ window.MuneaNotify = (function () {
   function notificationCard(item) {
     var button = document.createElement('button');
     button.type = 'button';
-    button.style.cssText = 'width:100%;border:1px solid var(--line);border-radius:18px;background:#fff;padding:14px;text-align:left;color:var(--ink);font:inherit;display:grid;gap:5px;cursor:pointer;opacity:' + (item.readAt ? '.72' : '1');
+    button.className = 'inbox-item' + (item.readAt ? ' read' : '');
     var head = document.createElement('span');
-    head.style.cssText = 'display:flex;justify-content:space-between;gap:12px;font-size:13px;color:var(--muted)';
+    head.className = 'inbox-head';
     var type = document.createElement('b');
-    type.style.color = item.readAt ? 'var(--muted)' : 'var(--teal-d)';
     type.textContent = notificationTypeLabel(item.eventType);
     var time = document.createElement('span');
     time.textContent = notificationTimeLabel(item.createdAt);
     head.appendChild(type);
     head.appendChild(time);
     var title = document.createElement('strong');
-    title.style.fontSize = '16px';
     title.textContent = item.title || t('notification.defaultTitle', '你的照護提醒到了');
     var body = document.createElement('span');
-    body.style.cssText = 'font-size:14px;line-height:1.5;color:var(--ink-2)';
     body.textContent = item.body || '';
     button.appendChild(head);
     button.appendChild(title);
@@ -910,9 +928,11 @@ window.MuneaNotify = (function () {
     return true;
   }
 
+  var _permissionRequestBusy = false;
   async function requestPermission() {
     var native = plugin();
     if (!native) return _permission;
+    _permissionRequestBusy = true;
     // 2026-11-08 修：native.requestPermission() 以前沒包 try/catch，一旦 reject
     // 就會變成 changeNotificationSetting() 裡吞不到的 unhandled rejection——使用者
     // 按下開關後畫面什麼都沒發生、也完全查不到原因。現在失敗一律當「沒拿到授權」
@@ -928,7 +948,7 @@ window.MuneaNotify = (function () {
       }
     } catch (e) {
       reportPushDiagnostic('push_permission_request_failed', { message: String((e && e.message) || e || '') });
-    }
+    } finally { _permissionRequestBusy = false; }
     return _permission;
   }
 
@@ -939,7 +959,8 @@ window.MuneaNotify = (function () {
     _resumeSyncBusy = true;
     try {
       var status = await refreshPermission();
-      if (status.granted && !_notificationSettings.pushEnabled && hasEnableIntent()) {
+      // 系統視窗剛關、原本那條流程還在跑的時候不插手，免得同一次按下存兩遍
+      if (status.granted && !_notificationSettings.pushEnabled && hasEnableIntent() && !_permissionRequestBusy) {
         await enablePushNow(document.getElementById('notificationSaveState'));
         sync();
       }
@@ -979,6 +1000,11 @@ window.MuneaNotify = (function () {
       status = await refreshPermission();
     }
     await loadNotificationSettings();
+    // 他按了「好，開通知」也在系統視窗按了「允許」，但 App 剛好在那幾秒被系統收掉（2026-12-20 雲端模擬器
+    // 抓到：Google Play 服務更新時 Android 會順手收掉 App）：總開關沒存到，提醒不會響、他也不會知道。重開就替他接上。
+    if (native && status.granted && !_notificationSettings.pushEnabled && hasEnableIntent() && !_permissionRequestBusy) {
+      await enablePushNow();
+    }
     if (native) {
       if (_notificationSettings.pushEnabled && status.granted && typeof native.registerRemoteNotifications === 'function') {
         var registration = await native.registerRemoteNotifications();
@@ -998,6 +1024,11 @@ window.MuneaNotify = (function () {
       var badge = document.getElementById('notificationUnreadCount');
       if (badge) badge.textContent = '';
     }
+  });
+  // 按了同意：同意前點的那則通知現在帶他過去，通知設定也補讀一次（已登入的人 app.js 會整頁重新載入）。
+  window.addEventListener('munea:data-consent-given', function () {
+    if (_pendingOpen) void handleOpen(_pendingOpen);
+    else void boot();
   });
   window.addEventListener('munea:locale-ready', function () {
     renderSettingsRows();
@@ -1059,9 +1090,10 @@ window.MuneaNotify = (function () {
       + '<h2 id="pushAskTitle">' + escapeHtml(t('notification.askInContext.title', '開啟通知')) + '</h2>'
       + '<p class="modal-sub" id="pushAskBody"></p>'
       + '<button class="modal-btn" id="pushAskAccept" type="button"></button>'
-      + '<button class="modal-btn quiet" id="pushAskDecline" type="button" style="margin-top:10px"></button>'
+      + '<button class="modal-btn quiet" id="pushAskDecline" type="button"></button>'
       + '</div>';
     document.body.appendChild(mask);
+    try { if (window.__muneaApplyFontScale) window.__muneaApplyFontScale(); } catch (e) {}   // 這個視窗是後來才長出來的，要補套一次使用者選的字級
     mask.addEventListener('click', function (event) { if (event.target === mask) closeAskInContextModal(); });
     return mask;
   }
@@ -1106,6 +1138,7 @@ window.MuneaNotify = (function () {
       closeAskInContextModal();
       reportPushDiagnostic('push_ask_accepted', { reason: reasonKey });
       if (_permission.granted) { await enablePushNow(); return; }
+      setEnableIntent();   // 同上：先記下他想開
       await requestPermission();
       if (_permission.granted) await enablePushNow();
       else setEnableIntent();

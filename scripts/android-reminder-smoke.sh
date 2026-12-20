@@ -138,11 +138,45 @@ else
   OVERALL_OK=0
 fi
 shot "00-launch"
-# 新裝的 App 第一次打開會先播三頁開場介紹，蓋在所有畫面上面（第一輪 CI 說明卡就是被它蓋住）。
-# 真人是看完介紹、設定好用藥之後才會遇到說明卡，這裡記成「介紹看過了」再往下。
-js "localStorage.setItem('munea.onboardingIntroSeen.v1', 'true'); const intro = document.getElementById('onboarding'); if (intro) intro.hidden = true; return true" > /dev/null
+# 2026-12-20：新裝的 App 先播三頁開場介紹，按了「開始使用」才出現資料使用同意畫面；沒同意之前，
+# 點通知不會跳過同意畫面直接進內頁（刻意的）。以前這裡用程式把介紹藏起來，同意畫面就永遠不會出現，
+# 「點通知」因此停在首頁。改成照真人的順序真的點過去。
+INTRO_OK=0
+for i in $(seq 1 10); do
+  ensure_front   # 中途被系統收掉就叫回來，介紹會從第一頁重播（真人也是這樣）
+  if tap_text "開始使用,Get started" "00-intro-start" 4; then INTRO_OK=1; break; fi
+  tap_text "下一步,Next" "00-intro-next" 20 || true
+  sleep 2
+done
+if [ "$INTRO_OK" -eq 1 ]; then
+  record "開場三頁介紹" "一頁一頁看完、按「開始使用」" "成功" "00-launch.png"
+else
+  record "開場三頁介紹" "一頁一頁看完、按「開始使用」" "沒走完（後面的同意畫面不會出現）" "00-launch.png"
+fi
+sleep 1
+shot "00-consent"
+tap_text "同意，開始使用,Agree and start" "00-consent" 30 || true
 sleep 2
+if js "return !!localStorage.getItem('munea.consent.data.v1')" | grep -q true; then
+  record "資料使用同意畫面" "按「同意，開始使用」後有記下來" "成功" "00-consent.png"
+else
+  OVERALL_OK=0
+  record "資料使用同意畫面" "按「同意，開始使用」後有記下來" "失敗：手機裡沒有同意紀錄（後面的「點通知」會停在首頁）" "00-consent.png"
+fi
 shot "00-home"
+
+# 只記錄、不擋：手機內建的網頁元件一載入畫面就會向 Google Play 服務要表情字型、之後一直綁著
+# （2026-12-20 比對三輪紀錄：每次載入網頁後 0.2 秒內一筆，跟我們頁面用了什麼字無關，App 這邊切不掉）。
+# Play 服務更新重啟時，Android 會把綁著它的 App 一起收掉；留這一列，是為了下次紅燈時先想到它。
+adb shell dumpsys activity providers 2>/dev/null | tr -d '\r' > "$SHOTS_DIR/00-providers.txt"
+FONT_USERS="$(awk '/ContentProviderRecord\{/ { on = /fonts\.provider\.FontsProvider/ } on && /->/' "$SHOTS_DIR/00-providers.txt")"
+if ! grep -q "ContentProviderRecord{" "$SHOTS_DIR/00-providers.txt"; then
+  record "（記錄）網頁元件有沒有綁著 Google 字型服務" "只記錄，不影響結果" "讀不到名單" "00-providers.txt"
+elif echo "$FONT_USERS" | grep -q "$PKG"; then
+  record "（記錄）網頁元件有沒有綁著 Google 字型服務" "只記錄，不影響結果" "綁著：$(echo "$FONT_USERS" | grep "$PKG" | head -1 | tr -s ' ')" "00-providers.txt"
+else
+  record "（記錄）網頁元件有沒有綁著 Google 字型服務" "只記錄，不影響結果" "沒有" "00-providers.txt"
+fi
 
 echo "== 1. App 自己的說明卡（設定提醒時才問，不是一開 App 就問）=="
 js "localStorage.removeItem('munea.notification.askInContext.medication'); await MuneaNotify.askInContext('medication'); return !!document.querySelector('#pushAskModal.show')" > "$SHOTS_DIR/01-card.json" 2>&1
@@ -169,8 +203,13 @@ else
   record "Android 系統問通知權限" "出現系統視窗、點「允許」" "沒找到「允許」按鈕" "02-system-permission.png"
   OVERALL_OK=0
 fi
-sleep 3
-PERM="$(js "({ permission: await MuneaNotify.permissionStatus(), settings: JSON.parse(localStorage.getItem('munea.notification.settings.v1') || 'null') })")"
+# 等到總開關真的存好再往下（最多 60 秒）。模擬器的 Google Play 服務會在背景更新，Android 會順手把 App 收掉
+# （2026-12-20 第 423 輪就中在系統視窗開著的時候）；App 重開後要自己接上，這裡照樣驗得到。
+for i in $(seq 1 20); do
+  sleep 3
+  PERM="$(js "({ permission: await MuneaNotify.permissionStatus(), settings: JSON.parse(localStorage.getItem('munea.notification.settings.v1') || 'null') })")"
+  if echo "$PERM" | grep -q '"granted":true' && echo "$PERM" | grep -q '"pushEnabled":true'; then break; fi
+done
 echo "$PERM" > "$SHOTS_DIR/02-permission.json"
 if echo "$PERM" | grep -q '"granted":true' && echo "$PERM" | grep -q '"pushEnabled":true'; then
   record "權限結果" "granted＝true、App 通知總開關打開" "成功" "02-permission.json"

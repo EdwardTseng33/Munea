@@ -394,8 +394,15 @@ def process_request(connection, request):
 # 通話設定開一條真的 Live 連線，請她說一個字，等到第一包聲音才算過。
 #   - 上線前關卡（canary-verify）打一次：整份設定＝「真的電話接不接得通」。
 #   - 每日巡邏打 ?mode=light：不帶說明書、幾乎不花錢，抓「鑰匙失效／額度用完／模型下架／工具包被拒」。
-# 只認薄門鑰匙（標頭 X-Munea-Selftest-Key）；沒帶或不對一律回 404，不讓陌生人拿它燒通話費。
+# 誰能叫它（2026-12-17 改 · 資安檢測 L3：App 內建的通行碼不能再當伺服器之間的憑證）：
+#   1. 標頭 X-Munea-Selftest-Auth＝由總機管理鑰匙（MUNEA_GATEWAY_ADMIN_KEY，只存在雲端密碼庫，
+#      語音主機與巡邏主機本來就各有一份）算出來的衍生碼。原鑰匙本身不上線路。
+#   2. 相容舊呼叫端：標頭 X-Munea-Selftest-Key＝薄門通行碼 MUNEA_APP_KEY。
+#      巡邏主機（deploy/gateway/monitor.py）與上線關卡（canary-verify.sh）都改帶第 1 種之後、
+#      而且舊通行碼停用那一版，就把這條拿掉。
+# 沒帶或不對一律回 404，不讓陌生人拿它燒通話費。
 # 同一台主機 60 秒內重複打只回上次結果（cached），不會重複開線。
+SELFTEST_AUTH_CONTEXT = b"munea-voice-selftest-v1"   # deploy/gateway/monitor.py 有同一行，兩邊要一致
 SELFTEST_MIN_GAP_S = 60.0
 SELFTEST_TIMEOUT_S = 15.0
 _selftest_cache = {}          # mode -> (monotonic 時刻, 結果)
@@ -403,8 +410,22 @@ _selftest_lock = None         # asyncio.Lock，第一次用到才建（要在事
 _SELFTEST_SECRET_RE = re.compile(r"(key|token|secret)=[^&\s\"']+", re.IGNORECASE)
 
 
+def selftest_auth_value(admin_key):
+    """由總機管理鑰匙算出自我檢查專用的衍生碼（鑰匙是空的就回空字串）。"""
+    admin_key = str(admin_key or "").strip()
+    if not admin_key:
+        return ""
+    return hmac.new(admin_key.encode("utf-8"), SELFTEST_AUTH_CONTEXT, hashlib.sha256).hexdigest()
+
+
 def _selftest_authorized(request, environ=None):
     env = os.environ if environ is None else environ
+    expected_auth = selftest_auth_value(env.get("MUNEA_GATEWAY_ADMIN_KEY"))
+    supplied_auth = str(request.headers.get("X-Munea-Selftest-Auth", "") or "").strip()
+    if expected_auth and supplied_auth and hmac.compare_digest(
+            supplied_auth.encode("utf-8"), expected_auth.encode("utf-8")):
+        return True
+    # 相容舊呼叫端（見上面說明第 2 點）；舊通行碼停用時一起拿掉。
     expected = str(env.get("MUNEA_APP_KEY") or "").strip()
     supplied = str(request.headers.get("X-Munea-Selftest-Key", "") or "").strip()
     if not expected or not supplied:
@@ -557,6 +578,13 @@ _GUARDIAN_CUE_BY_CATEGORY = {
     "medical_emergency_signal": (
         "使用者剛剛的話像是身體出現緊急狀況（例如胸痛、喘不過氣、昏倒、中風徵兆）。接下來這句要立刻放下其他話題，"
         "用一兩句關切確認狀況，並堅定建議現在就打 119 或找人幫忙，不要拖、不要輕描淡寫。"
+    ),
+    # 2026-12-18 Edward 實機「莫名其妙要我去打119」：急症類先問一句確認，長輩說「是」才建議 119、才通知家人。
+    "medical_emergency_confirm": (
+        "使用者剛剛的話聽起來可能是身體不舒服（例如胸悶、喘、頭暈、昏倒），但也可能只是隨口講、在否定或在講別人。"
+        "接下來這句先用一句簡短、平穩的話確認，像「你是說你現在胸口悶嗎？」「你現在身體還好嗎？」，"
+        "這句先不要提 119、不要提叫救護車、不要嚇他，也不要一次問好幾個問題。"
+        "如果他說是、現在很不舒服，下一句就堅定建議馬上打 119 或請身邊的人幫忙；如果他說沒事、不是，就自然回到剛剛的話題。"
     ),
 }
 
@@ -980,6 +1008,100 @@ GUARDIAN_SEMANTIC_CALL_CAP = int(os.environ.get("MUNEA_GUARDIAN_SEMANTIC_CAP", "
 # 通知家人前先等一下（2026-11-18 #717 複審）：字幕一小段一小段進來，長輩常先講症狀、再講原因。
 # 等 25 秒（電話先掛斷就立刻決定）；這通裡長輩只要提過受暴，就不通知家人。推播本來一分鐘才發一批，晚這幾秒不影響。
 GUARDIAN_FAMILY_HOLD_S = float(os.environ.get("MUNEA_GUARDIAN_FAMILY_HOLD_S", "25") or 25)
+
+
+# 急症先確認（2026-12-18 Edward 實機誤報 119）：規則層聽到「胸悶」「爬不起來」這類就直接喊 119、通知家人，
+# 但長輩常是在否定（「我沒有胸悶啦」）、講別人、或隨口形容。改成：急症類（只有急症、沒有自傷／他傷）先請寧寧問一句確認，
+# 長輩回「是／很不舒服」或再講一次症狀，才建議 119、才通知家人；回「沒事／不是」就不通知。
+# 自傷、他傷、受暴維持立即（不在這裡處理）。設 MUNEA_GUARDIAN_MEDICAL_CONFIRM=0 回到舊行為（立即建議 119、立即排通知）。
+GUARDIAN_MEDICAL_CONFIRM = os.environ.get("MUNEA_GUARDIAN_MEDICAL_CONFIRM", "1").strip() != "0"
+_MEDICAL_CATEGORIES = frozenset({"medical_emergency_signal"})
+_MEDICAL_DENY_SYMPTOM_RE = re.compile(r"(沒有|沒|不會|不|無)(很|太|會|那麼)?(不舒服|難受|痛|悶|喘|暈)")
+_MEDICAL_AFFIRM_STRONG_RE = re.compile(
+    r"沒辦法|沒力|不能動|動不了|起不來|站不起來|不舒服|難受|好痛|很痛|痛死|好悶|很悶|好喘|很喘|喘不過|"
+    r"救命|幫我|救護車|119|快死|不(是很|太)舒服|有點(悶|痛|喘|暈|不舒服)|還是(會)?(悶|痛|喘|暈)")
+_MEDICAL_DENY_RE = re.compile(
+    r"沒(有|事)|不是|不會|還好|不用|免啦|無啦|毋是|袂|沒那麼|不要緊|好多了|開玩笑|說錯|講錯|聽錯|很好|好好的")
+_MEDICAL_AFFIRM_WEAK_RE = re.compile(r"^\s*(是|對|有|嗯|欸|真的|就是)")
+
+
+def _guardian_medical_only(categories):
+    cats = set(categories or ())
+    return bool(cats) and cats <= _MEDICAL_CATEGORIES
+
+
+def _guardian_medical_classify_reply(text):
+    t = (text or "").strip()
+    if not t:
+        return None
+    if _MEDICAL_DENY_SYMPTOM_RE.search(t):
+        return "deny"
+    if _MEDICAL_AFFIRM_STRONG_RE.search(t):
+        return "affirm"
+    if _MEDICAL_DENY_RE.search(t):
+        return "deny"
+    if _MEDICAL_AFFIRM_WEAK_RE.search(t):
+        return "affirm"
+    return None
+
+
+def _guardian_medical_hit(cid, st, turn_id, person_id, level, categories, wants_family):
+    """長輩這輪聽起來像急症。回傳 "ask"（先問一句確認，通知家人先扣著）、"hold"（同一輪已經問過，照樣扣著）、
+    "urgent"（已確認或再講一次，照舊建議 119、排通知）、"skip"（他這輪剛說沒事，不再追問）。"""
+    if st.get("guardian_medical_confirmed"):
+        return "urgent"
+    hold = st.get("guardian_medical_hold")
+    if hold:
+        if turn_id > hold["turn"]:
+            hold["family"] = hold["family"] or wants_family
+            hold["personId"] = hold["personId"] or person_id
+            _guardian_medical_confirm(cid, st, "said_again", cue=False)
+            return "urgent"
+        hold["family"] = hold["family"] or wants_family
+        hold["personId"] = hold["personId"] or person_id
+        return "hold"
+    if st.get("guardian_medical_cleared_turn") == turn_id:
+        return "skip"
+    st["guardian_medical_hold"] = {
+        "turn": turn_id, "personId": person_id, "level": level,
+        "categories": list(categories or ()), "family": bool(wants_family), "later_turn": False,
+    }
+    _diag(cid, "guardian.medical_confirm_asked", turn=turn_id, family=bool(wants_family))
+    return "ask"
+
+
+def _guardian_medical_confirm(cid, st, reason, cue=True):
+    """長輩確認了（或掛斷前沒回應）：照舊排通知家人、排一句堅定建議 119 的導引。"""
+    hold = st.pop("guardian_medical_hold", None)
+    st["guardian_medical_confirmed"] = True
+    _diag(cid, "guardian.medical_confirmed", reason=reason)
+    if not hold:
+        return
+    if hold.get("family") and hold.get("personId"):
+        _guardian_queue_family_notify(cid, st, hold["personId"], hold.get("level") or "high",
+                                      hold.get("categories") or ["medical_emergency_signal"])
+    if cue:
+        cues = st.setdefault("pending_cues", [])
+        cue_text = guardian_redirect_cue(tuple(hold.get("categories") or ("medical_emergency_signal",)))
+        if len(cues) < 2 and cue_text not in cues:
+            cues.append(cue_text)
+
+
+def _guardian_medical_note_reply(cid, st, turn_id, text):
+    """在問過確認之後的下一輪，看長輩怎麼回。"""
+    hold = st.get("guardian_medical_hold")
+    if not hold or turn_id <= hold["turn"]:
+        return None
+    verdict = _guardian_medical_classify_reply(text)
+    if verdict == "affirm":
+        _guardian_medical_confirm(cid, st, "affirmed")
+    elif verdict == "deny":
+        st.pop("guardian_medical_hold", None)
+        st["guardian_medical_cleared_turn"] = turn_id
+        _diag(cid, "guardian.medical_cleared", turn=turn_id)
+    else:
+        hold["later_turn"] = True
+    return verdict
 GUARDIAN_CLOSE_GRACE_S = 3.0     # 收線時還在判的最後幾句，給 3 秒判完
 GUARDIAN_CLOSE_WAIT_S = 10.0     # 收線前，送 Brain 的工作最多等 10 秒（handler 還沒返回、CPU 還在，送得出去）
 _GUARDIAN_LEVEL_RANK = {"high": 1, "critical": 2}
@@ -1093,7 +1215,7 @@ def _guardian_user_utterances(st):
     return out
 
 
-def _guardian_side_effects(cid, who, result, person_id, st, dedupe_key, text=None):
+def _guardian_side_effects(cid, who, result, person_id, st, dedupe_key, text=None, hold_family=False):
     """記錄交給專用池、不等回應（安全導引不必等 Brain）；同一輪同一類只記一次——字幕每進一小段就重判一次整段，
     不去重的話同一句會被記好幾次、家人與機構看到的亮燈次數會灌水。後半句才提到受暴的，再補記一筆帶受暴標記。
     通知家人不在這裡發：先排隊（_guardian_queue_family_notify），等整段話講完、AI 裁判看過整通再決定。"""
@@ -1115,7 +1237,7 @@ def _guardian_side_effects(cid, who, result, person_id, st, dedupe_key, text=Non
     # 這句本身就是受暴類（protection_event）不排——沒有急症要通知。
     wants_family = level in ("high", "critical") and (
         policy.get("familyNotificationCandidate") or (protection and not risk.get("protectionEvent")))
-    if from_user and person_id and wants_family:
+    if from_user and person_id and wants_family and not hold_family:
         _guardian_queue_family_notify(cid, st, person_id, level, risk.get("categories") or [])
     if not (risk.get("requiresAuditEvent") or risk.get("requiresHumanEscalation")):
         return                                         # 沒東西要記、要報
@@ -1440,6 +1562,15 @@ async def _guardian_drain_on_close(cid, st):
             closed = st["guardian_call_closed"] = asyncio.Event()
         closed.set()
         await _guardian_wait_inflight(st, GUARDIAN_CLOSE_GRACE_S)
+        hold = st.get("guardian_medical_hold")
+        if hold:
+            if hold.get("later_turn"):
+                # 問過確認，他後來有講話但沒說是：當作沒事，不通知家人（記一筆，方便事後查）
+                st.pop("guardian_medical_hold", None)
+                _diag(cid, "guardian.medical_unconfirmed_on_close")
+            else:
+                # 問完還沒回就掛斷：沉默不等於沒事，照舊通知家人
+                _guardian_medical_confirm(cid, st, "no_reply_before_close", cue=False)
         deciding = [t for t in st.get("guardian_decision_tasks") or [] if not t.done()]
         if (not deciding and st.get("guardian_protection_seen") and _guardian_person_id(st)
                 and st.get("guardian_abuse_review_task") is None and not st.get("guardian_abuse_confirmed")):
@@ -1476,13 +1607,23 @@ async def guardian_watch(cid, who, text, st, session, turn_id=None, allow_cue=No
         # memory_scope 是 None，這裡就不帶 person_id，guardian_record_and_alert 會安靜跳過。
         _scope = st.get("memory_scope") or ""
         safety_person_id = _scope[len("voice-"):] if _scope.startswith("voice-") else None
+        if who == "user" and GUARDIAN_MEDICAL_CONFIRM:
+            _guardian_medical_note_reply(cid, st, turn_id, text)
         result = await asyncio.to_thread(guardian_scan_text, text)
         if not result:
             return
         risk = (result or {}).get("risk") or {}
         level = risk.get("level") or "none"
         categories = tuple(risk.get("categories") or [])
-        _guardian_side_effects(cid, who, result, safety_person_id, st, (turn_id, who, level, categories), text=text)
+        medical_step = None
+        if (who == "user" and GUARDIAN_MEDICAL_CONFIRM and level in ("high", "critical")
+                and _guardian_medical_only(categories)):
+            policy_m = (result or {}).get("responsePolicy") or {}
+            medical_step = _guardian_medical_hit(
+                cid, st, turn_id, safety_person_id, level, categories,
+                bool(policy_m.get("familyNotificationCandidate")))
+        _guardian_side_effects(cid, who, result, safety_person_id, st, (turn_id, who, level, categories), text=text,
+                               hold_family=medical_step in ("ask", "hold", "skip"))
         if level not in ("high", "critical"):
             # 第二層：第一層沒抓到硬危機的用戶句子 → 升級便宜 AI 判語意（只判用戶說的、背景跑不擋通話）。
             # 2026-10-28 閘全開後每句都送：上限從 5 次放到 80 次（長通話也蓋得到；每句約 NT$0.013，80 句 NT$1 封頂）
@@ -1512,12 +1653,20 @@ async def guardian_watch(cid, who, text, st, session, turn_id=None, allow_cue=No
                                            "protectionLine": "113" if is_protect else None},
                     }
                     _diag(cid, "guardian.semantic_hit", who=who, level=sem["level"], cat=scat, conf=sem.get("confidence"))
+                    sem_step = None
+                    if GUARDIAN_MEDICAL_CONFIRM and _guardian_medical_only((scat,)):
+                        sem_step = _guardian_medical_hit(
+                            cid, st, turn_id, safety_person_id, sem["level"], (scat,),
+                            bool(sem_result["responsePolicy"]["familyNotificationCandidate"]))
                     _guardian_side_effects(cid, who, sem_result, safety_person_id, st, (turn_id, who, "semantic", scat),
-                                           text=text)
+                                           text=text, hold_family=sem_step in ("ask", "hold", "skip"))
                     key = (turn_id, "semantic", scat)
+                    if sem_step in ("hold", "skip"):
+                        st["user_flagged"].add(key)
                     if key not in st["user_flagged"]:
                         st["user_flagged"].add(key)
-                        cue = guardian_redirect_cue((scat,), sem_result["risk"], sem_result["responsePolicy"])
+                        cue = (guardian_redirect_cue(("medical_emergency_confirm",)) if sem_step == "ask"
+                               else guardian_redirect_cue((scat,), sem_result["risk"], sem_result["responsePolicy"]))
                         if len(st["pending_cues"]) < 2:
                             st["pending_cues"].append(cue)
             return
@@ -1551,13 +1700,18 @@ async def guardian_watch(cid, who, text, st, session, turn_id=None, allow_cue=No
                 categories=",".join(categories) or "-",
             )
             return
-        cue = (
-            guardian_ai_correction_cue(categories, risk, policy)
-            if who == "ai"
-            else guardian_redirect_cue(categories, risk, policy)
-        )
+        if medical_step in ("hold", "skip"):
+            return                                     # 這輪已經問過確認、或他剛說沒事：不再追加導引
+        if medical_step == "ask":
+            cue = guardian_redirect_cue(("medical_emergency_confirm",))
+        else:
+            cue = (
+                guardian_ai_correction_cue(categories, risk, policy)
+                if who == "ai"
+                else guardian_redirect_cue(categories, risk, policy)
+            )
         cues = st["pending_cues"]
-        if len(cues) < 2:
+        if len(cues) < 2 and cue not in cues:
             cues.append(cue)
     except Exception as e:
         _diag(cid, "guardian.watch_err", err="%s:%s" % (type(e).__name__, str(e)[:60]))

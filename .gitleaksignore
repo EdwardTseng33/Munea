@@ -10,3 +10,11 @@ b45a5ded5ef890e7545a6bb6db3fd1a481bab92b:web/src/notify.js:generic-api-key:11
 # 「fetchWithAuth=t.resolveHeadersConstructor…」這個函式名當成鑰匙——是誤判，不是鑰匙。
 # 這個檔的內容由 scripts/test-auth-sdk-vendored.js 用雜湊釘住，被改一個字測試就會紅。
 a693d74d1274333eb2dcb3dec868602f35397b9f:web/src/vendor/supabase-js-2.45.4/supabase.js:generic-api-key:1
+#
+# 2026-12-17：engine/l3_selfverify_stack.py 是資安檢測 L3 自我驗證用的本機測試台，
+# 這四行是測試自己編的假值（字面就是 l3-selfverify-…），不是任何環境的鑰匙。
+# 下一筆已改成用拼的寫，之後整份檔案掃描不會再點到；這裡只蓋住歷史上那一筆。
+b4726ade8f84102e6425dd813df56e3a0b7b2293:engine/l3_selfverify_stack.py:generic-api-key:27
+b4726ade8f84102e6425dd813df56e3a0b7b2293:engine/l3_selfverify_stack.py:generic-api-key:29
+b4726ade8f84102e6425dd813df56e3a0b7b2293:engine/l3_selfverify_stack.py:generic-api-key:107
+b4726ade8f84102e6425dd813df56e3a0b7b2293:engine/l3_selfverify_stack.py:generic-api-key:108
