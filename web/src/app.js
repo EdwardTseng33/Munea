@@ -2855,6 +2855,89 @@ async function aiAddMedReminder(a) {
   try { if (window.MuneaNotify) window.MuneaNotify.sync(); } catch (e) {}
   return { ok: true, name, slots, reminderId: med.id, persistence: cloud && cloud.ok ? 'cloud' : 'device' };
 }
+// ===== 她接起電話先關心的那一件（2026-12-21）=====
+// 首頁卡片會說「早餐的藥，吃了嗎？」，電話裡她卻只會打招呼。現在接通時帶一個提示給她。
+// 只送固定代號（哪一餐、今天或明天）：藥名、醫院名、備註都不送，旁邊有人時她也不會念出來。
+// 同一件事同一天只問一次；她真的開口問了（伺服器回 care_opening_sent）才算問過。
+const CARE_OPENING_KEY = 'munea.careOpening';
+const CARE_OPENING_SLOT_ID = Object.freeze({ '早餐後': 'afterBreakfast', '午餐後': 'afterLunch', '晚餐後': 'afterDinner', '睡前': 'bedtime' });
+const CARE_OPENING_LATE_MIN = 6 * 60;   // 過了六小時就不問了：早上的藥晚上才問，反而容易讓人補吃
+const DOSE_EARLY_MIN = 3 * 60;          // 早於該吃的時間三小時以上，不替他打勾（多半是聽錯哪一餐）
+function careDayKey(d) {
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+function careClockMinutes(text) {
+  const m = /^(\d{1,2}):(\d{2})/.exec(String(text || ''));
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+}
+function careSlotDueMinutes(slot) {
+  return careClockMinutes((medScheduleTimes({ time: slot })[0] || {}).time);
+}
+function careHintId(hint) { return hint ? hint.kind + ':' + (hint.slot || hint.when) : ''; }
+function careOpeningAskedToday(day) {
+  try {
+    const saved = JSON.parse(localStorage.getItem(CARE_OPENING_KEY) || '{}') || {};
+    return saved.day === day && Array.isArray(saved.ids) ? saved.ids : [];
+  } catch (e) { return []; }
+}
+function markCareOpeningAsked(hint, now = new Date()) {
+  if (!hint) return;
+  const day = careDayKey(now);
+  const ids = careOpeningAskedToday(day);
+  if (!ids.includes(careHintId(hint))) ids.push(careHintId(hint));
+  try { localStorage.setItem(CARE_OPENING_KEY, JSON.stringify({ day, ids })); } catch (e) {}
+}
+// 現在最該關心哪一件：今天還沒到的看診 > 剛過時間還沒打勾的藥 > 明天的看診。沒有就回 null，照平常招呼。
+function careOpeningHint(now = new Date()) {
+  try {
+    const day = careDayKey(now);
+    const asked = careOpeningAskedToday(day);
+    const nowMin = now.getHours() * 60 + now.getMinutes();
+    const fresh = hint => (asked.includes(careHintId(hint)) ? null : hint);
+    let visits = [];
+    try { visits = JSON.parse(localStorage.getItem('munea.visits') || '[]') || []; } catch (e) {}
+    if (!Array.isArray(visits)) visits = [];
+    const tomorrow = careDayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
+    const visitToday = visits.some(v => {
+      if (!v || v.dateISO !== day) return false;
+      const at = careClockMinutes(v.time);
+      return at === null ? nowMin < 12 * 60 : nowMin < at;   // 沒寫時間的只在上午問，下午多半已經看完
+    });
+    const first = visitToday && fresh({ kind: 'visit', when: 'today' });
+    if (first) return first;
+    let dose = null, doseLate = Infinity;
+    const events = window.MuneaMedication ? window.MuneaMedication.dayEvents(loadMeds(), day) : [];
+    PILL_SLOT_ORDER.forEach(slot => {
+      const rows = events.filter(event => canonicalMedicationSlot(event.slot) === slot);
+      const due = careSlotDueMinutes(slot);
+      if (!rows.length || due === null || (slot === '睡前' && due < 12 * 60)) return;   // 過了半夜才睡的人，睡前那次算到隔天去了，不問
+      const late = nowMin - due;
+      if (late < 0 || late > CARE_OPENING_LATE_MIN || late >= doseLate) return;
+      doseLate = late;   // 只看最近的這一餐；它吃過了就不回頭問更早的
+      dose = rows.some(event => event.status !== 'taken' && event.status !== 'skipped')
+        ? { kind: 'dose', slot: CARE_OPENING_SLOT_ID[slot] } : null;
+    });
+    if (dose && fresh(dose)) return dose;
+    if (visits.some(v => v && v.dateISO === tomorrow)) return fresh({ kind: 'visit', when: 'tomorrow' });
+    return null;
+  } catch (e) { return null; }
+}
+// 他在電話裡說「吃了」→ 替他在今天的吃藥紀錄打勾，跟首頁按一下走同一條路（家人也看得到）
+async function aiLogMedicationTaken(a, now = new Date()) {
+  const slot = canonicalMedicationSlot(a && a.slot);
+  if (!slot) return { ok: false, error: 'dose_slot_unclear' };
+  if (!window.MuneaMedication) return { ok: false, error: 'app_action_unavailable' };
+  const rows = window.MuneaMedication.dayEvents(loadMeds(), careDayKey(now))
+    .filter(event => canonicalMedicationSlot(event.slot) === slot);
+  if (!rows.length) return { ok: false, error: 'no_medicine_in_slot' };
+  const open = rows.filter(event => event.status !== 'taken' && event.status !== 'skipped');
+  if (!open.length) return { ok: true, slot, already: true };
+  const due = careSlotDueMinutes(slot);
+  if (due !== null && due - (now.getHours() * 60 + now.getMinutes()) > DOSE_EARLY_MIN) return { ok: false, error: 'dose_not_due_yet' };
+  const saved = open.filter(event => window.MuneaMedication.setStatus(event, 'taken', 'voice'));
+  if (saved.length !== open.length) return { ok: false, error: 'local_write_failed' };
+  return { ok: true, slot, count: saved.length };
+}
 // 聊聊語音收到 AI 的「幫你做進 App」指令 → 執行 + 螢幕輕提示（寧寧的口頭確認由 AI 那頭講）
 async function handleVoiceAction(action, args) {
   args = args || {};
@@ -2916,6 +2999,17 @@ async function handleVoiceAction(action, args) {
         msg = muneaT('visit.questionUnheard', '這個問題我沒聽清楚，你再說一次好嗎');
       }
       toast(msg);
+    }
+    return r;
+  }
+  if (action === 'log_medication_taken') {
+    const r = await aiLogMedicationTaken({ slot: args.slot });
+    if (r.ok) {
+      const slot = localizedMedicationSlot(r.slot);
+      announceVoiceDone(muneaT('voice.done.dose', '吃藥記好了。'), [slot],
+        muneaT('medication.action.doseLogged', '吃藥記好了：{slot}', { slot }));
+    } else if (typeof toast === 'function') {
+      toast(muneaT('medication.action.doseNotLogged', '這次沒記到，請在首頁按一下「吃藥提醒」。'));
     }
     return r;
   }
@@ -4898,8 +4992,10 @@ const LiveVoice = {
       // 2026-11-05 Edward 拍板 A：改回她先開口（一句稱呼＋問候）。8/8 改成「使用者先說」的理由是
       // 招呼要繞雲端顯示卡算嘴型、接通後像當機；臉改在手機上畫之後這個理由已不存在。
       // 伺服器收到後先等 1 秒：這 1 秒內使用者已經開口，就不招呼、讓他先說（_warm_then_greet）。
-      this.ws.send(JSON.stringify({ type: 'greet', relay }));
-      voiceCallMark('greeting_requested', 'pass', { reason: relay ? 'family_relay' : 'opening' });
+      // 2026-12-21：沒有家人的話要轉達，就看今天有沒有一件事該先關心（藥吃了沒、要看醫生）。
+      this._careHint = relay ? null : careOpeningHint();
+      this.ws.send(JSON.stringify({ type: 'greet', relay, care: this._careHint }));
+      voiceCallMark('greeting_requested', 'pass', { reason: relay ? 'family_relay' : (this._careHint ? 'care' : 'opening') });
     } catch (e) { voiceCallFail('greeting_requested', e); }
   },   // 她先開口：有家人傳話先轉達，沒有就一句稱呼＋問候（使用者 1 秒內先說就讓他）
   async prepareRelay() {
@@ -5617,6 +5713,8 @@ const LiveVoice = {
     url += '&cap_evt=1';
     // 能力握手：「接得住 AI 幫你記要問醫生的問題」（口袋問題）→ 舊版不會拿到工具（M1 PR-3）
     url += '&cap_ask=1';
+    // 能力握手：「接得住他說藥吃了就替他打勾」（2026-12-21）→ 舊版不會拿到工具
+    url += '&cap_dose=1';
     const _clientRelease = await clientReleaseInfo();
     url += '&app_version=' + encodeURIComponent(_clientRelease.version || '');
     url += '&app_build=' + encodeURIComponent(_clientRelease.build || '');
@@ -5881,6 +5979,7 @@ const LiveVoice = {
               this._toListening(); this._capBuf = '';
             }   // 她講完 → 換你講、麥克風重開、字幕緩衝清空
             if (o.type === 'relay_spoken' && o.id) { this._relaySpokenId = o.id; rememberSpokenFamilyRelay(this._pendingRelay); }
+            if (o.type === 'care_opening_sent') { markCareOpeningAsked(this._careHint); this._careHint = null; }
             if (o.type === 'relay_interrupted' && o.id && this._pendingRelay && o.id === this._pendingRelay.id) this._finishRelay('release');
             if (o.type === 'relay_rejected' && o.id && this._pendingRelay && o.id === this._pendingRelay.id) this._finishRelay('release');
             if (o.type === 'action' && o.action) {   // AI 要「幫你做進 App」（設看診/用藥提醒）→ 執行
@@ -8982,7 +9081,7 @@ function handleMedicationChange(event) {
   });
   // 家庭圈只分享服藥時段，不分享藥名，兼顧照護與用藥隱私。同一餐好幾種藥一起打勾，只說一次。
   const feedKey = (dose.date || '') + '|' + (dose.slot || '');
-  if (dose.source === 'notification' && _lastMedFeed.key === feedKey && Date.now() - _lastMedFeed.at < 5000) return;
+  if (['notification', 'voice'].includes(dose.source) && _lastMedFeed.key === feedKey && Date.now() - _lastMedFeed.at < 5000) return;
   _lastMedFeed = { key: feedKey, at: Date.now() };
   pushFamilyFeed('<b>' + myFeedName() + '</b>已記錄' + (dose.slot ? medSlotLabel(dose.slot) : '這次') + '服藥，' + cname() + '有看著');
 }
@@ -14988,6 +15087,7 @@ function init() {
   }
   function todayKey() { const n = new Date(); return 'munea.medDone.' + isoOf(n); }
   let medSnoozeUntil = 0, medShowing = null;   // medShowing.keys＝這一次要一起打勾的藥
+  let medHeldFrom = null;                      // 通話中先不跳：從幾分開始壓著（當天第幾分鐘）
   function fireMedReminder(med) {
     medShowing = med;
     renderMedicationReminderCopy(med);
@@ -15001,12 +15101,17 @@ function init() {
     if (Date.now() < medSnoozeUntil || medShowing) return;
     const now = new Date();
     const nowMin = now.getHours() * 60 + now.getMinutes();
+    // 正在通話就先不跳：這張卡會蓋住整個通話畫面、連掛斷都按不到（2026-12-21 查到）。
+    // 通話中該響過的，掛斷後補跳一次；她在電話裡已經替他打勾的就不跳。
+    if (['dialing', 'call'].includes(chatPhase())) { if (medHeldFrom === null) medHeldFrom = nowMin; return; }
+    const lateLimit = 20 + (medHeldFrom !== null && nowMin >= medHeldFrom ? nowMin - medHeldFrom : 0);
+    medHeldFrom = null;
     let done = {};
     try { done = JSON.parse(localStorage.getItem(todayKey())) || {}; } catch (e) {}
     // 同一餐有好幾種藥就一起提醒，不要吃一種跳一次
     for (const slot of PILL_SLOT_ORDER) {
       const due = slotDueMinutes(slot);
-      if (due === null || nowMin < due || nowMin > due + 20) continue;
+      if (due === null || nowMin < due || nowMin > due + lateLimit) continue;
       const meds = loadMeds().filter(med => String(med.time).split('、').map(x => x.trim()).includes(slot) && !done[slot + '|' + med.name]);
       if (!meds.length) continue;
       fireMedReminder({

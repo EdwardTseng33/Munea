@@ -1,5 +1,20 @@
 # 沐寧 Munea · 雙 AI 協作看板
 
+### 2026-12-21 蘇菲｜📞 她接起電話先關心藥和看診＋他說「吃了」就替他打勾（草稿 · call-path risk 中：動到開場那一句與一個新工具，撥號與接通沒動）
+
+- **為什麼**：產品主打是「吃藥和看診有人接手」。首頁卡片會說「早餐的藥，吃了嗎？」，一打電話進來她卻只會打招呼；他說「吃了」也沒有人記，還得自己回首頁按。
+- **做法**：
+  1. App 送 `greet` 時多帶一個 `care`，只有固定代號（哪一餐／今天或明天看診）——藥名、醫院名、備註都不送。順序：家人的話 > 今天還沒到的看診 > 剛過時間還沒打勾的藥（六小時內、只看最近那一餐）> 明天的看診。同一件事同一天只問一次，伺服器回 `care_opening_sent` 才算問過。
+  2. 新檔 `engine/care_opening.py`：代號 → 四語開場提示。只准問「吃了沒」，不准叫他現在吃或補吃、不准說他忘了、不准講藥名。
+  3. 新工具 `log_medication_taken`（能力握手 `cap_dose=1`，舊版 App 拿不到）：他親口說吃了才打勾；早於該吃的時間三小時以上不勾（多半聽錯哪一餐，勾錯會讓晚上的提醒不響）。
+  4. 「到點提醒」那張卡通話中不跳（會蓋住掛斷鍵），掛斷後補跳；電話裡已經打勾的不跳。
+- **開關**：`MUNEA_VOICE_CARE_OPENING=0` 退回只打招呼，不必重上程式。
+- **檔**：`engine/care_opening.py`（新）、`engine/live_voice_server.py`、`engine/persona/voice-sections.{zh-TW,en,ja,es}.txt`（檔尾加一段）、`web/src/app.js`、四語 json、`docs/I18N-NON-USER-FACING-REVIEW.json`、`package.json`、三支測試。
+- **會撞**：EdwardTseng33/Munea#842 也動 `live_voice_server.py` 與 `voice-sections`，誰後合併誰跟上。
+- **順手修**：`scripts/test-care-questions.js` 從說明書搬家後就一直是紅的、又沒排進整套檢查；修好並掛進 `test:launch`。
+- **上線順序**：語音主機先、App 下一版後。順序反了也不會壞：舊主機會忽略不認得的欄位。
+- **App E2E pending**：合成人聲走過一通完整電話；真 iPhone 沒驗。
+
 ### 2026-12-20 蘇菲｜🎨 1.0.76：所有內頁換成新設計＋App 介紹圖文（EdwardTseng33/Munea#855 · call-path risk 低：沒動撥號、語音、伺服器）
 
 - **為什麼**：1.0.75 只換了五個主頁；Edward 12/20 13:28「所有內頁的設計也一次更新設計好 記得更新app介紹圖文」。
