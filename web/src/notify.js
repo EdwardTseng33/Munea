@@ -72,12 +72,14 @@ window.MuneaNotify = (function () {
   }
 
   // 上架的 App 不認「本機設定改後端位置」這條開發捷徑（資安檢測 F4，2026-12-02；跟 app.js devShortcutsAllowed 同一條規則）
+  // 瀏覽器也只在本機與區網認：公開網址打開的網頁版，不能被連結上的參數改掉連線主機（2026-12-20）。
+  var DEV_HOST = /^(?:localhost|127(?:\.\d{1,3}){3}|10(?:\.\d{1,3}){3}|192\.168(?:\.\d{1,3}){2}|172\.(?:1[6-9]|2\d|3[01])(?:\.\d{1,3}){2})$/;
   function devOverrideAllowed() {
     try {
       var dev = window.MUNEA_DEV_CONFIG || {};
       if (dev.enabled === true) return true;
       if (window.Capacitor && (window.Capacitor.isNativePlatform ? window.Capacitor.isNativePlatform() : true)) return false;
-      return /^https?:$/.test(location.protocol);
+      return /^https?:$/.test(location.protocol) && DEV_HOST.test(location.hostname);
     } catch (e) { return false; }
   }
 

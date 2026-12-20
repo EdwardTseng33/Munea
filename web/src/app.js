@@ -1377,10 +1377,15 @@ function isPackagedApp() {
 }
 // 開發捷徑（網址參數或本機設定改連線位置）只給開發包與一般瀏覽器用；上架的 App 一律不認
 // （資安檢測 F4，2026-12-02）。開發包＝有 MUNEA_DEV_CONFIG.enabled，正式包沒有這塊設定。
+// 瀏覽器也只在本機與區網認（2026-12-20）：雲端主機對外也提供同一份網頁，
+// 不擋的話，別人傳一個帶參數的連結就能把登入資料改送到別台主機。store.js、notify.js 同一條規則。
+function isDevPageHost() {
+  return /^(?:localhost|127(?:\.\d{1,3}){3}|10(?:\.\d{1,3}){3}|192\.168(?:\.\d{1,3}){2}|172\.(?:1[6-9]|2\d|3[01])(?:\.\d{1,3}){2})$/.test(location.hostname);
+}
 function devShortcutsAllowed() {
   try {
     const dev = window.MUNEA_DEV_CONFIG || {};
-    return dev.enabled === true || !isPackagedApp();
+    return dev.enabled === true || (!isPackagedApp() && isDevPageHost());
   } catch (e) { return false; }
 }
 // 引擎住址：①設過 munea.brainUrl 優先 ②真機沒設→走雲端正式 ③一般網頁（本機/區網有引擎同源）→相對路徑照舊

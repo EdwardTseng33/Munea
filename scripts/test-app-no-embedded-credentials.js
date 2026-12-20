@@ -34,8 +34,8 @@ const app = read('web/src/app.js');
 const store = read('web/src/store.js');
 const notify = read('web/src/notify.js');
 
-expect(/function devShortcutsAllowed\(\)\s*\{[\s\S]{0,260}dev\.enabled === true \|\| !isPackagedApp\(\)/.test(app),
-  'app.js 少了 devShortcutsAllowed()（開發包或一般瀏覽器才放行）');
+expect(/function devShortcutsAllowed\(\)\s*\{[\s\S]{0,260}dev\.enabled === true \|\| \(!isPackagedApp\(\) && isDevPageHost\(\)\)/.test(app),
+  'app.js 少了 devShortcutsAllowed()（開發包，或在本機／區網打開的瀏覽器才放行）');
 
 // 三個連線位置的本機覆寫，都要先過 devShortcutsAllowed()
 for (const key of ['munea.brainUrl', 'munea.liveVoiceUrl', 'munea.avatarUrl']) {
@@ -60,11 +60,27 @@ for (const [name, text] of [['store.js', store], ['notify.js', notify]]) {
   expect(reads > 0 && reads === gated, `${name} 讀 munea.brainUrl 沒有先過 devOverrideAllowed()`);
 }
 
-// 行為檢查：把 devOverrideAllowed 抽出來，在三種環境下實際跑
-const body = (store.match(/function devOverrideAllowed\(\) \{[\s\S]*?\n  \}/) || [])[0];
-expect(Boolean(body), 'store.js 的 devOverrideAllowed() 抽不出來');
-if (body) {
-  const run = (windowLike, protocol) => new Function('window', 'location', `${body}; return devOverrideAllowed();`)(windowLike, { protocol });
+// 行為檢查：把三支檔案的判斷各自抽出來，在各種環境下實際跑
+const pick = (text, pattern) => (text.match(pattern) || [''])[0];
+const guards = {
+  'app.js': [pick(app, /function isPackagedApp\(\) \{[\s\S]*?\n\}/) + pick(app, /function isDevPageHost\(\) \{[\s\S]*?\n\}/)
+    + pick(app, /function devShortcutsAllowed\(\) \{[\s\S]*?\n\}/), 'devShortcutsAllowed'],
+};
+for (const [name, text] of [['store.js', store], ['notify.js', notify]]) {
+  guards[name] = [pick(text, /var DEV_HOST = .*;/) + pick(text, /function devOverrideAllowed\(\) \{[\s\S]*?\n  \}/), 'devOverrideAllowed'];
+}
+for (const [name, [body, fn]] of Object.entries(guards)) {
+  expect(body.includes(`function ${fn}()`), `${name} 的 ${fn}() 抽不出來`);
+  if (!body.includes(`function ${fn}()`)) continue;
+  const run = (windowLike, protocol, hostname = 'localhost') =>
+    new Function('window', 'location', `${body}; return ${fn}();`)(windowLike, { protocol, hostname });
+  // 公開網址打開的網頁版：帶參數的連結不能改掉連線主機（2026-12-20 在本機重現過）
+  for (const host of ['munea-brain-x.run.app', 'munea.app', '10.evil.com', '192.168.1.5.evil.com', 'localhost.evil.com', '172.32.0.1', '']) {
+    expect(run({}, 'https:', host) === false, `${name}：公開網址「${host}」竟然接受開發捷徑`);
+  }
+  for (const host of ['localhost', '127.0.0.1', '10.0.0.8', '192.168.1.5', '172.16.0.4']) {
+    expect(run({}, 'http:', host) === true, `${name}：本機／區網「${host}」應該可以用開發捷徑`);
+  }
   const nativeShell = { Capacitor: { isNativePlatform: () => true } };
   expect(run(nativeShell, 'capacitor:') === false, '上架的 iOS App 竟然接受開發捷徑');
   expect(run(nativeShell, 'https:') === false, '上架的 Android App（https://localhost）竟然接受開發捷徑');
