@@ -1067,6 +1067,8 @@
   "activity.quiz": "Preguntas",
   "book.quizWinner": "{name} acertó más ({n})",
   "book.voteWinner": "{name} tuvo más votos",
+  "book.walkReached": "{sum} pasos juntos. ¡Meta alcanzada!",
+  "book.walkTotal": "{sum} pasos juntos",
   "book.eventWent": "Fueron {names}",
   "book.eventEnded": "Terminó",
   "book.empty": "Cuando termine la primera actividad, quedará guardada aquí.",

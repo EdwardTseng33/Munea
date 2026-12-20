@@ -1067,6 +1067,8 @@
   "activity.quiz": "機智問答",
   "book.quizWinner": "{name} 答對最多（{n} 題）",
   "book.voteWinner": "{name} 最多票",
+  "book.walkReached": "一起走了 {sum} 步，達標",
+  "book.walkTotal": "一起走了 {sum} 步",
   "book.eventWent": "{names} 有去",
   "book.eventEnded": "結束了",
   "book.empty": "第一場活動結束後，就會記在這裡。",

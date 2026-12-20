@@ -1,5 +1,6 @@
 import './i18n/legal-routing.js';
 import './i18n/medication-schedule.js';
+import { startLineBreakMarks, withoutLineBreakMarks } from './i18n/line-breaks.js';
 
 /* Munea 沐寧 — 原型互動
  * 落實 Claude Design「沐寧 沐寧 配色」+ Elfie 融入（安心存摺 / 今天一起完成 / 家人互動）
@@ -32,6 +33,7 @@ function localizeLegacyStaticCopy() {
         parent
         && !excludedParents.has(parent.tagName)
         && !parent.isContentEditable
+        && !parent.hasAttribute('data-i18n')   // 有翻譯鍵的字歸翻譯層管；這裡再翻一次，日文的「日」會跳成「日曜」
       ) {
         if (!legacyStaticTextSources.has(node)) {
           legacyStaticTextSources.set(node, node.nodeValue);
@@ -13115,13 +13117,17 @@ function init() {
     const base = Math.max(0, +act.baseline[name] || 0);
     const start = act.startISO;
     const today = isoOf(new Date());
+    // 截止後走的不算進這一場：最後一天＝今天或截止日，看誰先到（2026-12-20 前會一直往上加）
+    const due = String(actEndISO(act) || '');
+    const last = /^\d{4}-\d{2}-\d{2}$/.test(due) && due < today ? due : today;
     if (!log) {
+      if (last !== today) return 0;   // 已經過了截止日、又沒有每日紀錄：今天的步數跟這一場無關
       // 只拿得到最新的數字：唯一能誠實計算的就是「今天比基準多走的」
       return today === start ? Math.max(0, latest - base) : Math.max(0, latest - base);
     }
     let sum = 0;
     const d = new Date(start + 'T00:00');
-    const end = new Date(today + 'T00:00');
+    const end = new Date(last + 'T00:00');
     for (let guard = 0; d <= end && guard < 400; guard += 1, d.setDate(d.getDate() + 1)) {
       const key = isoOf(d);
       const day = log[key];
@@ -13266,8 +13272,13 @@ function init() {
           : muneaT('feed.actEnded', '「{title}」結束了，收進{book}', actEndFeedValues(a)));
         recordInFamilyBook(a, going.length ? muneaT('book.eventWent', '{names} 有去', { names: going.join(muneaListSeparator()) }) : muneaT('book.eventEnded', '結束了'), going);
       } else {
+        // 走路：記下一起走了幾步；拿不到任何人的步數就只寫「結束了」，不寫 0 步
+        const walked = a.kind === 'walk' ? actParts(a).reduce((n, who) => n + walkStepsFor(a, who), 0) : 0;
+        const reached = walked > 0 && walked >= (+a.goal || 30000);
         pushFamilyFeed(muneaT('feed.actEnded', '「{title}」結束了，收進{book}', actEndFeedValues(a)));
-        recordInFamilyBook(a, muneaT('book.eventEnded', '結束了'), a.names || []);
+        recordInFamilyBook(a, !walked ? muneaT('book.eventEnded', '結束了')
+          : reached ? muneaT('book.walkReached', '一起走了 {sum} 步，達標', { sum: walked.toLocaleString() })
+            : muneaT('book.walkTotal', '一起走了 {sum} 步', { sum: walked.toLocaleString() }), a.names || []);
       }
     } catch (e) { pushFamilyFeed(muneaT('feed.actEnded', '「{title}」結束了，收進{book}', actEndFeedValues(a))); }
   }
@@ -15534,11 +15545,12 @@ function init() {
   if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = () => {};
 }
 document.addEventListener('DOMContentLoaded', init);
+document.addEventListener('DOMContentLoaded', () => { try { startLineBreakMarks(); } catch (e) {} });   // iPhone 才會動
 function refreshLocalizedDynamicUi() {
   paintOnboardingHello();
   if (document.readyState === 'loading') return;
   try { if (window.MuneaI18n) window.MuneaI18n.apply(); } catch (e) {}
-  try { localizeLegacyStaticCopy(); } catch (e) {}
+  try { withoutLineBreakMarks(localizeLegacyStaticCopy); } catch (e) {}
   try {
     const consentNote = $('#consentNote');
     if (consentNote) {

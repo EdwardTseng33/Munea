@@ -1067,6 +1067,8 @@
   "activity.quiz": "Quiz",
   "book.quizWinner": "{name} got the most right ({n})",
   "book.voteWinner": "{name} had the most votes",
+  "book.walkReached": "Walked {sum} steps together. Goal reached!",
+  "book.walkTotal": "Walked {sum} steps together",
   "book.eventWent": "{names} went",
   "book.eventEnded": "Wrapped up",
   "book.empty": "Once your first activity ends, it will be kept here.",

@@ -1067,6 +1067,8 @@
   "activity.quiz": "クイズ",
   "book.quizWinner": "{name}さんがいちばん正解（{n}問）",
   "book.voteWinner": "「{name}」が最多票",
+  "book.walkReached": "みんなで{sum}歩、目標達成",
+  "book.walkTotal": "みんなで{sum}歩",
   "book.eventWent": "参加：{names}",
   "book.eventEnded": "終了しました",
   "book.empty": "最初の活動が終わると、ここに残ります。",

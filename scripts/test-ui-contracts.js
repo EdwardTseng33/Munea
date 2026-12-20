@@ -1121,6 +1121,10 @@ require('./test-ios-export-i18n-binary-gate.js');
 assert(/\.app-shell \{[^}]*overflow: hidden; overflow: clip;/.test(css), 'App shell must not be scrollable, not even by scrollIntoView');
 assert(/\.tab-bar::before \{[^}]*bottom: calc\(-1 \* var\(--tab-gap\)\)/.test(css), 'Tab bar backdrop must end at the bottom edge of the App shell');
 assert(/function openBook\(\) \{[\s\S]{0,700}?sc\.scrollTop = 0/.test(app), 'Family journal must open from the top');
+// 有翻譯鍵的字不准再過一次舊的整句翻譯：日文星期列會在「日／日曜」之間跳（2026-12-20）
+assert(/!parent\.hasAttribute\('data-i18n'\)/.test(app), 'legacy copy translation must skip elements that already carry data-i18n');
+// iPhone 不在標點後換行：補記號的小工具要接在開機與翻譯之間（2026-12-20 模擬器抓到）
+assert(/startLineBreakMarks\(\)/.test(app) && /withoutLineBreakMarks\(localizeLegacyStaticCopy\)/.test(app), 'iPhone line-break marks must start at boot and be lifted while legacy copy is translated');
 require('./test-i18n-layout-risk-worklist.js');
 require('./test-i18n-platform-variants.js');
 require('./test-l3-purchase-confirm.js');
