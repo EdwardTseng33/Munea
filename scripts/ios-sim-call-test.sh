@@ -30,7 +30,7 @@ for runtime, devs in d.items():
         if not name.startswith("iPhone") or not dev.get("isAvailable", True):
             continue
         plain = all(tag not in name for tag in ("Pro", "Plus", "SE", "Air", "mini"))
-        score = (ver, 1 if plain else 0, name)
+        score = (ver[0], "Duo" not in name, 1 if name.endswith("Pro Max") else 0, ver, name)
         if best is None or score > best[0]:
             best = (score, dev["udid"], name, runtime)
 print(best[1] if best else "")
