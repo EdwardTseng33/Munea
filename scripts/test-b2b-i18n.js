@@ -124,7 +124,7 @@ for (const l of LOCALES) {
       .replace(/<script>[\s\S]*?<\/script>/g, '')
       .replace(/<!--[\s\S]*?-->/g, '')
       .replace(/value="[^"]*"/g, '')
-      .replace(/沐寧|嘉瑪科技股份有限公司|切換語言|中文|繁中|日本語/g, '');
+      .replace(/沐寧|切換語言|中文|繁中|日本語/g, '');
     const leftover = body.match(/[\u4e00-\u9fff]{2,}/g);
     if (l.code !== 'ja') {
       assert.equal(leftover, null, at(`還有沒翻到的中文：${(leftover || []).slice(0, 5).join('、')}`));

@@ -239,7 +239,7 @@ for (const l of LOCALES) {
   const vars = {
     ...dict,
     ...ctaVars(dict),
-    // 示範影片：中文用原檔名，英日西各播自己那支（同一位夥伴、講當地語言）
+    // 示範影片：中文用原檔名，英日西各播自己那支（同一位夥伴、講當地語言）；聊聊截圖 app-chat 四語都有，也用這個尾碼
     'meta.demoSuffix': l.code === 'zh' ? '' : '-' + l.code,
     // App 畫面截圖：中文用原檔名，英日各放自己語言的畫面；西文沒有自己的截圖、沿用中文那張
     'meta.shotSuffix': ['en', 'ja'].includes(l.code) ? '-' + l.code : '',
