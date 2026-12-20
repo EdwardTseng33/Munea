@@ -65,10 +65,10 @@ const appStates = new Set(
 );
 const requiredFrameOrder = [
   'voice-companion',
-  'daily-reminders',
+  'medication-reminders',
+  'visit-preparation',
+  'daily-home',
   'family-circle',
-  'conversation-memory',
-  'wellbeing-records',
 ];
 assert.deepEqual(screenshotPlan.frameOrder, requiredFrameOrder);
 
