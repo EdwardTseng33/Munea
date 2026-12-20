@@ -1502,7 +1502,7 @@ html[data-font-scale="xl"] .ppk-price { font-size: var(--t3); line-height: var(-
 html[data-font-scale="xl"] .ppk-bt { padding-left: 0; }
 html[data-font-scale="xl"] :is(#planModal .sub-cta, #topUpModal .tu-buy) { padding-inline: 10px; font-size: 17px; text-wrap: balance; word-break: keep-all; overflow-wrap: anywhere; }
 /* 加買：四種分鐘改成一行一種，分鐘在左、價格在右，四個價格同時看得到才按得下去 */
-html[data-font-scale="xl"] .tu-note { margin-bottom: var(--sp-in); }
+html[data-font-scale="xl"] .tu-note { margin-bottom: 8px; }
 html[data-font-scale="xl"] .tu-grid { grid-template-columns: minmax(0, 1fr); gap: 8px; }
 html[data-font-scale="xl"] .tu-card { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding: 6px 16px; border-radius: 22px; }
 html[data-font-scale="xl"] #topUpModal .tu-buy { margin-top: var(--sp-in); }
