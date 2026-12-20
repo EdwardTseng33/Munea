@@ -681,7 +681,7 @@
   "purchase.topUpTitle": "時間を追加",
   "purchase.close": "閉じる",
   "purchase.topUpDescription": "購入した通話時間に期限はありません。プランの分を使い切ってから使われます。",
-  "purchase.topUpNote": "購入した時間に期限はありません。プランの分を使い切ってから使われます。",
+  "purchase.topUpNote": "期限はありません。プランの分のあとに使われます。",
   "purchase.monthLeft": "今月はあと{minutes}分",
   "purchase.selectPack": "追加する時間を選んでください",
   "purchase.signInRequiredTitle": "先にログインしてください",

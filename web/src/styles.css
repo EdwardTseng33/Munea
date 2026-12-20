@@ -1413,7 +1413,7 @@ html:is(:lang(en), :lang(ja), :lang(es)) .mate-role::before { content: none; }
 .tu-price { font-size: var(--t4); line-height: var(--t4-lh); color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .tu-card.on { box-shadow: inset 0 0 0 2.5px var(--ink-1); }
 #topUpModal .tu-buy { position: sticky; bottom: 0; z-index: 1; box-shadow: 0 0 0 12px var(--ground); margin: var(--sp-block) 0 0; min-height: 56px; background: var(--btn-green); font-weight: 700; font-size: 19px; }
-#topUpModal .tu-buy::after { content: ""; position: absolute; left: calc(-1 * var(--sp-pad)); right: calc(-1 * var(--sp-pad)); top: 100%; height: calc(var(--sp-pad) + env(safe-area-inset-bottom)); background: var(--ground); }   /* 字放大時單子會捲，按鈕下面不露出半截字 */
+#topUpModal .tu-buy::after { content: ""; position: absolute; left: calc(-1 * var(--sp-pad)); right: calc(-1 * var(--sp-pad)); top: 100%; height: calc(var(--sp-block) + env(safe-area-inset-bottom)); background: var(--ground); }   /* 字放大時單子會捲，按鈕下面不露出半截字 */
 #topUpModal .tu-buy:disabled { background: var(--soft); color: var(--ink-2); font-size: 17px; }
 /* 付款前的確認單：釘在手機下方。整頁會捲，所以一定要 fixed，跟著內容跑會浮到畫面中間（7/14）。
    後面整個壓暗（.pc-scrim），這時只剩一件事：確認或取消（資安檢測：付款前要能取消）。 */
@@ -1421,6 +1421,12 @@ html:is(:lang(en), :lang(ja), :lang(es)) .mate-role::before { content: none; }
 .plan-confirm-bar::before { content: ""; position: absolute; left: 50%; top: 10px; width: 36px; height: 4px; margin-left: -18px; border-radius: var(--r-pill); background: var(--field); }
 .pc-scrim { display: none; position: fixed; inset: 0; z-index: 5; background: rgba(23, 23, 26, .45); animation: mnFadeIn .2s ease-out both; }
 .plan-confirm-bar:not([style*="none"]) + .pc-scrim { display: block; }
+/* 加買的確認、付款完成出來時，加買那張單先收起來：畫面上只留一張，不疊成兩層 */
+@supports selector(:has(*)) {
+  .tu-sheet:has(.plan-confirm-bar:not([style*="none"])) { background: transparent; }
+  .tu-sheet:has(.plan-confirm-bar:not([style*="none"])) > :not(.plan-confirm-bar):not(.pc-scrim) { visibility: hidden; }
+  .tu-sheet .pc-scrim { background: transparent; }
+}
 @keyframes pcUp { from { transform: translateY(100%); } to { transform: none; } }
 .plan-confirm-bar > p { margin: 0 0 8px; }
 .plan-confirm-bar .mate-row { margin-bottom: 16px; }
@@ -1495,8 +1501,17 @@ html[data-font-scale="xl"] .ppk-top { column-gap: 8px; }
 html[data-font-scale="xl"] .ppk-price { font-size: var(--t3); line-height: var(--t3-lh); }
 html[data-font-scale="xl"] .ppk-bt { padding-left: 0; }
 html[data-font-scale="xl"] :is(#planModal .sub-cta, #topUpModal .tu-buy) { padding-inline: 10px; font-size: 17px; text-wrap: balance; word-break: keep-all; overflow-wrap: anywhere; }
-html[data-font-scale="xl"] .tu-grid { gap: 8px; }
-html[data-font-scale="xl"] .tu-card { padding: 14px; }
+/* 加買：四種分鐘改成一行一種，分鐘在左、價格在右，四個價格同時看得到才按得下去 */
+html[data-font-scale="xl"] .tu-note { margin-bottom: var(--sp-in); }
+html[data-font-scale="xl"] .tu-grid { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+html[data-font-scale="xl"] .tu-card { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding: 6px 16px; border-radius: 22px; }
+html[data-font-scale="xl"] #topUpModal .tu-buy { margin-top: var(--sp-in); }
+/* 付款前的確認單：每列收緊、金額退一級，扣款週期與怎麼取消不會被按鈕切到 */
+html[data-font-scale="xl"] .plan-confirm-bar { max-height: 96%; padding-top: 26px; }
+html[data-font-scale="xl"] .pc-rows { margin: 8px 0; padding-block: 2px; }
+html[data-font-scale="xl"] .pc-row { padding: 8px 0; }
+html[data-font-scale="xl"] .pc-row.is-price > b { font-size: var(--t3); line-height: var(--t3-lh); }
+html[data-font-scale="xl"] .pc-actions { gap: 0; padding: 8px 0 calc(4px + env(safe-area-inset-bottom)); }
 html[data-font-scale="xl"] :is(.chal-types, .safety-picks, #fbCats) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 html[data-font-scale="xl"] .invite-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 html[data-font-scale="xl"] .dt-row { grid-template-columns: minmax(0, 1fr); gap: 8px; }
@@ -1547,8 +1562,6 @@ html[data-font-scale="xl"] .prize-row .pz-name { flex: 1 1 100%; }
   html[data-font-scale="xl"] :is(.be-head, .vs-line) { flex-wrap: wrap; gap: 4px 10px; }
   html[data-font-scale="xl"] :is(.be-title, .vs-line .q) { flex: 1 1 100%; }
   html[data-font-scale="xl"] .vs-legend span { white-space: normal; }
-  html[data-font-scale="xl"] .tu-card { padding-inline: 8px; }
-  html[data-font-scale="xl"] .tu-card b { font-size: var(--t3); line-height: var(--t3-lh); }
   html[data-font-scale="xl"] :is(.ad-sec, .ad-interact) { padding-inline: 12px; }
   html[data-font-scale="xl"] .ad-interact .ad-sec { padding-inline: 0; }
   html[data-font-scale="xl"] .walk-p { grid-template-columns: 28px 30px minmax(0, 1fr) auto; column-gap: 6px; padding-inline: 8px; }

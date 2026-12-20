@@ -681,7 +681,7 @@
   "purchase.topUpTitle": "Comprar más minutos",
   "purchase.close": "Cerrar",
   "purchase.topUpDescription": "Los minutos comprados no caducan. Se usan solo cuando se acaban los del plan.",
-  "purchase.topUpNote": "Los minutos comprados no caducan. Se usan solo cuando se acaban los del plan.",
+  "purchase.topUpNote": "No caducan. Se usan después de los minutos del plan.",
   "purchase.monthLeft": "Te quedan {minutes} min este mes",
   "purchase.selectPack": "Elige un paquete de minutos",
   "purchase.signInRequiredTitle": "Inicia sesión primero",
