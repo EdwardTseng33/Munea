@@ -289,7 +289,13 @@ async function main() {
       const managerModal = page.locator('#medMgrModal .modal');
       await managerModal.waitFor({ state: 'visible' });
       await managerModal.evaluate(element => { element.scrollTop = 0; });
-      const managerText = await managerModal.innerText();
+      // 2026-12-20 起清單上已經有藥時，表單先收著，按「新增一種藥」才打開：兩個狀態的字都要對
+      const managerListText = await managerModal.innerText();
+      const formStartsClosed = await page.locator('#medForm').isHidden();
+      await page.locator('#medAddOpen').click();
+      await page.locator('#medForm').waitFor({ state: 'visible' });
+      const managerText = `${managerListText}\n${await managerModal.innerText()}`;
+      await managerModal.evaluate(element => { element.scrollTop = 0; });
       const managerExpected = [
         copy['medication.reminderModalTitle'],
         copy['medicationManager.subtitle'],
@@ -303,10 +309,12 @@ async function main() {
         copy['medication.slot.afterDinner'],
         copy['medication.slot.bedtime'],
         copy['medication.duration.longTerm'],
-        copy['medicationManager.emptySlot'],
+        copy['medicationManager.listTitle'],
+        copy['medicationManager.addOpen'],
         expected.medicationName,
       ];
       const missingManagerCopy = managerExpected.filter(value => !managerText.includes(value));
+      if (!formStartsClosed) missingManagerCopy.push('表單一開始應該收著');
       const untranslatedManagerCopy = unexpectedSourceCopy(
         expected.locale,
         expected.sourceOnly,
@@ -331,7 +339,6 @@ async function main() {
       const formLabels = await page.evaluate(() => ({
         namePlaceholder: document.getElementById('medName')?.placeholder || '',
         photo: document.getElementById('medPhotoBtn')?.textContent.trim() || '',
-        photoHint: document.querySelector('#medMgrModal .med-photo-hint')?.textContent.trim() || '',
         add: document.getElementById('medAddBtn')?.textContent.trim() || '',
         closeLabel: document.getElementById('medMgrClose')?.getAttribute('aria-label') || '',
         slots: [...document.querySelectorAll('#medTimeChips .mchip')]

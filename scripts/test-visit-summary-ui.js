@@ -283,11 +283,13 @@ expect(alertColour.test('color: var(--danger)') && alertColour.test('background:
   '②b 警示色偵測失效，改壞了');
 ok('②b 摘要樣式沒有紅色或警示色');
 
-/* ③ 來源圖例（醫師要分辨可信度） */
-expect(app.includes('● 本人說的') && app.includes('▲ 在家量的') && app.includes('✕ 用藥紀錄'),
-  '③ 時間軸缺少來源圖例，醫師無法分辨自述與量測');
-expect(app.includes('VISIT_SUMMARY_MARK'), '③ 三種來源沒有各自的標記');
-ok('③ 三種來源標記與圖例都在');
+/* ③ 每一筆都要寫明來源（醫師要分辨可信度）。
+   2026-12-20：●▲✕ 加一條圖例要對照著看，改成直接寫在那一筆下面；守的重點一樣——三種來源都分得出來。 */
+expect(app.includes("'本人說的'") && app.includes("'在家量的'") && app.includes("'用藥紀錄'"),
+  '③ 時間軸沒有寫明來源，醫師無法分辨自述與量測');
+expect(app.includes('VISIT_SUMMARY_SOURCE') && (app.match(/vsSourceLine\(/g) || []).length >= 3,
+  '③ 畫面與帶走的那一份都要寫來源，不可以只有一邊有');
+ok('③ 三種來源都直接寫在那一筆下面');
 
 /* ④ 截斷與部分資料要說出來 */
 expect(app.includes('summary.timelineOmitted > 0') && app.includes('筆較早的紀錄沒有列出來'),

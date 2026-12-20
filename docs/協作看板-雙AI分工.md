@@ -12,6 +12,14 @@
 - **上線順序**：大腦先、語音後（語音帶 `4`）。舊語音主機不送旗標，新大腦遇到沒帶旗標的通話行為跟現在一樣。
 - **檔**：`engine/live_voice_server.py`、`engine/server.py`、`engine/perception_engine.py`、`engine/memory_engine.py`、`engine/chat_engine.py`、`engine/localization.py`、`engine/persona/{core,voice-sections}.*.txt`、`engine/eval/*`、`engine/test_{voice_call_memory,family_relays,localization,voice_guardian_medical_confirm}.py`、`deploy/cloudrun/{canary,prod}-deploy.sh`、`scripts/test-voice-launch-policy.js`、`package.json`、本看板。
 
+### 2026-12-20 蘇菲｜🎨 1.0.76：所有內頁換成新設計＋App 介紹圖文（EdwardTseng33/Munea#855 · call-path risk 低：沒動撥號、語音、伺服器）
+
+- **為什麼**：1.0.75 只換了五個主頁；Edward 12/20 13:28「所有內頁的設計也一次更新設計好 記得更新app介紹圖文」。
+- **動到**：`web/index.html`、`web/src/app.js`、`web/src/styles.css`、四語字典、`app-store/localizations/`、`app-site/`、`munea-b2b/` 的畫面圖。規範在 `docs/design-system.md`，還沒做的列在 `docs/設計計畫-2026-12-20.md`。
+- **會撞**：改設定頁清單、用藥／就診視窗、家庭活動視窗、同意視窗的人，等這張進主線再接。
+- **⚠ 新規矩**：App 外框不能被捲動（`overflow: clip`），外框底邊不能有東西伸出去；`scripts/test-ui-contracts.js` 有守門。起因是「捲到表單」會把整個 App 往上推。
+- **版號**：1.0.76／Build 569，還沒打包。1.0.75 仍在蘋果審查。官網與機構網站的圖要跟 App 同一天換，先別單獨上線。
+- **App E2E pending**：真 iPhone、真付款、耳機切換、手機上匯出 PDF 都沒驗。
 
 ### 2026-12-04 蘇菲｜💳 文字線巡邏：看門狗每 30 分鐘真的叫一次文字模型＋「額度用完」直接講人話（PR · call-path risk 低：大腦只多一個要鑰匙的唯讀檢查門，不碰通話路徑；語音主機沒改）
 

@@ -92,8 +92,8 @@ for (const id of [
   assert.ok(!/\bdata-i18n=/.test(attributes), `#${id} 不可以掛 data-i18n：它的字由程式依真資料決定`);
 }
 assert.ok(
-  /<div class="mpc-streak" hidden>/.test(html),
-  '吃藥提醒視窗的「已連續完成 N 天」預設要藏著：程式還沒有真的算連續天數',
+  !/mpc-streak/.test(html),
+  '吃藥提醒視窗不可以再放「已連續完成 N 天」：程式還沒有真的算連續天數（2026-12-20 起整塊拿掉）',
 );
 assert.ok(
   !/medicationReminder\.streak[\s\S]{0,160}format\(6\)/.test(app),

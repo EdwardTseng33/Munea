@@ -139,17 +139,23 @@
       ]
     },
     {
+      "anchorId": "subHeadline",
+      "renderer": "renderSubUI",
+      "keys": ["subscription.headline", "subscription.headlinePlus", "subscription.headlinePro"]
+    },
+    {
       "anchorId": "subCta",
       "renderer": "renderSubUI",
       "keys": [
         "subscription.currentPlanCta",
+        "subscription.subscribeTo",
         "subscription.upgradeTo",
         "subscription.changeTo"
       ]
     },
     {
-      "anchorId": "tuBuyBtn2",
-      "renderer": "renderSubUI",
+      "anchorId": "tuBuyBtn",
+      "renderer": "renderCreditPurchaseButtons",
       "keys": ["purchase.buyCredits", "purchase.storeUnavailable", "purchase.loadingProducts"]
     },
     {
@@ -159,6 +165,10 @@
         "subscription.confirmTitle",
         "subscription.confirmBody",
         "subscription.confirmFacts",
+        "subscription.confirmHeading",
+        "subscription.rowMinutes",
+        "subscription.rowCircle",
+        "subscription.rowPrice",
         "subscription.confirmRenewMonthly",
         "subscription.confirmRenewYearly",
         "subscription.perMonthShort",
@@ -299,15 +309,14 @@
         "medicationManager.subtitle",
         "medicationManager.addMedicine",
         "medicationManager.photo",
-        "medicationManager.photoHint",
         "medicationManager.scheduleMultiple",
         "medicationManager.duration",
         "medicationManager.add",
         "medicationManager.disclaimer",
         "medicationManager.close",
-        "medicationManager.emptySlot",
-        "medicationManager.medicineCountOne",
-        "medicationManager.medicineCountOther",
+        "medicationManager.addOpen",
+        "medicationManager.listTitle",
+        "medicationManager.remove",
         "medicationManager.reminderTime",
         "medicationManager.removeSlot",
         "medicationManager.removedToast",
@@ -426,7 +435,7 @@
     },
     {
       "containerId": "dataModal",
-      "keys": ["data.title", "data.description", "data.policyHint"]
+      "keys": ["data.title", "data.description", "data.deleteHint"]
     },
     {
       "containerId": "fontModal",

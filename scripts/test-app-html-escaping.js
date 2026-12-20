@@ -106,12 +106,13 @@ const ESCAPED_FORMS = [
   "<span>' + muneaEscapeHtml(act.place) + '</span>'",   // 揪一攤的地點
   "<div class=\"ad-title\">' + muneaEscapeHtml(title) + '</div>'",   // 活動詳情的標題
   "muneaEscapeHtml(chip) + '</span></div>'",
+  "muneaEscapeHtml(actTitle(act)) + '</b><span>' + muneaEscapeHtml(actResultLine(act))",   // 已結束的活動那一列：標題與結果
   "data-o=\"' + muneaEscapeHtml(o) + '\"",
   "data-id=\"' + muneaEscapeHtml(v.id) + '\"",
   "data-id=\"' + muneaEscapeHtml(m.personId) + '\"",
   "<span class=\"sp-name\">' + muneaEscapeHtml(m.name) + '</span>'",
   'muneaEscapeHtml(item.opts[k])',
-  'st.act.names.map(n => muneaEscapeHtml(n)).join(',
+  'left.map(n => muneaEscapeHtml(n)).join(',
 ];
 for (const form of ESCAPED_FORMS) {
   assert.ok(app.includes(form), `找不到跳脫後的寫法（被改掉了？）：${form}`);

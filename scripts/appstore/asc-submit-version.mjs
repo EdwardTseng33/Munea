@@ -113,6 +113,20 @@ async function findAppStoreVersion() {
   return result.data[0] || null;
 }
 
+// 還沒上架、可以改的那一個版本。蘋果同一時間只准有一個：上一版被退回還沒處理時，
+// 直接開新版號會被拒，要把被退回的那一個改成新版號（2026-12-20 1.0.75 被退回、改送 1.0.76）。
+async function findEditableVersion() {
+  const result = await get(
+    `/v1/apps/${APP_ID}/appStoreVersions?filter[platform]=IOS` +
+      '&filter[appVersionState]=PREPARE_FOR_SUBMISSION,DEVELOPER_REJECTED,REJECTED,METADATA_REJECTED,INVALID_BINARY' +
+      '&limit=5&fields[appStoreVersions]=versionString,appStoreState',
+  );
+  if (result.data.length > 1) {
+    throw new Error(`more than one editable version: ${result.data.map((v) => v.attributes.versionString).join(', ')}`);
+  }
+  return result.data[0] || null;
+}
+
 async function findBuild() {
   const result = await get(
     `/v1/builds?filter[app]=${APP_ID}&filter[version]=${encodeURIComponent(BUILD)}` +
@@ -147,8 +161,18 @@ async function waitForValidBuild() {
 
 async function ensureAppStoreVersion(buildId) {
   let version = await findAppStoreVersion();
+  const editable = version ? null : await findEditableVersion();
   if (version) {
     console.log(`Found existing appStoreVersion ${VERSION} (id=${version.id}, state=${version.attributes.appStoreState})`);
+  } else if (editable) {
+    console.log(`Version ${editable.attributes.versionString} is still open (state=${editable.attributes.appStoreState}); it becomes ${VERSION}.`);
+    await write(
+      'PATCH',
+      `/v1/appStoreVersions/${editable.id}`,
+      { data: { type: 'appStoreVersions', id: editable.id, attributes: { versionString: VERSION } } },
+      `rename version ${editable.attributes.versionString} to ${VERSION}`,
+    );
+    version = editable;
   } else {
     console.log(`No appStoreVersion ${VERSION} yet.`);
     const created = await write(
@@ -217,12 +241,48 @@ async function findOpenReviewSubmission() {
   return result.data[0] || null;
 }
 
-async function versionAlreadyAttached(submissionId, appStoreVersionId) {
+async function attachedItem(submissionId, appStoreVersionId) {
   const items = await get(`/v1/reviewSubmissions/${submissionId}/items?include=appStoreVersion&limit=50`);
-  return items.data.some((item) => item.relationships?.appStoreVersion?.data?.id === appStoreVersionId);
+  return items.data.find((item) => item.relationships?.appStoreVersion?.data?.id === appStoreVersionId) || null;
+}
+
+async function versionAlreadyAttached(submissionId, appStoreVersionId) {
+  return Boolean(await attachedItem(submissionId, appStoreVersionId));
+}
+
+// 被退回的審查單還開著時不能再開新的：在同一份上把項目標成「已解決」再送出，
+// 等於後台的「重新提交至 App 審查」，審查員看得到前面的往來。
+async function resubmitAfterRejection(appStoreVersionId) {
+  const result = await get(
+    `/v1/apps/${APP_ID}/reviewSubmissions?filter[platform]=IOS&filter[state]=UNRESOLVED_ISSUES&limit=1`,
+  );
+  const rejected = result.data[0];
+  if (!rejected) return null;
+  const item = await attachedItem(rejected.id, appStoreVersionId);
+  if (!item) {
+    throw new Error(`a rejected review submission ${rejected.id} is still open and does not contain this version; resolve or cancel it in App Store Connect first`);
+  }
+  console.log(`rejected reviewSubmission ${rejected.id} is still open; resubmitting it with build ${BUILD}.`);
+  await write(
+    'PATCH',
+    `/v1/reviewSubmissionItems/${item.id}`,
+    { data: { type: 'reviewSubmissionItems', id: item.id, attributes: { resolved: true } } },
+    'mark the rejected item as resolved',
+  );
+  if (DO_SUBMIT) {
+    await write(
+      'PATCH',
+      `/v1/reviewSubmissions/${rejected.id}`,
+      { data: { type: 'reviewSubmissions', id: rejected.id, attributes: { submitted: true } } },
+      'RESUBMIT for review (final, irreversible step)',
+    );
+  }
+  return rejected.id;
 }
 
 async function createReviewSubmission(appStoreVersionId) {
+  const resubmitted = await resubmitAfterRejection(appStoreVersionId);
+  if (resubmitted) return resubmitted;
   // 同一個 App 同時只能有一份還沒送出的審查單：上次中途失敗留下的就沿用，不再另開。
   const open = await findOpenReviewSubmission();
   let submissionId;
@@ -276,7 +336,9 @@ async function main() {
   const buildId = build ? build.id : null;
   const version = await ensureAppStoreVersion(buildId);
   await syncLocalizations(version.id);
-  await createReviewSubmission(version.id);
+  // 沒說要送就不掛送審單：版本一掛進去就變成 READY_FOR_REVIEW，上架圖會被鎖住不能換（2026-12-20 1.0.75 踩到）。
+  if (DO_SUBMIT || DRY_RUN) await createReviewSubmission(version.id);
+  else console.log('--submit not set: version, build and whatsNew are ready; review submission NOT created. Re-run with --submit to send it.');
   console.log('Done.');
 }
 

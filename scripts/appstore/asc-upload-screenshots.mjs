@@ -71,10 +71,10 @@ async function api(method, url, body) {
 // ── 找到「準備提交」那個版本 ─────────────────────────────
 const versions = await api(
   'GET',
-  `/v1/apps/${APP_ID}/appStoreVersions?filter[appStoreState]=PREPARE_FOR_SUBMISSION&limit=1`,
+  `/v1/apps/${APP_ID}/appStoreVersions?filter[appStoreState]=PREPARE_FOR_SUBMISSION,REJECTED,METADATA_REJECTED,DEVELOPER_REJECTED&limit=1`,
 );
 const version = versions.data[0];
-if (!version) throw new Error('找不到「準備提交」狀態的版本');
+if (!version) throw new Error('找不到「準備提交」或「被退回」狀態的版本。若版本已掛進送審單（READY_FOR_REVIEW），圖片會被鎖住，要先從送審單拿下來再換圖');
 console.log(`版本：${version.attributes.versionString}（${version.id}）`);
 
 // ── 找到該語言的那一份 ──────────────────────────────────
