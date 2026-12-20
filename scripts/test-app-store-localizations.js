@@ -67,6 +67,7 @@ const requiredFrameOrder = [
   'voice-companion',
   'medication-reminders',
   'visit-preparation',
+  'daily-record',
   'daily-home',
   'family-circle',
 ];
@@ -76,7 +77,7 @@ for (const localeKey of localeKeys) {
   const locale = manifest.locales[localeKey];
   assert.equal(locale.promotionAuthorized, false, `${localeKey} must remain gated`);
   assert.notEqual(locale.metadataReview, 'approved', `${localeKey} metadata still needs review`);
-  assert.equal(locale.expectedScreenshotCount, 5, `${localeKey} should preserve the five-screen story`);
+  assert.equal(locale.expectedScreenshotCount, 6, `${localeKey} should preserve the six-screen story`);
 
   const filePath = path.join(root, locale.metadataFile);
   assert(fs.existsSync(filePath), `Missing App Store metadata for ${localeKey}`);
@@ -89,7 +90,7 @@ for (const localeKey of localeKeys) {
   assert.deepEqual(
     screenshotLocale.frames.map((frame) => frame.id),
     requiredFrameOrder,
-    `${localeKey} screenshot story must keep the approved five-frame order`,
+    `${localeKey} screenshot story must keep the planned six-frame order`,
   );
   for (const frame of screenshotLocale.frames) {
     assert(appStates.has(frame.appState), `${localeKey}.${frame.id} has unknown App state`);
@@ -186,7 +187,7 @@ for (const variantKey of ['es-ES', 'es-MX']) {
   assert.equal(variant.promotionAuthorized, false);
   assert.match(variant.metadataReview, /^draft/);
   assert.equal(screenshotVariant.status, 'missing');
-  assert.equal(screenshotVariant.expectedScreenshotCount, 5);
+  assert.equal(screenshotVariant.expectedScreenshotCount, 6);
   assert.equal(screenshotVariant.promotionAuthorized, false);
   assert.equal(metadata.contentVariant, variantKey);
   assert.match(metadata.status, /^draft/);
