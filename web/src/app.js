@@ -1287,7 +1287,7 @@ function syncCompanionUI() {
   const t = templateFor();
   if (!companionNameTouched) companionDisplayName = t.defaultName;
   const display = companionDisplayName.trim() || t.defaultName;
-  const src = 'avatars/' + currentAvatarId + '.png';
+  const src = 'avatars/' + encodeURIComponent(currentAvatarId) + '.png';   // 代號是從畫面上讀來的，接進網址前先轉成安全字元
   const thumbSrc = t.thumbAsset || src;
   const homeSrc = thumbSrc;   // 首頁頭像＝選角色同一張臉、同一種取景（Edward 7/9：不再用另一張 hero 照）
   const fullSrc = t.fullAsset || homeSrc;
