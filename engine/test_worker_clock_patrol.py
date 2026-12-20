@@ -132,10 +132,6 @@ class WorkerClockPatrolTests(unittest.TestCase):
         )
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class BrainKnowsTheGatewayTests(unittest.TestCase):
     """大腦要巡工作卡的時鐘，就得知道總機在哪。
 
@@ -207,3 +203,8 @@ class BrainKnowsTheGatewayTests(unittest.TestCase):
                 "MUNEA_CALL_CONTROL_URL=", brain_line,
                 "%s 的大腦沒帶總機網址——時鐘巡邏會變成啞的" % name,
             )
+
+
+# ⚠ 這一段一定要留在檔案最後：寫在它後面的測試，用 `python 這個檔` 跑的時候不會被跑到。
+if __name__ == "__main__":
+    unittest.main()
