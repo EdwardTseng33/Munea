@@ -1,5 +1,6 @@
 import './i18n/legal-routing.js';
 import './i18n/medication-schedule.js';
+import { startLineBreakMarks, withoutLineBreakMarks } from './i18n/line-breaks.js';
 
 /* Munea 沐寧 — 原型互動
  * 落實 Claude Design「沐寧 沐寧 配色」+ Elfie 融入（安心存摺 / 今天一起完成 / 家人互動）
@@ -32,6 +33,7 @@ function localizeLegacyStaticCopy() {
         parent
         && !excludedParents.has(parent.tagName)
         && !parent.isContentEditable
+        && !parent.hasAttribute('data-i18n')   // 有翻譯鍵的字歸翻譯層管；這裡再翻一次，日文的「日」會跳成「日曜」
       ) {
         if (!legacyStaticTextSources.has(node)) {
           legacyStaticTextSources.set(node, node.nodeValue);
@@ -15543,11 +15545,12 @@ function init() {
   if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = () => {};
 }
 document.addEventListener('DOMContentLoaded', init);
+document.addEventListener('DOMContentLoaded', () => { try { startLineBreakMarks(); } catch (e) {} });   // iPhone 才會動
 function refreshLocalizedDynamicUi() {
   paintOnboardingHello();
   if (document.readyState === 'loading') return;
   try { if (window.MuneaI18n) window.MuneaI18n.apply(); } catch (e) {}
-  try { localizeLegacyStaticCopy(); } catch (e) {}
+  try { withoutLineBreakMarks(localizeLegacyStaticCopy); } catch (e) {}
   try {
     const consentNote = $('#consentNote');
     if (consentNote) {
