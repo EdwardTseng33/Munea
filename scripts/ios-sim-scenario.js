@@ -105,29 +105,36 @@
     var SWEEP = function () {
       var P = '，。、；：！？」）', O = '「『（';
       var after = new RegExp('([' + P + '])(?=[^\\s' + P + '])', 'g'), before = new RegExp('([^\\s\\u0000' + O + '])([' + O + '])', 'g');
-      var host = [].slice.call(document.querySelectorAll('p, small, div')).filter(function (e) { return e.getClientRects().length && [].some.call(e.childNodes, function (n) { return n.nodeType === 3 && n.nodeValue.indexOf('iPhone「') >= 0; }); })[0];
+      var host = [].slice.call(document.querySelectorAll('p, small, div')).filter(function (e) { return e.getClientRects().length && e.children.length < 12 && /iPhone「設定」/.test(e.textContent); }).pop();
       if (!host) return { error: 'no sentence' };
       var css = getComputedStyle(host), box = document.createElement('div'); box.className = host.className;
       box.style.cssText = 'position:fixed;left:0;top:0;margin:0;padding:0;border:0;visibility:hidden;display:block;font:' + css.font + ';letter-spacing:' + css.letterSpacing + ';word-break:' + css.wordBreak + ';overflow-wrap:' + css.overflowWrap + ';line-break:' + css.lineBreak + ';text-wrap:' + (css.textWrap || 'wrap');
       (host.parentNode || document.body).appendChild(box);
       var texts = { zh: '透過 Apple 帳號自動續訂，可隨時在 iPhone「設定」取消，取消後用到本期結束。', zh2: '暫時無法開啟訂閱管理，請到 iPhone「設定 → Apple 帳號 → 訂閱項目」操作。', zh3: '下載副本後，請在「我的資料」按下（確認）再刪除，資料就不會留下。', ja: 'iPhoneの「設定」でいつでも解約でき、解約後も現在の期間の終わりまで使えます。' };
-      var modes = { none: function (t) { return t; }, old: function (t) { return t.replace(after, '$1\u0000'); }, now: function (t) { return t.replace(after, '$1\u0000').replace(before, '$1\u0000$2'); } };
-      var res = { native: !document.querySelector('wbr.lb'), wordBreak: css.wordBreak, font: css.fontSize, hang: {}, lead: {}, sample: {} };
-      Object.keys(texts).forEach(function (k) { Object.keys(modes).forEach(function (m) {
-        box.textContent = ''; modes[m](texts[k]).split('\u0000').forEach(function (part, i) { if (i) box.appendChild(document.createElement('wbr')); box.appendChild(document.createTextNode(part)); });
-        var chars = [], w = document.createTreeWalker(box, NodeFilter.SHOW_TEXT), n; while ((n = w.nextNode())) for (var i = 0; i < n.nodeValue.length; i++) chars.push([n, i, n.nodeValue[i]]);
+      var W = '\u0000', J = '\u2060', old = function (t) { return t.replace(after, '$1' + W); }, now = function (t) { return old(t).replace(before, '$1' + W + '$2'); };
+      var glue = function (t) { return t.replace(/([「『（])/g, '$1' + J); };
+      var modes = {
+        none: [function (t) { return t; }, ''], marks: [now, ''],
+        strict: [function (t) { return t; }, 'strict'], strictMarks: [now, 'strict'], normal: [function (t) { return t; }, 'normal'],
+        glue: [glue, ''], glueMarks: [function (t) { return glue(now(t)); }, ''], span: [now, '', true],
+      };
+      var res = { native: !document.querySelector('wbr.lb'), ua: (navigator.userAgent.match(/OS [0-9_]+|Version\/[0-9.]+/g) || []).join(' '), font: css.fontSize, hang: {}, lead: {}, over: {} };
+      Object.keys(modes).forEach(function (m) { res.hang[m] = []; res.lead[m] = []; res.over[m] = []; Object.keys(texts).forEach(function (k) {
+        box.style.lineBreak = modes[m][1] || css.lineBreak; box.textContent = '';
+        modes[m][0](texts[k]).split(W).forEach(function (part, i) {
+          if (i) box.appendChild(document.createElement('wbr'));
+          if (modes[m][2] && O.indexOf(part[0]) >= 0) { var sp = document.createElement('span'); sp.style.whiteSpace = 'nowrap'; sp.textContent = part.slice(0, 2); box.appendChild(sp); part = part.slice(2); }
+          box.appendChild(document.createTextNode(part));
+        });
+        var chars = [], w = document.createTreeWalker(box, NodeFilter.SHOW_TEXT), n; while ((n = w.nextNode())) for (var i = 0; i < n.nodeValue.length; i++) if (n.nodeValue[i] !== J) chars.push([n, i, n.nodeValue[i]]);
         var topOf = function (c) { var r = document.createRange(); r.setStart(c[0], c[1]); r.setEnd(c[0], c[1] + 1); var b = r.getClientRects()[0]; return b ? b.top : null; };
-        var hang = [], lead = [];
+        var hang = 0, lead = 0, over = 0;
         for (var width = 180; width <= 440; width += 2) {
-          box.style.width = width + 'px';
-          for (var x = 0; x < chars.length - 1; x++) {
-            if (O.indexOf(chars[x][2]) >= 0 && topOf(chars[x + 1]) - topOf(chars[x]) > 8) { hang.push(width); break; }
-          }
-          for (var y = 1; y < chars.length; y++) {
-            if (P.indexOf(chars[y][2]) >= 0 && topOf(chars[y]) - topOf(chars[y - 1]) > 8) { lead.push(width); break; }
-          }
+          box.style.width = width + 'px'; var tops = chars.map(topOf), h = false, l = false;
+          for (var x = 1; x < chars.length; x++) { if (tops[x] - tops[x - 1] > 8) { if (O.indexOf(chars[x - 1][2]) >= 0) h = true; if (P.indexOf(chars[x][2]) >= 0) l = true; } }
+          hang += h; lead += l; over += box.scrollWidth > box.clientWidth + 1;
         }
-        res.hang[k + ':' + m] = hang.length; res.lead[k + ':' + m] = lead.length; if (hang.length) res.sample[k + ':' + m] = hang.slice(0, 6);
+        res.hang[m].push(hang); res.lead[m].push(lead); res.over[m].push(over);
       }); });
       box.remove(); return res;
     };
