@@ -13005,8 +13005,10 @@ function init() {
     vote: '<path d="M5 12l4 4L19 6"/><rect x="3" y="14" width="18" height="7" rx="2"/>',
     draw: '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M5 12v9h14v-9"/><path d="M7.5 8a2.5 2.5 0 1 1 0-5C10 3 12 5.5 12 8c0-2.5 2-5 4.5-5a2.5 2.5 0 1 1 0 5"/>',
   };
+  // 種類是從雲端或本機資料讀回來的：只回我們自己清單裡的字，不把外面的值接進畫面
+  function actIconKind(kind) { return Object.keys(ACT_ICONS).find(k => k === kind) || 'event'; }
   function actIconHtml(kind) {
-    const k = ACT_ICONS[kind] ? kind : 'event';
+    const k = actIconKind(kind);
     return '<span class="ak-ico" data-k="' + k + '"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + ACT_ICONS[k] + '</svg></span>';
   }
   // 排名次：一樣多就同名次、下一位跳號；前三名有人並列就都不給皇冠，全部都一樣時根本沒有名次可排
@@ -15190,7 +15192,7 @@ function init() {
       const people = item.people || [];
       const seen = people.length > 4 ? 3 : 4;   // 放不下的寫「+3」，頭像不擠扁
       const faces = people.slice(0, seen).map(n => '<span class="be-mem">' + personFace(n) + '</span>').join('') + (people.length > seen ? '<span class="be-more">+' + (people.length - seen) + '</span>' : '');
-      return '<div class="book-entry" data-k="' + (ACT_ICONS[item.kind] ? item.kind : 'event') + '">'
+      return '<div class="book-entry" data-k="' + actIconKind(item.kind) + '">'
         + '<div class="be-head">' + actIconHtml(item.kind) + '<span class="be-date">' + day + '</span></div>'
         + '<b class="be-title">' + muneaEscapeHtml(item.title || muneaT('activity.defaultTitle', '活動')) + '</b>'
         + '<span class="be-result">' + muneaEscapeHtml(item.result || '') + '</span>'
