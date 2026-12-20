@@ -1092,6 +1092,15 @@ require('./test-i18n-deferred-buckets.js');
 require('./test-purchase-flow-localizations.js');
 require('./test-purchase-flow-view-model.js');
 require('./test-paid-low-minutes-notice.js');
+// 2026-12-20：放大字＋小手機的排版壞過兩次（12/15、改版後又一次）。這幾條拿掉就會再壞，所以釘住。
+[
+  ['登入鍵放大後字要有地方站、「登入」不拆開', /html\[data-font-scale\] \.auth-provider \{ padding: 8px 16px 8px 50px; \}/],
+  ['中文登入鍵不在字中間斷行', /html:lang\(zh\) \.auth-provider > span \{ word-break: keep-all; \}/],
+  ['特大字時大卡的頁碼讓出身分那一行', /html\[data-font-scale="xl"\] \.bc-count \{ position: absolute; top: 0; right: 0; \}/],
+  ['英日文設定列放不下時整個單字換行', /html:not\(:lang\(zh\)\)\[data-font-scale\] #settings \.sr-main \{ flex-basis: min-content; min-width: min-content; \}/],
+  ['日文「通話を終える」待在紅鍵裡', /html:lang\(ja\)\[data-font-scale\] #chat \.face-bar \.cb-end \{ display: none; \}/],
+].forEach(([what, rule]) => { if (!rule.test(css)) throw new Error('放大字排版：' + what); });
+
 require('./test-app-screen-localizations.js');
 require('./test-app-binding-runtime.js');
 require('./test-bundle-no-app-key.js');

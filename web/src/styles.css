@@ -499,6 +499,10 @@ html:lang(en) .tab-ghost.active, html:lang(es) .tab-ghost.active { padding: 0 22
   html:lang(en) .tab-btn.active, html:lang(es) .tab-btn.active,
   html:lang(en) .tab-ghost.active, html:lang(es) .tab-ghost.active { padding: 0 16px 0 12px; }
 }
+/* 最窄的手機：選中那格再收一點，英日文四個標籤之間才留得出空隙。 */
+@media (max-width: 339px) {
+  html:not(:lang(zh)) .tab-btn.active, html:not(:lang(zh)) .tab-ghost.active { padding: 0 10px 0 9px; gap: 5px; }
+}
 @media (prefers-reduced-motion: reduce) {
   .tab-pill, .tab-btn { transition: none; }
 }
@@ -1415,6 +1419,40 @@ html:not(:lang(zh)) .med-chips.fit-row, html[data-font-scale="xl"] .med-chips.fi
 .pts-card p { margin: 4px 0 var(--sp-block); color: var(--ink-2); text-wrap: pretty; }
 html[data-font-scale="lg"] .pts-card { zoom: 1.15; }
 html[data-font-scale="xl"] .pts-card { zoom: 1.2; }
+/* 登入鍵：字先用掉右邊的空位，放大後「登入」兩個字不拆開。英文字長，特大字時小一級就能排成一行。 */
+html[data-font-scale] .auth-provider { padding: 8px 16px 8px 50px; }
+html:lang(zh) .auth-provider > span { word-break: keep-all; }
+html:lang(en)[data-font-scale="xl"] .auth-provider, html:lang(es)[data-font-scale="xl"] .auth-provider { font-size: var(--t4); }
+/* 首頁大卡：「1／3」移到名字那一行的最右邊，身分那一行就能用整排的寬度，不會擠成直的。 */
+html[data-font-scale="xl"] .bc-count { position: absolute; top: 0; right: 0; }
+/* 設定頁：英日文的項目名放不下時，右邊那個值換到下一行，不要把單字拆成一個字母一行。 */
+html:not(:lang(zh))[data-font-scale] #settings .set-row { flex-wrap: wrap; }
+html:not(:lang(zh))[data-font-scale] #settings .sr-main { flex-basis: min-content; min-width: min-content; }
+@media (max-width: 359px) {
+  .auth-provider { padding: 8px 16px 8px 50px; }
+  html[data-font-scale="xl"] .auth-provider { font-size: var(--t4); }
+  .bc-count { position: absolute; top: 0; right: 0; }
+  .task-item { display: grid; grid-template-columns: 46px minmax(0, 1fr) 26px; gap: 2px var(--sp-in); align-content: center; }
+  .task-ico { grid-column: 1; grid-row: 1 / span 2; }
+  .task-body { grid-column: 2; grid-row: 1; }
+  .task-time { grid-column: 2; grid-row: 2; max-width: none; text-align: left; }
+  .task-check { grid-column: 3; grid-row: 1 / span 2; }
+  html[data-font-scale="xl"] :is(.video-btn, .plan-link) { padding-inline: 8px; white-space: normal; }
+  html[data-font-scale="xl"] #settings .set-row { gap: 10px; padding-inline: 12px; font-size: var(--t4); }
+  html:not(:lang(zh))[data-font-scale="xl"] .mood-faces { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+/* 特大字的計畫列：圖示縮小、左右留白收一點，字才有地方站；最窄的手機連圖示也收起來，文字最重要。 */
+@media (max-width: 389px) {
+  html[data-font-scale="xl"] .task-card { padding-inline: 16px; }
+  html[data-font-scale="xl"] .task-item { grid-template-columns: 36px minmax(0, 1fr) 26px; column-gap: 10px; }
+  html[data-font-scale="xl"] .task-ico { width: 36px; height: 36px; }
+}
+@media (max-width: 359px) {
+  html[data-font-scale="xl"] .task-item { grid-template-columns: minmax(0, 1fr) 26px; }
+  html[data-font-scale="xl"] .task-ico { display: none; }
+  html[data-font-scale="xl"] :is(.task-body, .task-time) { grid-column: 1; }
+  html[data-font-scale="xl"] .task-check { grid-column: 2; }
+}
 
 /* ── 大字、很窄的手機：放不下就少排一欄 ── */
 html[data-font-scale="xl"] .tu-grid { gap: 8px; }
@@ -2082,6 +2120,9 @@ html[data-font-scale="xl"] #chat { --say: 33px; --say-lh: 41px; --cap: 29px; --c
 html[data-font-scale="xl"] #chat :is(.face-bar, .ce-ok) { left: var(--sp-pad); right: var(--sp-pad); }
 html:not(:lang(zh)) .say-done .fn-status { font-size: var(--cap); line-height: var(--cap-lh); }   /* 英日文字長，打勾那句小一級才放得進一行 */
 @media (max-width: 359px) { .face-bar { left: 16px; right: 16px; } #chat { --cap-lines: 2; } html[data-font-scale="xl"] #chat .face-bar .cb-end { display: none; } }
+/* 日文的「通話を終える」字多：放大字或窄手機時拿掉話筒圖示，字才待在紅鍵裡面。 */
+@media (max-width: 389px) { html:lang(ja)[data-font-scale] #chat .face-bar .cb-end { display: none; } html:lang(ja)[data-font-scale] #chat .call-btn { padding: 0 6px; } }
+@media (max-width: 359px) { html:lang(ja) #chat .face-bar .cb-end { display: none; } html:lang(ja)[data-font-scale] #chat .call-btn { font-size: 18px; } }
 
 /* ── 2026-11-26 質感互動（Edward：「設計感與 2026 的交互閃亮點」，同時要簡單、減法）──
    不加新東西，只讓現有的東西「有手感」：
