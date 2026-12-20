@@ -6929,6 +6929,7 @@ def load_admin_family_invitation_rows(days=30, limit=3000):
 def admin_family_health(data=None):
     """家庭圈健康度：有沒有家人在關心長輩——傳話、看家庭看板或家人訊息、參與家庭活動，任一都算『有人顧』。
     長輩自己的動作不算；這裡只看『有沒有動作』，不評斷家人感情好不好、也不做關係品質判讀。"""
+    import health_context  # 每日圖的日期要算台灣的（資料庫存世界標準時間）
     data = data or {}
     days = max(1, min(180, int(data.get("days") or 30)))
     limit = max(1, min(200, int(data.get("limit") or 50)))
@@ -6980,7 +6981,7 @@ def admin_family_health(data=None):
 
     for row in relay_rows:
         fg = row.get("familyGroupId")
-        day = str(row.get("createdAt") or "")[:10]
+        day = health_context.local_day_text(row.get("createdAt"))
         if day:
             daily_messages[day] = daily_messages.get(day, 0) + 1
         mark_active(fg, row.get("senderPersonId"))
@@ -7000,7 +7001,7 @@ def admin_family_health(data=None):
     for ev in engagement_events:
         fg = ev.get("familyGroupId")
         person_id = ev.get("personId")
-        day = str(ev.get("eventTime") or "")[:10]
+        day = health_context.local_day_text(ev.get("eventTime"))
         if day:
             daily_views[day] = daily_views.get(day, 0) + 1
         if person_id:

@@ -441,6 +441,8 @@ function judge(screen, expect) {
   return problems;
 }
 
+const CONSENT_VERSION = /const DATA_CONSENT_VERSION = '([^']+)'/.exec(fs.readFileSync(path.join(__dirname, '../web/src/app.js'), 'utf8'))[1];
+
 async function runScenario(browser, scenario) {
   const ledger = Object.assign(freshLedger(), scenario.ledger || {});
   const context = await browser.newContext({ viewport: VIEWPORT, locale: 'zh-TW' });
@@ -454,10 +456,12 @@ async function runScenario(browser, scenario) {
       localStorage.setItem('munea.onboardingIntroSeen.v1', 'true');   // 開場三頁看過了，不然會蓋住整個畫面
       localStorage.setItem('munea.personProfilePrompted.v1', 'true');
       localStorage.setItem('munea.lang', 'zh-TW');
+      // 2026-12-17 起沒同意資料使用就一個請求都不送：這支要驗「主機說的有沒有畫對」，先當作同意過
+      localStorage.setItem('munea.consent.data.v1', JSON.stringify({ version: seed.consentVersion, agreedAt: '2026-12-17T00:00:00Z' }));
       for (const [k, v] of Object.entries(seed.before || {})) localStorage.setItem(k, v);
     } catch (e) {}
     window.__authStubDelayMs = seed.authDelayMs || 0;
-  }, { before: scenario.before || {}, authDelayMs: scenario.authDelayMs || 0 });
+  }, { before: scenario.before || {}, authDelayMs: scenario.authDelayMs || 0, consentVersion: CONSENT_VERSION });
   await page.route('**/*', async (route) => {
     const request = route.request();
     const url = new URL(request.url());
