@@ -137,13 +137,12 @@ assert(css.includes('--danger-d: #B0392D;'), 'Accessible danger color token must
     'Primary actions (start chat, modal confirm, sign in, start call) must use the black primary fill');
   assert(/\.sub-cta \{[^}]*background: var\(--btn-green\)/.test(css)
     && /#planModal \.sub-cta \{[^}]*font-weight: 700; font-size: 19px/.test(css)
-    && /#topUpModal \.tu-buy, #subPoints #tuBuyBtn2 \{[^}]*background: var\(--btn-green\);[^}]*font-weight: 700; font-size: 19px/.test(css),
+    && /#topUpModal \.tu-buy \{[^}]*background: var\(--btn-green\);[^}]*font-weight: 700; font-size: 19px/.test(css),
     'Paywall and top-up primary buttons keep the 2026-07-30 mint fill and 19px bold until that ruling is revisited');
   // 一套字：Poppins 只留給商標
   const displayUsers = cssNoComments.split('}').filter(rule => /font-family:\s*var\(--display\)/.test(rule))
     .map(rule => rule.trim().split('{')[0].trim());
-  // 付費頁與買分鐘那幾塊（.ppk／.tu-／.sub-cta）這一批沒動，等付費頁那一批一起換
-  const allowedDisplay = /^\.brand$|^\.boot-word$|#planModal|#topUpModal|#subPoints|^\.ppk|^\.tu-|^\.sub-cta|^\.plan-confirm/;
+  const allowedDisplay = /^\.brand$|^\.boot-word$/;
   assert(displayUsers.every(selector => allowedDisplay.test(selector)),
     `Poppins (--display) is reserved for the wordmark; UI text uses --sans: ${displayUsers.filter(s => !allowedDisplay.test(s)).slice(0, 3).join(' | ')}`);
   // 新分頁列：白色膠囊＋會滑的黑膠囊（滑到哪一格、那格的字就是白的）；聊聊不再是凸出圓鈕；
@@ -369,7 +368,7 @@ assert(app.includes('function localizeAuthTerms()') && /refreshLocalizedDynamicU
   'medicationReminder.speech',
   'medicationReminder.takenToast',
   'medicationManager.scheduleMultiple',
-  'medicationManager.emptySlot',
+  'medicationManager.addOpen',
   'medicationManager.removeSlot',
   'medicationManager.addedToast',
 ].forEach(key => assert(zhCatalog[key], `Medication surface catalog key missing for: ${key}`));
@@ -741,15 +740,12 @@ assert(!/predicate: nil/.test(fs.readFileSync('ios/App/App/HealthPlugin.swift', 
 // 消費者揭露一直都在，紅的是守門。改照上面的三層守——節點在 → 由哪個 key 餵 → 文案表真的講到。
 const subscriptionSheet = html.match(/<div class="reader-page sub-page" id="planModal">([\s\S]*?)<div class="modal-mask" id="visitModal">/)?.[1] || '';
 assert(subscriptionSheet, 'Subscription sheet markup not found (planModal)');
-// ① 結構：訂閱方案／加購點數兩個分頁，各要有一組完整三行的點數規則
-const pointsPaneStart = subscriptionSheet.indexOf('<div id="subPoints"');
-assert(pointsPaneStart > 0, 'Subscription sheet must keep the separate credit-purchase pane');
-const plansPane = subscriptionSheet.slice(0, pointsPaneStart);
-const pointsPane = subscriptionSheet.slice(pointsPaneStart);
-[['訂閱方案', plansPane], ['加購點數', pointsPane]].forEach(([paneName, pane]) => {
-  assert((pane.match(/class="credit-rules/g) || []).length === 1, `${paneName}分頁必須有一組點數使用規則`);
-  assert((pane.match(/class="cr-row"/g) || []).length === 3, `${paneName}分頁的點數規則必須是三行：月點數／加購點數／扣點順序`);
-});
+// ① 結構（2026-12-20）：付費頁只賣方案，加買分鐘只有一張單（#topUpModal），不再有第二個分頁。
+// 完整三行的分鐘規則留在付費頁；加買那張單自己要講清楚買的分鐘怎麼算。
+const plansPane = subscriptionSheet;
+assert(!/id="subPoints"|class="sseg/.test(html), '加買分鐘只能有一張單，付費頁不再放第二份');
+assert((plansPane.match(/class="credit-rules/g) || []).length === 1, '付費頁必須有一組分鐘使用規則');
+assert((plansPane.match(/class="cr-row"/g) || []).length === 3, '付費頁的分鐘規則必須是三行：每月的／加買的／先用哪個');
 // ② 接線：三行由哪三組 key 餵，且兩個分頁都要跟著換語言（少接一邊＝加購頁會停在英文）
 [
   'subscription.monthlyCreditsTitle', 'subscription.monthlyCreditsBody',
@@ -758,7 +754,7 @@ const pointsPane = subscriptionSheet.slice(pointsPaneStart);
 ].forEach((key) => {
   assert(app.includes(`'${key}'`), `點數規則必須由 ${key} 餵，四語系才會一起換`);
 });
-assert(/#subPlans \.credit-rules \.cr-row[^']*#subPoints \.credit-rules \.cr-row/.test(app), '加購點數分頁的規則也要跟著換語言，不能只換訂閱分頁');
+assert(app.includes("$$('#subPlans .credit-rules .cr-row')"), '付費頁的分鐘規則要跟著換語言');
 // ③ 文案：三條規則各自要講到不遞延／不過期／先扣月點
 assertCatalogSays('subscription.monthlyCreditsBody', { 'zh-TW': /不會累積|不留到下/, en: /do not roll over/i }, '每月方案點數必須說明不會留到下一期');
 assertCatalogSays('subscription.purchasedCreditsBody', { 'zh-TW': /不會到期/, en: /do not expire/i }, '加購點數必須說明不會過期');
@@ -766,7 +762,7 @@ assertCatalogSays('subscription.purchasedCreditsBody', { 'zh-TW': /不會到期/
 assertCatalogSays('subscription.deductionOrderBody', { 'zh-TW': /每月(?:點數|的分鐘)[\s\S]*加(?:購點數|買的分鐘)/, en: /before purchased (?:credits|minutes)/i }, '扣點順序必須說明先扣每月的、再扣加買的');
 // 每張付費方案卡的點數那一行都要講清楚「這個方案每月給幾點」。
 // 原本寫死 .length === 2，方案一增減就會誤紅；改成從畫面上真的有幾張方案卡推出來。
-const planCards = [...plansPane.matchAll(/<button class="ppk[^"]*" data-t="([a-z]+)" type="button">([\s\S]*?)<\/button>/g)]
+const planCards = [...plansPane.matchAll(/<button class="ppk[^"]*" data-t="([a-z]+)" type="button"[^>]*>([\s\S]*?)<\/button>/g)]
   .map(([, plan, body]) => ({ plan, body }));
 assert(planCards.length >= 2, '付費方案卡片必須留在畫面上（至少 Plus 與 Pro）');
 const creditsStated = planCards.filter(({ body }) => /\d+\s*(?:voice-companion\s*)?(?:credits|minutes)/i.test(body.match(/<li[^>]*>([\s\S]*?)<\/li>/)?.[1] || ''));
@@ -803,12 +799,13 @@ assert(
 );
 
 assert(/\.credit-rules\s*\{[^}]*font-size/s.test(css) || css.includes('.cr-row {'), 'Credit rule explanation must have dedicated readable styling');
-// 資料匯出說明（2026-07-30 改寫）：這段已經是 data-i18n="data.description" 的翻譯節點，
-// index.html 裡那句中文只是還沒換掉的底稿，跟 zh-TW.json 的正本已經對不起來（正本沒有「立即」兩字）。
+// 資料匯出說明（2026-12-20 改寫）：Edward 要這一頁的字變少、變白話，「JSON」「登入後」這種說法拿掉；
+// 守的重點不變：一定要說得出「可以帶走一份」和「可以刪掉」，刪除那顆旁邊一定要寫「找不回來」。
 assert(/data-i18n="data\.description"/.test(html), '資料匯出說明必須由文案表餵，才會跟著 App 語言換');
-// 2026-11-17 改寫：長輩看不懂「JSON」，改成「下載一份你的資料」；同時必須老實講這一份目前不含健康紀錄和吃藥清單
+// 同時必須老實講：下載的那一份目前不含健康紀錄和吃藥清單
 // （匯出清單沒有 family_state_entries；功能補上以後再把這句和這條守門一起拿掉）。
-assertCatalogSays('data.description', { 'zh-TW': [/下載一份/, /登入/, /不含健康紀錄/], en: [/download a copy/i, /sign(ing)? in/i, /doesn['’]t yet include health records/i] }, '資料匯出說明必須講清楚登入後可下載一份自己的資料，以及這一份目前不含健康紀錄');
+assertCatalogSays('data.description', { 'zh-TW': [/帶走/, /刪/, /不含健康紀錄/], en: [/take/i, /delete/i, /doesn['’]t yet include health records/i] }, '資料說明必須講清楚可以帶走一份、也可以刪掉，以及下載的那一份目前不含健康紀錄');
+assertCatalogSays('data.deleteHint', { 'zh-TW': [/找不回來/], en: [/can.t be undone/i] }, '刪除帳號旁邊必須先講清楚刪掉就找不回來');
 assert(app.includes('result.exportPackage') && app.includes('navigator.canShare') && app.includes('a.download = filename'), 'Data export must share or download the generated JSON package');
 
 assert(html.includes('src/medication.js'), 'App shell must load the shared medication occurrence service');
@@ -865,14 +862,15 @@ assert(app.includes("body.style.paddingBottom = (bar.offsetHeight + 18)"), 'Cont
 // 賣他點數＝收了錢給不出東西（蘋果也會擋）。但已經買過的點必須看得到、留著。
 const renderPlanStateBody = app.match(/function renderPlanState\(\) \{[\s\S]*?\n  \}/)?.[0] || '';
 assert(renderPlanStateBody, 'renderPlanState must remain a readable single function');
-assert(renderSubUiBody.includes("seg.style.display = cur === 'free' ? 'none' : ''"), 'Free members must not see the points-purchase switcher at all');
+assert(renderSubUiBody.includes("topUpRow.style.display = cur === 'free' ? 'none' : ''"), 'Free members must not see the buy-more-minutes row at all');
+assert(/id="planTopUpRow"[^>]*style="display:none"/.test(html), 'The buy-more-minutes row must start hidden so a free member never sees it flash');
 assert(renderSubUiBody.includes("unlock.style.display = cur === 'free' ? '' : 'none'"), 'Free members must be told when points purchasing unlocks');
 // 2026-07-30 改寫：這句已經搬進文案表（subscription.unlockCredits），HTML 裡只剩英文底稿。
 assert(/id="pointsUnlockNotice"[\s\S]{0,200}?data-i18n="subscription\.unlockCredits"/.test(html), '免費會員必須看得到「訂閱之後才能加購點數」的說明，且由文案表餵');
 assertCatalogSays('subscription.unlockCredits', { 'zh-TW': [/訂閱/, /分鐘/], en: /minute/i }, '免費會員必須被告知加買分鐘要先訂閱');
-assert(renderSubUiBody.includes("if (cur === 'free') showSubPane('plans')"), 'Free members must be forced onto the subscription pane');
-assert(/dataset\.pane === 'points' && circlePlan\(\) === 'free'\) return;/.test(app), 'Clicking the points tab must be blocked for free members as a second guard');
-assert(app.includes('function showSubPane'), 'Pane switching must go through one function so the free guard cannot be bypassed');
+const topUpRowHandler = app.match(/\$\('#planTopUpRow'\)\.addEventListener\('click', \(\) => \{[\s\S]*?\n  \}\);/)?.[0] || '';
+assert(topUpRowHandler.includes("if (circlePlan() === 'free') return;"), 'Clicking the buy-more-minutes row must be blocked for free members as a second guard');
+assert(topUpRowHandler.includes("$('#topUpBtn')") && !/purchase\(/.test(topUpRowHandler), 'The paywall row must reuse the settings top-up entry, never start a purchase itself');
 assert(renderPlanStateBody.includes("_tBtn.style.display = _isFreeP ? 'none' : ''"), 'The top-up button must stay hidden for free members');
 // 只要有點數就一定看得到餘額（Edward 親訓）。
 // 2026-07-30 晚改寫：餘額與說明句從 renderPlanState 搬進 renderCreditRow，且改讀伺服器錢包。
@@ -1121,6 +1119,14 @@ require('./test-ipa-binary-identity.js');
 require('./test-ios-build-identity.js');
 require('./test-i18n-app-e2e-evidence.js');
 require('./test-ios-export-i18n-binary-gate.js');
+// 外框不准被捲動：2026-12-20 抓到「新增一種藥」把整個 App 往上推 48 點，之後每一頁的標題都被切掉。
+assert(/\.app-shell \{[^}]*overflow: hidden; overflow: clip;/.test(css), 'App shell must not be scrollable, not even by scrollIntoView');
+assert(/\.tab-bar::before \{[^}]*bottom: calc\(-1 \* var\(--tab-gap\)\)/.test(css), 'Tab bar backdrop must end at the bottom edge of the App shell');
+assert(/function openBook\(\) \{[\s\S]{0,700}?sc\.scrollTop = 0/.test(app), 'Family journal must open from the top');
+// 有翻譯鍵的字不准再過一次舊的整句翻譯：日文星期列會在「日／日曜」之間跳（2026-12-20）
+assert(/!parent\.hasAttribute\('data-i18n'\)/.test(app), 'legacy copy translation must skip elements that already carry data-i18n');
+// iPhone 不在標點後換行：補記號的小工具要接在開機與翻譯之間（2026-12-20 模擬器抓到）
+assert(/startLineBreakMarks\(\)/.test(app) && /withoutLineBreakMarks\(localizeLegacyStaticCopy\)/.test(app), 'iPhone line-break marks must start at boot and be lifted while legacy copy is translated');
 require('./test-i18n-layout-risk-worklist.js');
 require('./test-i18n-platform-variants.js');
 require('./test-l3-purchase-confirm.js');

@@ -88,8 +88,10 @@ button, input, select, textarea, optgroup { font-family: inherit; }
 
 .ic { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; display: block; flex-shrink: 0; }
 
+/* 外框不准被捲動：hidden 仍會被「捲到某一格」悄悄推走，整個 App 往上移、標題被切掉（2026-12-20 抓到）。
+   clip 連程式都捲不動；iPhone iOS 15 不認得 clip，會用前面的 hidden，所以裡面的東西也不能伸出外框底邊。 */
 .app-shell {
-  width: 100%; max-width: 400px; margin: 0 auto; height: 100vh; max-height: 866px; min-height: 640px; position: relative; overflow: hidden; border-radius: var(--r-card);
+  width: 100%; max-width: 400px; margin: 0 auto; height: 100vh; max-height: 866px; min-height: 640px; position: relative; overflow: hidden; overflow: clip; border-radius: var(--r-card);
   display: flex; flex-direction: column;
   background: var(--ground);
 }
@@ -427,7 +429,8 @@ html[data-font-scale="lg"] .task-check, html[data-font-scale="xl"] .task-check {
   position: absolute;
   left: 16px;
   right: 16px;
-  bottom: max(12px, calc(env(safe-area-inset-bottom) - 8px));
+  --tab-gap: max(12px, calc(env(safe-area-inset-bottom, 0px) - 8px));
+  bottom: var(--tab-gap);
   z-index: 20;
   display: flex;
   align-items: center;
@@ -437,7 +440,7 @@ html[data-font-scale="lg"] .task-check, html[data-font-scale="xl"] .task-check {
 }
 /* 白色膠囊本體，與它後面墊的一截頁面底色（卷到底的內容不會從膠囊四周露出來）。 */
 .tab-bar::after { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: var(--r-pill); background: var(--card); pointer-events: none; }
-.tab-bar::before { content: ""; position: absolute; left: -16px; right: -16px; top: -8px; bottom: -60px; z-index: -2; background: var(--ground); pointer-events: none; }
+.tab-bar::before { content: ""; position: absolute; left: -16px; right: -16px; top: -8px; bottom: calc(-1 * var(--tab-gap)); z-index: -2; background: var(--ground); pointer-events: none; }
 .tab-bar.hidden { display: none; }
 /* 聊聊＝沉浸式：收起底部分頁列 */
 body:has(#chat.active) .tab-bar { display: none; }
@@ -560,8 +563,9 @@ button,
 .rank-row b { flex: 1; min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
 .rank-no { flex: 0 0 30px; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-weight: 500; background: var(--soft); color: var(--ink-1); }
 .rank-no.n1 { background: var(--mood-0); }
-.rank-av { display: none; }   /* 名字已經寫在旁邊，不再重複一個字 */
-.rank-score { color: var(--ink-2); }
+.rank-row .init-ava { flex: 0 0 36px; width: 36px; height: 36px; border-radius: 50%; }
+.rank-score { flex: 0 1 auto; max-width: 60%; font-weight: 500; text-align: right; overflow-wrap: anywhere; }
+.rank-row.quiet .rank-score { font-weight: 400; color: var(--ink-2); }
 
 /* 機智問答作答 */
 
@@ -711,7 +715,7 @@ body:not(.debug) .ai-dev-panel { display: none !important; }
    選中長什麼樣，看東西的大小：
      分段（二到四選一）＝黑膠囊｜小籤＝淡色底加黑框｜大格子與卡片＝淡色底加黑勾。
    淡色由容器的 --pick 給，意思跟主頁同一套：用藥薄荷、就診淡黃、全家蜜桃、寧寧淡紫。 */
-.modal-mask, .reader-page, #connect, #viewBook { --pick: var(--card); --field: #D6D2C8;
+.modal-mask, .reader-page, #connect, #viewBook, .onb { --pick: var(--card); --field: #D6D2C8;
   --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M19 7L10 17l-5-5'/%3E%3C/svg%3E"); }
 #medMgrModal, #medRemindModal { --pick: var(--tint-med); }
 #visitModal { --pick: var(--tint-visit); }
@@ -728,6 +732,9 @@ body:not(.debug) .ai-dev-panel { display: none !important; }
 .modal h2:not(.set-section) { margin: 0 0 4px; padding-right: 56px; font-size: var(--t2); line-height: var(--t2-lh); font-weight: 700; text-wrap: balance; }
 .modal-sub { margin: 0 0 var(--sp-block); font-size: var(--t4); line-height: var(--t4-lh); color: var(--ink-2); text-wrap: balance; }
 .modal-sub:empty { display: none; }
+/* 中文短句在標點處換行，不把詞切成兩行；長句不套，免得標點被擠到行首 */
+:is(.modal-sub, .safety-sos, .safety-picks .iv-empty, .inbox-none, .cn-desc, .cn-privacy span, .auth-ai, #consentSheet .mr-say span):lang(zh) { word-break: keep-all; overflow-wrap: anywhere; }
+html[data-font-scale="xl"] #consentSheet .mr-say span { padding-inline: 12px; }   /* 特大字：「開始聊之前，」六個字要放得進一行 */
 .cname { white-space: nowrap; }   /* 她的名字不拆成兩行 */
 .modal h2:not(.set-section):not(:has(+ .modal-sub)) { margin-bottom: 16px; }   /* 沒有說明字的小視窗：標題別貼著下面的卡 */
 /* 圓形白底的小按鈕：關閉、返回、右上角動作 */
@@ -746,7 +753,9 @@ body:not(.debug) .ai-dev-panel { display: none !important; }
 .modal-btn.danger { background: var(--card); color: var(--danger-d); }
 .modal-btn.danger[data-arm="1"] { background: var(--danger-d); color: #fff; }
 .modal-btn.danger:disabled { opacity: .55; }
-.med-photo-btn, .pf-avatar-btn, .fb-photo-add, .fc-remove, .vi-sum, .vi-del, .vs-del { min-height: 44px; padding: 10px 16px; border: none; border-radius: var(--r-pill); background: var(--soft); font-family: var(--sans); font-size: var(--t4); line-height: var(--t4-lh); font-weight: 500; color: var(--ink-1); cursor: pointer; }
+.data-hint { margin: var(--sp-in) 0 0; color: var(--ink-2); text-align: center; text-wrap: balance; }
+.empty-go { display: block; min-height: 48px; margin-top: 16px; padding: 10px 24px; border: none; border-radius: var(--r-pill); background: var(--soft); font-family: var(--sans); font-size: var(--t4); line-height: var(--t4-lh); font-weight: 500; color: var(--ink-1); cursor: pointer; }
+.pf-avatar-btn, .fb-photo-add, .fc-remove, .vs-del { min-height: 44px; padding: 10px 16px; border: none; border-radius: var(--r-pill); background: var(--soft); font-family: var(--sans); font-size: var(--t4); line-height: var(--t4-lh); font-weight: 500; color: var(--ink-1); cursor: pointer; }
 .btn-quiet { min-height: 48px; padding: 0 16px; border: none; background: none; font-family: var(--sans); font-size: var(--t4); font-weight: 500; color: var(--ink-1); cursor: pointer; }
 
 /* ── 表單 ── */
@@ -793,18 +802,21 @@ html:not(:lang(zh)) .med-chips.fit-row, html[data-font-scale="xl"] .med-chips.fi
 /* 按鈕上的字先在空格斷行，不把「評分」「分鐘」拆成兩行；真的放不下才拆 */
 :is(.modal-btn, .consent-go, .fc-link, .inv-copy, .consent-link, .topic-chip, .tu-card b) { word-break: keep-all; overflow-wrap: anywhere; }
 :is(.chal-type, .fb-types .topic-chip) .ic { flex: 0 0 24px; width: 24px; height: 24px; }
-.chal-type.active, .fb-types .topic-chip.on { background: var(--pick); box-shadow: none; }
-:is(.chal-type.active, .fb-types .topic-chip.on)::after { content: ""; position: absolute; right: 12px; top: 14px; width: 24px; height: 24px; border-radius: 50%; background: var(--ink-1) var(--tick) center / 15px no-repeat; animation: pickPop .34s cubic-bezier(.3, 1.4, .5, 1); }
+.chal-type.active { background: var(--pick); box-shadow: inset 0 0 0 2.5px var(--ink-1); }
 @keyframes pickPop { from { opacity: 0; transform: scale(.4); } }
-.chal-type[data-kind="walk"], .ad-tags [data-k="walk"], .topic-chip[data-t="nps"] { --pick: var(--tint-steps); }
-.chal-type[data-kind="quiz"], .ad-tags [data-k="quiz"], .topic-chip[data-t="bug"] { --pick: var(--tint-heart); }
-.chal-type[data-kind="event"], .ad-tags [data-k="event"], .topic-chip[data-t="praise"] { --pick: var(--tint-bp); }
-.chal-type[data-kind="vote"], .ad-tags [data-k="vote"] { --pick: var(--tint-arch); }
-.chal-type[data-kind="draw"], .ad-tags [data-k="draw"], .topic-chip[data-t="idea"] { --pick: var(--tint-you); }
+.chal-type[data-kind="walk"], :is(.ad-tags span, .ak-ico, .book-entry)[data-k="walk"], .topic-chip[data-t="nps"] { --pick: var(--tint-steps); }
+.chal-type[data-kind="quiz"], :is(.ad-tags span, .ak-ico, .book-entry)[data-k="quiz"], .topic-chip[data-t="bug"] { --pick: var(--tint-heart); }
+.chal-type[data-kind="event"], :is(.ad-tags span, .ak-ico, .book-entry)[data-k="event"], .topic-chip[data-t="praise"] { --pick: var(--tint-bp); }
+.chal-type[data-kind="vote"], :is(.ad-tags span, .ak-ico, .book-entry)[data-k="vote"] { --pick: var(--tint-arch); }
+.chal-type[data-kind="draw"], :is(.ad-tags span, .ak-ico, .book-entry)[data-k="draw"], .topic-chip[data-t="idea"] { --pick: var(--tint-you); }
+.ak-ico { flex: 0 0 40px; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; background: var(--pick); color: var(--ink-1); }
+.ak-ico .ic { width: 20px; height: 20px; }
 .fb-types { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; }
 #fbCats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 1fr; }
 #fbCats .topic-chip { padding: 6px 4px; line-height: 20px; text-align: center; overflow-wrap: anywhere; }
-#fbCats .topic-chip.on { background: var(--ink-1); box-shadow: none; color: #fff; }
+#fbCats { --pick: var(--tint-mute); }
+/* 這兩張單的選項都是小格：選中一律淡色底＋黑框 2.5px，不再一張單出現黑勾跟黑底兩種 */
+:is(#fbTypes, #fbCats, #interestPicks) .topic-chip.on { background: var(--pick); box-shadow: inset 0 0 0 2.5px var(--ink-1); }
 
 /* 整列的選項：夥伴、字體大小。右邊一個圈，選中變黑勾 */
 .avatar-pick, .font-opts { display: flex; flex-direction: column; gap: var(--sp-in); }
@@ -888,7 +900,7 @@ html:not(:lang(zh)) .med-chips.fit-row, html[data-font-scale="xl"] .med-chips.fi
 .notification-switch { position: relative; flex: 0 0 56px; width: 56px; height: 34px; padding: 0; border: none; border-radius: var(--r-pill); background: #CFCBC2; cursor: pointer; transition: background .2s; }
 .notification-switch::before { content: ""; position: absolute; inset: -7px -4px; }   /* 開關本身 34 高，點得到的範圍補到 48 */
 .notification-switch i { position: absolute; left: 4px; top: 4px; width: 26px; height: 26px; border-radius: 50%; background: #fff; transition: transform .24s cubic-bezier(.3, 1.3, .5, 1); }
-.notification-switch.on { background: #4FA374; }
+.notification-switch.on { background: var(--ink-1); }
 .notification-switch.on i { transform: translateX(22px); }
 .notification-switch:disabled { opacity: .42; cursor: default; }
 .notification-switch:focus-visible { outline: 2px solid var(--ink-1); outline-offset: 3px; }
@@ -896,6 +908,7 @@ html:not(:lang(zh)) .med-chips.fit-row, html[data-font-scale="xl"] .med-chips.fi
 .notification-save-state { font-weight: 500; color: var(--ink-1); }
 .notification-save-state:empty { display: none; }
 .inbox-list { display: grid; gap: var(--sp-in); color: var(--ink-2); }
+.inbox-none { margin: 0; padding: var(--sp-block); border-radius: var(--r-card); background: var(--card); text-wrap: pretty; }
 .inbox-item { display: grid; gap: 4px; width: 100%; padding: var(--sp-block); border: none; border-radius: var(--r-card); background: var(--card); font-family: var(--sans); font-size: var(--t4); line-height: var(--t4-lh); text-align: left; color: var(--ink-2); cursor: pointer; }
 .inbox-head { display: flex; justify-content: space-between; gap: var(--sp-in); }
 .inbox-head > :first-child { display: flex; align-items: center; gap: 8px; font-weight: 400; }
@@ -904,19 +917,19 @@ html:not(:lang(zh)) .med-chips.fit-row, html[data-font-scale="xl"] .med-chips.fi
 
 /* ── 就診摘要、本週摘要 ──
    刻意不用紅色、不用警示圖示：這一頁只陳列事實，看起來像「醫療警報」就等於在判讀（紅線）。
-   時間軸三種來源用「形狀」分而不是顏色——醫師要分辨的是可信度，不是嚴重度。 */
+   每一筆第二行直接寫來源（本人說的／在家量的／用藥紀錄），不用顏色——醫師要分辨的是可信度，不是嚴重度。 */
 .vs-range { margin: 0 0 var(--sp-sec); color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .vs-sec-act { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-in); }
 .vs-sec-act button { min-height: 44px; margin: -9px 0; padding: 0 2px; border: none; background: none; font-family: var(--sans); font-size: var(--t4); line-height: var(--t4-lh); font-weight: 500; color: var(--ink-1); cursor: pointer; }
-:is(#rptBody, #cwBody) > .set-section:first-child { margin-top: 0; }
-#rptBody .sr-ico { background: var(--tint-visit); }
-#rptBody .set-row { flex-wrap: wrap; gap: 4px 14px; }
-#rptBody .sr-main { flex: 1 1 130px; }
+:is(#rptBody, #rptTop, #cwBody, #medSlots, #visitList) > .set-section:first-child { margin-top: 0; }
+#rptPeriodTabs { margin-top: var(--sp-sec); }
+#rptTop .sr-ico { background: var(--tint-visit); }
+:is(#rptBody, #rptTop) .set-row { flex-wrap: wrap; gap: 4px 14px; }
+:is(#rptBody, #rptTop) .sr-main { flex: 1 1 130px; }
 .vs-line { display: flex; align-items: baseline; gap: var(--sp-in); padding: var(--sp-in) 0; }
 .vs-line + .vs-line { border-top: 1px solid var(--line); }
 .vs-line:first-child { padding-top: 0; }
 .vs-line .d { flex: 0 0 44px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
-.vs-line .m { flex: 0 0 16px; text-align: center; }
 .vs-line .q { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .vs-line .q em { display: block; font-style: normal; color: var(--ink-2); }
 .vs-del { min-height: 44px; }
@@ -926,41 +939,58 @@ html:not(:lang(zh)) .med-chips.fit-row, html[data-font-scale="xl"] .med-chips.fi
 .vs-foot { margin-top: var(--sp-sec); text-align: center; }
 .vs-pend { display: flex; align-items: center; gap: 8px; color: var(--ink-2); text-wrap: balance; }
 .vs-pend .ic { flex: 0 0 20px; width: 20px; height: 20px; }
-.vs-legend { display: flex; flex-wrap: wrap; gap: 0 16px; }
-.vs-legend span { white-space: nowrap; }
+.vs-add[hidden] { display: none; }
+.vs-ask { display: flex; gap: 8px; margin-top: var(--sp-in); }
+.vs-ask .chal-input { flex: 1; }
+.vs-ask-go { flex: 0 0 auto; min-height: 52px; padding: 0 20px; border: none; border-radius: var(--r-pill); background: var(--ink-1); font-family: var(--sans); font-size: var(--t4); font-weight: 500; color: #fff; cursor: pointer; }
+/* 剛存好的那一筆原地亮一下 */
+.just-added { animation: mnPop .5s .15s ease-out both; }
 .vs-dot { flex: 0 0 8px; width: 8px; height: 8px; border-radius: 50%; background: var(--ink-1); animation: vsPulse 1.4s ease-in-out infinite; }
 @keyframes vsPulse { 0%, 100% { opacity: .3; } 50% { opacity: 1; } }
 .mood-mini { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
 .mm-day { display: grid; justify-items: center; gap: 6px; color: var(--ink-2); }
 .mm-dot { width: 28px; height: 28px; border-radius: 50%; }
+.cw-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-in); }
+.cw-tile { display: grid; gap: 4px; padding: var(--sp-block); border-radius: var(--r-card); background: var(--tint-ning); color: var(--ink-2); }
+.cw-tile b { font-size: var(--t1); line-height: var(--t1-lh); font-weight: 700; color: var(--ink-1); font-variant-numeric: tabular-nums; }
 
-/* 用藥時段清單 */
-/* ── 用藥：一個時段一張卡，排了藥的是薄荷色 ── */
-.ms-group { padding: 16px var(--sp-block); border-radius: var(--r-card); background: var(--card); }
-.ms-group + .ms-group { margin-top: 8px; }
-.ms-group:has(.ms-med) { background: var(--tint-med); }
-.ms-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 8px; }
-.ms-head > b { font-size: var(--t3); line-height: var(--t3-lh); font-weight: 500; }
-.ms-count { grid-column: 1; grid-row: 2; color: var(--ink-2); }
-.ms-time-wrap { grid-column: 2; grid-row: 1 / span 2; display: flex; align-items: center; gap: 4px; }
-.ms-tbtn, .ms-del { display: grid; place-items: center; flex: 0 0 44px; width: 44px; height: 44px; padding: 0; border: none; border-radius: 50%; background: var(--soft); font-size: var(--t3); line-height: 1; color: var(--ink-1); cursor: pointer; }
-.ms-group:has(.ms-med) :is(.ms-tbtn, .ms-del) { background: var(--card); }
-.ms-time-control { position: relative; display: grid; place-items: center; min-width: 56px; min-height: 44px; border-radius: var(--r-pill); }
+/* ── 用藥：只列有藥的時段，一個時段一張薄荷色的卡；時間點下去用手機自己的轉盤改 ── */
+.med-sub { text-wrap: pretty; }
+.med-sub span { display: block; }
+.med-sub span + span { margin-top: 4px; }
+.ms-group { padding: 12px var(--sp-block) 16px; border-radius: var(--r-card); background: var(--tint-med); }
+.ms-group + .ms-group { margin-top: 12px; }
+.ms-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-in); color: var(--ink-2); }
+.ms-head > b { font-weight: 500; }
+.ms-time-control { position: relative; display: flex; align-items: center; gap: 4px; min-height: 44px; margin-right: -8px; padding: 0 12px 0 16px; border-radius: var(--r-pill); background: var(--card); color: var(--ink-1); cursor: pointer; }
+.ms-time-control .ic { width: 18px; height: 18px; stroke-width: 2; }
 .ms-time-display { font-size: var(--t3); line-height: var(--t3-lh); font-weight: 500; font-variant-numeric: tabular-nums; pointer-events: none; }
 .ms-time { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: none; opacity: 0; cursor: pointer; }
 .ms-time-control:focus-within { outline: 2px solid var(--ink-1); }
-.ms-med { display: flex; align-items: center; gap: var(--sp-in); margin-top: var(--sp-in); padding-top: var(--sp-in); border-top: 1px solid rgba(23, 23, 26, .1); }
-.ms-med b { min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
-.ms-med > span:not(.ms-thumb) { color: var(--ink-2); white-space: nowrap; }
-.ms-del { margin-left: auto; font-size: var(--t4); }
-.ms-thumb { flex: 0 0 44px; width: 44px; height: 44px; border-radius: 50%; background-size: cover; background-position: center; cursor: pointer; }
-.med-photo-row { display: flex; align-items: center; gap: var(--sp-in); margin-top: var(--sp-in); }
-.med-photo-box { position: relative; flex: 0 0 64px; width: 64px; height: 64px; display: grid; place-items: center; overflow: hidden; border-radius: 20px; background: var(--tint-med) center / cover; cursor: pointer; }
-.med-photo-box .ic { width: 24px; height: 24px; }
+.ms-med { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-in); min-height: 44px; color: var(--ink-2); }
+.ms-head + .ms-med { margin-top: 4px; }
+.ms-med:has(.ms-del) { margin-top: 8px; }
+.ms-med b { flex: 1; min-width: 0; font-size: var(--t3); line-height: var(--t3-lh); font-weight: 700; color: var(--ink-1); overflow-wrap: anywhere; }
+.ms-med > span:not(.ms-thumb) { flex: 0 0 auto; white-space: nowrap; }
+:is(.ms-del, .vi-del) { flex: 0 0 auto; min-height: 44px; margin-right: -16px; padding: 8px 16px; border: none; border-radius: var(--r-pill); background: none; font-family: var(--sans); font-size: var(--t4); line-height: var(--t4-lh); font-weight: 500; color: var(--danger-d); cursor: pointer; }
+.vi-del[data-arm="1"] { background: var(--danger-d); color: #fff; }
+.ms-thumb { flex: 0 0 44px; width: 44px; height: 44px; border-radius: 14px; background-size: cover; background-position: center; cursor: pointer; }
+#medAddOpen { margin-top: var(--sp-in); }
+.add-form[hidden] { display: none; }
+.add-form { scroll-margin-top: 24px; }
+.add-form > .field-label:first-child { margin-top: 0; }
+#medSlots:not(:empty) ~ .add-form { margin-top: var(--sp-sec); }
+.med-photo-btn { display: flex; align-items: center; gap: var(--sp-in); min-height: 52px; margin-top: var(--sp-in); padding: 4px 20px 4px 4px; border: none; border-radius: var(--r-pill); background: var(--card); font-family: var(--sans); font-size: var(--t4); line-height: var(--t4-lh); font-weight: 500; text-align: left; color: var(--ink-1); cursor: pointer; }
+.med-photo-box { position: relative; flex: 0 0 44px; width: 44px; height: 44px; display: grid; place-items: center; overflow: hidden; border-radius: 50%; background: var(--tint-med) center / cover; }
+.med-photo-box .ic { width: 22px; height: 22px; }
 .med-photo-box.has .ic { display: none; }
-.med-photo-side { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; color: var(--ink-2); }
-.med-photo-side .med-photo-btn { background: var(--card); }
+/* 四餐排成一排，第二行直接寫幾點會響 */
+#medTimeChips { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+#medTimeChips .mchip { display: grid; justify-items: center; gap: 2px; min-height: 68px; padding: 10px 4px; border-radius: 20px; line-height: 20px; }
+#medTimeChips .mchip::after { content: attr(data-time); font-weight: 400; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+html[data-font-scale="xl"] #medTimeChips { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 :is(.med-photo-box, .pf-avatar).processing::after { content: "處理中"; position: absolute; inset: 0; display: grid; place-items: center; background: rgba(255, 255, 255, .78); font-size: var(--t4); font-weight: 500; color: var(--ink-1); animation: mn-pulse 1s ease-in-out infinite; }
+.med-photo-box.processing::after { content: ""; }
 @keyframes mn-pulse { 50% { opacity: .45; } }
 .med-lightbox { position: fixed; inset: 0; z-index: 10001; display: none; align-items: center; justify-content: center; background: rgba(23, 23, 26, .74); }
 .med-lightbox.show { display: flex; }
@@ -976,11 +1006,20 @@ html:not(:lang(zh)) .med-chips.fit-row, html[data-font-scale="xl"] .med-chips.fi
 .mr-say span { flex: 1; min-width: 0; padding: 14px 18px; border-radius: 6px 24px 24px 24px; background: var(--tint-ning); font-size: var(--t3); line-height: var(--t3-lh); font-weight: 700; text-wrap: balance; }
 .med-pill-card { padding: var(--sp-block); border-radius: var(--r-card); background: var(--tint-med); }
 .mpc-row { display: flex; align-items: center; gap: 16px; }
-.mpc-photo { flex: 0 0 64px; width: 64px; height: 64px; display: grid; place-items: center; border-radius: 20px; background: var(--card); }
+.mpc-photo { flex: 0 0 64px; width: 64px; height: 64px; display: grid; place-items: center; border-radius: 20px; background: var(--card) center / cover; transition: background-color .25s; }
+.mpc-photo > .ic { grid-area: 1 / 1; transition: opacity .2s; }
+.mpc-photo > .ok { opacity: 0; stroke-width: 2.6; }
+.mpc-photo > .ok path { stroke-dasharray: 24; }
+.mpc-photo.has > .pill { opacity: 0; }
+/* 按下「我吃過了」：藥丸圖換成打勾、按鈕收掉，停一下才關 */
+#medRemindModal.done .mpc-photo { background: var(--ink-1); color: #fff; }
+#medRemindModal.done .mpc-photo > .pill { opacity: 0; }
+#medRemindModal.done .mpc-photo > .ok { opacity: 1; }
+#medRemindModal.done .mpc-photo > .ok path { animation: medTick .35s .1s ease-out backwards; }
+#medRemindModal.done .med-actions { visibility: hidden; }
+@keyframes medTick { from { stroke-dashoffset: 24; } }
 .mpc-name { font-size: var(--t2); line-height: var(--t2-lh); font-weight: 700; overflow-wrap: anywhere; }
 .mpc-desc { color: var(--ink-2); text-wrap: balance; }
-.mpc-streak { display: flex; align-items: center; gap: 8px; margin-top: var(--sp-in); color: var(--ink-2); }
-.mpc-streak .ic { width: 20px; height: 20px; }
 .med-actions { display: grid; gap: var(--sp-in); margin-top: var(--sp-block); }
 .med-actions button { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; min-height: 52px; padding: 8px var(--sp-in); border: none; border-radius: var(--r-pill); font-family: var(--sans); font-size: var(--t4); line-height: 22px; font-weight: 500; cursor: pointer; }
 .med-actions .snooze { flex-wrap: wrap; gap: 0; background: var(--card); color: var(--ink-1); }
@@ -988,12 +1027,37 @@ html:not(:lang(zh)) .med-chips.fit-row, html[data-font-scale="xl"] .med-chips.fi
 .med-actions .snooze br { display: none; }
 .med-actions .taken { background: var(--btn-1-bg); font-size: var(--btn-1-size); font-weight: 700; color: #fff; }
 
-/* ── 就診 ── */
-.visit-list:not(:empty) { display: grid; gap: 8px; margin-bottom: var(--sp-sec); }
-.visit-item { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-in) 8px; padding: var(--sp-block); border-radius: var(--r-card); background: var(--tint-visit); }
-.vi-info { flex: 1 1 100%; min-width: 0; color: var(--ink-2); }
-.vi-info b { display: block; font-size: var(--t3); line-height: var(--t3-lh); font-weight: 500; color: var(--ink-1); overflow-wrap: anywhere; }
-:is(.vi-sum, .vi-del) { background: var(--card); }
+/* ── 就診：下一次是一張大的日期卡，其他的排成白色列 ── */
+.visit-list:not(:empty) + .vs-add { margin-top: var(--sp-in); }
+.visit-list:not(:empty) ~ .add-form { margin-top: var(--sp-sec); }
+#visitSub[hidden] { display: none; }
+.modal h2:has(+ .modal-sub[hidden]) { margin-bottom: 16px; }
+.visit-item { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-in) 16px; padding: 12px var(--sp-block) 12px 12px; }
+.visit-rows { border-radius: var(--r-card); background: var(--card); }
+.visit-rows .visit-item + .visit-item { border-top: 1px solid var(--line); }
+.visit-item.next { padding: var(--sp-block); border-radius: var(--r-card); background: var(--tint-visit); }
+#rptTop .visit-item.next { margin-bottom: var(--sp-sec); }
+.vi-day { flex: 0 0 64px; display: grid; justify-items: center; align-content: center; width: 64px; padding: 8px 4px; border-radius: 20px; background: var(--tint-visit); color: var(--ink-2); }
+.next .vi-day { flex-basis: 76px; width: 76px; padding-block: 12px; background: var(--card); }
+.vi-day i { font-style: normal; line-height: 20px; white-space: nowrap; }
+.vi-day b { font-size: var(--t3); line-height: var(--t3-lh); font-weight: 700; color: var(--ink-1); font-variant-numeric: tabular-nums; }
+.next .vi-day b { font-size: var(--t1); line-height: var(--t1-lh); }
+.vi-info { flex: 1 1 120px; min-width: 0; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.vi-info b { display: block; font-size: var(--t3); line-height: var(--t3-lh); font-weight: 700; color: var(--ink-1); overflow-wrap: anywhere; }
+.next .vi-info b { font-size: var(--t2); line-height: var(--t2-lh); margin-bottom: 4px; }
+.vi-del { margin-right: 0; }
+.next .vi-del { order: 5; width: 100%; }
+.vi-ask { flex: 1 1 100%; margin: 4px 0 0; color: var(--ink-1); }
+.vi-sum { width: 100%; min-height: 52px; padding: 10px var(--sp-block); border: none; border-radius: var(--r-pill); background: var(--btn-1-bg); font-family: var(--sans); font-size: var(--t4); line-height: var(--t4-lh); font-weight: 700; color: #fff; cursor: pointer; }
+#visitModal:has(#visitForm:not([hidden])) .vi-sum { background: var(--card); font-weight: 500; color: var(--ink-1); }   /* 表單打開時，黑按鈕讓給「記下這次看診」 */
+.visit-past { margin-top: var(--sp-pad); }
+.visit-past summary { display: flex; align-items: center; min-height: 44px; font-weight: 500; color: var(--ink-2); cursor: pointer; list-style: none; }
+.visit-past summary::-webkit-details-marker { display: none; }
+.visit-past summary::after { content: ""; width: 8px; height: 8px; margin: -4px 0 0 10px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.visit-past[open] summary::after { margin-top: 4px; transform: rotate(225deg); }
+.visit-when { display: grid; grid-template-columns: 1.25fr 1fr; gap: var(--sp-in); }
+.visit-when .field-label { white-space: nowrap; }
+html[data-font-scale="xl"] .visit-when { grid-template-columns: minmax(0, 1fr); gap: 0; }
 
 /* ── 過去紀錄 ── */
 .hist-row { display: grid; gap: 2px; width: 100%; padding: 16px var(--sp-block); border: none; border-radius: var(--r-card); background: var(--card); font-family: var(--sans); font-size: var(--t4); line-height: var(--t4-lh); text-align: left; color: var(--ink-2); cursor: pointer; }
@@ -1020,7 +1084,8 @@ html:not(:lang(zh)) .med-chips.fit-row, html[data-font-scale="xl"] .med-chips.fi
 .pf-form { padding: var(--sp-block); border-radius: var(--r-card); background: var(--card); }
 .pf-field { margin-top: var(--sp-block); }
 .pf-label { display: block; margin-bottom: 8px; color: var(--ink-2); }
-.pf-birth { display: grid; grid-template-columns: 1.4fr 1fr; gap: 8px; }
+.pf-birth { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+html[data-font-scale="xl"] .pf-birth { grid-template-columns: minmax(0, 1fr); }
 .pf-hint { display: block; margin-top: 8px; color: var(--ink-2); }
 .pf-hint:empty { display: none; }
 .pf-avatar-row { display: flex; align-items: center; gap: 16px; }
@@ -1038,25 +1103,23 @@ html:not(:lang(zh)) .med-chips.fit-row, html[data-font-scale="xl"] .med-chips.fi
 .pf-first-run #pfBirthM, .pf-first-run .pf-field:has(> #pfName) { opacity: .58; }   /* 第一次登入：名稱與生日的月多半不用改，淡一點 */
 
 /* ── 全家健康圈、邀請、加入、機構開通碼 ── */
-.fc-top { display: flex; align-items: center; gap: var(--sp-in); margin: var(--sp-in) 0 var(--sp-in); padding: var(--sp-block); border-radius: var(--r-card); background: var(--pick); }
-.fc-recip-av { flex: 0 0 48px; width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%; background: var(--card); color: var(--ink-1); }
-.fc-recip-av .ic { width: 24px; height: 24px; }
-.fc-recip-info { flex: 1; min-width: 0; color: var(--ink-2); }
-.fc-recip-info b { display: block; font-size: var(--t3); line-height: var(--t3-lh); font-weight: 500; color: var(--ink-1); }
-.fc-count { flex: 0 0 auto; padding: 4px var(--sp-in); border-radius: var(--r-pill); background: var(--card); font-weight: 500; white-space: nowrap; }
+.fc-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--sp-in); min-height: 44px; margin-bottom: 8px; font-weight: 500; }
+.fc-manage { min-height: 44px; margin-left: auto; padding: 0 0 0 var(--sp-in); border: none; background: none; font-family: var(--sans); font-size: var(--t4); font-weight: 700; color: var(--ink-1); cursor: pointer; }
+.fc-manage[hidden] { display: none; }
 .rl-wrap:not(:empty) { padding: 4px var(--sp-block); border-radius: var(--r-card); background: var(--card); }
 .rl { display: flex; align-items: center; gap: var(--sp-in); min-height: 64px; }
 .rl + .rl { border-top: 1px solid var(--line); }
 .rl .init-ava { flex: 0 0 40px; width: 40px; height: 40px; border-radius: 50%; }
 .rl b { flex: 1; min-width: min-content; font-size: var(--t3); line-height: var(--t3-lh); font-weight: 500; overflow-wrap: break-word; }
 .rl .fc-remove { flex: 0 1 auto; }
+/* 平常只看得到誰在圈裡；按了「管理」才出現移除與退出，這時候把邀請兩顆收起來，一次只做一件事 */
+#famCircleModal:not(.managing) :is(.fc-remove, .fc-leave), #famCircleModal.managing :is(#fcInviteBtn, #fcJoinBtn) { display: none; }
 :is(.rl, .walk-p) b:is(:lang(zh), :lang(ja)) { min-width: 3em; }
 .fc-you { color: var(--ink-2); }
 .fc-leave { display: block; width: 100%; min-height: 48px; margin-top: 4px; border: none; border-radius: var(--r-pill); background: none; font-family: var(--sans); font-size: var(--t4); font-weight: 500; color: var(--danger-d); cursor: pointer; }
 .fc-leave[hidden] { display: none; }
 :is(.fc-remove, .fc-leave).arm { background: var(--danger-d); color: #fff; }
-.fc-privacy, .inv-note { margin: var(--sp-block) 0 0; color: var(--ink-2); text-align: center; text-wrap: balance; }
-.inv-note + .inv-note { margin-top: 4px; }
+.inv-note { margin: var(--sp-block) 0 0; color: var(--ink-2); text-align: center; text-wrap: balance; }
 .inv-note:empty { display: none; }
 .inv-code { display: grid; place-items: center; min-height: 104px; padding: var(--sp-block); border-radius: var(--r-card); background: var(--pick); font-size: var(--t1); line-height: var(--t1-lh); font-weight: 700; letter-spacing: .06em; font-variant-numeric: tabular-nums; text-align: center; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
 .inv-temp-note { margin: var(--sp-in) 0 0; padding: 14px 18px; border-radius: 20px; background: var(--tint-you); }
@@ -1069,6 +1132,10 @@ html:not(:lang(zh)) .med-chips.fit-row, html[data-font-scale="xl"] .med-chips.fi
 .sc-msg.err { background: var(--mood-t5); }
 
 /* ── 安全通知 ── */
+/* 急難那句自己一行、字用黑的，一打開就看得到 */
+.modal-sub:has(+ .safety-sos) { margin-bottom: 4px; }
+#safetyInvite { margin-top: var(--sp-pad); }
+.safety-sos { margin: 0; font-size: var(--t4); line-height: var(--t4-lh); font-weight: 500; color: var(--ink-1); text-wrap: balance; }
 .safety-picks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .safety-picks > p { grid-column: 1 / -1; }
 .safety-pick { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; padding: 16px 8px; border: none; border-radius: 20px; background: var(--card); font-family: var(--sans); cursor: pointer; transition: background .2s, transform .12s; }
@@ -1079,21 +1146,18 @@ html:not(:lang(zh)) .med-chips.fit-row, html[data-font-scale="xl"] .med-chips.fi
 .sp-check .ic { width: 15px; height: 15px; stroke-width: 3; }
 .safety-pick.on { background: var(--pick); }
 .safety-pick.on .sp-check { display: grid; animation: pickPop .34s cubic-bezier(.3, 1.4, .5, 1); }
-.safety-triggers, .safety-flow { display: grid; gap: 14px; margin: 0; padding: var(--sp-block); list-style: none; border-radius: var(--r-card); background: var(--card); }
-.safety-flow { margin-top: var(--sp-in); }
-.safety-triggers li, .sf-step { display: flex; align-items: center; gap: var(--sp-in); }
+.safety-triggers { display: grid; gap: 14px; margin: 0; padding: var(--sp-block); list-style: none; border-radius: var(--r-card); background: var(--card); }
+.safety-triggers li { display: flex; align-items: center; gap: var(--sp-in); }
 .st-ic { flex: 0 0 40px; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; background: var(--tint-bp); }
 .st-ic .ic { width: 20px; height: 20px; }
 .st-ic.hr { background: var(--tint-heart); }
 .st-ic.ox { background: var(--tint-you); }
-.sf-step { align-items: flex-start; }
-.sf-step b { flex: 0 0 24px; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; background: var(--soft); font-weight: 500; }
 
 /* ── 同意書、版本更新 ── */
 .consent-points { display: grid; gap: 16px; margin: 0; padding: var(--sp-block); list-style: none; border-radius: var(--r-card); background: var(--card); }
 .consent-points li { display: flex; gap: var(--sp-in); }
 .cp-dot { flex: 0 0 8px; width: 8px; height: 8px; margin-top: 8px; border-radius: 50%; background: var(--ink-1); }
-.consent-points b { display: block; font-weight: 700; text-wrap: pretty; }
+.consent-points b { display: block; font-weight: 700; text-wrap: balance; }
 .consent-points small { display: block; margin-top: 2px; font-size: var(--t4); line-height: var(--t4-lh); color: var(--ink-2); text-wrap: pretty; }
 .consent-note { margin: var(--sp-block) 0; color: var(--ink-2); text-wrap: pretty; }
 .consent-note b { font-weight: 500; color: var(--ink-1); }
@@ -1107,7 +1171,8 @@ html:not(:lang(zh)) .med-chips.fit-row, html[data-font-scale="xl"] .med-chips.fi
 .cl-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; margin-bottom: 8px; }
 .cl-head b, .cl-title { font-size: var(--t3); line-height: var(--t3-lh); font-weight: 700; }
 .cl-title { order: 1; flex: 1 0 100%; text-wrap: balance; }
-.cl-date { margin-left: auto; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.cl-head b { display: none; }
+.cl-date { margin-bottom: 4px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .changelog ul { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin: 0; padding-left: 18px; color: var(--ink-2); }
 .changelog li { overflow-wrap: anywhere; text-wrap: pretty; }
 .changelog li::marker { color: var(--ink-1); }
@@ -1120,7 +1185,10 @@ html:not(:lang(zh)) .med-chips.fit-row, html[data-font-scale="xl"] .med-chips.fi
 .auth-provider .apple-mark { fill: currentColor; stroke: none; }
 .auth-terms { margin: 0; color: var(--ink-2); text-wrap: pretty; }
 .auth-terms a { font-weight: 500; color: var(--ink-1); }
-.auth-message { margin: var(--sp-in) 0 0; color: var(--ink-2); }
+.auth-ai { display: block; margin-top: 8px; }
+.auth-dev-btn:not([hidden]) { display: block; width: 100%; min-height: 48px; margin-top: var(--sp-in); text-align: center; text-decoration: underline; }
+:is(.consent-points small, .consent-note, .notification-privacy-note, .notification-setting-row small, .auth-terms, .auth-message, .st-ct, .bc-h, .bc-p, .sub-legal, .cr-note, .vs-pend, .vs-note, .vs-empty, .vs-foot, .vs-line .q, .vs-line em, #visitDateText, :is(#rptBody, #rptTop) .sr-main, .qp-txt):lang(zh) { word-break: keep-all; overflow-wrap: anywhere; }   /* 說明字在標點處換行 */
+.auth-message { margin: 0 0 var(--sp-block); font-weight: 500; color: var(--ink-1); }
 .auth-message:empty { display: none; }
 .auth-message.is-error { font-weight: 500; color: var(--danger-d); }
 .auth-message.is-ok { font-weight: 500; color: var(--ink-1); }
@@ -1161,7 +1229,13 @@ html:not(:lang(zh)) .med-chips.fit-row, html[data-font-scale="xl"] .med-chips.fi
 .cn-privacy span { text-wrap: balance; }
 
 /* ── 發起活動 ── */
-.invite-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+/* 活動這幾張單裡面有會動的東西；單子長到能捲時，動的那一瞬間圓角外面會閃出黑角，用同一個圓角再裁一次就不會 */
+:is(#chalModal, #actDetailModal, #quizModal) .modal { clip-path: inset(0 round var(--r-card) var(--r-card) 0 0); }
+.chal-body[hidden] { display: none; }
+.chal-body > [id$="Fields"] { animation: mnRise .32s cubic-bezier(.22, .9, .32, 1); }
+.invite-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-in) 8px; }
+.invite-row[data-cols="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.invite-row[data-cols="5"] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .iv { display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; padding: 4px 0; border: none; background: none; font-family: var(--sans); font-size: var(--t4); line-height: 20px; font-weight: 500; color: var(--ink-1); overflow-wrap: anywhere; cursor: pointer; }
 .iv-ava { position: relative; width: 56px; height: 56px; }
 .iv .init-ava { width: 56px; height: 56px; border-radius: 50%; transition: background .2s; }
@@ -1181,17 +1255,18 @@ html:not(:lang(zh)) .med-chips.fit-row, html[data-font-scale="xl"] .med-chips.fi
 .pz-del { flex: 0 0 36px; width: 36px; height: 44px; display: grid; place-items: center; padding: 0; border: none; background: none; color: var(--ink-2); cursor: pointer; }
 .pz-del svg { width: 18px; height: 18px; }
 .pz-add { min-height: 44px; margin-top: 4px; padding: 0; border: none; background: none; font-family: var(--sans); font-size: var(--t4); font-weight: 500; color: var(--ink-1); cursor: pointer; }
+.rw-add { margin-top: var(--sp-in); }
+:is(.pz-add, #rwRows)[hidden] { display: none; }
 
 /* ── 活動詳情：是什麼、誰參加、玩到哪裡，各一張白卡 ── */
 .ad-tags { display: flex; flex-wrap: wrap; gap: 8px; padding-right: 52px; }
 .ad-tags span { padding: 4px 14px; border-radius: var(--r-pill); background: var(--pick); font-weight: 500; }
 .ad-tags .ad-chip { --pick: var(--card); font-weight: 400; color: var(--ink-2); }
 .ad-title { margin: var(--sp-in) 0 var(--sp-block); font-size: var(--t2); line-height: var(--t2-lh); font-weight: 700; text-wrap: balance; overflow-wrap: anywhere; }
-.ad-sec, .ad-interact { padding: var(--sp-block); border-radius: var(--r-card); background: var(--card); }
-.ad-sec + :is(.ad-sec, .ad-interact) { margin-top: var(--sp-in); }
+.ad-interact { position: relative; padding: var(--sp-block); border-radius: var(--r-card); background: var(--card); }
 .ad-interact .ad-sec { margin-top: var(--sp-block); padding: var(--sp-block) 0 0; border-top: 1px solid var(--line); border-radius: 0; }
 .ad-lbl { margin-bottom: var(--sp-in); color: var(--ink-2); }
-.ad-avs { display: flex; flex-wrap: wrap; gap: 8px 6px; }
+.ad-avs { display: flex; flex-wrap: wrap; gap: 8px 6px; margin-bottom: var(--sp-block); }
 .ad-avs .init-ava { width: 44px; height: 44px; border-radius: 50%; background-size: cover; background-position: center; }
 .ad-rewards { display: grid; gap: 6px; font-weight: 500; }
 #actDetailBody .qc-num { margin-top: var(--sp-in); color: var(--ink-2); text-wrap: pretty; }
@@ -1203,10 +1278,12 @@ html:not(:lang(zh)) .med-chips.fit-row, html[data-font-scale="xl"] .med-chips.fi
 .ad-del.ad-hide.arm { background: var(--ink-1); color: #fff; }
 
 /* 一起運動：總進度，加每個人的名次與佔比 */
-.walk-bar { height: 12px; margin-bottom: var(--sp-in); border-radius: var(--r-pill); background: var(--soft); overflow: hidden; }
+.walk-bar { height: 12px; margin-bottom: 16px; border-radius: var(--r-pill); background: var(--soft); overflow: hidden; }
 .walk-bar i { display: block; height: 100%; border-radius: inherit; background: var(--ink-1); transition: width .5s ease; }
-.walk-sum { margin-bottom: 16px; color: var(--ink-2); }
-.walk-sum b { font-size: var(--t2); line-height: var(--t2-lh); font-weight: 500; color: var(--ink-1); }
+.walk-sum { margin-bottom: var(--sp-in); color: var(--ink-2); text-wrap: pretty; }
+.ad-interact .qc-num { text-wrap: pretty; }
+.walk-sum b { font-size: var(--t1); line-height: var(--t1-lh); font-weight: 700; color: var(--ink-1); }
+.walk-sum.met::before { content: ""; display: inline-block; width: 28px; height: 28px; margin-right: 8px; border-radius: 50%; background: var(--ink-1) var(--tick) center / 18px no-repeat; vertical-align: -5px; animation: pickPop .34s .3s cubic-bezier(.3, 1.4, .5, 1) both; }
 .walk-people { display: grid; gap: 6px; }
 .walk-p { position: relative; display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 8px 14px 8px 10px; border-radius: 20px; background: var(--ground); overflow: hidden; }
 .walk-p > *:not(.wp-bar) { position: relative; }
@@ -1214,7 +1291,6 @@ html:not(:lang(zh)) .med-chips.fit-row, html[data-font-scale="xl"] .med-chips.fi
 .walk-p .init-ava { flex: 0 0 36px; width: 36px; height: 36px; border-radius: 50%; }
 .walk-p b { flex: 1; min-width: min-content; font-weight: 500; overflow-wrap: break-word; }
 .walk-p > span:last-child { flex: 0 1 auto; text-align: right; font-weight: 500; font-variant-numeric: tabular-nums; }
-.wp-pct { margin-left: auto; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .walk-p.quiet > span:last-child { font-weight: 400; color: var(--ink-2); }
 /* 每一名的徽章一樣大；第一名靠顏色與小皇冠認（8/1） */
 .walk-rank { flex: 0 0 28px; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; font-weight: 500; }
@@ -1231,6 +1307,16 @@ html:not(:lang(zh)) .med-chips.fit-row, html[data-font-scale="xl"] .med-chips.fi
 .rsvp-btn.go.on { background: var(--mood-t1); }
 .rsvp-btn.no.on { background: var(--tint-mute); }
 .rsvp-btn:disabled { opacity: .5; cursor: default; }
+.rv-list { display: grid; margin-top: var(--sp-in); }
+.rv-row { display: flex; align-items: flex-start; gap: var(--sp-in); padding: var(--sp-in) 0; }
+.rv-row + .rv-row { border-top: 1px solid var(--line); }
+.rv-row:last-child { padding-bottom: 0; }
+.rv-lbl { flex: 0 0 auto; min-width: 4em; line-height: 36px; color: var(--ink-2); }
+.rv-who { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 8px var(--sp-in); }
+.rv-p { display: inline-flex; align-items: center; gap: 8px; min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
+.rv-p .init-ava { flex: 0 0 36px; width: 36px; height: 36px; border-radius: 50%; }
+:is(.rv-p.just, .vo-faces .just) { animation: actLand .46s cubic-bezier(.3, 1.4, .5, 1); }
+@keyframes actLand { from { opacity: 0; transform: translateY(-14px) scale(.7); } }
 
 /* 投票：一色一選項，投完同色的條子長出來 */
 .vote-body { display: grid; gap: 8px; }
@@ -1242,32 +1328,37 @@ html:not(:lang(zh)) .med-chips.fit-row, html[data-font-scale="xl"] .med-chips.fi
 .vo-txt { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .vo-n { flex: 0 0 auto; font-weight: 400; color: var(--ink-2); white-space: nowrap; }
 .vote-opt.lead .vo-n { font-weight: 700; color: var(--ink-1); }
-.vote-opt.mine::after { content: ""; position: absolute; inset: 0; border: 2px solid var(--ink-1); border-radius: inherit; pointer-events: none; }
-.vo-check { flex: 0 0 auto; font-weight: 700; }
+.vote-opt.mine::after { content: ""; position: absolute; inset: 0; border: 2.5px solid var(--ink-1); border-radius: inherit; pointer-events: none; }
+.vo-wait { display: block; }
 .vo-faces { flex: 0 0 auto; display: flex; align-items: center; }
 .vo-faces .init-ava { width: 32px; height: 32px; margin-left: -8px; border: 2px solid var(--card); border-radius: 50%; font-size: var(--t4); }
 .vo-faces .init-ava:first-child { margin-left: 0; }
 
 /* 機智問答 */
-.quiz-q { margin-bottom: var(--sp-block); font-size: var(--t2); line-height: var(--t2-lh); font-weight: 700; text-wrap: balance; }
+.quiz-card { position: relative; margin-bottom: var(--sp-in); padding: var(--sp-pad); border-radius: var(--r-card); background: var(--tint-heart); }
+.quiz-bar { display: flex; gap: 6px; margin-bottom: var(--sp-block); }
+.quiz-bar i { flex: 1; height: 8px; border-radius: var(--r-pill); background: var(--card); transition: background .2s; }
+.quiz-bar .now { background: var(--ink-1); }
+.quiz-bar .good { background: #4FA374; }
+.quiz-bar .bad { background: #A9A6B0; }
+.quiz-q { font-size: var(--t2); line-height: var(--t2-lh); font-weight: 700; text-wrap: balance; }
+#quizModal.done .quiz-q { font-size: var(--t1); line-height: var(--t1-lh); }
 .quiz-opts { display: grid; gap: 8px; }
 .quiz-opt { width: 100%; min-height: 60px; padding: 14px var(--sp-block); border: none; border-radius: var(--r-card); background: var(--card); font-family: var(--sans); font-size: var(--t3); line-height: var(--t3-lh); font-weight: 500; text-align: left; color: var(--ink-1); cursor: pointer; transition: background .2s, opacity .2s; }
-.quiz-opt.good { background: var(--mood-t1); box-shadow: inset 0 0 0 2px var(--ink-1); }
+.quiz-opt.good { position: relative; padding-right: 60px; background: var(--mood-t1); box-shadow: inset 0 0 0 2.5px var(--ink-1); }
+.quiz-opt.good::after { content: ""; position: absolute; right: 20px; top: 50%; width: 28px; height: 28px; margin-top: -14px; border-radius: 50%; background: var(--ink-1) var(--tick) center / 18px no-repeat; animation: pickPop .34s cubic-bezier(.3, 1.4, .5, 1); }
 .quiz-opt.bad { opacity: .45; }
-.quiz-score { font-size: var(--t1); line-height: var(--t1-lh); font-weight: 700; text-align: center; text-wrap: balance; }
 
 /* 抽獎：獎項板 → 抽一下 → 抽到什麼、找誰領 */
-.prize-board, .pick-list { display: grid; margin-bottom: 16px; }
-.pb-row, .pk-row { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 0; }
-:is(.pb-row + .pb-row, .pk-row + .pk-row) { border-top: 1px solid var(--line); }
+.prize-board { display: grid; margin-bottom: 16px; }
+.pb-row { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 0; }
+.pb-row + .pb-row { border-top: 1px solid var(--line); }
 .pb-tier, .dg-tier { flex: 0 0 auto; padding: 2px 12px; border-radius: var(--r-pill); background: var(--tint-you); }
 .pb-name { flex: 1; min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
 .pb-count { flex: 0 0 auto; color: var(--ink-2); }
 .pb-row.gone .pb-tier { background: var(--soft); }
 .pb-row.gone .pb-name { font-weight: 400; color: var(--ink-2); text-decoration: line-through; }
-.pick-list { margin: 8px 0 0; }
-.pk-name { flex: 1; min-width: 0; font-weight: 500; }
-.pk-got.miss { color: var(--ink-2); }
+.pick-list { margin: var(--sp-in) 0 0; }
 .draw-pick { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 56px; margin-top: var(--sp-in); border: none; border-radius: var(--r-pill); background: var(--btn-1-bg); font-family: var(--sans); font-size: var(--btn-1-size); font-weight: 700; color: #fff; cursor: pointer; }
 .draw-pick:active { transform: scale(.97); }
 .dp-card { flex: 0 0 24px; width: 24px; height: 24px; }
@@ -1293,6 +1384,7 @@ html:not(:lang(zh)) .med-chips.fit-row, html[data-font-scale="xl"] .med-chips.fi
 .dr-prize.locked { animation: prize-lock .42s cubic-bezier(.2, 1.6, .35, 1); }
 @keyframes prize-lock { 0% { transform: scale(1.35); } 60% { transform: scale(.97); } }
 .draw-confetti i { position: absolute; top: -14px; width: 8px; height: 14px; border-radius: 3px; opacity: 0; animation: conf-fall 1.6s ease-in forwards; }
+.act-confetti { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; pointer-events: none; }
 @keyframes conf-fall { 0% { opacity: 1; transform: translateY(0) rotate(0); } 100% { opacity: 0; transform: translateY(230px) rotate(560deg); } }
 .draw-win-card { position: relative; animation: win-pop .5s cubic-bezier(.2, 1.4, .4, 1); }
 .draw-win-card.nopop { animation: none; }
@@ -1309,76 +1401,88 @@ html:not(:lang(zh)) .med-chips.fit-row, html[data-font-scale="xl"] .med-chips.fi
 
 /* ── 家庭記錄簿 ── */
 #viewBook { font-size: var(--t4); line-height: var(--t4-lh); }
-.book-month { width: fit-content; margin-bottom: 8px; padding: 4px 14px; border-radius: var(--r-pill); background: var(--soft); font-weight: 500; }
-.book-demo-note { margin: 0 0 var(--sp-block); color: var(--ink-2); text-wrap: pretty; }
-.book-month[hidden], .book-demo-note[hidden] { display: none; }
-.book-entry { padding: var(--sp-block); border-radius: var(--r-card); background: var(--card); }
-.book-entry + .book-entry, #bookRealEntries:not(:empty) + * { margin-top: var(--sp-in); }
-.be-head, .be-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-in); }
-.be-title { display: flex; align-items: center; gap: 10px; min-width: 0; font-size: var(--t3); line-height: var(--t3-lh); font-weight: 500; overflow-wrap: anywhere; }
-.be-medal { flex: 0 0 38px; width: 38px; height: 38px; display: grid; place-items: center; border-radius: 50%; background: var(--tint-you); }
-.be-medal .ic { width: 20px; height: 20px; }
-.be-date { flex: 0 0 auto; color: var(--ink-2); font-variant-numeric: tabular-nums; }
-.be-foot { margin-top: var(--sp-in); }
-.be-result { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--ink-2); }
-.be-result .ic { display: none; }
-.be-members { flex: 0 0 auto; display: flex; }
-.be-mem { width: 34px; height: 34px; margin-left: -8px; overflow: hidden; border: 2px solid var(--card); border-radius: 50%; }
+.book-empty { padding: var(--sp-pad); border-radius: var(--r-card); background: var(--card); }
+.book-empty p { font-size: var(--t3); line-height: var(--t3-lh); font-weight: 500; text-wrap: pretty; }
+.book-empty .modal-btn { margin-top: var(--sp-block); }
+.book-empty[hidden] { display: none; }
+.book-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-in); }
+.book-entry { display: flex; flex-direction: column; min-width: 0; min-height: 196px; padding: var(--sp-block); border-radius: var(--r-card); background: var(--pick); }
+.book-entry:last-child:nth-child(odd) { grid-column: 1 / -1; min-height: 0; }
+.book-entry .ak-ico { background: var(--card); }
+.be-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: var(--sp-in); }
+.be-date { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.be-title { font-size: var(--t3); line-height: var(--t3-lh); font-weight: 500; overflow-wrap: anywhere; text-wrap: pretty; }
+.be-result { margin-top: 4px; color: var(--ink-2); overflow-wrap: anywhere; text-wrap: pretty; }
+.be-members { display: flex; align-items: center; margin-top: auto; padding-top: var(--sp-in); }
+.be-mem { flex: 0 0 34px; width: 34px; height: 34px; margin-left: -8px; overflow: hidden; border: 2px solid var(--card); border-radius: 50%; }
 .be-mem:first-child { margin-left: 0; }
-#viewBook .be-mem .init-ava { font-size: var(--t4); }
+/* 頭像疊在一起時，自己那顆在最上面（英文的「Me」兩個字母才不會被旁邊蓋掉） */
+:is(.be-mem:has(.p-ama), .vo-faces .p-ama) { position: relative; z-index: 1; }
+.be-mem .init-ava { font-size: var(--t4); }
+.be-more { margin-left: 6px; color: var(--ink-2); }
 
-/* ── 付費頁與買分鐘 ──
-   版面照 11/20、11/26 看過的：標題 → 月繳年繳 → 兩張方案卡並排、分鐘數字最大 → 訂閱鈕黏在底下。
+/* ── 付費頁與買分鐘（2026-12-20 重新設計）──
+   寧寧開口一句 → 月繳年繳 → 兩張方案上下排，選到的那張攤開、變成寧寧的紫 → 一顆按鈕。
    只有「付錢」那一顆是薄荷綠（7/30 拍板、白字 19 粗），其他選中一律黑。 */
 .sub-top { flex: none; position: sticky; top: 0; z-index: 3; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-in); padding: calc(env(safe-area-inset-top, 0px) + 10px) var(--sp-pad) 10px; background: var(--ground); }
 .sub-x { flex: 0 0 44px; }
 .sub-status { min-height: 36px; padding: 6px 14px; border-radius: 18px; background: var(--card); font-weight: 500; }
 .sub-status[hidden] { display: none; }
 .sub-body { display: flex; flex-direction: column; gap: var(--sp-block); padding: 4px var(--sp-pad) calc(var(--sp-sec) + env(safe-area-inset-bottom)); }
-#subPlans, #subPoints { display: flex; flex-direction: column; gap: var(--sp-block); }
-:is(#subPlans, #subPoints)[hidden] { display: none; }
+#subPlans { display: flex; flex-direction: column; gap: var(--sp-block); }
+.sub-hero { display: grid; gap: var(--sp-in); }
 .sub-h { margin: 0; font-size: var(--t1); line-height: var(--t1-lh); font-weight: 700; text-wrap: balance; }
-/* 「訂閱方案／加買分鐘」是換頁（底線）；「月繳／年繳」是選項（膠囊） */
-.sub-seg { position: relative; display: flex; border-bottom: 1px solid var(--field); }
-.sseg-thumb { position: absolute; left: 0; bottom: -1px; width: 50%; height: 3px; border-radius: 3px; background: var(--ink-1); transition: transform .3s cubic-bezier(.4, 0, .2, 1); }
-.sseg-btn { flex: 1; min-height: 52px; padding: 8px; border: none; background: none; font-family: var(--sans); font-size: var(--t4); line-height: 20px; font-weight: 500; color: var(--ink-2); cursor: pointer; }
-.sseg-btn.on { font-weight: 700; color: var(--ink-1); }
+:is(.sub-h, .pc-t, .pts-card h3):is(:lang(zh), :lang(ja)) { word-break: keep-all; overflow-wrap: anywhere; }   /* 標題只在標點處換行，不切斷詞 */
+/* 寧寧開口：頭像＋「名字・身分」。付費頁、付款完成、分鐘用完都用這一列。 */
+.mate-row { display: flex; align-items: center; gap: var(--sp-in); color: var(--ink-2); }
+.mate-ava { flex: 0 0 48px; width: 48px; height: 48px; overflow: hidden; border-radius: 50%; background: var(--tint-med); }
+.mate-ava .ava-img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center 12%; }
+.mate-who { display: flex; flex-wrap: wrap; }
+.mate-role::before { content: "・"; }
+html:is(:lang(en), :lang(ja), :lang(es)) .mate-who { flex-direction: column; }
+html:is(:lang(en), :lang(ja), :lang(es)) .mate-role::before { content: none; }
 .sub-cycle { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 4px; border-radius: var(--r-pill); background: var(--card); }
 .scyc-thumb { display: none; }
 .scyc-btn { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px 8px; min-height: 48px; padding: 6px; border: none; border-radius: var(--r-pill); background: none; font-family: var(--sans); font-size: var(--t4); line-height: 20px; font-weight: 500; color: var(--ink-2); cursor: pointer; transition: background .2s, color .2s; }
 .scyc-btn.on { background: var(--ink-1); color: #fff; }
 .scyc-badge { padding: 2px 10px; border-radius: var(--r-pill); background: var(--tint-you); font-style: normal; color: var(--ink-1); white-space: nowrap; }
-.plan-pick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-in); margin-top: 16px; }
-.ppk { position: relative; display: flex; flex-direction: column; align-items: center; min-width: 0; font-size: var(--t4); line-height: var(--t4-lh); padding: 52px 10px 20px; border: none; border-radius: var(--r-card); background: var(--card); font-family: var(--sans); text-align: center; color: var(--ink-1); cursor: pointer; }
-.ppk.sel { box-shadow: inset 0 0 0 2.5px var(--ink-1); }
-.ppk-radio { position: absolute; right: 18px; top: 18px; width: 26px; height: 26px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--field); }
+.plan-pick { display: grid; gap: var(--sp-in); }
+.ppk { display: block; width: 100%; min-width: 0; padding: var(--sp-block) var(--sp-pad); border: none; border-radius: var(--r-card); background: var(--card); font-family: var(--sans); font-size: var(--t4); line-height: var(--t4-lh); text-align: left; color: var(--ink-1); cursor: pointer; transition: background .28s ease; }
+.ppk.sel { background: var(--tint-ning); }
+.ppk-top { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--sp-in); }
+.ppk-radio { flex: 0 0 26px; width: 26px; height: 26px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--field); }
 .ppk.sel .ppk-radio { background: var(--ink-1) var(--tick) center / 16px no-repeat; box-shadow: none; animation: pickPop .34s cubic-bezier(.3, 1.4, .5, 1); }
-.ppk-tag, .ppk-cur { position: absolute; left: 50%; top: -16px; padding: 4px 14px; border-radius: var(--r-pill); background: var(--mood-4); font-size: var(--t4); line-height: var(--t4-lh); font-weight: 500; white-space: nowrap; transform: translateX(-50%); }
-.ppk-cur { background: var(--ink-1); color: #fff; }
-.ppk.is-cur .ppk-tag { display: none; }
-.ppk-top { display: contents; }
-.ppk-name { order: 1; font-size: var(--t3); line-height: var(--t3-lh); font-weight: 700; }
-.ppk-feats { order: 2; width: 100%; margin: 0; padding: 0; list-style: none; }
-.ppk-min { display: flex; flex-direction: column; align-items: center; margin-top: 4px; }
-.ppk-num { font-size: 44px; line-height: 48px; font-weight: 500; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
-.ppk-unit { font-style: normal; font-weight: 500; }
-.ppk-daily, .ppk-ln { color: var(--ink-2); }
-.ppk-ln { display: flex; flex-direction: column; align-items: center; margin-top: var(--sp-in); padding-top: var(--sp-in); border-top: 1px solid var(--line); text-wrap: balance; overflow-wrap: anywhere; }
-.ppk-ln b { font-weight: 500; color: var(--ink-1); }
-:is(html:lang(en), html:lang(es)) .ppk-ln span { display: none; }   /* 英西文卡片窄，人數只留一行 */
-.ppk-price { order: 3; margin-top: var(--sp-in); font-size: 20px; line-height: 28px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ppk-name { font-size: var(--t3); line-height: var(--t3-lh); font-weight: 700; }
+.ppk-price { margin-left: auto; font-size: var(--t2); line-height: var(--t2-lh); font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .ppk-price small { font-size: var(--t4); font-weight: 400; color: var(--ink-2); }
-.ppk-save { order: 4; color: var(--ink-2); }
-.sub-fam { text-wrap: balance; display: flex; align-items: flex-start; gap: 10px; color: var(--ink-2); }
-.sub-fam .ic { flex: 0 0 20px; width: 20px; height: 20px; margin-top: 2px; }
+/* 目前用的方案：不放圈圈（已經是了，沒有要選）、不放價格，只寫「目前方案」 */
+.ppk.is-cur .ppk-radio, .ppk.is-cur .ppk-price { display: none; }
+.ppk-cur { margin-left: auto; padding: 4px 14px; border-radius: var(--r-pill); background: var(--soft); font-weight: 500; white-space: nowrap; }
+.ppk.sel .ppk-cur { background: var(--card); }
+/* 攤開與收起：高度跟著滑，字不會跳 */
+.ppk-brief, .ppk-more { display: grid; transition: grid-template-rows .28s ease, visibility .28s; }
+.ppk-bt, .ppk-feats { min-height: 0; overflow: hidden; }
+.ppk-brief, .ppk.sel .ppk-more { grid-template-rows: 1fr; visibility: visible; }
+.ppk-more, .ppk.sel .ppk-brief { grid-template-rows: 0fr; visibility: hidden; }
+.ppk-bt { display: block; padding-left: 38px; color: var(--ink-2); text-wrap: pretty; }
+.ppk.is-cur .ppk-bt { padding-left: 0; }
+.ppk-feats { margin: 0; padding: 0; list-style: none; }
+.ppk-feats li { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: var(--sp-in); padding-top: var(--sp-in); }
+.ppk-feats .ic { width: 24px; height: 24px; }
+.ppk-feats .ppk-min { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; padding-bottom: var(--sp-in); border-bottom: 1px solid rgba(23, 23, 26, .12); }
+.ppk-num { font-size: 44px; line-height: 48px; font-weight: 500; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.ppk-unit { font-weight: 500; }
+.ppk-lt { min-width: 0; text-wrap: pretty; }
+.ppk-lt span { display: block; }
 .sub-legal { margin: 0; color: var(--ink-2); text-wrap: pretty; }
 .sub-legal a { color: var(--ink-1); text-decoration: underline; text-underline-offset: 3px; }
 .sub-cta { width: 100%; border: none; border-radius: var(--r-pill); background: var(--btn-green); font-family: var(--sans); color: #fff; cursor: pointer; }
 #planModal .sub-cta { min-height: 56px; padding: 10px 16px; line-height: 1.3; font-weight: 700; font-size: 19px; }
-#planModal #subCta { position: sticky; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 2; box-shadow: 0 0 0 12px var(--ground); }
+#planModal #subCta { position: sticky; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 2; box-shadow: 0 0 0 16px var(--ground); }
+#planModal #subCta::after { content: ""; position: absolute; left: calc(-1 * var(--sp-pad)); right: calc(-1 * var(--sp-pad)); top: 100%; height: calc(12px + env(safe-area-inset-bottom)); background: var(--ground); }   /* 往下捲時，按鈕下面不露出半截字 */
 #planModal #subCta:disabled { background: var(--card); color: var(--ink-1); opacity: 1; }
-.sub-more { border-top: 1px solid var(--field); }
-.sub-more > summary { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-in); min-height: 56px; list-style: none; font-weight: 500; cursor: pointer; }
+.sub-rows { display: grid; }
+.sub-row, .sub-more > summary { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-in); width: 100%; min-height: 56px; padding: 0; border: none; border-top: 1px solid var(--field); background: none; font-family: var(--sans); font-size: var(--t4); line-height: var(--t4-lh); font-weight: 500; text-align: left; list-style: none; color: var(--ink-1); cursor: pointer; }
 .sub-more > summary::-webkit-details-marker { display: none; }
 .sub-more-chev { flex: 0 0 auto; font-size: var(--t2); line-height: 1; color: var(--ink-2); transition: transform .2s; }
 .sub-more[open] .sub-more-chev { transform: rotate(90deg); }
@@ -1392,31 +1496,60 @@ html:not(:lang(zh)) .med-chips.fit-row, html[data-font-scale="xl"] .med-chips.fi
 .cr-row b { font-weight: 500; }
 .cr-row > i { display: none; }
 .cr-note { grid-column: 2; color: var(--ink-2); }
-.tu-left { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px var(--sp-in); margin-bottom: var(--sp-in); padding: 14px 18px; border-radius: 20px; background: var(--tint-you); font-weight: 500; }
+#topUpModal { z-index: 62; }   /* 可能是從付費頁上面打開的，要蓋得過它 */
+.tu-left { color: var(--ink-2); }
+.tu-left span { display: block; }
 .tu-left[hidden], .tu-left span[hidden] { display: none; }
-.tu-left-next { font-weight: 400; color: var(--ink-2); }
 .tu-note { margin: 0 0 var(--sp-block); color: var(--ink-2); text-wrap: pretty; }
-#subPoints :is(.tu-left, .tu-note) { margin-bottom: 0; }
 .tu-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-in); }
-.tu-card { position: relative; display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; min-height: 104px; padding: 16px 18px; border: none; border-radius: var(--r-card); background: var(--card); font-family: var(--sans); text-align: left; color: var(--ink-1); cursor: pointer; transition: transform .12s; }
-.tu-card b { font-size: 20px; line-height: 28px; font-weight: 700; overflow-wrap: anywhere; }
+.tu-card { position: relative; display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; min-height: 96px; padding: 16px 18px; border: none; border-radius: var(--r-card); background: var(--card); font-family: var(--sans); text-align: left; color: var(--ink-1); cursor: pointer; transition: transform .12s; }
+.tu-card b { font-size: var(--t3); line-height: var(--t3-lh); font-weight: 700; overflow-wrap: anywhere; }
 .tu-price { font-size: var(--t4); line-height: var(--t4-lh); color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .tu-card.on { box-shadow: inset 0 0 0 2.5px var(--ink-1); }
-#topUpModal .tu-buy, #subPoints #tuBuyBtn2 { margin: 0; min-height: 56px; background: var(--btn-green); font-weight: 700; font-size: 19px; }
-#topUpModal .tu-buy { margin-top: var(--sp-block); }
-#topUpModal .tu-buy:disabled, #subPoints #tuBuyBtn2:disabled { background: var(--soft); color: var(--ink-2); font-size: 17px; }
-/* 付款前的確認：釘在手機下方。整頁會捲，所以一定要 fixed，跟著內容跑會浮到畫面中間（7/14） */
-.plan-confirm-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 3; padding: var(--sp-block) var(--sp-pad) calc(var(--sp-block) + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); border-radius: var(--r-card) var(--r-card) 0 0; background: var(--card); }
-.plan-confirm-bar p { margin-bottom: var(--sp-in); }
-.pc-actions { display: flex; gap: 8px; }
-.plan-confirm-bar .modal-btn { flex: 1; min-height: 52px; margin: 0; padding: 8px 16px; }
+#topUpModal .tu-buy { position: sticky; bottom: 0; z-index: 1; box-shadow: 0 0 0 12px var(--ground); margin: var(--sp-block) 0 0; min-height: 56px; background: var(--btn-green); font-weight: 700; font-size: 19px; }
+#topUpModal .tu-buy::after { content: ""; position: absolute; left: calc(-1 * var(--sp-pad)); right: calc(-1 * var(--sp-pad)); top: 100%; height: calc(var(--sp-block) + env(safe-area-inset-bottom)); background: var(--ground); }   /* 字放大時單子會捲，按鈕下面不露出半截字 */
+#topUpModal .tu-buy:disabled { background: var(--soft); color: var(--ink-2); font-size: 17px; }
+/* 付款前的確認單：釘在手機下方。整頁會捲，所以一定要 fixed，跟著內容跑會浮到畫面中間（7/14）。
+   後面整個壓暗（.pc-scrim），這時只剩一件事：確認或取消（資安檢測：付款前要能取消）。 */
+.plan-confirm-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; max-height: 92%; overflow-y: auto; padding: 36px var(--sp-pad) 0; border-radius: var(--r-card) var(--r-card) 0 0; background: var(--ground); color: var(--ink-1); animation: pcUp .28s cubic-bezier(.2, .8, .2, 1) both; }
+.plan-confirm-bar::before { content: ""; position: absolute; left: 50%; top: 10px; width: 36px; height: 4px; margin-left: -18px; border-radius: var(--r-pill); background: var(--field); }
+.pc-scrim { display: none; position: fixed; inset: 0; z-index: 5; background: rgba(23, 23, 26, .45); animation: mnFadeIn .2s ease-out both; }
+.plan-confirm-bar:not([style*="none"]) + .pc-scrim { display: block; }
+/* 加買的確認、付款完成出來時，加買那張單先收起來：畫面上只留一張，不疊成兩層 */
+@supports selector(:has(*)) {
+  .tu-sheet:has(.plan-confirm-bar:not([style*="none"])) { background: transparent; }
+  .tu-sheet:has(.plan-confirm-bar:not([style*="none"])) > :not(.plan-confirm-bar):not(.pc-scrim) { visibility: hidden; }
+  .tu-sheet .pc-scrim { background: transparent; }
+}
+@keyframes pcUp { from { transform: translateY(100%); } to { transform: none; } }
+.plan-confirm-bar > p { margin: 0 0 8px; }
+.plan-confirm-bar .mate-row { margin-bottom: 16px; }
+.pc-t { display: block; font-size: var(--t2); line-height: var(--t2-lh); font-weight: 700; }
+.pc-rows { display: block; margin: 16px 0; padding: 4px var(--sp-block); border-radius: var(--r-card); background: var(--card); }
+.pc-row { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--sp-in); padding: 14px 0; }
+.pc-row + .pc-row { border-top: 1px solid var(--line); }
+.pc-row > span { color: var(--ink-2); word-break: keep-all; overflow-wrap: anywhere; }
+.pc-row > b { margin-left: auto; font-weight: 500; text-align: right; }
+.pc-row.is-note { flex-direction: column; align-items: flex-start; }
+.pc-row.is-price > b { font-size: var(--t2); line-height: var(--t2-lh); font-weight: 700; }
+.plan-confirm-bar small { display: block; font-size: var(--t4); line-height: var(--t4-lh); color: var(--ink-2); text-wrap: pretty; }
+/* 兩顆按鈕固定在單子底部：字放大、手機小的時候內容自己捲，「取消」永遠看得到 */
+.pc-actions { position: sticky; bottom: 0; display: grid; gap: 4px; padding: var(--sp-in) 0 calc(var(--sp-in) + env(safe-area-inset-bottom)); background: var(--ground); }
+.plan-confirm-bar .modal-btn { min-height: 56px; margin: 0; padding: 8px 16px; font-size: 19px; font-weight: 700; }
 
 /* 分鐘不夠的提醒 */
-.pts-pop { position: fixed; inset: 0; z-index: 10060; display: grid; place-items: center; padding: var(--sp-pad); background: rgba(23, 23, 26, .45); animation: mnFadeIn .2s ease-out both; }
-.pts-card { width: min(340px, 100%); padding: var(--sp-sec) var(--sp-pad) var(--sp-pad); border-radius: var(--r-card); background: var(--ground); font-family: var(--sans); font-size: var(--t4); line-height: var(--t4-lh); text-align: center; color: var(--ink-1); }
-.pts-ico { display: grid; place-items: center; width: 56px; height: 56px; margin: 0 auto 16px; border-radius: 50%; background: var(--tint-you); }
+.pts-pop { position: fixed; inset: 0; z-index: 10060; display: flex; align-items: flex-end; justify-content: center; background: rgba(23, 23, 26, .45); animation: mnFadeIn .2s ease-out both; }
+.pts-card { position: relative; width: 100%; max-height: 92%; overflow-y: auto; padding: 36px var(--sp-pad) calc(var(--sp-in) + env(safe-area-inset-bottom)); border-radius: var(--r-card) var(--r-card) 0 0; background: var(--ground); font-family: var(--sans); font-size: var(--t4); line-height: var(--t4-lh); text-align: left; color: var(--ink-1); animation: pcUp .28s cubic-bezier(.2, .8, .2, 1) both; }
+.pts-card::before { content: ""; position: absolute; left: 50%; top: 10px; width: 36px; height: 4px; margin-left: -18px; border-radius: var(--r-pill); background: var(--field); }
+/* 這兩張單是寧寧在講話：頭像＋名字（--mate-line 由 app.js 照語言填），原本的時鐘、星星圖示不顯示 */
+.pts-ico { display: flex; align-items: center; gap: var(--sp-in); margin: 0 0 16px; color: var(--ink-2); }
+.pts-ico .ic { display: none; }
+.pts-ico::before { content: ""; flex: 0 0 48px; width: 48px; height: 48px; border-radius: 50%; background: var(--tint-med) url("../avatars/ningning-face.webp") center 12% / cover no-repeat; }
+.pts-ico::after { content: var(--mate-line, ""); white-space: pre-line; }
 .pts-card h3 { font-size: var(--t2); line-height: var(--t2-lh); font-weight: 700; text-wrap: balance; }
 .pts-card p { margin: 4px 0 var(--sp-block); color: var(--ink-2); text-wrap: pretty; }
+.pts-card .modal-btn { margin-top: 0; }
+.pts-card .modal-btn.quiet { margin-top: 4px; background: none; }
 html[data-font-scale="lg"] .pts-card { zoom: 1.15; }
 html[data-font-scale="xl"] .pts-card { zoom: 1.2; }
 /* 登入鍵：字先用掉右邊的空位，放大後「登入」兩個字不拆開。英文字長，特大字時小一級就能排成一行。 */
@@ -1441,6 +1574,13 @@ html:not(:lang(zh))[data-font-scale] #settings .sr-main { flex-basis: min-conten
   html[data-font-scale="xl"] #settings .set-row { gap: 10px; padding-inline: 12px; font-size: var(--t4); }
   html:not(:lang(zh))[data-font-scale="xl"] .mood-faces { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+/* 大字、一般寬度的手機：英日文單字長，設定四格、四餐、日期時間少排一欄，不把單字切開 */
+@media (max-width: 399px) {
+  html:not(:lang(zh))[data-font-scale="lg"] .set-tiles { grid-template-columns: minmax(0, 1fr); }
+  html:not(:lang(zh))[data-font-scale="lg"] .set-tile { min-height: 0; }
+  html:not(:lang(zh))[data-font-scale="lg"] #medTimeChips { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  html[data-font-scale="lg"] .visit-when { grid-template-columns: minmax(0, 1fr); gap: 0; }
+}
 /* 特大字的計畫列：圖示縮小、左右留白收一點，字才有地方站；最窄的手機連圖示也收起來，文字最重要。 */
 @media (max-width: 389px) {
   html[data-font-scale="xl"] .task-card { padding-inline: 16px; }
@@ -1455,40 +1595,61 @@ html:not(:lang(zh))[data-font-scale] #settings .sr-main { flex-basis: min-conten
 }
 
 /* ── 大字、很窄的手機：放不下就少排一欄 ── */
-html[data-font-scale="xl"] .tu-grid { gap: 8px; }
-html[data-font-scale="xl"] .tu-card { padding: 14px; }
+/* 特大字：同樣的字在螢幕上已經放大三成，標題、價格、按鈕退一級，價格才留得在方案名旁邊、句號不會自己掉一行 */
+html[data-font-scale="xl"] .sub-h { font-size: var(--t2); line-height: var(--t2-lh); }
+html[data-font-scale="xl"] .ppk { padding-inline: 16px; }
+html[data-font-scale="xl"] .ppk-top { column-gap: 8px; }
+html[data-font-scale="xl"] .ppk-price { font-size: var(--t3); line-height: var(--t3-lh); }
+html[data-font-scale="xl"] .ppk-bt { padding-left: 0; }
+html[data-font-scale="xl"] :is(#planModal .sub-cta, #topUpModal .tu-buy) { padding-inline: 10px; font-size: 17px; text-wrap: balance; word-break: keep-all; overflow-wrap: anywhere; }
+/* 加買：四種分鐘改成一行一種，分鐘在左、價格在右，四個價格同時看得到才按得下去 */
+html[data-font-scale="xl"] .tu-note { margin-bottom: 8px; }
+html[data-font-scale="xl"] .tu-grid { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+html[data-font-scale="xl"] .tu-card { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding: 6px 16px; border-radius: 22px; }
+html[data-font-scale="xl"] #topUpModal .tu-buy { margin-top: var(--sp-in); }
+/* 付款前的確認單：每列收緊、金額退一級，扣款週期與怎麼取消不會被按鈕切到 */
+html[data-font-scale="xl"] .plan-confirm-bar { max-height: 96%; padding-top: 26px; }
+html[data-font-scale="xl"] .pc-rows { margin: 8px 0; padding-block: 2px; }
+html[data-font-scale="xl"] .pc-row { padding: 8px 0; }
+html[data-font-scale="xl"] .pc-row.is-price > b { font-size: var(--t3); line-height: var(--t3-lh); }
+html[data-font-scale="xl"] .pc-actions { gap: 0; padding: 8px 0 calc(4px + env(safe-area-inset-bottom)); }
 html[data-font-scale="xl"] :is(.chal-types, .safety-picks, #fbCats) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 html[data-font-scale="xl"] .invite-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-html[data-font-scale="xl"] .dt-row { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+html:is([data-font-scale="lg"], [data-font-scale="xl"]) .dt-row { grid-template-columns: minmax(0, 1fr); gap: 8px; }
 html[data-font-scale="xl"] .mr-say { align-items: flex-start; gap: 8px; }
 html[data-font-scale="xl"] .mr-face { flex-basis: 44px; width: 44px; height: 44px; }
-html[data-font-scale="xl"] .ppk { padding-inline: 6px; }
-html[data-font-scale="xl"] .ppk-price { font-size: var(--t4); }
-html[data-font-scale="xl"] .ppk-price small { display: block; line-height: 20px; }
-html[data-font-scale="xl"] .ppk-num { font-size: var(--tn); line-height: var(--tn-lh); }
 html[data-font-scale="xl"] .ms-head { grid-template-columns: minmax(0, 1fr); }
 html[data-font-scale="xl"] .ms-time-wrap { grid-column: 1; grid-row: 3; margin-top: 8px; }
 html[data-font-scale="xl"] .prize-row { flex-wrap: wrap; padding-right: 0; }
-html[data-font-scale="xl"] .fc-top { flex-wrap: wrap; }
-html[data-font-scale="xl"] .fc-recip-info { flex: 1 1 60%; }
-html[data-font-scale="xl"] .fc-count { margin-left: 60px; }
 html[data-font-scale="xl"] .rl { flex-wrap: wrap; gap: 8px var(--sp-in); padding: var(--sp-in) 0; }
 html[data-font-scale="xl"] .rl :is(.fc-remove, .fc-you) { margin-left: auto; }
 html[data-font-scale="xl"] .walk-p { display: grid; grid-template-columns: 28px 36px minmax(0, 1fr) auto; gap: 0 10px; }
 html[data-font-scale="xl"] .walk-p { row-gap: 6px; }
 html[data-font-scale="xl"] .walk-p > b { grid-column: 3 / -1; min-width: 0; }
-html[data-font-scale="xl"] .walk-p > span:last-child { grid-column: 1 / 4; grid-row: 2; text-align: left; }
-html[data-font-scale="xl"] .walk-p > .wp-pct { grid-column: 4; grid-row: 2; }
+html[data-font-scale="xl"] .walk-p > span:last-child { grid-column: 3 / -1; grid-row: 2; text-align: left; }
+html[data-font-scale="xl"] .walk-p:not(:has(.walk-rank)) { grid-template-columns: 36px minmax(0, 1fr); }
+html[data-font-scale="xl"] .walk-p:not(:has(.walk-rank)) > :is(b, span:last-child) { grid-column: 2; }
 html[data-font-scale="xl"] .vote-opt { flex-wrap: wrap; row-gap: 4px; }
 html[data-font-scale="xl"] .vo-txt { flex: 1 1 calc(100% - 42px); }
 html[data-font-scale="xl"] .vo-faces { margin-left: 42px; }
 html[data-font-scale="xl"] .vote-opt > .vo-n { margin-left: auto; }
-html[data-font-scale="xl"] :is(.be-foot, .pb-row, .pk-row) { flex-wrap: wrap; gap: 4px 10px; }
-html[data-font-scale="xl"] :is(.be-result, .pb-name, .pk-name) { flex: 1 1 60%; }
+html[data-font-scale="xl"] .pb-row, html:is([data-font-scale="lg"], [data-font-scale="xl"]) .rank-row { flex-wrap: wrap; gap: 4px 10px; }
+html[data-font-scale="lg"] .rank-row { padding-block: 6px; }
+html[data-font-scale="lg"] .rank-score { max-width: none; margin-left: auto; }
+html[data-font-scale="xl"] .pb-name { flex: 1 1 60%; }
+html[data-font-scale="xl"] .rank-row { padding-block: 8px; }
+html:is([data-font-scale="lg"], [data-font-scale="xl"]) .rank-row b { flex: 1 1 auto; }
+html[data-font-scale="xl"] .rank-score { max-width: none; margin-left: auto; }
+html[data-font-scale="xl"] .rv-row { flex-direction: column; gap: 4px; }
+html[data-font-scale="xl"] .rv-lbl { line-height: var(--t4-lh); }
+html[data-font-scale="xl"] .book-grid { grid-template-columns: minmax(0, 1fr); }
+html[data-font-scale="xl"] .book-entry { min-height: 0; }
+html[data-font-scale="lg"] .book-entry { padding: 16px; }
+html[data-font-scale="lg"] .be-mem { flex-basis: 32px; width: 32px; height: 32px; }
 html[data-font-scale="xl"] .mm-dot { width: 24px; height: 24px; }
 html[data-font-scale="xl"]:not(:lang(zh)) .mood-mini { grid-template-columns: repeat(4, minmax(0, 1fr)); row-gap: var(--sp-in); }
 html[data-font-scale="xl"] .inbox-head { flex-wrap: wrap; gap: 0 var(--sp-in); }
-html[data-font-scale="lg"]:not(:lang(zh)) .invite-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+html[data-font-scale="lg"]:not(:lang(zh)) .invite-row, html:is([data-font-scale="lg"], [data-font-scale="xl"]) .invite-row[data-cols="5"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 html[data-font-scale="lg"] #fbCats .topic-chip { padding-inline: 2px; }
 html[data-font-scale="xl"] .ms-med { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 8px; }
 html[data-font-scale="xl"] .ms-med:has(.ms-thumb) { grid-template-columns: auto minmax(0, 1fr) auto; }
@@ -1500,19 +1661,16 @@ html[data-font-scale="xl"] .prize-row .pz-name { flex: 1 1 100%; }
 @media (max-width: 340px) {
   :is(.chal-types, .safety-picks, #fbCats) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ms-group { padding-inline: 16px; }
-  .ppk { padding-inline: 6px; }
+  .invite-row[data-cols="5"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ppk { padding-inline: 16px; }
 }
 /* 特大字＋最窄的手機：照片說明排到下面；外文的兩張方案卡改成上下排（中文放得下，照舊並排） */
 @media (max-width: 340px) {
   html[data-font-scale="xl"] .med-photo-row { flex-wrap: wrap; }
-  html[data-font-scale="xl"] .med-photo-side { flex: 1 1 180px; }
   html[data-font-scale="xl"] #fbCats .topic-chip { padding-inline: 2px; }
   html[data-font-scale="xl"] .invite-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  html[data-font-scale="xl"] :is(.be-head, .vs-line) { flex-wrap: wrap; gap: 4px 10px; }
-  html[data-font-scale="xl"] :is(.be-title, .vs-line .q) { flex: 1 1 100%; }
-  html[data-font-scale="xl"] .vs-legend span { white-space: normal; }
-  html[data-font-scale="xl"] .tu-card { padding-inline: 8px; }
-  html[data-font-scale="xl"] .tu-card b { font-size: var(--t3); line-height: var(--t3-lh); }
+  html[data-font-scale="xl"] .vs-line { flex-wrap: wrap; gap: 4px 10px; }
+  html[data-font-scale="xl"] .vs-line .q { flex: 1 1 100%; }
   html[data-font-scale="xl"] :is(.ad-sec, .ad-interact) { padding-inline: 12px; }
   html[data-font-scale="xl"] .ad-interact .ad-sec { padding-inline: 0; }
   html[data-font-scale="xl"] .walk-p { grid-template-columns: 28px 30px minmax(0, 1fr) auto; column-gap: 6px; padding-inline: 8px; }
@@ -1524,8 +1682,9 @@ html[data-font-scale="xl"] .prize-row .pz-name { flex: 1 1 100%; }
   html[data-font-scale="xl"]:is(:lang(en), :lang(ja), :lang(es)) .plan-pick { grid-template-columns: minmax(0, 1fr); row-gap: var(--sp-sec); }
 }
 @media (prefers-reduced-motion: reduce) {
-  :is(.modal-mask.show, .reader-page.show, .pts-pop, .vs-dot, .ds-gift, .dr-prize.locked, .draw-got, .draw-win-card), :is(.chal-type.active, .topic-chip.on, .avo.on, .font-opt.on)::after, .safety-pick.on .sp-check, .ppk.sel .ppk-radio { animation: none; }
+  :is(.modal-mask.show, .reader-page.show, .pts-pop, .vs-dot, .ds-gift, .dr-prize.locked, .draw-got, .draw-win-card, .rv-p.just, .vo-faces .just, .chal-body > [id$="Fields"]), :is(.topic-chip.on, .avo.on, .font-opt.on, .quiz-opt.good)::after, .walk-sum.met::before, .safety-pick.on .sp-check, .ppk.sel .ppk-radio { animation: none; }
   .vs-dot { opacity: .7; }
+  :is(.walk-bar i, .wp-bar, .vote-opt > i, .quiz-bar i, .ae-head .ic) { transition: none; }
 }
 
 /* ── 家人頁以外的零星 ── */
@@ -1533,30 +1692,74 @@ html[data-font-scale="xl"] .prize-row .pz-name { flex: 1 1 100%; }
 .ad-note b { font-size: var(--t3); line-height: var(--t3-lh); font-weight: 500; color: var(--ink-1); }
 .ad-note:empty { display: none; }
 .ad-note + .rsvp-btns { margin-top: 16px; }
-.quiz-after { margin-top: 8px; text-align: center; }
-.data-hint { margin: var(--sp-block) 0 0; }
+.quiz-after { color: var(--ink-2); text-wrap: pretty; }
 .fb-photo-preview { position: relative; width: fit-content; margin-top: var(--sp-in); }
 .fb-photo-preview img { display: block; max-width: 100%; max-height: 180px; border-radius: 20px; }
 #fbPhotoRemove { position: absolute; right: 6px; top: 6px; width: 44px; height: 44px; display: grid; place-items: center; border: none; border-radius: 50%; background: var(--ink-1); color: #fff; cursor: pointer; }
 #fbPhotoRemove .ic { width: 18px; height: 18px; }
 .font-opt[data-f="std"] b { font-size: 16px; } .font-opt[data-f="lg"] b { font-size: 19px; } .font-opt[data-f="xl"] b { font-size: 22px; }   /* 字本身就是預覽 */
 .mpc-photo .ic { width: 28px; height: 28px; }
-#dataConsentSheet .modal { padding-top: var(--sp-pad); }   /* 沒有把手、沒有關閉：只能選同意或不同意 */
-.pts-ico.star { background: var(--tint-ning); }
+#dataConsentSheet .modal { max-height: calc(100% - env(safe-area-inset-top, 0px) - 24px); padding-top: var(--sp-pad); }   /* 沒有把手、沒有關閉：只能選同意或不同意；拉高一點，最後一句才看得完整 */
+#dataConsentSheet .consent-points { gap: var(--sp-in); }
+#dataConsentSheet .consent-note { margin-block: var(--sp-in); }
 
-/* ── 開場三頁 ── 底跟 App 一樣是米白；插圖、標題、一句話、一顆黑鈕 */
+/* ── 開場三頁 ── 跟裡面同一個 App：大標在上、一句話，下面是寧寧本人與真元件排的小畫面，最後一顆黑鈕 */
 .onb { position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center; background: var(--ground); }
 .onb-inner { display: flex; flex-direction: column; width: 100%; max-width: 400px; height: 100vh; height: 100dvh; max-height: 866px; padding: calc(var(--sp-block) + env(safe-area-inset-top)) 0 calc(var(--sp-pad) + env(safe-area-inset-bottom)); }
 @media (max-width: 520px) { .onb-inner { max-width: none; max-height: none; } }
 /* 橫向捲動加吸附＝手勢滑動；這一層不在 .app-shell 裡，捲軸要自己藏 */
 .onb-track { flex: 1; min-height: 0; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scroll-behavior: smooth; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
 .onb-track::-webkit-scrollbar, .onb-page::-webkit-scrollbar { display: none; }
-.onb-page { flex: 0 0 100%; display: flex; flex-direction: column; justify-content: safe center; padding: 0 var(--sp-pad); overflow-y: auto; scrollbar-width: none; scroll-snap-align: center; scroll-snap-stop: always; }
-.onb-art { width: 100%; max-width: min(340px, 42vh); margin: 0 auto; }
-.onb-art img { display: block; width: 100%; height: auto; }
-.onb-title { margin-top: var(--sp-sec); font-size: var(--t1); line-height: var(--t1-lh); font-weight: 700; color: var(--ink-1); text-wrap: balance; }
+.onb-page { flex: 0 0 100%; display: flex; flex-direction: column; padding: 0 var(--sp-pad); overflow-y: auto; scrollbar-width: none; scroll-snap-align: center; scroll-snap-stop: always; }
+.onb-art { position: relative; flex: 1 0 236px; min-height: 236px; display: flex; flex-direction: column; gap: var(--sp-in); margin-top: var(--sp-pad); container-type: size; }
+/* 1 寧寧：跟聊聊頁同一張圖、同一個拱門、同一個比例。頭頂對齊這一格的上緣，格子高矮只影響看得到多少身體 */
+.onb-arch { position: absolute; inset: 0; overflow: hidden; border-radius: 0 0 var(--r-card) var(--r-card); }
+.onb-arch::before { content: ""; position: absolute; inset: 13cqw 0 0; border-radius: 999px 999px 0 0; background: var(--tint-arch); }
+.onb-her { position: absolute; left: 50%; top: 0; height: max(205cqw, 126.4cqh); aspect-ratio: 1536 / 2752; transform: translate(-50%, -20.86%); -webkit-mask: url("../avatars/ningning-rig/mask.png") 0 0 / 100% 100% no-repeat; mask: url("../avatars/ningning-rig/mask.png") 0 0 / 100% 100% no-repeat; }
+.onb-her img { display: block; width: 100%; height: 100%; }
+.onb-said { position: absolute; left: 16px; right: 16px; bottom: 16px; display: flex; align-items: center; gap: var(--sp-in); padding: var(--sp-in) 16px var(--sp-in) var(--sp-in); border-radius: var(--r-card); background: var(--tint-you); font-size: var(--t3); line-height: var(--t3-lh); font-weight: 500; color: var(--ink-1); }
+.onb-said i { flex: 0 0 44px; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; background: var(--ink-1); color: #fff; }
+.onb-said .ic { width: 22px; height: 22px; }
+.onb-said span { min-width: 0; text-wrap: balance; }
+/* 2 今天的藥、下週的回診，跟看診那天要帶的摘要 */
+.onb-pair { flex: 1 1 auto; max-height: 220px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-in); }
+.onb-tile { position: relative; display: flex; flex-direction: column; min-width: 0; padding: var(--sp-block); border-radius: var(--r-card); font-size: var(--t4); line-height: var(--t4-lh); color: var(--ink-2); }
+.onb-tile.med { background: var(--tint-med); } .onb-tile.visit { background: var(--tint-visit); }
+.onb-tile b { margin-top: auto; padding-top: var(--sp-in); font-size: var(--tn); line-height: var(--tn-lh); font-weight: 500; letter-spacing: -.02em; color: var(--ink-1); font-variant-numeric: tabular-nums; }
+.onb-ico { flex: 0 0 46px; width: 46px; height: 46px; display: grid; place-items: center; border-radius: 50%; background: var(--card); color: var(--ink-1); }
+.onb-ico .ic { width: 22px; height: 22px; }
+.onb-tick, .onb-sum li::before { border-radius: 50%; background: var(--ink-1) var(--tick) center / 62% no-repeat; }
+.onb-tick { position: absolute; right: 20px; top: 30px; width: 26px; height: 26px; }
+.onb-sum { padding: var(--sp-block) var(--sp-block) 8px; border-radius: var(--r-card); background: var(--card); }
+.onb-sum-h { display: flex; align-items: center; gap: var(--sp-in); font-size: var(--t3); line-height: var(--t3-lh); font-weight: 700; color: var(--ink-1); }
+.onb-sum .onb-ico { background: var(--tint-visit); }
+.onb-sum ul { margin: var(--sp-in) 0 0; padding: 0; list-style: none; }
+.onb-sum li { display: flex; align-items: center; gap: var(--sp-in); min-height: 54px; border-top: 1px solid var(--line); font-size: var(--t4); line-height: var(--t4-lh); color: var(--ink-1); }
+.onb-sum li::before { content: ""; flex: 0 0 22px; width: 22px; height: 22px; }
+/* 3 全家的狀態：跟家人頁同一種格子（臉＋心情、名字、平安燈） */
+.onb-fams { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(0, 224px); align-content: start; }
+.onb-fam { display: flex; flex-direction: column; min-width: 0; padding: var(--sp-block); border-radius: var(--r-card); font-size: var(--t4); line-height: var(--t4-lh); color: var(--ink-2); }
+.onb-fam[data-mood="0"] { --f: var(--mood-0); background: var(--mood-t0); } .onb-fam[data-mood="1"] { --f: var(--mood-1); background: var(--mood-t1); }
+.onb-fam[data-mood="2"] { --f: var(--mood-2); background: var(--mood-t2); } .onb-fam[data-mood="3"] { --f: var(--mood-3); background: var(--mood-t3); }
+.onb-fam-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.onb-face { flex: 0 0 48px; width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%; background: var(--f); }
+.onb-face svg { display: block; width: 64%; height: 64%; overflow: visible; }
+.onb-fam b { margin-top: auto; font-size: var(--t3); line-height: var(--t3-lh); font-weight: 500; color: var(--ink-1); }
+.onb-ok { display: flex; align-items: flex-start; gap: 8px; }
+.onb-ok::before { content: ""; flex: 0 0 8px; width: 8px; height: 8px; margin-top: 8px; border-radius: 50%; background: #4FA374; }
+.onb-ok.watch::before { background: #E5584A; }
+/* 進場只有原地淡入，一塊接一塊；不移動、不放大 */
+.onb-track.is-live .onb-page:not(.seen) .onb-in { opacity: 0; }
+.onb-track.is-live .onb-page.seen .onb-in { animation: onbIn .5s ease both; }
+.onb-track.is-live .onb-said, .onb-track.is-live .onb-in + .onb-in:not(.onb-fam) { animation-delay: .14s !important; }
+.onb-track.is-live :is(.onb-sum, .onb-fam:nth-child(2)) { animation-delay: .14s !important; }
+.onb-track.is-live .onb-fam:nth-child(3) { animation-delay: .28s !important; } .onb-track.is-live .onb-fam:nth-child(4) { animation-delay: .42s !important; }
+@keyframes onbIn { from { opacity: 0; } }
+.onb-title { margin-top: 8px; font-size: var(--t1); line-height: var(--t1-lh); font-weight: 700; color: var(--ink-1); text-wrap: balance; }
 .onb-title span { display: block; }
 .onb-body { margin-top: var(--sp-in); font-size: var(--t3); line-height: var(--t3-lh); color: var(--ink-2); text-wrap: pretty; }
+:is(.onb-body, .onb-said):is(:lang(zh), :lang(ja)), :is(.bc-h, .bc-msg-t, .face-caption-box):lang(ja) { word-break: keep-all; overflow-wrap: anywhere; }   /* 中日文在標點處換行，不把詞切開 */
+html:lang(ja) body { word-break: auto-phrase; }   /* 日文照文節換行；不認得這個值的瀏覽器會整條略過，維持原樣 */
 .onb-foot { flex: 0 0 auto; padding: 16px var(--sp-pad) 0; }
 .onb-dots { display: flex; gap: 8px; margin-bottom: var(--sp-block); }
 .onb-dots i { width: 8px; height: 8px; border-radius: var(--r-pill); background: #CFCBC2; transition: width .25s ease, background .25s ease; }
@@ -1565,9 +1768,10 @@ html[data-font-scale="xl"] .prize-row .pz-name { flex: 1 1 100%; }
 .onb-cta[hidden] { display: none; }
 .onb-cta:active { transform: scale(.98); }
 .onb-cta:focus-visible { outline: 2px solid var(--ink-1); outline-offset: 3px; }
-/* 很矮的手機（含把畫面放大的小 iPhone）：圖縮小，三行說明才放得完 */
-@media (max-height: 620px) { .onb-art { max-width: 25vh; } .onb-title { margin-top: 16px; font-size: var(--t2); line-height: var(--t2-lh); } }
-@media (prefers-reduced-motion: reduce) { .onb-track { scroll-behavior: auto; } }
+/* 矮的手機（含放大字）：那一格矮了就先收掉次要的字，圖跟標題不縮 */
+@container (max-height: 400px) { .onb-tile { min-height: 0; padding: 14px 16px; } .onb-tile .onb-ico { display: none; } .onb-tile b { padding-top: 0; } .onb-tick { top: 18px; right: 14px; } .onb-sum { padding: 14px 16px 4px; } .onb-sum ul { margin-top: 8px; } .onb-sum li { min-height: 38px; } .onb-fam { padding: 14px 16px; } .onb-face { flex-basis: 40px; width: 40px; height: 40px; } }
+@container (max-height: 250px) { .onb-sum .onb-ico { display: none; } .onb-said { padding: 8px 16px 8px 8px; } }
+@media (prefers-reduced-motion: reduce) { .onb-track { scroll-behavior: auto; } .onb-track.is-live .onb-page .onb-in { opacity: 1; animation: none; } }
 
 /* ===== 狀態頁（2026-12-19 新設計；舊的「V1-Status 設計檔移植」已退場） =====
    每一項健康資料自己一個粉彩色：今天的方塊、7 天、30 天三個期間都用同一個色（data-k 決定），看顏色就知道在講哪一項。
@@ -1634,6 +1838,16 @@ html[data-font-scale="xl"] .prize-row .pz-name { flex: 1 1 100%; }
 .st-ci { flex: 0 0 46px; width: 46px; height: 46px; display: grid; place-items: center; border-radius: 50%; background: var(--tint-med); color: var(--ink-1); }
 .st-ci .ic { width: 22px; height: 22px; }
 .st-mt { flex: 1 1 130px; min-width: 0; }
+/* 五項都還沒有數字：連接卡排第一，五格收成一行小的（看得到接上之後會有什麼，不列一排「—」） */
+#status.st-none > .pad { display: flex; flex-direction: column; }
+#status.st-none :is(.st-title, .st-seg) { order: -2; flex-shrink: 0; }
+#status.st-none .st-connect { order: -1; flex-shrink: 0; margin: 0 0 var(--sp-sec); padding: var(--sp-pad); }
+#status.st-none .st-connect .st-ci { display: none; }
+#status.st-none .st-connect b { display: flex; align-items: center; justify-content: center; min-height: 52px; margin-top: 16px; border-radius: var(--r-pill); background: var(--btn-1-bg); font-weight: 700; color: #fff; text-decoration: none; }
+#status.st-none .st-ct { flex: 1 1 100%; font-size: var(--t3); line-height: var(--t3-lh); color: var(--ink-1); }
+#status.st-none .st-tile { min-height: 0; padding: 16px var(--sp-block); }
+#status.st-none .st-tile .st-n, #status.st-none .st-go { display: none; }
+#status.st-none .st-med { margin: 0; order: 1; }
 .st-mt > span { display: block; }
 .st-mh { font-size: var(--t3); line-height: var(--t3-lh); font-weight: 500; color: var(--ink-1); }
 .st-ms { margin-top: 2px; font-size: var(--t4); line-height: var(--t4-lh); color: var(--ink-2); overflow-wrap: anywhere; white-space: pre-line; }
@@ -1706,7 +1920,8 @@ html[data-font-scale="xl"] .st-chart .st-n b { font-size: var(--t1); }
 .fam-switch-item:is([data-person="all"], [data-person="invite"]) .fs-name { max-width: none; }   /* 固定的兩顆字要完整；人名太長才收 */
 .fam-switch-item.active .fs-av { background: var(--ink-1); color: #fff; }
 .fam-switch-item.active .fs-name { font-weight: 700; color: var(--ink-1); }
-#family .fam-switch .init-ava, #family .hr-face .init-ava { background: none; color: inherit; font-size: var(--t3); font-weight: 500; }
+#family :is(.fam-switch, .hr-face) .init-ava { font-size: var(--t3); font-weight: 500; }
+#family .fam-switch-item.active .init-ava { background: none; color: inherit; }
 
 #family .sec-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--sp-in); margin: var(--sp-sec) 0 var(--sp-in); }
 #family .sec-head h2 { font-size: var(--t3); line-height: var(--t3-lh); font-weight: 700; color: var(--ink-1); }
@@ -1718,12 +1933,11 @@ html[data-font-scale="xl"] .st-chart .st-n b { font-size: var(--t1); }
 .chal-act .ic { flex: 0 0 20px; width: 20px; height: 20px; }
 .chal-act.new { background: var(--btn-1-bg); color: var(--btn-1-fg); }
 .quest-card, .quest-empty, .fam-empty, .fam-feed, .fam-blank { padding: var(--sp-pad); border-radius: var(--r-card); background: var(--card); font-size: var(--t4); line-height: var(--t4-lh); color: var(--ink-2); }
-.quest-card + .quest-card, .quest-card + .fam-feed, .quest-empty + .fam-feed, .quest-empty + .quest-card { margin-top: var(--sp-in); }
+.quest-card + .quest-card, .quest-card + .act-ended, .quest-empty + .act-ended, .act-ended + .fam-feed, .quest-empty + .quest-card { margin-top: var(--sp-in); }
 :is(.quest-empty, .fam-empty) b { display: block; margin-bottom: 4px; font-size: var(--t3); line-height: var(--t3-lh); font-weight: 500; color: var(--ink-1); }
-.quest-card .qc-kicker { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 32px; }
-.quest-card .qc-kicker .ic { flex: 0 0 20px; width: 20px; height: 20px; }
+.quest-card .qc-kicker { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; min-height: 40px; }
 .quest-card .qc-days { flex: 0 0 auto; margin-left: auto; padding: 4px var(--sp-in); border-radius: var(--r-pill); background: var(--soft); color: var(--ink-1); white-space: nowrap; }
-.quest-card .qc-goal { margin-top: 8px; font-size: var(--t3); line-height: var(--t3-lh); font-weight: 700; color: var(--ink-1); overflow-wrap: anywhere; }
+.quest-card .qc-goal { margin-top: var(--sp-in); font-size: var(--t3); line-height: var(--t3-lh); font-weight: 700; color: var(--ink-1); overflow-wrap: anywhere; }
 .qc-state { display: flex; align-items: center; gap: 8px; width: fit-content; max-width: 100%; margin-top: var(--sp-in); padding: 4px var(--sp-in); border-radius: var(--r-pill); background: var(--soft); color: var(--ink-1); }
 .qc-state::before { content: ""; flex: 0 0 8px; width: 8px; height: 8px; border-radius: 50%; background: var(--ink-1); }
 .qc-state.got::before { background: #6DB58C; }
@@ -1734,7 +1948,17 @@ html[data-font-scale="xl"] .st-chart .st-n b { font-size: var(--t1); }
 .quest-card .qc-prize { display: flex; gap: 8px; margin-top: var(--sp-in); color: var(--ink-1); }
 .quest-card .qp-ico .ic { width: 20px; height: 20px; margin-top: 2px; }
 .quest-card .qp-txt small { display: block; font-size: var(--t4); color: var(--ink-2); }
-.quest-card .qc-life { margin-top: var(--sp-in); }
+/* 已結束的活動：收成一列，點了攤開 */
+.act-ended { border-radius: var(--r-card); background: var(--card); overflow: hidden; }
+.act-ended[hidden], .ae-list[hidden] { display: none; }
+.ae-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-in); width: 100%; min-height: 60px; padding: var(--sp-in) var(--sp-pad); border: none; background: none; font-family: var(--sans); font-size: var(--t4); line-height: var(--t4-lh); font-weight: 500; text-align: left; color: var(--ink-1); cursor: pointer; }
+.ae-head .ic { flex: 0 0 20px; width: 20px; height: 20px; transition: transform .2s; }
+.ae-head[aria-expanded="true"] .ic { transform: rotate(180deg); }
+.ae-list { padding: 0 var(--sp-pad) var(--sp-in); }
+.ae-row { display: flex; align-items: center; gap: var(--sp-in); width: 100%; min-height: 64px; padding: var(--sp-in) 0; border: none; border-top: 1px solid var(--line); background: none; font-family: var(--sans); font-size: var(--t4); line-height: var(--t4-lh); text-align: left; color: var(--ink-2); cursor: pointer; }
+.ae-txt { flex: 1; min-width: 0; display: grid; }
+.ae-txt b { font-weight: 500; color: var(--ink-1); overflow-wrap: anywhere; }
+.ae-txt span { overflow-wrap: anywhere; }
 /* 家人的動態：標題跟卡裡其他標題同一級，每一則下面兩顆小字（移除這則／檢舉，蘋果審核要求） */
 .fam-feed .feed-item:last-child { padding-bottom: 0; }
 .fam-feed .feed-item:last-child .feed-acts { margin-bottom: -10px; }
@@ -1818,6 +2042,7 @@ html[data-font-scale="xl"] .st-chart .st-n b { font-size: var(--t1); }
 .low-strip .ic { flex: 0 0 20px; width: 20px; height: 20px; margin-top: 2px; }
 .plan-actions { margin-top: var(--sp-block); }
 .plan-btn { width: 100%; min-height: 48px; padding: 8px 20px; border: none; border-radius: var(--r-pill); background: var(--btn-1-bg); font-family: var(--sans); font-size: var(--t4); line-height: var(--t4-lh); font-weight: 700; color: var(--btn-1-fg); cursor: pointer; }
+.set-hero:has(#authSignInBtn:not([hidden])) #managePlanBtn { background: var(--soft); color: var(--ink-1); }
 #planCard[data-mode="free"] #topUpBtn, #planCard[data-mode="plan"] #managePlanBtn { display: none !important; }
 .plan-links { display: flex; flex-wrap: wrap; justify-content: space-around; margin: var(--sp-block) calc(-1 * var(--sp-block)) 0; padding: 6px 8px; border-top: 1px solid var(--line); }
 .plan-link { min-height: 48px; padding: 0 var(--sp-in); border: none; background: none; font-family: var(--sans); font-size: var(--t4); line-height: var(--t4-lh); font-weight: 500; color: var(--ink-1); white-space: nowrap; cursor: pointer; }

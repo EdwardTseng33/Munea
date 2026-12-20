@@ -72,12 +72,14 @@ window.MuneaNotify = (function () {
   }
 
   // 上架的 App 不認「本機設定改後端位置」這條開發捷徑（資安檢測 F4，2026-12-02；跟 app.js devShortcutsAllowed 同一條規則）
+  // 瀏覽器也只在本機與區網認：公開網址打開的網頁版，不能被連結上的參數改掉連線主機（2026-12-20）。
+  var DEV_HOST = /^(?:localhost|127(?:\.\d{1,3}){3}|10(?:\.\d{1,3}){3}|192\.168(?:\.\d{1,3}){2}|172\.(?:1[6-9]|2\d|3[01])(?:\.\d{1,3}){2})$/;
   function devOverrideAllowed() {
     try {
       var dev = window.MUNEA_DEV_CONFIG || {};
       if (dev.enabled === true) return true;
       if (window.Capacitor && (window.Capacitor.isNativePlatform ? window.Capacitor.isNativePlatform() : true)) return false;
-      return /^https?:$/.test(location.protocol);
+      return /^https?:$/.test(location.protocol) && DEV_HOST.test(location.hostname);
     } catch (e) { return false; }
   }
 
@@ -506,9 +508,9 @@ window.MuneaNotify = (function () {
       '<div class="notification-setting-row"><span><b>' + clinicTitle + '</b><small>' + escapeHtml(t('settings.appointmentRemindersSubtitle', '回診前一天提醒你')) + '</small></span><button class="notification-switch" type="button" role="switch" data-notification-setting="clinic" aria-label="' + clinicTitle + '"><i></i></button></div>' +
       '<div class="notification-setting-row"><span><b>' + familyTitle + '</b></span><button class="notification-switch" type="button" role="switch" data-notification-setting="family" aria-label="' + familyTitle + '"><i></i></button></div>' +
       '<div class="notification-setting-row"><span><b>' + safetyTitle + '</b><small>' + escapeHtml(t('settings.safetyNotificationsSubtitle', '同步資料需要留意時，通知你選定的家人。')) + '</small></span><button class="notification-switch" type="button" role="switch" data-notification-setting="safety" aria-label="' + safetyTitle + '"><i></i></button></div>' +
-      '<div class="notification-setting-row notification-safety-contacts" id="notificationSafetyContacts" role="button" tabindex="0"><span><b>' + escapeHtml(t('notification.safetyRecipients', '安全通知的通知對象')) + '</b><small id="notificationSafetyContactsState">' + escapeHtml(t('notification.noContacts', '還沒設定緊急聯絡人')) + '</small></span><span class="notification-row-arrow">›</span></div>' +
+      '<div class="notification-setting-row notification-safety-contacts" id="notificationSafetyContacts" role="button" tabindex="0"><span><b>' + escapeHtml(t('notification.safetyRecipients', '緊急聯絡人')) + '</b><small id="notificationSafetyContactsState">' + escapeHtml(t('notification.noContacts', '還沒設定')) + '</small></span><span class="notification-row-arrow">›</span></div>' +
       '</div>' +
-      '<div class="notification-setting-list notification-inbox-list"><div class="notification-setting-row notification-inbox-entry" id="notificationInboxEntry" role="button" tabindex="0"><span><b>' + escapeHtml(t('notification.inboxEntry', '收到的通知')) + '</b><small>' + escapeHtml(t('notification.inboxSubtitle', '推播沒有送達時，重要事件仍會保留在這裡。')) + '</small></span><span class="notification-row-arrow" aria-hidden="true">›</span></div></div>' +
+      '<div class="notification-setting-list notification-inbox-list"><div class="notification-setting-row notification-inbox-entry" id="notificationInboxEntry" role="button" tabindex="0"><span><b>' + escapeHtml(t('notification.inboxEntry', '收到的通知')) + '</b><small>' + escapeHtml(t('notification.inboxSubtitle', '沒看到的通知，都留在這裡。')) + '</small></span><span class="notification-row-arrow" aria-hidden="true">›</span></div></div>' +
       '<p class="notification-privacy-note">' + escapeHtml(t('notification.privacy', '鎖定畫面不顯示藥名、健康數值或家人訊息內容。')) + '</p>' +
       '<p class="notification-save-state" id="notificationSaveState" aria-live="polite"></p></div>';
     document.body.appendChild(page);
@@ -589,7 +591,7 @@ window.MuneaNotify = (function () {
       var names = safetyContactNames();
       contactsState.textContent = names.length
         ? names.join(' · ')
-        : t('notification.noContacts', '還沒設定緊急聯絡人');
+        : t('notification.noContacts', '還沒設定');
     }
   }
 
@@ -823,7 +825,7 @@ window.MuneaNotify = (function () {
     mask.setAttribute('aria-hidden', 'true');
     mask.innerHTML = '<div class="modal" role="dialog" aria-modal="true" aria-labelledby="notificationInboxTitle"><div class="modal-grab"></div><h2 id="notificationInboxTitle">'
       + escapeHtml(t('notification.inboxEntry', '收到的通知'))
-      + '</h2><p class="modal-sub">' + escapeHtml(t('notification.inboxSubtitle', '推播沒有送達時，重要事件仍會保留在這裡。'))
+      + '</h2><p class="modal-sub">' + escapeHtml(t('notification.inboxSubtitle', '沒看到的通知，都留在這裡。'))
       + '</p><button class="auth-close" id="notificationInboxClose" type="button" aria-label="'
       + escapeHtml(t('notification.close', '關閉通知中心'))
       + '"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button><div class="inbox-list" id="notificationInboxList"></div></div>';
@@ -874,6 +876,21 @@ window.MuneaNotify = (function () {
     return count || 0;
   }
 
+  // 沒有東西可看時：一句話＋一個出口，不留一片空白
+  function showInboxEmpty(list, text, action, onAction) {
+    list.textContent = '';
+    var p = document.createElement('p');
+    p.className = 'inbox-none';
+    p.textContent = text;
+    var button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'modal-btn';
+    button.textContent = action;
+    button.addEventListener('click', onAction);
+    list.appendChild(p);
+    list.appendChild(button);
+  }
+
   async function openNotificationInbox() {
     var mask = ensureNotificationInbox();
     var list = mask.querySelector('#notificationInboxList');
@@ -883,11 +900,17 @@ window.MuneaNotify = (function () {
     var result = await api('/notifications', { action: 'list', limit: 100 });
     list.textContent = '';
     if (!result || !Array.isArray(result.notifications)) {
-      list.textContent = t('notification.signInRequired', '請先登入，或稍後再試一次。');
+      showInboxEmpty(list, t('notification.signInRequired', '請先登入，或稍後再試一次。'), t('health.retry', '再試一次'), function () { void openNotificationInbox(); });
       return;
     }
     if (!result.notifications.length) {
-      list.textContent = t('notification.emptyDetail', '目前沒有通知。新的提醒與家人消息會保留在這裡。');
+      showInboxEmpty(list, t('notification.emptyDetail', '還沒有通知。設好用藥或就診，時間到就會通知你。'), t('notification.emptyAction', '設定用藥提醒'), function () {
+        mask.classList.remove('show');
+        mask.setAttribute('aria-hidden', 'true');
+        closeFullScreenPages();
+        var entry = document.getElementById('medEntrySettings');
+        if (entry) entry.click();
+      });
       return;
     }
     result.notifications.forEach(function (item) { list.appendChild(notificationCard(item)); });

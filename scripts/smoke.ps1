@@ -3334,6 +3334,7 @@ allowed = {
     "historyEntry",
     "med",
     "medCountLabel",
+    "medEditToggle",
     "medEntryStatus",
     "medTileBtn",
     "moodTrendBtn",
@@ -3350,6 +3351,7 @@ allowed = {
     "statusTitle",
     "statusToday",
     "statusWeek",
+    "visitEditToggle",
     "walkDaysVal",
 }
 missing = sorted([r for r in refs if r not in ids and r not in allowed])
