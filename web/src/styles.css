@@ -1752,7 +1752,8 @@ html[data-font-scale="xl"] .prize-row .pz-name { flex: 1 1 100%; }
 .onb-title { margin-top: 8px; font-size: var(--t1); line-height: var(--t1-lh); font-weight: 700; color: var(--ink-1); text-wrap: balance; }
 .onb-title span { display: block; }
 .onb-body { margin-top: var(--sp-in); font-size: var(--t3); line-height: var(--t3-lh); color: var(--ink-2); text-wrap: pretty; }
-:is(.onb-body, .onb-said):is(:lang(zh), :lang(ja)) { word-break: keep-all; overflow-wrap: anywhere; }   /* 中日文在標點處換行，不把詞切開 */
+:is(.onb-body, .onb-said):is(:lang(zh), :lang(ja)), :is(.bc-h, .bc-msg-t, .face-caption-box):lang(ja) { word-break: keep-all; overflow-wrap: anywhere; }   /* 中日文在標點處換行，不把詞切開 */
+html:lang(ja) body { word-break: auto-phrase; }   /* 日文照文節換行；不認得這個值的瀏覽器會整條略過，維持原樣 */
 .onb-foot { flex: 0 0 auto; padding: 16px var(--sp-pad) 0; }
 .onb-dots { display: flex; gap: 8px; margin-bottom: var(--sp-block); }
 .onb-dots i { width: 8px; height: 8px; border-radius: var(--r-pill); background: #CFCBC2; transition: width .25s ease, background .25s ease; }
