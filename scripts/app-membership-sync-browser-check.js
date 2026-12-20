@@ -221,7 +221,7 @@ async function readScreen(page) {
       chatPillShown: shown('.hud-pill.pts'),
       settingsBalance: text('#ptsLeft'),
       modalCurrentPlan: currentPick ? currentPick.dataset.t : null,
-      modalTopUpTabShown: shown('#subSeg'),
+      modalTopUpRowShown: shown('#planTopUpRow'),
     };
   });
 }
@@ -435,8 +435,8 @@ function judge(screen, expect) {
   if (screen.modalCurrentPlan !== wantCurrent) {
     problems.push(`方案頁標成「目前方案」的是「${screen.modalCurrentPlan}」，應該是「${wantCurrent}」`);
   }
-  if (screen.modalTopUpTabShown !== (expect.plan !== 'free')) {
-    problems.push(expect.plan === 'free' ? '方案頁不該對免費會員露出「加買分鐘」分頁' : '方案頁少了「加買分鐘」分頁');
+  if (screen.modalTopUpRowShown !== (expect.plan !== 'free')) {
+    problems.push(expect.plan === 'free' ? '方案頁不該對免費會員露出「加買分鐘」' : '方案頁少了「加買分鐘」那一列');
   }
   return problems;
 }

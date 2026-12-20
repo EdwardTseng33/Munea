@@ -70,7 +70,7 @@ function block(startMarker, endMarker, label) {
 const accountGroup = block('data-i18n="settings.moreSettings"', '\n      </div>', '設定頁「更多設定」清單');
 const settingRows = [...accountGroup.matchAll(/class="set-row" id="([A-Za-z]+)"/g)].map((match) => match[1]);
 assert.ok(settingRows.includes('orgConsentRow'), '設定頁「更多設定」少了機構照護模式的入口（#orgConsentRow）');
-assert.equal(settingRows[settingRows.indexOf('orgConsentRow') - 1], 'privacyRow', '機構照護模式的入口要緊接在「我的資料」下面');
+assert.equal(settingRows[settingRows.indexOf('orgConsentRow') - 1], 'privacyRow', '機構照護模式的入口要緊接在「下載或刪除資料」下面');
 const rowTag = tagWithId('orgConsentRow');
 assert.ok(/\shidden(\s|>)/.test(rowTag), '入口預設要收著（hidden）：沒有機構名額的人設定頁不可以多東西');
 assert.ok(/\brole="button"/.test(rowTag) && /\btabindex="0"/.test(rowTag), '入口要能用鍵盤與報讀軟體操作（role="button" tabindex="0"）');

@@ -511,7 +511,7 @@
       "requiredKeys": [
         "medicationManager.addMedicine",
         "medicationManager.scheduleMultiple",
-        "medicationManager.emptySlot",
+        "medicationManager.addOpen",
         "medicationManager.reminderTime",
         "medicationManager.removeSlot",
         "medicationManager.disclaimer"

@@ -1,0 +1,64 @@
+name: iOS launch check
+
+# 動到 iPhone 原生程式、外殼套件或打包設定時，用正式打包同一版 Xcode 真的打開一次 App。
+# 由來：1.0.75（Build 568）在 iOS 27 一打開就閃退被退審，舊的模擬器測試用 Xcode 26 抓不到。
+# 正式打包（ios-release.yml）上傳前也會跑同一支 scripts/ios-launch-check.sh。
+
+on:
+  pull_request:
+    paths:
+      - "ios/**"
+      - "capacitor.config.json"
+      - "package-lock.json"
+      - "scripts/ios-launch-check.sh"
+      - ".github/workflows/ios-launch-check.yml"
+  push:
+    branches:
+      - "test/ios-launch-**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-launch-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  launch:
+    name: iPhone 版打得開（iOS 27 模擬器）
+    # 要跟 ios-release.yml 的 runs-on／xcode_version 一致，換的時候一起換
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Select Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: "27"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+
+      - name: npm ci
+        run: npm ci
+
+      - name: Sync iOS assets
+        run: npx cap sync ios
+
+      - name: Open the App in the newest iPhone simulator
+        env:
+          OUT: ${{ github.workspace }}/ios-launch-out
+        run: bash scripts/ios-launch-check.sh
+
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-launch-check-${{ github.run_number }}
+          path: ios-launch-out/
+          retention-days: 14
