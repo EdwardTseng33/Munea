@@ -1283,7 +1283,7 @@
   "familyCircle.ownerCannotLeave": "You created this family circle, so there's nothing to leave. To have someone leave, remove them from the list.",
   "familyCircle.removeOwnerOnly": "Only the person who created this family circle can remove family members.",
   "familyCircle.removeFailed": "They haven't been removed. Check your connection and try again.",
-  "familyCircle.loginToInvite": "To invite family, sign in first so they can connect with you.",
+  "familyCircle.loginToInvite": "Sign in first so your family can connect with you.",
   "familyCircle.inviteCodeNotReady": "The invite code isn't ready yet — check the reason shown on screen first.",
   "familyCircle.invitePlaceholderHint": "Enter the invite code your family gave you (e.g. MUNEA-284753)",
   "familyCircle.joinedToast": "You're in! You're now in the same family circle and can see each other's updates.",

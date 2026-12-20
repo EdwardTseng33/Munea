@@ -799,8 +799,7 @@ html:not(:lang(zh)) .med-chips.fit-row, html[data-font-scale="xl"] .med-chips.fi
 /* 按鈕上的字先在空格斷行，不把「評分」「分鐘」拆成兩行；真的放不下才拆 */
 :is(.modal-btn, .consent-go, .fc-link, .inv-copy, .consent-link, .topic-chip, .tu-card b) { word-break: keep-all; overflow-wrap: anywhere; }
 :is(.chal-type, .fb-types .topic-chip) .ic { flex: 0 0 24px; width: 24px; height: 24px; }
-.chal-type.active { background: var(--pick); box-shadow: none; }
-.chal-type.active::after { content: ""; position: absolute; right: 12px; top: 14px; width: 24px; height: 24px; border-radius: 50%; background: var(--ink-1) var(--tick) center / 15px no-repeat; animation: pickPop .34s cubic-bezier(.3, 1.4, .5, 1); }
+.chal-type.active { background: var(--pick); box-shadow: inset 0 0 0 2.5px var(--ink-1); }
 @keyframes pickPop { from { opacity: 0; transform: scale(.4); } }
 .chal-type[data-kind="walk"], :is(.ad-tags span, .ak-ico, .book-entry)[data-k="walk"], .topic-chip[data-t="nps"] { --pick: var(--tint-steps); }
 .chal-type[data-kind="quiz"], :is(.ad-tags span, .ak-ico, .book-entry)[data-k="quiz"], .topic-chip[data-t="bug"] { --pick: var(--tint-heart); }
@@ -898,7 +897,7 @@ html:not(:lang(zh)) .med-chips.fit-row, html[data-font-scale="xl"] .med-chips.fi
 .notification-switch { position: relative; flex: 0 0 56px; width: 56px; height: 34px; padding: 0; border: none; border-radius: var(--r-pill); background: #CFCBC2; cursor: pointer; transition: background .2s; }
 .notification-switch::before { content: ""; position: absolute; inset: -7px -4px; }   /* 開關本身 34 高，點得到的範圍補到 48 */
 .notification-switch i { position: absolute; left: 4px; top: 4px; width: 26px; height: 26px; border-radius: 50%; background: #fff; transition: transform .24s cubic-bezier(.3, 1.3, .5, 1); }
-.notification-switch.on { background: #4FA374; }
+.notification-switch.on { background: var(--ink-1); }
 .notification-switch.on i { transform: translateX(22px); }
 .notification-switch:disabled { opacity: .42; cursor: default; }
 .notification-switch:focus-visible { outline: 2px solid var(--ink-1); outline-offset: 3px; }
@@ -1184,7 +1183,9 @@ html[data-font-scale="xl"] .pf-birth { grid-template-columns: minmax(0, 1fr); }
 .auth-terms { margin: 0; color: var(--ink-2); text-wrap: pretty; }
 .auth-terms a { font-weight: 500; color: var(--ink-1); }
 .auth-ai { display: block; margin-top: 8px; }
-.auth-message { margin: var(--sp-in) 0 0; color: var(--ink-2); }
+.auth-dev-btn:not([hidden]) { display: block; width: 100%; min-height: 48px; margin-top: var(--sp-in); text-align: center; text-decoration: underline; }
+:is(.consent-points small, .consent-note, .notification-privacy-note, .auth-terms, .auth-message):lang(zh) { word-break: keep-all; overflow-wrap: anywhere; }   /* 說明字在標點處換行 */
+.auth-message { margin: 0 0 var(--sp-block); font-weight: 500; color: var(--ink-1); }
 .auth-message:empty { display: none; }
 .auth-message.is-error { font-weight: 500; color: var(--danger-d); }
 .auth-message.is-ok { font-weight: 500; color: var(--ink-1); }
@@ -1678,7 +1679,7 @@ html[data-font-scale="xl"] .prize-row .pz-name { flex: 1 1 100%; }
   html[data-font-scale="xl"]:is(:lang(en), :lang(ja), :lang(es)) .plan-pick { grid-template-columns: minmax(0, 1fr); row-gap: var(--sp-sec); }
 }
 @media (prefers-reduced-motion: reduce) {
-  :is(.modal-mask.show, .reader-page.show, .pts-pop, .vs-dot, .ds-gift, .dr-prize.locked, .draw-got, .draw-win-card, .rv-p.just, .vo-faces .just, .chal-body > [id$="Fields"]), :is(.chal-type.active, .topic-chip.on, .avo.on, .font-opt.on, .quiz-opt.good)::after, .walk-sum.met::before, .safety-pick.on .sp-check, .ppk.sel .ppk-radio { animation: none; }
+  :is(.modal-mask.show, .reader-page.show, .pts-pop, .vs-dot, .ds-gift, .dr-prize.locked, .draw-got, .draw-win-card, .rv-p.just, .vo-faces .just, .chal-body > [id$="Fields"]), :is(.topic-chip.on, .avo.on, .font-opt.on, .quiz-opt.good)::after, .walk-sum.met::before, .safety-pick.on .sp-check, .ppk.sel .ppk-radio { animation: none; }
   .vs-dot { opacity: .7; }
   :is(.walk-bar i, .wp-bar, .vote-opt > i, .quiz-bar i, .ae-head .ic) { transition: none; }
 }
@@ -1695,7 +1696,7 @@ html[data-font-scale="xl"] .prize-row .pz-name { flex: 1 1 100%; }
 #fbPhotoRemove .ic { width: 18px; height: 18px; }
 .font-opt[data-f="std"] b { font-size: 16px; } .font-opt[data-f="lg"] b { font-size: 19px; } .font-opt[data-f="xl"] b { font-size: 22px; }   /* 字本身就是預覽 */
 .mpc-photo .ic { width: 28px; height: 28px; }
-#dataConsentSheet .modal { padding-top: var(--sp-pad); }   /* 沒有把手、沒有關閉：只能選同意或不同意 */
+#dataConsentSheet .modal { max-height: calc(100% - env(safe-area-inset-top, 0px) - 24px); padding-top: var(--sp-pad); }   /* 沒有把手、沒有關閉：只能選同意或不同意；拉高一點，最後一句才看得完整 */
 
 /* ── 開場三頁 ── 跟裡面同一個 App：大標在上、一句話，下面是寧寧本人與真元件排的小畫面，最後一顆黑鈕 */
 .onb { position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center; background: var(--ground); }
@@ -2036,6 +2037,7 @@ html[data-font-scale="xl"] .st-chart .st-n b { font-size: var(--t1); }
 .low-strip .ic { flex: 0 0 20px; width: 20px; height: 20px; margin-top: 2px; }
 .plan-actions { margin-top: var(--sp-block); }
 .plan-btn { width: 100%; min-height: 48px; padding: 8px 20px; border: none; border-radius: var(--r-pill); background: var(--btn-1-bg); font-family: var(--sans); font-size: var(--t4); line-height: var(--t4-lh); font-weight: 700; color: var(--btn-1-fg); cursor: pointer; }
+.set-hero:has(#authSignInBtn:not([hidden])) #managePlanBtn { background: var(--soft); color: var(--ink-1); }
 #planCard[data-mode="free"] #topUpBtn, #planCard[data-mode="plan"] #managePlanBtn { display: none !important; }
 .plan-links { display: flex; flex-wrap: wrap; justify-content: space-around; margin: var(--sp-block) calc(-1 * var(--sp-block)) 0; padding: 6px 8px; border-top: 1px solid var(--line); }
 .plan-link { min-height: 48px; padding: 0 var(--sp-in); border: none; background: none; font-family: var(--sans); font-size: var(--t4); line-height: var(--t4-lh); font-weight: 500; color: var(--ink-1); white-space: nowrap; cursor: pointer; }
