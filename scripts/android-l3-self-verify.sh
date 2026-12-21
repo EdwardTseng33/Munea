@@ -57,11 +57,13 @@ js() { node scripts/android-webview-eval.mjs --port "$PORT" --timeout "${2:-90}"
 
 PROBE_EXPR=$(node -e '
 const pins = require("./deploy/cert-pins/pins.json");
-const own = pins.hosts.map(h => ({ host: h.host, url: h.host.includes("supabase") ? `https://${h.host}/auth/v1/health` : `https://${h.host}/`, own: true }));
+// munea.net 不在 App 網頁的連線白名單（CSP），App 本來就不會從網頁連它，這裡不測
+const own = pins.hosts.filter(h => !h.subdomains).map(h => ({ host: h.host, url: h.host.includes("supabase") ? `https://${h.host}/auth/v1/health` : `https://${h.host}/`, own: true }));
+// 對照組：App 網頁白名單內、但沒有綁定的主機。測試機大腦跟正式機同網域、同一家憑證機構，只差有沒有綁
 const ctl = [
-  { host: "www.google.com", url: "https://www.google.com/generate_204", own: false },
-  { host: "accounts.google.com", url: "https://accounts.google.com/", own: false },
-  { host: "fonts.googleapis.com", url: "https://fonts.googleapis.com/css2?family=Inter", own: false },
+  { host: "munea-brain-staging-491603544409.asia-east1.run.app", url: "https://munea-brain-staging-491603544409.asia-east1.run.app/", own: false },
+  { host: "api.open-meteo.com", url: "https://api.open-meteo.com/v1/forecast?latitude=25&longitude=121&current=temperature_2m", own: false },
+  { host: "geocoding-api.open-meteo.com", url: "https://geocoding-api.open-meteo.com/v1/search?name=Taipei&count=1", own: false },
 ];
 const list = JSON.stringify(own.concat(ctl));
 process.stdout.write(`const list = ${list};
@@ -122,7 +124,7 @@ ctl_b = [x for x in B if not x["own"]]
 if not ctl_b or not all(x["ok"] for x in ctl_b):
     print("✗ 對照組在中間人底下連不上：中間人憑證沒被信任，這輪憑證綁定結果不算數"); bad += 1
 else:
-    print("✓ 對照組（Google 各站）在中間人底下照常連得上：手機確實信任中間人憑證")
+    print("✓ 對照組在中間人底下照常連得上：手機確實信任中間人憑證，自家主機被擋是因為綁定")
 for a in A:
     print(("✓" if a["ok"] else "✗"), "A 段（沒有中間人）", a["host"], "連得上" if a["ok"] else "連不上：" + a.get("err", ""))
     if not a["ok"]: bad += 1
@@ -134,7 +136,10 @@ for b in B:
         print(("✓" if ok else "✗"), "B 段（有中間人）自家主機", b["host"], "被擋下" if not b["ok"] else "居然連上了", "｜代理紀錄：", "TLS 握手被 App 拒絕" if tls else ("有請求通過" if reached else "沒有請求通過"))
         if not ok: bad += 1
     else:
-        print(("✓" if b["ok"] else "✗"), "B 段（有中間人）對照組", b["host"], "連得上" if b["ok"] else "連不上")
+        seen = re.search(r"https://" + re.escape(b["host"]), log)
+        okc = b["ok"] and bool(seen)
+        print(("✓" if okc else "✗"), "B 段（有中間人）對照組", b["host"], "連得上" if b["ok"] else "連不上", "｜代理紀錄：", "請求經過中間人" if seen else "沒看到請求")
+        if not okc: bad += 1
 ws_host = "munea-voice-491603544409.asia-east1.run.app"
 ws_reached = re.search(r"https://" + re.escape(ws_host), log)
 print(("✓" if not ws_reached else "✗"), "B 段語音 WebSocket：代理紀錄", "沒有任何請求通過" if not ws_reached else "有請求通過（沒擋住）")
@@ -158,12 +163,13 @@ say "登入後畫面上開著的：$(cat "$OUT/open-before.json")"
 CLOSE="['onboarding','consentSheet','dataConsentSheet','companionSheet','versionSheet','pushAskModal'].forEach(id=>{const e=document.getElementById(id); if(e){e.classList.remove('show');}}); return true"
 for v in home status family settings; do
   js "$CLOSE" >/dev/null 2>&1
-  js "document.querySelector('#tabBar .tab-btn[data-view=\"$v\"]').click(); await new Promise(r=>setTimeout(r,2500)); return document.getElementById('$v').classList.contains('active')" > "$OUT/view-$v.json" 2>&1
+  js "try { showView('$v'); } catch (e) { return 'showView 出錯：' + (e && e.message); } await new Promise(r=>setTimeout(r,2500)); return document.getElementById('$v').classList.contains('active')" > "$OUT/view-$v.json" 2>&1
+  say "切到 $v：$(cat "$OUT/view-$v.json" | head -c 300)"
   sleep 2
   adb exec-out screencap -p > "$OUT/syscap-$v.png"
   node scripts/android-webview-shot.mjs --port "$PORT" --out "$OUT/web-$v.jpg" --full 1 >/dev/null 2>>"$OUT/js-errors.txt" || true
 done
-js "document.querySelector('#tabBar .tab-btn[data-view=\"home\"]').click(); await new Promise(r=>setTimeout(r,2500)); return true" >/dev/null 2>&1
+js "showView('home'); await new Promise(r=>setTimeout(r,2500)); return true" >/dev/null 2>&1
 node scripts/android-webview-shot.mjs --port "$PORT" --out "$OUT/web-home-mood.jpg" --selector '#homeMoodCard' >/dev/null 2>>"$OUT/js-errors.txt" || true
 sleep 4
 node scripts/android-webview-shot.mjs --port "$PORT" --out "$OUT/web-home-mood-2.jpg" --selector '#homeMoodCard' >/dev/null 2>>"$OUT/js-errors.txt" || true
