@@ -8,7 +8,8 @@
 (function () {
   'use strict';
 
-  var SENSITIVE_SCREENS = ['status', 'family'];
+  // settings：上方帳號卡會顯示登入的 Email。鑒真 12/18 回覆：登入相關畫面若顯示帳號也要擋截圖。
+  var SENSITIVE_SCREENS = ['status', 'family', 'settings'];
   var SENSITIVE_OVERLAYS = [
     'reportModal',      // 就診摘要（健康）
     'careWeekModal',    // 一週照護（健康）
