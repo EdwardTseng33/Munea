@@ -98,7 +98,7 @@ say "== A 段：沒有中間人 =="
 js "$PROBE_EXPR" > "$OUT/probe-A.json" 2>>"$OUT/js-errors.txt"
 cat "$OUT/probe-A.json" | tee -a "$SUMMARY"
 
-mitmdump --listen-port 8080 --set ssl_insecure=true --set flow_detail=1 > "$OUT/mitm.log" 2>&1 &
+mitmdump --listen-port 8080 -s scripts/mitm-local-answer.py --set flow_detail=1 > "$OUT/mitm.log" 2>&1 &
 MITM=$!
 sleep 5
 adb shell settings put global http_proxy 10.0.2.2:8080
@@ -161,15 +161,23 @@ js "Array.from(document.querySelectorAll('.show,.active')).map(e=>e.id).filter(B
 say "登入後畫面上開著的：$(cat "$OUT/open-before.json")"
 # 開場／同意畫面若蓋在上面，拍畫面前先收起（只為了拍照，記錄在 summary）
 CLOSE="['onboarding','consentSheet','dataConsentSheet','companionSheet','versionSheet','pushAskModal'].forEach(id=>{const e=document.getElementById(id); if(e){e.classList.remove('show');}}); return true"
+declare -A TABTEXT=([home]="首頁,Home" [status]="狀態,Status" [family]="家人,Family" [settings]="設定,Settings")
 for v in home status family settings; do
   js "$CLOSE" >/dev/null 2>&1
-  js "try { showView('$v'); } catch (e) { return 'showView 出錯：' + (e && e.message); } await new Promise(r=>setTimeout(r,2500)); return document.getElementById('$v').classList.contains('active')" > "$OUT/view-$v.json" 2>&1
-  say "切到 $v：$(cat "$OUT/view-$v.json" | head -c 300)"
-  sleep 2
+  # 真的點下底部分頁（跟人手點一樣），點不到才退回用網頁層按
+  if ! python3 scripts/android-ui-tap-by-text.py --text "${TABTEXT[$v]}" --dump-path "$OUT/tab-$v.xml" --timeout 30 >/dev/null 2>&1; then
+    js "window.__l3e=[]; addEventListener('error', e => __l3e.push(e.message)); const b = document.querySelector('#tabBar .tab-btn[data-view=\"$v\"]'); if (!b) return 'no button'; b.click(); return 'js-click'" > "$OUT/tabjs-$v.json" 2>&1
+    say "點 $v 分頁：畫面上找不到字，改用網頁層按：$(cat "$OUT/tabjs-$v.json" | head -c 200)"
+  fi
+  sleep 3
+  js "({ active: Array.from(document.querySelectorAll('.screen.active')).map(e => e.id), errs: window.__l3e || [] })" > "$OUT/view-$v-state.json" 2>&1
+  js "document.getElementById('$v').classList.contains('active')" > "$OUT/view-$v.json" 2>&1
+  say "切到 $v：$(cat "$OUT/view-$v-state.json" | head -c 300)"
   adb exec-out screencap -p > "$OUT/syscap-$v.png"
   node scripts/android-webview-shot.mjs --port "$PORT" --out "$OUT/web-$v.jpg" --full 1 >/dev/null 2>>"$OUT/js-errors.txt" || true
 done
-js "showView('home'); await new Promise(r=>setTimeout(r,2500)); return true" >/dev/null 2>&1
+python3 scripts/android-ui-tap-by-text.py --text "首頁,Home" --dump-path "$OUT/tab-home-2.xml" --timeout 30 >/dev/null 2>&1 || true
+sleep 3
 node scripts/android-webview-shot.mjs --port "$PORT" --out "$OUT/web-home-mood.jpg" --selector '#homeMoodCard' >/dev/null 2>>"$OUT/js-errors.txt" || true
 sleep 4
 node scripts/android-webview-shot.mjs --port "$PORT" --out "$OUT/web-home-mood-2.jpg" --selector '#homeMoodCard' >/dev/null 2>>"$OUT/js-errors.txt" || true

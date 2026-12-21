@@ -12,6 +12,7 @@ on:
       - "scripts/android-l3-self-verify.sh"
       - "scripts/android-webview-shot.mjs"
       - "scripts/ios-cert-pins-check.sh"
+      - "scripts/mitm-local-answer.py"
       - ".github/workflows/l3-self-verify.yml"
 
 permissions:
