@@ -902,7 +902,7 @@ setTimeout(function () {
       <div class="modal-grab"></div>
       <button class="auth-close" id="dataClose" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       <h2 data-i18n="data.title">下載或刪除資料</h2>
-      <p class="modal-sub" data-i18n="data.description">你的紀錄可以帶走，也可以全部刪掉。</p>
+      <p class="modal-sub" data-i18n="data.description">你的紀錄可以帶走，也可以刪掉。下載的那一份目前不含健康紀錄和吃藥清單。</p>
       <button class="modal-btn" id="dataExportBtn" data-i18n="report.exportButton">下載一份</button>
       <button class="modal-btn danger" id="dataDeleteBtn" data-i18n="data.delete" data-i18n-live>刪除帳號和資料</button>
       <p class="data-hint" data-i18n="data.deleteHint">刪掉就找不回來了。Apple 的訂閱要另外取消。</p>
@@ -936,7 +936,7 @@ setTimeout(function () {
           <input class="chal-input" id="pfCityFree" maxlength="40" data-i18n-placeholder="profile.locationPlaceholder" placeholder="例：台北市南港區" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" />
           <span class="pf-hint" id="pfLocationHint"></span></div>
       </div>
-      <p class="pf-first-run-disclosure" id="pfFirstRunDisclosure" hidden data-i18n="profile.firstRunDisclosure">你填的稱呼、出生年月、所在縣市會安全同步到雲端（主機在國外），換手機登入也找得到；隨時能在這裡修改或清空。照片只留在這支手機、不會上傳。</p>
+      <p class="pf-first-run-disclosure" id="pfFirstRunDisclosure" hidden data-i18n="profile.firstRunDisclosure">你填的名字、生日、縣市會存到日本的雲端，換手機也找得到；隨時能在這裡修改或清空。照片只留在這支手機，不會上傳。</p>
       <button class="modal-btn" id="pfSaveBtn" data-i18n="profile.saveButton">存好</button>
       <button class="modal-btn quiet" id="pfSkipBtn" type="button" hidden data-i18n="profile.skip">先跳過</button>
     </div>
@@ -947,7 +947,7 @@ setTimeout(function () {
       <div class="modal-grab"></div>
       <button class="auth-close" id="famCircleClose" type="button" aria-label="關閉全家健康圈" data-i18n-aria-label="familyCircle.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       <h2 data-i18n="settings.careCircle">全家健康圈</h2>
-      <p class="modal-sub" data-i18n="legacyUi.familyPrivacy">狀態、心情與本週摘要互相看得到，聊天原文看不到。</p>
+      <p class="modal-sub" data-i18n="legacyUi.familyPrivacy">互相看得到健康數字、心情、吃藥紀錄和本週摘要；聊天原文看不到。</p>
       <div class="fc-bar"><span id="fcCount">—</span><button class="fc-manage" id="fcManageBtn" type="button" aria-pressed="false" hidden></button></div>
       <div class="rl-wrap" id="fcRoster"></div>
       <button class="modal-btn" id="fcInviteBtn" data-i18n="legacyUi.familyInvite" data-i18n-live>邀請家人加入</button>
@@ -975,7 +975,7 @@ setTimeout(function () {
       <div class="modal-grab"></div>
       <button class="auth-close" id="inviteCloseX" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       <h2 data-i18n="legacyUi.inviteTitle">邀請家人</h2>
-      <p class="modal-sub" data-i18n="legacyUi.inviteDescription">把這組碼傳給家人，他輸入後，彼此就看得到狀態與心情。</p>
+      <p class="modal-sub" data-i18n="legacyUi.inviteDescription">把這組碼傳給家人，他輸入後，彼此就看得到健康數字、心情和吃藥紀錄。</p>
       <div class="inv-code" id="invCode">MUNEA-····</div>
       <p class="inv-temp-note" id="invTempNote" style="display:none"></p><!-- 建立不了時，這裡照雲端回的理由顯示人話（見 app.js INVITE_FAIL_TEXT） -->
       <button class="modal-btn" id="invShareBtn" data-i18n="legacyUi.inviteMessage">用訊息傳邀請</button>
@@ -989,7 +989,7 @@ setTimeout(function () {
       <div class="modal-grab"></div>
       <button class="auth-close" id="joinCircleClose" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       <h2 data-i18n="legacyUi.joinTitle">加入全家健康圈</h2>
-      <p class="modal-sub" data-i18n="legacyUi.joinDescription">輸入家人傳給你的邀請碼，彼此就看得到狀態與心情。</p>
+      <p class="modal-sub" data-i18n="legacyUi.joinDescription">輸入家人傳給你的邀請碼，彼此就看得到健康數字、心情和吃藥紀錄。</p>
       <input class="chal-input jc-code" id="joinCodeInput" placeholder="例：MUNEA-2847" data-i18n-placeholder="join.codePlaceholder" maxlength="16" autocomplete="off" />
       <button class="modal-btn" id="joinCircleBtn" data-i18n="legacyUi.joinTitle" data-i18n-live>加入全家健康圈</button>
     </div>
@@ -1190,9 +1190,9 @@ setTimeout(function () {
       <p class="consent-note" id="consentSos"></p>
       <ul class="consent-points">
         <li><i class="cp-dot"></i><div><b data-i18n="consent.point1Title">你說的話會送到 Google 的 AI（在國外）處理</b><small data-i18n="consent.point1Body">你的健康數字和心情，也會給 AI 參考。不賣你的資料，也不拿來做廣告</small></div></li>
-        <li><i class="cp-dot"></i><div><b data-i18n="consent.point2Title">只留對話重點，原始錄音不保存</b><small data-i18n="consent.point2Body">你隨時能在設定裡查看或刪除</small></div></li>
-        <li><i class="cp-dot"></i><div><b data-i18n="consent.point3Title">聲音只用來聽懂你在說什麼</b><small data-i18n="consent.point3Body">聊天內容會用來整理重點和你的心情；健康圈裡的家人看得到心情，看不到聊天原文</small></div></li>
-        <li><i class="cp-dot"></i><div><b data-i18n="consent.point4Title">你填的稱呼、出生年月、所在縣市會同步到雲端</b><small data-i18n="consent.point4Body">存在日本的雲端，換手機也找得到；照片只留在這支手機</small></div></li>
+        <li><i class="cp-dot"></i><div><b data-i18n="consent.point2Title">我們不存錄音，只留聊天重點</b><small data-i18n="consent.point2Body">你隨時能在設定裡查看或刪除</small></div></li>
+        <li><i class="cp-dot"></i><div><b data-i18n="consent.point3Title">聲音不拿來認人</b><small data-i18n="consent.point3Body">聊天內容會用來整理重點和你的心情；健康圈裡的家人看得到心情，看不到聊天原文</small></div></li>
+        <li><i class="cp-dot"></i><div><b data-i18n="consent.point4Title">你填的名字、生日、縣市會存到網路上</b><small data-i18n="consent.point4Body">存在日本的雲端，換手機也找得到；照片只留在這支手機</small></div></li>
       </ul>
       <p class="consent-note" id="consentNote"></p>
       <div class="consent-acts">

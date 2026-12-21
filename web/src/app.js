@@ -114,9 +114,9 @@ function localizeCanonicalLegacyPanels() {
 
   const consentPairs = [
     ['consent.cloudProcessingTitle', 'Voice and text are encrypted and sent to the cloud for processing', 'consent.cloudProcessingBody', 'They are used only to understand you and provide the service.'],
-    ['consent.summaryOnlyTitle', 'Only necessary conversation highlights are retained', 'consent.summaryOnlyBody', 'Original recordings are not stored.'],
-    ['consent.voicePurposeTitle', 'Your voice is used only to understand what you say', 'consent.voicePurposeBody', 'It is not used for identity recognition or unrelated purposes.'],
-    ['consent.profileCloudTitle', 'Profile information you provide is securely synced', 'consent.profileCloudBody', 'Your photo stays on this phone.'],
+    ['consent.summaryOnlyTitle', 'We don’t store recordings — only the key points of your chats', 'consent.summaryOnlyBody', 'You can view or delete your records in My data.'],
+    ['consent.voicePurposeTitle', 'Your voice isn’t used to identify you', 'consent.voicePurposeBody', 'Your chats are used to put together key points and your mood. Family in your circle can see your mood, but not what you said.'],
+    ['consent.profileCloudTitle', 'The name, birth month and year, and city you enter are stored online', 'consent.profileCloudBody', 'They’re kept in the cloud in Japan, so you can get them back on a new phone. Photos stay only on this phone.'],
   ];
   $$('#consentSheet .consent-points li').forEach((item, index) => {
     const pair = consentPairs[index];
@@ -126,14 +126,14 @@ function localizeCanonicalLegacyPanels() {
     if (title) title.textContent = muneaT(pair[0], pair[1]);
     if (body) body.textContent = muneaT(pair[2], pair[3]);
   });
-  setText('#consentNote', 'consent.dataController', 'Munea manages this data. You can request access, correction, or deletion.');
+  setText('#consentNote', 'consent.dataController', 'Your data is kept until you delete it. You can view, change, or delete it anytime.');
   setText('#consentAgree', 'consent.agree', 'I understand. Start talking');
   setText('#consentDetail', 'consent.detail', 'Read the full privacy notice first');
 
   setText(
     '#connect .cn-intro p',
     'health.connectDisclosure',
-    'Apple Health syncs steps, heart rate, sleep, and other data when Munea opens. Munea can notify you when something needs attention. This is not real-time or medical-grade monitoring.',
+    'Once Apple Health is connected, Munea reads your steps, heart rate, blood pressure (systolic and diastolic), blood oxygen, and sleep each time you open it. It isn’t a medical device. If you feel unwell, see a doctor.',
   );
   setText('#connect .cn-note p', 'health.optionalBody', 'Health data is optional. Your companion can still support you through daily conversations and reminders.', {
     companion: cname(),
@@ -1314,7 +1314,7 @@ function syncCompanionUI() {
   // 以前這裡直接寫「還沒設定用藥」：帳號資料從伺服器回來（會再跑一次這支）後，有設藥的人那行也被蓋成沒設藥（2026-11-26）。
   // 卡片藏著（正在看 7／30 天）就不動，切回今天時會重畫。
   const medCard = $('#medCard'); if (medCard && medCard.offsetParent && window.MMMED) { try { window.MMMED('today'); } catch (e) {} }
-  const retentionNotice = $('#retentionNotice'); if (retentionNotice) retentionNotice.textContent = muneaT('history.retentionNotice', '保存一年；滿一年前{companion}會先問你要不要留下來。', { companion: display });
+  const retentionNotice = $('#retentionNotice'); if (retentionNotice) retentionNotice.textContent = muneaT('history.retentionNotice', '可以往回看一年內的紀錄。', { companion: display });
   $$('#avatarPick .avo').forEach(o => o.classList.toggle('on', o.dataset.ava === currentAvatarId));
   avatarRuntime.setCharacter(display, currentAvatarId);
   // 聊聊頁會動的那層跟著換人（通話中不動，掛斷後下次進聊聊再換）
@@ -14921,7 +14921,7 @@ function init() {
         a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 30000);
       }
-      toast(muneaT('profile.exportReadyToast', '資料副本已建立，只包含你本人與你的帳務資料'));
+      toast(muneaT('profile.exportReadyToast', '你的資料已經整理好了；健康紀錄和吃藥清單目前不含在內'));
     } catch (e) {
       if (e && e.name !== 'AbortError') toast(muneaT('profile.exportShareIncomplete', "資料已建立，但分享視窗沒有完成；可以再按一次"));
     }
@@ -14931,7 +14931,7 @@ function init() {
     const signedIn = authState().status === 'signed-in';
     if (b.dataset.arm !== '1') {
       b.dataset.arm = '1';
-      b.textContent = signedIn ? muneaT('data.confirmDeleteAccount', '再按一次：永久刪除帳號與資料') : muneaT('data.confirmDeleteLocal', '再按一次：清除這台裝置的資料');
+      b.textContent = signedIn ? muneaT('data.confirmDeleteAccount', '再按一次就刪除帳號，救不回來') : muneaT('data.confirmDeleteLocal', '再按一次：清除這台裝置的資料');
       setTimeout(() => { b.dataset.arm = ''; b.textContent = muneaT('data.delete', '刪除帳號和資料'); }, 6000);
       return;
     }
@@ -14957,7 +14957,7 @@ function init() {
       } catch (e) {}
       $('#dataModal').classList.remove('show');
       if (!signedIn) toast(muneaT('profile.localDataCleared', "這台裝置上的沐寧資料已清除"));
-      else if (deletion.authUserDeleted) toast(muneaT('profile.accountDeletedToast', "帳號與雲端資料已永久刪除；Apple 訂閱需另行取消"));
+      else if (deletion.authUserDeleted) toast(muneaT('profile.accountDeletedToast', "帳號和你帳號裡的資料已刪除；Apple 訂閱要另外取消"));
       else toast(muneaT('profile.cloudDeletedToast', "雲端資料已刪除，登入帳號移除正在完成；Apple 訂閱需另行取消"));
       setTimeout(() => { location.reload(); }, 1200);
     })();
@@ -15030,7 +15030,7 @@ function init() {
   });
   if ($('#rcPrev')) $('#rcPrev').addEventListener('click', () => {
     const min = new Date(); min.setFullYear(min.getFullYear() - 1);
-    if (new Date(rcYear, rcMonth - 1, 28) < min) { toast(muneaT('report.retentionLimitToast', '紀錄保存一年，再往前就沒有了')); return; }
+    if (new Date(rcYear, rcMonth - 1, 28) < min) { toast(muneaT('report.retentionLimitToast', '只能往回看一年內的紀錄')); return; }
     rcMonth--; if (rcMonth < 0) { rcMonth = 11; rcYear--; }
     renderRangeCal();
   });
