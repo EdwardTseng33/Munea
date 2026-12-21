@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self' capacitor:; script-src 'self' capacitor: 'sha256-q6l2YwXVGGpgXD8gc4zdXnBQxyQkA7YruQXEDgykOm4=' 'sha256-UChQErcTRHvMr7/xYP5tNXxLig33tXXLniiv2UsXaaI=' 'sha256-ON4nI9/KrzAYMqLWHRvn5gozTrWCGFU4DEl64mctLtY=' 'sha256-RWOCNzp1+1jRQgloW28YID2m83tnSzJp42js2hCVsiU=' 'sha256-p5wk1sCPjRg1173vbS37QVyIgBzUtoSxtpSyG0Ff3es=' 'sha256-GwInfspmZSYUM+Ye1CewSNOp9ZQtEzP44xQwiPZQwYA='; style-src 'self' capacitor: 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' capacitor: data: https://fonts.gstatic.com; img-src 'self' capacitor: data: blob: https:; media-src 'self' capacitor: data: blob: https:; connect-src 'self' capacitor: data: blob: https://*.run.app wss://*.run.app https://*.supabase.co wss://*.supabase.co https://api.open-meteo.com https://geocoding-api.open-meteo.com https://*.glows.ai:* wss://*.glows.ai:* https://*.proxy.runpod.net wss://*.proxy.runpod.net https://*.modal.run wss://*.modal.run http://127.0.0.1:* ws://127.0.0.1:* http://localhost:* ws://localhost:*; worker-src 'self' capacitor: blob:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' capacitor:; script-src 'self' capacitor: 'sha256-q6l2YwXVGGpgXD8gc4zdXnBQxyQkA7YruQXEDgykOm4=' 'sha256-UChQErcTRHvMr7/xYP5tNXxLig33tXXLniiv2UsXaaI=' 'sha256-ON4nI9/KrzAYMqLWHRvn5gozTrWCGFU4DEl64mctLtY=' 'sha256-ljcZENeRRzAnfCNm8zk9/XpyhkIybqAWJMhgCOMLIEI=' 'sha256-p5wk1sCPjRg1173vbS37QVyIgBzUtoSxtpSyG0Ff3es=' 'sha256-1k9p/Z0+NXo520yEvwhG8MFSBo4WIWSGY+6Ni5C9ALA='; style-src 'self' capacitor: 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' capacitor: data: https://fonts.gstatic.com; img-src 'self' capacitor: data: blob: https:; media-src 'self' capacitor: data: blob: https:; connect-src 'self' capacitor: data: blob: https://*.run.app wss://*.run.app https://*.supabase.co wss://*.supabase.co https://api.open-meteo.com https://geocoding-api.open-meteo.com https://*.glows.ai:* wss://*.glows.ai:* https://*.proxy.runpod.net wss://*.proxy.runpod.net https://*.modal.run wss://*.modal.run http://127.0.0.1:* ws://127.0.0.1:* http://localhost:* ws://localhost:*; worker-src 'self' capacitor: blob:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'" />
   <!-- 手機端本機資料加密儲存（資安檢測 4.1.2.3.6）：一定要是整頁第一支程式，才接得住後面每一次 localStorage 讀寫 -->
   <script src="src/secure-store.js?v=20261220d-v1076"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
@@ -245,22 +245,22 @@ setTimeout(function () {
         <p class="st-sub" id="hrSub"></p>
         <div class="st-viz" id="hrBars"></div>
       </article>
-      <div class="st-med" id="medCard" role="button" tabindex="0">
-        <span class="st-ci" id="medIcon"><svg class="ic" viewBox="0 0 24 24"><path d="M10.5 20.5 20 11a4.95 4.95 0 1 0-7-7l-9.5 9.5a4.95 4.95 0 1 0 7 7Z"/><path d="m8.5 8.5 7 7"/></svg></span>
-        <span class="st-mt"><span class="st-mh" data-i18n="status.medication">用藥狀態</span><span class="st-ms" id="medSub"></span></span>
-        <span class="st-tag" id="medChip"></span>
-      </div>
-      <article class="st-tile" data-k="bp">
+      <!-- 用藥（2026-12-21 照畫布「狀態往下」改成方塊）：大數字＝今天記了幾次／共幾次，柱子＝近 7 天每天吃了幾成，今天那根是黑的。
+           點一下＝記下一次吃了（沒設藥時＝去設定）。排在血壓旁邊。 -->
+      <article class="st-tile st-med" data-k="med" id="medCard" role="button" tabindex="0">
+        <div class="st-h"><svg class="ic" viewBox="0 0 24 24"><path d="M10.5 20.5 20 11a4.95 4.95 0 1 0-7-7l-9.5 9.5a4.95 4.95 0 1 0 7 7Z"/><path d="m8.5 8.5 7 7"/></svg><span data-i18n="medication.title">用藥</span></div>
+        <p class="st-n"><b id="medNum"></b><span id="medUnit"></span></p>
+        <p class="st-sub" id="medSub"></p>
+        <div class="st-viz" id="medBars"></div>
+      </article>
+      <!-- 血壓：有數字才出現（畫布 12/18：回診時醫師會問，但沒量就不佔位子）；底下那條線＝近 7 天的收縮壓，最後那個點＝今天。
+           血氧（2026-12-21）照畫布拿掉：低了由寧寧卡開口講（app.js buildHomeSlides 的 spo2 那則）。 -->
+      <article class="st-tile" data-k="bp" id="bpTile" hidden>
         <div class="st-h"><svg class="ic" viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><span data-i18n="health.bloodPressure">血壓</span></div>
         <p class="st-n"><b id="bpNum">—</b><span id="bpUnit"></span></p>
         <p class="st-judge" id="bpChip" hidden></p>
         <p class="st-sub" id="bpSub"></p>
-      </article>
-      <article class="st-tile" data-k="spo2">
-        <div class="st-h"><svg class="ic" viewBox="0 0 24 24"><path d="M12 2s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11Z"/></svg><span data-i18n="health.bloodOxygen">血氧</span></div>
-        <p class="st-n"><b id="spo2Num">—</b><span id="spo2Unit"></span></p>
-        <p class="st-judge" id="spo2Chip" hidden></p>
-        <p class="st-sub" id="spo2Sub"></p>
+        <div class="st-viz" id="bpLine"></div>
       </article>
     </div>
 
@@ -1643,14 +1643,18 @@ function mmMedShort(name){ var s=String(name||''); return window.muneaUiLocale()
 window.MMMED=function(period){
   var card=document.getElementById('medCard'); if(!card) return;
   if(period&&period!=='today') return;   // 7／30 天時整個「今天」那塊是收起來的，不用畫
-  var chip=document.getElementById('medChip'), sub=document.getElementById('medSub');
-  function show(state,chipText,subText){ card.setAttribute('data-state',state); if(chip) chip.textContent=chipText; if(sub) sub.textContent=subText; }
+  // 2026-12-21 照畫布改成方塊：大數字＝今天記了幾次，後面是「／共幾次」；說明字拿掉（畫布：說明太多），
+  // 下一次要記哪一餐寫在給讀螢幕軟體聽的名字裡——點一下就是記那一次。
+  var num=document.getElementById('medNum'), unit=document.getElementById('medUnit'), sub=document.getElementById('medSub');
+  var title=window.muneaUiT('medication.title','用藥');
+  function show(state,n,u,subText,label){ card.setAttribute('data-state',state); if(num) num.textContent=n; if(unit){ unit.textContent=u; unit.className=/^\//.test(u)?'tight':''; } if(sub) sub.textContent=subText; card.setAttribute('aria-label',title+' '+label); if(window.__muneaStatusMedBars) window.__muneaStatusMedBars(); }
   var meds=mmMeds();
-  if(!meds.length){ show('unset',window.muneaUiT('medication.goSet','去設定 ›'),window.muneaUiT('status.medicationUnset','還沒設定用藥，跟{companion}說一聲就好',{companion:window.muneaUiCompanionName()})); return; }
+  if(!meds.length){ var unset=window.muneaUiT('status.medicationUnset','還沒設定藥，跟{companion}說一聲就好',{companion:window.muneaUiCompanionName()}); show('unset','','',unset,unset); return; }
   var slots=mmSlots(meds),done=mmDoneMap(),total=slots.length,doneN=0,next=null;
   for(var j=0;j<slots.length;j++){ if(done[slots[j].key]) doneN++; else if(!next) next=slots[j]; }
-  if(next) show('next',window.muneaUiT('medication.notTaken','尚未服用'),window.muneaUiT('medication.nextDoseSummary','{name} · {slot}\n今天 {done}/{total}',{name:mmMedShort(next.name),slot:window.__muneaMedSlotLabel?window.__muneaMedSlotLabel(next.slot):next.slot,done:doneN,total:total}));
-  else show('done',window.muneaUiT('medication.allDone','都完成了'),window.muneaUiT('medication.completedToday','今天 {total} 次都記到了',{total:total}));
+  var ofTotal=window.muneaUiT('status.medDosesOfTotal','／{total} 次',{total:total});
+  if(next) show('next',String(doneN),ofTotal,'',window.muneaUiT('medication.nextDoseSummary','{name} · {slot}\n今天 {done}/{total}',{name:mmMedShort(next.name),slot:window.__muneaMedSlotLabel?window.__muneaMedSlotLabel(next.slot):next.slot,done:doneN,total:total}).replace(/\n/g,' '));
+  else show('done',String(doneN),ofTotal,'',window.muneaUiT('medication.completedToday','今天 {total} 次都記到了',{total:total}));
 };
 window.MMMEDCLICK=function(){ var meds=mmMeds(); if(!meds.length){ var mask=document.getElementById('medMgrModal'); if(mask){ if(typeof renderMedList==='function') renderMedList(); mask.classList.add('show'); } return; } if(window.MuneaMedication){ window.MuneaMedication.toggleNext(meds,'status'); return; } var slots=mmSlots(meds),done=mmDoneMap(),next=null; for(var j=0;j<slots.length;j++){ if(!done[slots[j].key]){ next=slots[j]; break; } } if(next){ done[next.key]=true; } else { var last=slots[slots.length-1]; if(last) delete done[last.key]; } try{ localStorage.setItem('munea.medDone.'+mmDateKey(), JSON.stringify(done)); }catch(e){} window.MMMED('today'); };
 </script>
@@ -1853,6 +1857,33 @@ window.MMDEV = function(){
       var vals=agg?pickVals(agg,p[1]):[];
       box.innerHTML=countOf(vals)>=2 ? barsHTML(vals,0)+'<div class="st-cap"><span>'+window.muneaUiT('status.recent7Days','近 7 天')+'</span><span>'+window.muneaUiT('status.today','今天')+'</span></div>' : '';
     });
+    medBars(agg);
+    // 血壓那一格底下的線＝近 7 天的收縮壓（畫布 12/18）。一樣是付費才有、至少兩天有量才畫。
+    var line=document.getElementById('bpLine');
+    if(line){ var sys=agg?pickVals(agg,'bpSys'):[]; line.innerHTML=countOf(sys)>=2?bpLineSVG(sys):''; }
+  }
+  // 用藥方塊的柱子：近 7 天每天吃了幾成（跟 7 天頁的用藥柱圖同一個算法），今天那根是黑的。
+  // 免費方案不畫、記錄不到兩天也不畫——跟其他三格同一條規則。
+  function medBars(agg){
+    var box=document.getElementById('medBars'); if(!box) return;
+    if(agg===undefined){ var can=!(window.MMPLAN && window.MMPLAN.isFree()); agg=can?mmAgg(7):null; }
+    var meds=mmMeds();
+    if(!agg||!meds.length||!mmSlots(meds).length){ box.innerHTML=''; return; }
+    var sums=agg.days.map(function(x){ return mmMedDaySummary(x.iso); });
+    var vals=sums.map(function(s){ return s&&s.expected>0&&s.taken>0 ? Math.min(100,s.taken/s.expected*100) : null; });
+    box.innerHTML=sums.filter(function(s){return s!==null;}).length>=2 ? barsHTML(vals,100) .replace(/<u [^>]*><\/u>/,'') : '';
+  }
+  window.__muneaStatusMedBars=function(){ if(currentPeriod==='today') medBars(); };
+  // 一條線：只連有量的那幾天，最後一個點塗黑（＝最近一次量的）。線本身不帶數字——數字在上面那一行。
+  function bpLineSVG(vals){
+    var pts=[], W=100, H=28, pad=4;
+    vals.forEach(function(v,i){ if(typeof v==='number'&&v>0) pts.push([i,v]); });
+    var lo=Math.min.apply(null,pts.map(function(p){return p[1];})), hi=Math.max.apply(null,pts.map(function(p){return p[1];}));
+    var span=Math.max(hi-lo,10), mid=(hi+lo)/2;
+    var xy=pts.map(function(p){ return [(p[0]/(vals.length-1)*(W-2*pad)+pad).toFixed(1), (H/2-(p[1]-mid)/span*(H-2*pad)).toFixed(1)]; });
+    var d='M'+xy.map(function(q){return q.join(' ');}).join(' L');
+    var last=xy[xy.length-1];
+    return '<svg class="st-line" viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none" aria-hidden="true"><path d="'+d+'" vector-effect="non-scaling-stroke"/></svg><i class="st-dot" style="left:'+last[0]+'%;top:'+(last[1]/H*100).toFixed(1)+'%"></i>';
   }
 
   function refreshTrendCards(period){
@@ -1875,7 +1906,8 @@ window.MMDEV = function(){
     refreshTrendCards(period);
     if(period==='today'){
       var v=vitalsOf();
-      ['bp','hr','spo2','sleep','steps'].forEach(function(k){
+      // 血氧不在這一頁了（2026-12-21 照畫布）：低了由寧寧卡開口
+      ['bp','hr','sleep','steps'].forEach(function(k){
         document.getElementById(k+'Num').textContent=v[k].num;
         document.getElementById(k+'Unit').textContent=v[k].unit;
         document.getElementById(k+'Sub').textContent=v[k].sub;
@@ -1885,6 +1917,9 @@ window.MMDEV = function(){
       todayBars();
     }
     if(window.MMDEV) window.MMDEV(period);   // 最後再過一次誠實層：沒讀到的收回「—」
+    // 血壓有數字才出現（畫布 12/18）：沒量的那天不擺一格「—」佔位子。放在誠實層之後判斷，它收回的「—」也算沒有。
+    var bpn=(document.getElementById('bpNum').textContent||'').trim();
+    document.getElementById('bpTile').hidden=!bpn||bpn==='—';
   }
 
   var segs=[].slice.call(document.querySelectorAll('.st-seg [data-period]'));

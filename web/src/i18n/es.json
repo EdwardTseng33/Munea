@@ -1933,5 +1933,11 @@
   "seatCode.errorHasSeat": "Tu cuenta ya tiene un plan de una organización. No hace falta escribir un código.",
   "seatCode.errorTooMany": "Demasiados intentos. Inténtalo de nuevo en 10 minutos.",
   "seatCode.errorSignIn": "Primero inicia sesión y luego escribe tu código.",
-  "seatCode.errorNetwork": "No podemos conectar ahora. Inténtalo de nuevo en un momento."
+  "seatCode.errorNetwork": "No podemos conectar ahora. Inténtalo de nuevo en un momento.",
+  "status.medDosesOfTotal": "/ {total} dosis",
+  "home.hero.spo2LowTitle": "Tu SpO₂ de hoy es {value}%, un poco baja",
+  "home.hero.spo2LowBody": "Descansa un poco y vuelve a medir más tarde. Si no te sientes bien, avísale a tu familia.",
+  "family.status.medToday": "Medicamentos de hoy {done}/{total}",
+  "family.status.medAllTaken": "Ya tomó todos sus medicamentos",
+  "family.status.noMedToday": "Hoy no tiene medicamentos"
 }

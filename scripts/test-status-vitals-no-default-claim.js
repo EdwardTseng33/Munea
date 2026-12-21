@@ -23,7 +23,8 @@ function element(id) {
   return { attributes: match[2], inner: match[3] };
 }
 
-for (const id of ['bpSub', 'hrSub', 'spo2Sub', 'bpChip', 'hrChip', 'spo2Chip']) {
+// 血氧那一格 2026-12-21 照畫布拿掉了（低了由寧寧卡講），所以只剩血壓、心率這四個位置
+for (const id of ['bpSub', 'hrSub', 'bpChip', 'hrChip']) {
   const { attributes, inner } = element(id);
   assert.strictEqual(
     inner.trim(), '',
@@ -34,7 +35,7 @@ for (const id of ['bpSub', 'hrSub', 'spo2Sub', 'bpChip', 'hrChip', 'spo2Chip']) 
     `#${id} 不可以掛 data-i18n：它的字由程式依數值決定`,
   );
 }
-for (const id of ['bpChip', 'hrChip', 'spo2Chip']) {
+for (const id of ['bpChip', 'hrChip']) {
   assert.ok(
     /\bhidden\b/.test(element(id).attributes),
     `#${id} 預設要藏著（hidden），有真數值才由程式點亮`,
@@ -72,6 +73,11 @@ assert.ok(
   /spo2 < 95/.test(app) && /warn:ox<95/.test(vitals),
   '狀態頁血氧門檻要跟 app.js 一致（低於 95 才提醒）',
 );
+// 2026-12-21 照畫布：血氧離開狀態頁，偏低（同一個門檻）才由寧寧卡開口；血壓那一格沒數字就不出現
+assert.ok(!/id="spo2Num"/.test(html), '狀態頁不再擺血氧那一格（畫布 12/18：血氧離開這頁，低了再由寧寧開口）');
+assert.ok(/if \(spo2 && spo2 < 95\) \{\s*slides\.push\(\{\s*kind: 'spo2'/.test(app), '血氧偏低（低於 95）要由寧寧卡講一次');
+assert.ok(/id="bpTile" hidden/.test(html) && /document\.getElementById\('bpTile'\)\.hidden=!bpn\|\|bpn==='—';/.test(html),
+  '血壓那一格預設藏著，誠實層跑完還是「—」就不出現');
 // 手機讀的是「最近一次心率」，不是靜息心率；寫成靜息＝講錯一件健康的事
 assert.ok(!vitals.includes('status.restingHeartRate'), '狀態頁不可以把最近一次心率說成靜息心率');
 

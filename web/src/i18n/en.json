@@ -1933,5 +1933,11 @@
   "seatCode.errorHasSeat": "Your account already has a plan from an organization. No need to enter a code.",
   "seatCode.errorTooMany": "Too many tries. Please try again in 10 minutes.",
   "seatCode.errorSignIn": "Please sign in first, then enter your code.",
-  "seatCode.errorNetwork": "We can't connect right now. Please try again in a moment."
+  "seatCode.errorNetwork": "We can't connect right now. Please try again in a moment.",
+  "status.medDosesOfTotal": "/ {total} doses",
+  "home.hero.spo2LowTitle": "Your SpO₂ today is {value}%, a little low",
+  "home.hero.spo2LowBody": "Rest for a bit and measure again later. If you feel unwell, let your family know.",
+  "family.status.medToday": "Today's meds {done}/{total}",
+  "family.status.medAllTaken": "All meds taken",
+  "family.status.noMedToday": "No meds today"
 }
