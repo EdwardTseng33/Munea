@@ -13,6 +13,7 @@ on:
       - "scripts/android-webview-shot.mjs"
       - "scripts/ios-cert-pins-check.sh"
       - "scripts/mitm-local-answer.py"
+      - "scripts/android-webview-console.mjs"
       - ".github/workflows/l3-self-verify.yml"
 
 permissions:

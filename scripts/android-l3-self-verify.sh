@@ -98,7 +98,7 @@ say "== A 段：沒有中間人 =="
 js "$PROBE_EXPR" > "$OUT/probe-A.json" 2>>"$OUT/js-errors.txt"
 cat "$OUT/probe-A.json" | tee -a "$SUMMARY"
 
-mitmdump --listen-port 8080 -s scripts/mitm-local-answer.py --set flow_detail=1 > "$OUT/mitm.log" 2>&1 &
+mitmdump --listen-port 8080 -s scripts/mitm-local-answer.py --set upstream_cert=false --set flow_detail=1 > "$OUT/mitm.log" 2>&1 &
 MITM=$!
 sleep 5
 adb shell settings put global http_proxy 10.0.2.2:8080
@@ -156,6 +156,12 @@ connect_webview || { fail "測試包接不上網頁層"; exit 1; }
 for i in $(seq 1 40); do
   js "!!document.querySelector('#tabBar .tab-btn') && getComputedStyle(document.querySelector('#tabBar')).display !== 'none' && !document.querySelector('#tabBar').classList.contains('hidden')" 15 2>/dev/null | grep -q true && break
   sleep 3
+done
+node scripts/android-webview-console.mjs --port "$PORT" --seconds 25 > "$OUT/load-errors.json" 2>&1 || true
+say "測試包重新載入時的錯誤："; head -c 4000 "$OUT/load-errors.json" | tee -a "$SUMMARY"; echo
+for i in $(seq 1 30); do
+  js "!!document.querySelector('#tabBar .tab-btn') && getComputedStyle(document.querySelector('#tabBar')).display !== 'none'" 15 2>/dev/null | grep -q true && break
+  sleep 2
 done
 js "Array.from(document.querySelectorAll('.show,.active')).map(e=>e.id).filter(Boolean)" > "$OUT/open-before.json" 2>&1
 say "登入後畫面上開著的：$(cat "$OUT/open-before.json")"
