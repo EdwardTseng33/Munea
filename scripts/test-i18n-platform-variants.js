@@ -67,7 +67,7 @@ for (const locale of LOCALES) {
 
   // 走真的執行路徑：建出執行期、查一句
   const runtime = runtimeApi.createCatalogRuntime({ manifest, catalogs: android });
-  assert.strictEqual(runtime.t('zh-TW', 'subscription.confirmAction'), '向 Google Play 確認');
+  assert.strictEqual(runtime.t('zh-TW', 'subscription.confirmAction'), '前往 Google Play 付款');
   assert.strictEqual(runtime.t('en', 'subscription.confirmAction'), 'Confirm with Google Play');
 }
 
@@ -136,9 +136,9 @@ function boot(platform, language) {
 (async () => {
   const enabled = new Set(manifest.locales.filter((entry) => entry.runtimeEnabled).map((entry) => entry.locale));
   const cases = [
-    ['android', 'zh-TW', '向 Google Play 確認', '目前無法連接 Google Play，請稍後再試。'],
-    ['ios', 'zh-TW', '向 Apple 確認', '目前無法連接 App Store，請稍後再試。'],
-    [null, 'zh-TW', '向 Apple 確認', '目前無法連接 App Store，請稍後再試。'],
+    ['android', 'zh-TW', '前往 Google Play 付款', '目前無法連接 Google Play，請稍後再試。'],
+    ['ios', 'zh-TW', '前往 Apple 付款', '目前無法連接 App Store，請稍後再試。'],
+    [null, 'zh-TW', '前往 Apple 付款', '目前無法連接 App Store，請稍後再試。'],
     ['android', 'en', 'Confirm with Google Play', 'Google Play is unavailable right now. Please try again later.'],
     ['android', 'ja', 'Google Playで確認', '現在Google Playに接続できません。しばらくしてからもう一度お試しください。'],
   ];

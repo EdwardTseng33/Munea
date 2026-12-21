@@ -2889,7 +2889,9 @@ missing_app = [token for token in required_app if token not in app]
 if missing_app:
     raise SystemExit("Missing app AI provider consent controller tokens: " + ", ".join(missing_app))
 
-for token in ["provider-consent-card", "provider-consent-toggle", "provider-privacy-link"]:
+# 2026-12-20: the settings consent card was retired on 2026-07-03, so its CSS is gone too.
+# Check the styles the live consent sheet (#consentSheet) really uses instead.
+for token in [".consent-points", ".consent-note", ".consent-go", ".consent-link"]:
     if token not in css:
         raise SystemExit("Missing AI provider consent CSS token: " + token)
 for token in ["\u96b1\u79c1\u6b0a\u653f\u7b56", "\u8a9e\u97f3", "AI", "\u5883\u5916", "119", "1925", "\u8cc7\u6599\u532f\u51fa", "\u5e33\u865f\u522a\u9664"]:
@@ -3331,6 +3333,7 @@ allowed = {
     "historyEntry",
     "med",
     "medCountLabel",
+    "medEditToggle",
     "medEntryStatus",
     "medTileBtn",
     "moodTrendBtn",
@@ -3347,6 +3350,7 @@ allowed = {
     "statusTitle",
     "statusToday",
     "statusWeek",
+    "visitEditToggle",
     "walkDaysVal",
 }
 missing = sorted([r for r in refs if r not in ids and r not in allowed])

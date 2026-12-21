@@ -52,6 +52,20 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths"></meta-data>
         </provider>
+
+        <!-- 2026-12-20：appcompat 帶的 EmojiCompat 一開 App 就向 Google Play 服務要表情字型；
+             App 畫面全是網頁、用不到它，所以關掉自動啟動。
+             注意：這沒有解決「Play 服務更新重啟時 Android 連帶收掉 App」——手機內建的網頁元件
+             自己也會要同一個字型並一直綁著，App 這邊切不掉。 -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.emoji2.text.EmojiCompatInitializer"
+                tools:node="remove" />
+        </provider>
     </application>
 
     <!-- Permissions -->

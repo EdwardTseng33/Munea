@@ -89,7 +89,8 @@ function makeWorld({ signedIn = true, answers = [] } = {}) {
   const gate = new Promise(resolve => { openGate = resolve; });
   const session = signedIn ? { access_token: TOKEN, refresh_token: 'r', user: USER } : null;
   const window = {
-    location: { hostname: 'app.munea.test', protocol: 'https:', port: '', search: '', hash: '', href: 'https://app.munea.test/index.html' },
+    // 這裡靠 munea.brainUrl 指到假主機；那條捷徑只在本機與區網打開時才認（2026-12-20）
+    location: { hostname: 'localhost', protocol: 'https:', port: '', search: '', hash: '', href: 'https://localhost/index.html' },
     MUNEA_SUPABASE_CONFIG: { url: 'https://auth.munea.test', publishableKey: 'test-publishable-key' },
     supabase: {
       createClient: () => ({

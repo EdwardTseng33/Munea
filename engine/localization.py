@@ -220,7 +220,14 @@ _TAIWAN_MANDARIN_SPEECH_REPLACEMENTS = (
 # 已知會走音、但沒有安全替換詞的書面語：直接叫她別用，改用口語句型。
 _TAIWAN_MANDARIN_AVOID_TERMS = ("興趣", "喜好")
 
-_TAIWAN_TRADITIONAL_CONVERTER = OpenCC("s2twp")
+# 逐字稿只轉字形（簡體字 → 台灣繁體字），不換詞。
+# 2026-12-15 以前用的是 s2twp，它在轉字之後還會做「大陸用語 → 台灣用語」的詞彙替換，
+# 而且不管輸入是不是本來就是台灣繁體都照換——她明明講「可以說話的對象」，字幕變成
+# 「可以說話的物件」；「家人朋友給你的支持」變「支援」；「在線上」變「線上上」；
+# 「檢查看看」變「檢檢視看」；「檢查項目」變「檢查專案」。逐字稿要忠於實際講出來的話，
+# 講什麼詞就留什麼詞，所以改用 s2tw。要換回 s2twp 之前先跑
+# test_transcription_keeps_taiwan_wording 那一組。
+_TAIWAN_TRADITIONAL_CONVERTER = OpenCC("s2tw")
 _CJK_PUNCTUATION_RE = re.compile(r"\s*([，。！？；：、])\s*")
 _CONTEXT_ASR_ALIASES = {
     "寧寧": ("凝凝", "甯甯"),

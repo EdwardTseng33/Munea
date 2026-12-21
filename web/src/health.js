@@ -184,7 +184,7 @@ window.MuneaHealth = (function () {
     const detail = document.getElementById('cnHealthDetail');
     if (detail) detail.textContent = on
       ? t('health.syncingDetail', '正在同步步數、心率、睡眠、血壓與血氧')
-      : t('health.availableDetail', '自動含手錶與其他裝置 · 步數/心率/睡眠/血壓/血氧');
+      : t('health.availableDetail', '手錶和其他裝置也算在內');
     // 說明文字負責講「為什麼現在是未連接」——原因放這裡，不變成另一種狀態。
     const help = document.getElementById('cnHealthHelp');
     if (help) help.textContent = on
@@ -199,7 +199,7 @@ window.MuneaHealth = (function () {
           // 這是「按了連接卻沒資料」最大的來源，所以先講在前面。
           ? t(
             'health.notConnectedHelp',
-            '按下「連接」後手機會跳出一個畫面，請把要給沐寧看的項目一項一項打開再按允許——那些項目預設是關著的。',
+            '按下「連接」後，把要給沐寧看的項目一項一項打開，再按允許。',
           )
           : t(
             'health.reconnectHelp',

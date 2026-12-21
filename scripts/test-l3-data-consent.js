@@ -63,4 +63,13 @@ const zh = JSON.parse(fs.readFileSync(path.join(root, 'web/src/i18n/zh-TW.json')
 assert.ok(/不同意/.test(zh['consent.dataDecline']), '拒絕鍵要明寫「不同意」');
 assert.ok(/存在這支手機/.test(zh['consent.dataPoint3Title']), '要明講資料會存在手機上（4.1.2.3.1）');
 
+// 6. 同意畫面說的要跟實際做的一樣（2026-12-20）：對話會交給 Google 的 AI 處理，要點名；「不外流」做不到，不准寫回來
+const CONSENT_FALSE = { 'zh-TW': /不外流/, en: /never shared/i, ja: /外部(への)?提供・?販売/, es: /nunca se (comparte|filtra)/i };
+for (const locale of Object.keys(CONSENT_FALSE)) {
+  const catalog = JSON.parse(fs.readFileSync(path.join(root, 'web/src/i18n', locale + '.json'), 'utf8'));
+  for (const key of Object.keys(catalog).filter(k => k.startsWith('consent.'))) assert.ok(!CONSENT_FALSE[locale].test(catalog[key]), locale + ' 的 ' + key + ' 說得比實際好：' + catalog[key]);
+  for (const key of ['consent.dataPoint1Body', 'consent.point1Title']) assert.ok(/Google/.test(catalog[key]), locale + ' 的 ' + key + ' 沒有講明會交給 Google 的 AI');
+}
+assert.ok(!/不外流/.test(html.slice(html.indexOf('id="consentSheet"'), end)), '同意畫面底稿還寫著「不外流」');
+
 console.log('PASS test-l3-data-consent: 同意畫面有同意／不同意、關不掉、同意前不蒐集、四語 ' + keys.length + ' 句齊全');
