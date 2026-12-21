@@ -91,8 +91,7 @@
       "requiredKeys": [
         "voice.call.start",
         "voice.call.offline",
-        "voice.caption.label",
-        "voice.microphone.label",
+        "home.companionRole",
         "accessibility.toggleCaptions",
         "accessibility.toggleMicrophone",
         "settings.creditsBalance"
@@ -493,7 +492,7 @@
       "requiredKeys": [
         "medicationManager.addMedicine",
         "medicationManager.scheduleMultiple",
-        "medicationManager.emptySlot",
+        "medicationManager.addOpen",
         "medicationManager.reminderTime",
         "medicationManager.removeSlot",
         "medicationManager.disclaimer"

@@ -285,6 +285,7 @@
           credits: positiveInteger(value.credits),
           members: positiveInteger(value.members),
         }),
+        heading: t('subscription.confirmHeading', { plan: label }),
         kind: 'subscription',
         method: body,
         price: periodPrice,
@@ -294,6 +295,12 @@
           yearly ? 'subscription.confirmRenewYearly' : 'subscription.confirmRenewMonthly',
           { price },
         ),
+        // 單子上一列一件事；金額一定放最後一列（畫面把最後一列放最大——要扣的錢是最醒目的價錢）
+        rows: [
+          [t('subscription.rowMinutes'), t('purchase.creditsAmount', { credits: positiveInteger(value.credits) })],
+          [t('subscription.rowCircle'), t('subscription.familyMembersShort', { members: positiveInteger(value.members) })],
+          [t('subscription.rowPrice'), periodPrice],
+        ],
         title: t('subscription.confirmTitle', { plan: label, price: periodPrice }),
       });
     }
@@ -312,11 +319,13 @@
         cancel: t('subscription.cancel'),
         credits,
         facts: '',
+        heading: t('purchase.confirmHeading', { credits: creditsText }),
         kind: 'credits',
         method: body,
         price,
         product: t('purchaseHistory.itemCredits', { credits: creditsText }),
         renewal: '',
+        rows: [[t('subscription.rowPrice'), price]],
         title: t('purchase.confirmTitle', { credits: creditsText, price }),
       });
     }

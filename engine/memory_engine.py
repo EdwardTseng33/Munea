@@ -50,13 +50,26 @@ def _user_text(history):
     )
 
 
+class ExtractResult(list):
+    """萃取結果（照樣當 list 用），多帶一個 ran_ok：
+    True＝模型有好好回答（包含「這通沒有值得記的事」→ 空清單）；False＝沒跑成（沒有鑰匙、兩次都失敗）。
+    為什麼要分：2026-12-15 成對通話考題抓到——以前兩種都回空清單，呼叫端分不出來，一律退回關鍵字版，
+    而關鍵字版是把「整段對話原文」當一條記憶存。結果只要一通電話沒講到新鮮事（早安、還好），
+    整通逐字稿（連她自己講的話）就被存成一條記憶，還可能把真的那條蓋掉。"""
+
+    def __init__(self, items=(), ran_ok=True):
+        super().__init__(items)
+        self.ran_ok = ran_ok
+
+
 def extract(history):
-    """history: [{'role':'user'|'model','text':..}] → 記憶候選 list（只含長輩的事實）。"""
+    """history: [{'role':'user'|'model','text':..}] → 記憶候選 list（只含長輩的事實）。
+    回傳 ExtractResult：空清單時看 .ran_ok 分辨「沒有值得記的」還是「沒跑成」。"""
     if not _client:
-        return []
+        return ExtractResult(ran_ok=False)
     user_text = _user_text(history)
     if not user_text.strip():
-        return []
+        return ExtractResult(ran_ok=True)   # 對方整通沒說話：沒有東西可記，不是失敗
     items = None
     # 記憶萃取失敗＝長輩講的話沒被記住，值得重試一次再放棄。
     # 2026-11-18：3.5-flash-lite 只設 JSON 回傳格式時，約 1.5% 回來的 JSON 是壞的（另一工作階段實測）——
@@ -75,8 +88,8 @@ def extract(history):
         except Exception:
             items = None
     if items is None:
-        return []
-    out = []
+        return ExtractResult(ran_ok=False)
+    out = ExtractResult(ran_ok=True)
     for it in (items if isinstance(items, list) else []):
         content = (it.get("content") or "").strip()
         if not content:

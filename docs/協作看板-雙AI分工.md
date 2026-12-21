@@ -1,5 +1,26 @@
 # 沐寧 Munea · 雙 AI 協作看板
 
+### 2026-12-19 蘇菲｜🧠 聊聊模型線整批：五張做好沒上線的改進併成一張＋通話中才抓到的危機不寫進下一通（Draft PR · call-path risk 中：動語音主機收線回報、通話記憶、傳話導引；安全層判定規則與詞表沒動）
+
+- **為什麼**：#815／#816／#820／#810／#821 各自審過、驗過，但 12/15 起一直停在草稿，正式線的人都沒拿到。12/18 主線併了 #838（急症先確認），這五張要對新主線重驗一次才能上。
+- **做法**：`origin/main`（1d8e5cae）依序併入五個分支，五次都沒有衝突。合併這張＝五張一起進主線。
+- **信任關卡（沙利曼）複審「#816 × #838」「#820 × #838」「#815 × #816」：有條件通過，一條建議已併入**——大腦決定寫不寫「上一通重點」時，只要收線的規則層說沒事就直接寫，沒看語音主機回報的危機旗標；通話中第二層 AI 才抓到的危機（拐彎的想不開、被否定句／慣用語濾掉後判成急症）會漏進下一通。主線本來就有這條路，#838 把更多句子移到第二層後變寬。修法：語音主機收線多送 `guardianCrisisReason`，只有 `unjudged_*`／`pending`（不確定）才照舊交給原本四道把關，其餘（`crisis`、`protection`、沒帶原因、認不得的原因）一律照危機通話處理——不然第二層一停擺，每通都被記成安全事件。原因是 `protection` 時補上 `protection_event` 標籤，後台才會顯示受暴的處理步驟。公開路 `/butler/post-turn` 進門一併拿掉這個欄位。沙利曼對修法複核：補上了、沒有必修。
+- **記憶那句說明改寫**（`engine/server.py` `reply_context_instruction`，不是口吻檔）：成對通話「隔天再打、問她還記得我昨天說什麼嗎」，記憶都交到她手上，她卻回「怕我記錯，你再說一次」（改前今天 2 次錯 1 次；12/15 舊紀錄四次裡三次只答對零到一項）。舊標題只說「相關時拿來讓建議貼身」；改成講明「這是他說過、你真的記得的事，被問記不記得就直接答；沒寫的不補；他交代不要再提的不主動提」。改後隔天續聊 4 次全中四項，同一天再打、更正、別再提各 1 次都過。
+- **順手，兩支測試其實沒在跑**：`engine/test_voice_guardian_medical_confirm.py`（#838 的 10 條）沒有執行入口、也沒掛進 `npm run test:launch`——直接 `python` 跑是 0 條卻回 0，補入口並掛上。`engine/test_voice_call_memory.py` 的入口卡在檔案中間，後面 19 條從來沒被執行，搬到檔尾（49 → 68 條，全過）。同樣毛病還有 `test_enterprise_seats.py`、`test_worker_clock_patrol.py`（共 10 條沒跑、完整跑會過），不在這批，另開。
+- **沒改、留給 #838 那條線**（沙利曼列的兩條低風險建議，都是偏保守不是漏）：確認期間說「沒有啦，幫我跟女兒說晚點回來」會因為「幫我」被當成「是」而誤發警報；確認期間只說「跟我女兒說一下」又沒再提症狀，收線時當沒事。
+- **驗證**：`test_voice_call_memory` 實際執行 44 → 68 條（新寫 7 條＋原本沒跑到的 19 條補跑；把危機修正改壞三種寫法，三種都亮紅燈）；守護腦量尺 93.8%／0%／100% 不變；成對通話（同一個人連打幾通、真的連 gemini-4-live、文字送入）結果寫在 PR。真人真機通話沒驗。
+- **上線順序**：大腦先、語音後（語音帶 `4`）。舊語音主機不送旗標，新大腦遇到沒帶旗標的通話行為跟現在一樣。
+- **檔**：`engine/live_voice_server.py`、`engine/server.py`、`engine/perception_engine.py`、`engine/memory_engine.py`、`engine/chat_engine.py`、`engine/localization.py`、`engine/persona/{core,voice-sections}.*.txt`、`engine/eval/*`、`engine/test_{voice_call_memory,family_relays,localization,voice_guardian_medical_confirm}.py`、`deploy/cloudrun/{canary,prod}-deploy.sh`、`scripts/test-voice-launch-policy.js`、`package.json`、本看板。
+
+### 2026-12-20 蘇菲｜🎨 1.0.76：所有內頁換成新設計＋App 介紹圖文（EdwardTseng33/Munea#855 · call-path risk 低：沒動撥號、語音、伺服器）
+
+- **為什麼**：1.0.75 只換了五個主頁；Edward 12/20 13:28「所有內頁的設計也一次更新設計好 記得更新app介紹圖文」。
+- **動到**：`web/index.html`、`web/src/app.js`、`web/src/styles.css`、四語字典、`app-store/localizations/`、`app-site/`、`munea-b2b/` 的畫面圖。規範在 `docs/design-system.md`，還沒做的列在 `docs/設計計畫-2026-12-20.md`。
+- **會撞**：改設定頁清單、用藥／就診視窗、家庭活動視窗、同意視窗的人，等這張進主線再接。
+- **⚠ 新規矩**：App 外框不能被捲動（`overflow: clip`），外框底邊不能有東西伸出去；`scripts/test-ui-contracts.js` 有守門。起因是「捲到表單」會把整個 App 往上推。
+- **版號**：1.0.76／Build 569，還沒打包。1.0.75 仍在蘋果審查。官網與機構網站的圖要跟 App 同一天換，先別單獨上線。
+- **App E2E pending**：真 iPhone、真付款、耳機切換、手機上匯出 PDF 都沒驗。
+
 ### 2026-12-04 蘇菲｜💳 文字線巡邏：看門狗每 30 分鐘真的叫一次文字模型＋「額度用完」直接講人話（PR · call-path risk 低：大腦只多一個要鑰匙的唯讀檢查門，不碰通話路徑；語音主機沒改）
 
 - **為什麼**：12/4 中午模型預付額度用完約半小時，文字模型一律被拒（通話後的重點整理靜靜退回備援）。語音線巡邏那段時間剛好兩次都過，所以完全沒有警報；11/12 晚也發生過一次。另外查到：GitHub 上那支「每 5 分鐘」的服務巡邏（會看大腦 `/healthz` 的 ai 那一格）實際一天只跑兩三次，12/4 事發當下一次都沒跑——不能指望它。

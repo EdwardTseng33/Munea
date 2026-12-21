@@ -289,9 +289,15 @@ async function main() {
       const managerModal = page.locator('#medMgrModal .modal');
       await managerModal.waitFor({ state: 'visible' });
       await managerModal.evaluate(element => { element.scrollTop = 0; });
-      const managerText = await managerModal.innerText();
+      // 2026-12-20 起清單上已經有藥時，表單先收著，按「新增一種藥」才打開：兩個狀態的字都要對
+      const managerListText = await managerModal.innerText();
+      const formStartsClosed = await page.locator('#medForm').isHidden();
+      await page.locator('#medAddOpen').click();
+      await page.locator('#medForm').waitFor({ state: 'visible' });
+      const managerText = `${managerListText}\n${await managerModal.innerText()}`;
+      await managerModal.evaluate(element => { element.scrollTop = 0; });
       const managerExpected = [
-        copy['medication.title'],
+        copy['medication.reminderModalTitle'],
         copy['medicationManager.subtitle'],
         copy['medicationManager.disclaimer'],
         copy['medicationManager.addMedicine'],
@@ -303,10 +309,12 @@ async function main() {
         copy['medication.slot.afterDinner'],
         copy['medication.slot.bedtime'],
         copy['medication.duration.longTerm'],
-        copy['medicationManager.emptySlot'],
+        copy['medicationManager.listTitle'],
+        copy['medicationManager.addOpen'],
         expected.medicationName,
       ];
       const missingManagerCopy = managerExpected.filter(value => !managerText.includes(value));
+      if (!formStartsClosed) missingManagerCopy.push('表單一開始應該收著');
       const untranslatedManagerCopy = unexpectedSourceCopy(
         expected.locale,
         expected.sourceOnly,
@@ -331,7 +339,6 @@ async function main() {
       const formLabels = await page.evaluate(() => ({
         namePlaceholder: document.getElementById('medName')?.placeholder || '',
         photo: document.getElementById('medPhotoBtn')?.textContent.trim() || '',
-        photoHint: document.querySelector('#medMgrModal .med-photo-hint')?.textContent.trim() || '',
         add: document.getElementById('medAddBtn')?.textContent.trim() || '',
         closeLabel: document.getElementById('medMgrClose')?.getAttribute('aria-label') || '',
         slots: [...document.querySelectorAll('#medTimeChips .mchip')]
@@ -366,7 +373,10 @@ async function main() {
         dueSay: document.getElementById('medDueSay')?.textContent.trim() || '',
         name: document.getElementById('medDueName')?.textContent.trim() || '',
         description: document.getElementById('medDueDesc')?.textContent.trim() || '',
-        streak: document.querySelector('#medRemindModal .mpc-streak')?.textContent.trim() || '',
+        // 2026-11-17 起沒有真的連續天數就不顯示；以前寫死「6 天」，不准再出現
+        streak: (element => (!element || element.hidden ? '' : element.textContent.trim() || 'visible'))(
+          document.querySelector('#medRemindModal .mpc-streak'),
+        ),
         taken: document.getElementById('medTaken')?.textContent.trim() || '',
         snooze: document.getElementById('medSnooze')?.textContent.trim() || '',
         closeLabel: document.querySelector('#medRemindModal .mx-close')?.getAttribute('aria-label') || '',
@@ -389,13 +399,12 @@ async function main() {
       await page.screenshot({ path: reminderPath, fullPage: false });
 
       const slot = copy['medication.slot.afterBreakfast'];
-      const formattedSix = new Intl.NumberFormat(expected.locale).format(6);
       const formattedTen = new Intl.NumberFormat(expected.locale).format(10);
       const expectedReminder = {
         dueSay: format(copy['medicationReminder.dueSay'], { slot }),
         name: expected.medicationName,
         description: format(copy['medicationReminder.description'], { slot }),
-        streak: format(copy['medicationReminder.streak'], { days: formattedSix }),
+        streak: '',
         taken: copy['medicationReminder.taken'],
         snooze: format(copy['medicationReminder.snooze'], { minutes: formattedTen }),
         closeLabel: copy['common.close'],

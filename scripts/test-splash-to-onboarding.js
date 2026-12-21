@@ -30,7 +30,8 @@ function check(name, ok, hint) {
 
 // ── ① 開場頁要在淡出「之前」鋪好 ──────────────────────────────────────────
 const bootFn = APP_JS.slice(APP_JS.indexOf('function runBootSplash'));
-const body = bootFn.slice(0, bootFn.indexOf('\n}\n') + 3);
+const whole = bootFn.slice(0, bootFn.indexOf('\n}\n') + 3);
+const body = whole.slice(whole.indexOf('const hold'));   // 平常那條路；保險絲那條路在 ⑤ 另外跑
 const posOpen = body.indexOf('openOnboardingIntro()');
 const posLeave = body.indexOf("classList.add('is-leaving')");
 
@@ -69,6 +70,33 @@ check('畫面檔裡啟動頁仍排在開場頁前面',
 check('開場頁在畫面檔裡預設是藏起來的',
   /<div class="onb" id="onboarding" hidden>/.test(HTML),
   '開場頁預設顯示會擋住整個 App，也會癱瘓截圖驗收工具');
+
+// ── ⑤ 手機很慢：保險絲先把啟動頁收掉，開場頁／同意畫面還是要出現（2026-12-20）────────
+// 以前看到啟動頁已經藏起來就直接結束，兩個畫面整段沒出現。這裡把函式切出來真的跑一次。
+function boot({ hidden, fused, seen, now = 500 }) {
+  const opened = [];
+  const waits = [];
+  const splash = { hidden, dataset: fused ? { fused: '1' } : {}, classList: { add() {} } };
+  new Function('$', 'window', 'performance', 'onboardingIntroSeen', 'openOnboardingIntro', 'showDataConsentIfNeeded',
+    whole + '\nrunBootSplash();')(
+    () => splash,
+    { setTimeout(fn, ms) { waits.push(ms); fn(); } },
+    { now: () => now }, () => seen, () => opened.push('開場三頁'), () => opened.push('同意畫面'));
+  return { opened: opened.join(), wait: waits[0] };
+}
+check('慢手機第一次開：保險絲收掉啟動頁後，開場三頁照樣出現',
+  boot({ hidden: true, fused: true, seen: false, now: 7500 }).opened === '開場三頁');
+check('慢手機、看過介紹但還沒同意：同意畫面照樣出現',
+  boot({ hidden: true, fused: true, seen: true, now: 7500 }).opened === '同意畫面');
+check('啟動頁本來就藏著（畫面驗收工具）：不打開任何東西',
+  boot({ hidden: true, fused: false, seen: false }).opened === '');
+check('正常速度：開場頁只開一次、動畫照原本的長度播',
+  boot({ hidden: false, seen: false }).opened === '開場三頁' && boot({ hidden: false, seen: false }).wait === 2400 &&
+  boot({ hidden: false, seen: true }).wait === 1600);
+check('載入花了 4.5 秒：少播一點，趕在保險絲之前接上，不露出首頁',
+  boot({ hidden: false, seen: false, now: 4500 }).wait === 1000);
+check('畫面檔的保險絲有留記號',
+  /s\.hidden = true; s\.dataset\.fused = '1';/.test(HTML));
 
 console.log(failed ? `\n${failed} 項沒過` : '\n啟動頁 → 開場頁 · 守門全過');
 process.exit(failed ? 1 : 0);

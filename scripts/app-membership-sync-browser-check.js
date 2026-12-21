@@ -221,7 +221,7 @@ async function readScreen(page) {
       chatPillShown: shown('.hud-pill.pts'),
       settingsBalance: text('#ptsLeft'),
       modalCurrentPlan: currentPick ? currentPick.dataset.t : null,
-      modalTopUpTabShown: shown('#subSeg'),
+      modalTopUpRowShown: shown('#planTopUpRow'),
     };
   });
 }
@@ -435,11 +435,13 @@ function judge(screen, expect) {
   if (screen.modalCurrentPlan !== wantCurrent) {
     problems.push(`方案頁標成「目前方案」的是「${screen.modalCurrentPlan}」，應該是「${wantCurrent}」`);
   }
-  if (screen.modalTopUpTabShown !== (expect.plan !== 'free')) {
-    problems.push(expect.plan === 'free' ? '方案頁不該對免費會員露出「加買分鐘」分頁' : '方案頁少了「加買分鐘」分頁');
+  if (screen.modalTopUpRowShown !== (expect.plan !== 'free')) {
+    problems.push(expect.plan === 'free' ? '方案頁不該對免費會員露出「加買分鐘」' : '方案頁少了「加買分鐘」那一列');
   }
   return problems;
 }
+
+const CONSENT_VERSION = /const DATA_CONSENT_VERSION = '([^']+)'/.exec(fs.readFileSync(path.join(__dirname, '../web/src/app.js'), 'utf8'))[1];
 
 async function runScenario(browser, scenario) {
   const ledger = Object.assign(freshLedger(), scenario.ledger || {});
@@ -454,10 +456,12 @@ async function runScenario(browser, scenario) {
       localStorage.setItem('munea.onboardingIntroSeen.v1', 'true');   // 開場三頁看過了，不然會蓋住整個畫面
       localStorage.setItem('munea.personProfilePrompted.v1', 'true');
       localStorage.setItem('munea.lang', 'zh-TW');
+      // 2026-12-17 起沒同意資料使用就一個請求都不送：這支要驗「主機說的有沒有畫對」，先當作同意過
+      localStorage.setItem('munea.consent.data.v1', JSON.stringify({ version: seed.consentVersion, agreedAt: '2026-12-17T00:00:00Z' }));
       for (const [k, v] of Object.entries(seed.before || {})) localStorage.setItem(k, v);
     } catch (e) {}
     window.__authStubDelayMs = seed.authDelayMs || 0;
-  }, { before: scenario.before || {}, authDelayMs: scenario.authDelayMs || 0 });
+  }, { before: scenario.before || {}, authDelayMs: scenario.authDelayMs || 0, consentVersion: CONSENT_VERSION });
   await page.route('**/*', async (route) => {
     const request = route.request();
     const url = new URL(request.url());
