@@ -15,6 +15,7 @@ const port = Number(arg('--port', '9222'));
 const out = arg('--out', 'shot.jpg');
 const selector = arg('--selector', '');
 const full = arg('--full', '0') === '1';
+const scrollShots = Number(arg('--scroll-shots', '0'));
 const timer = setTimeout(() => { console.error('timeout'); process.exit(1); }, 60000);
 
 try {
@@ -36,6 +37,19 @@ try {
     id += 1; pending.set(id, resolve);
     socket.send(JSON.stringify({ id, method, params }));
   });
+  if (scrollShots > 0) {
+    // 頁面是在 .screen 這個框裡捲動，不是整份文件；一格一格捲下去，每格拍一張
+    for (let k = 0; k < scrollShots; k += 1) {
+      const r = await call('Runtime.evaluate', { returnByValue: true, expression: `(() => { const el = document.querySelector('.screen.active'); if (!el) return -1; const step = Math.floor(el.clientHeight * 0.85); el.scrollTop = ${k} * step; return el.scrollTop + el.clientHeight >= el.scrollHeight - 2 ? 1 : 0; })()` });
+      await new Promise((res) => setTimeout(res, 700));
+      const shot = await call('Page.captureScreenshot', { format: 'jpeg', quality: 70 });
+      fs.writeFileSync(out.replace(/\.jpg$/, `-${k}.jpg`), Buffer.from(shot.result.data, 'base64'));
+      const end = r.result && r.result.result && r.result.result.value;
+      if (end === 1 || end === -1) break;
+    }
+    await call('Runtime.evaluate', { expression: "(() => { const el = document.querySelector('.screen.active'); if (el) el.scrollTop = 0; })()" });
+    socket.close(); clearTimeout(timer); console.log(out); process.exit(0);
+  }
   const params = { format: 'jpeg', quality: 70, captureBeyondViewport: full };
   if (selector || full) {
     const expr = selector
