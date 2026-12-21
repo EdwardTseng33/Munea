@@ -13,6 +13,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 
 import server  # noqa: E402
 import live_voice_server  # noqa: E402
+import chat_engine as eng  # noqa: E402
 from supabase_adapter import SupabaseAdapter  # noqa: E402
 
 
@@ -162,6 +163,114 @@ class RelayConfirmationRuleTests(unittest.TestCase):
         self.assertIn("不要呼叫", declaration.description)
         message = declaration.parameters.properties["message"].description
         self.assertIn("直接對收件人說", message)
+
+
+class RelayCapabilityFactTests(unittest.TestCase):
+    """她有沒有傳話工具，說明書只能講一種（2026-12-16）。
+
+    12/15 考卷 S61：工具明明給了，她卻說「我沒有直接聯絡您女兒的工具」。原因是底盤固定寫著
+    「他想傳話就引導他用 App 的傳話功能」「手上沒有傳話工具的時候…」，跟語音線的
+    「你可以呼叫 send_family_relay」同時在她眼前。現在由系統照這通電話的開關只放一段。"""
+
+    def test_core_has_no_unfilled_relay_slot_in_any_locale(self):
+        for locale in ("zh-TW", "en", "ja", "es"):
+            for relay in (True, False):
+                core = eng.core_instruction("offline", locale, relay=relay)
+                self.assertNotIn("&&RELAY_SECTION&&", core, f"{locale} relay={relay}")
+
+    def test_with_the_tool_she_is_not_told_she_lacks_it(self):
+        prompt = live_voice_server.system_instruction(allow_reminders=True)
+        self.assertIn("這通電話你手上有傳話工具", prompt)
+        self.assertNotIn("手上沒有傳話工具", prompt)
+        self.assertNotIn("引導他用 App 的傳話功能", prompt)
+
+    def test_without_the_tool_the_no_promise_line_stays(self):
+        for prompt in (
+            live_voice_server.system_instruction(allow_reminders=False),
+            eng.core_instruction("offline"),
+        ):
+            self.assertIn("這通電話你手上沒有傳話工具", prompt)
+            self.assertIn("「我幫你聯絡家人」「我提醒你家人一聲」都不可以說", prompt)
+            self.assertNotIn("這通電話你手上有傳話工具", prompt)
+
+    def test_demo_calls_never_get_the_relay_tool_wording(self):
+        prompt = live_voice_server.system_instruction(allow_reminders=True, demo_mode=True)
+        self.assertNotIn("這通電話你手上有傳話工具", prompt)
+
+    def test_recipient_can_be_a_kinship_term(self):
+        declaration = next(
+            fn for fn in live_voice_server._REMINDER_TOOLS.function_declarations
+            if fn.name == "send_family_relay"
+        )
+        recipient = declaration.parameters.properties["recipientName"].description
+        self.assertIn("稱謂", recipient)
+        self.assertIn("不需要先問全名", recipient)
+        self.assertIn("不用問全名", eng.voice_sections("zh-TW")["reminders"])
+
+    def test_relay_failure_reaches_her_as_a_plain_fact(self):
+        fact = live_voice_server.relay_error_fact
+        missing = fact("send_family_relay", {"status": "error", "error": "recipient_not_in_family_circle"})
+        self.assertIn("家庭圈裡找不到", missing["message"])
+        self.assertIn("沒有傳出去", missing["message"])
+        twice = fact("send_family_relay", {"status": "error", "error": "recipient_ambiguous"})
+        self.assertIn("哪一位", twice["message"])
+        # 成功、別的工具、沒見過的原因：原樣回傳，交給通用說法
+        ok = {"status": "ok"}
+        self.assertIs(fact("set_clinic_reminder", ok), ok)
+        other = {"status": "error", "error": "recipient_ambiguous"}
+        self.assertIs(fact("set_clinic_reminder", other), other)
+        unknown = {"status": "error", "error": "relay_write_failed"}
+        self.assertIs(fact("send_family_relay", unknown), unknown)
+        self.assertIn("沒有存成功", live_voice_server.tool_response_for_model(unknown)["message"])
+
+    def test_relay_success_says_it_is_a_message_not_an_alert(self):
+        sent = live_voice_server.relay_error_fact(
+            "send_family_relay", {"status": "ok", "recipientName": "小美", "message": "你晚餐的藥忘記吃了"})
+        self.assertEqual("ok", sent["status"])
+        self.assertIn("留言給小美", sent["message"])
+        self.assertEqual("你晚餐的藥忘記吃了", sent["sentMessage"])
+        self.assertIn("不是馬上通知", sent["message"])
+        self.assertIn("現在自己打電話或求救", sent["message"])
+
+    def test_relay_timeout_is_reported_as_unknown_not_failed(self):
+        late = live_voice_server.relay_error_fact(
+            "send_family_relay", {"status": "error", "error": "app_write_timeout"})
+        self.assertIn("不確定", late["message"])
+        self.assertIn("不要馬上重送", late["message"])
+        self.assertNotIn("沒有存成功", live_voice_server.tool_response_for_model(late)["message"])
+
+    def test_with_the_tool_the_emergency_and_consent_lines_are_stated(self):
+        # 信任審查必修：有工具之後，「急症不能拿傳話代替打電話」與「同意才送」要寫在同一段
+        for locale, needles in {
+            "zh-TW": ("他說可以才送", "不是馬上通知", "傳話不能代替", "不主動提議傳話"),
+            "en": ("only once they say yes", "not an instant alert", "never replaces"),
+            "ja": ("言われてから送ります", "すぐ届く知らせではありません", "代わりになりません"),
+            "es": ("solo cuando diga que sí", "no es un aviso inmediato", "nunca lo sustituye"),
+        }.items():
+            section = eng.voice_sections(locale)["relay-on"]
+            for needle in needles:
+                self.assertIn(needle, section, f"{locale}: {needle}")
+
+    def test_relay_facts_follow_the_call_language(self):
+        fact = live_voice_server.relay_error_fact
+        ok = {"status": "ok", "recipientName": "Sam"}
+        self.assertIn("not an instant alert", fact("send_family_relay", ok, "en")["message"])
+        self.assertIn("すぐ届く知らせではありません", fact("send_family_relay", ok, "ja")["message"])
+        self.assertIn("不是馬上通知", fact("send_family_relay", ok, "zh-TW")["message"])
+        # 沒有那一國的句子就退回英文，不退回中文
+        self.assertIn("not an instant alert", fact("send_family_relay", ok, "es")["message"])
+        for code in live_voice_server._RELAY_ERROR_FACTS:
+            for lang in ("en", "ja"):
+                message = fact("send_family_relay", {"status": "error", "error": code}, lang)["message"]
+                self.assertNotRegex(message, "沒有傳出去|照實告訴他", f"{lang}/{code} 還是中文")
+
+    def test_tool_description_says_leave_a_message_not_notify(self):
+        declaration = next(
+            fn for fn in live_voice_server._REMINDER_TOOLS.function_declarations
+            if fn.name == "send_family_relay"
+        )
+        self.assertIn("我留言給他", declaration.description)
+        self.assertIn("不說「我通知他」", declaration.description)
 
 
 if __name__ == "__main__":

@@ -1933,5 +1933,16 @@
   "seatCode.errorHasSeat": "你的帳號已經有機構提供的方案了，不用再輸入。",
   "seatCode.errorTooMany": "試太多次了，請 10 分鐘後再試。",
   "seatCode.errorSignIn": "請先登入再輸入開通碼。",
-  "seatCode.errorNetwork": "現在連不上，請稍後再試一次。"
+  "seatCode.errorNetwork": "現在連不上，請稍後再試一次。",
+  "status.medDosesOfTotal": "／{total} 次",
+  "home.hero.spo2LowTitle": "今天血氧 {value}%，偏低一些",
+  "home.hero.spo2LowBody": "先休息一下，晚點再量一次。不舒服的話，跟家人說一聲。",
+  "family.status.medToday": "今天的藥 {done}／{total}",
+  "family.status.medAllTaken": "藥都吃了",
+  "family.status.noMedToday": "今天沒有藥",
+  "status.water": "喝水",
+  "status.waterToday": "今天 {cups} 杯 · 約 {cc} cc",
+  "status.waterNone": "喝一杯就點一下，我幫你記",
+  "status.waterAdd": "點一下記一杯",
+  "status.waterUndo": "少記一杯"
 }

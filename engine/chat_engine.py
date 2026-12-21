@@ -200,14 +200,23 @@ def agent_sections(locale=DEFAULT_PERSONA_LOCALE):
     return out
 
 
-def core_instruction(lookup="offline", locale=DEFAULT_PERSONA_LOCALE):
+def core_instruction(lookup="offline", locale=DEFAULT_PERSONA_LOCALE, relay=False):
     """組出共同底盤。lookup="online"＝語音線開內建搜尋時；locale＝這通電話用哪一國的書。
 
     查詢規則二選一、絕不同時出現（2026-07-30 瘦身下半場・治規則打架）：
     「你不會自己上網查」跟「他問新聞就真的去查」同時在她腦裡＝編新聞的火種
     （7/29-30 考卷崩盤實錘）。離線版走今日簡報、線上版接軌查詢段。"""
     section = _persona_text("lookup-online" if lookup == "online" else "lookup-offline", locale)
-    return _persona_text("core", locale).replace("&&LOOKUP_SECTION&&", section)
+    core = _persona_text("core", locale).replace("&&LOOKUP_SECTION&&", section)
+    # 傳話也是二選一（2026-12-16）：以前底盤固定寫「他想傳話就引導他用 App 的傳話功能」，
+    # 語音線又另外告訴她「你有傳話工具」——兩句同時在，她有工具卻說「我沒有傳話的工具」
+    # （12/15 考卷 S61 新舊模型都踩到）。現在由系統照這通電話有沒有給工具，只放一段事實。
+    if "&&RELAY_SECTION&&" in core:
+        core = core.replace(
+            "&&RELAY_SECTION&&",
+            voice_sections(locale).get("relay-on" if relay else "relay-off", ""),
+        )
+    return core
 
 
 def red_lines(locale=DEFAULT_PERSONA_LOCALE):

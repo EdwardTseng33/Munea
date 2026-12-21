@@ -74,7 +74,9 @@ function run(platform) {
   t.els.home.classList.remove('active'); t.els.status.classList.add('active'); t.change();
   check(t.calls[t.calls.length - 1] === true, '切到「今天的狀態」應要求保護');
   t.els.status.classList.remove('active'); t.els.settings.classList.add('active'); t.change();
-  check(t.calls[t.calls.length - 1] === false, '回到設定頁應解除保護');
+  check(t.calls[t.calls.length - 1] === true, '設定頁有顯示登入帳號，也要保護');
+  t.els.settings.classList.remove('active'); t.els.home.classList.add('active'); t.change();
+  check(t.calls[t.calls.length - 1] === false, '回到首頁應解除保護');
   t.els.medMgrModal.classList.add('show'); t.change();
   check(t.calls[t.calls.length - 1] === true, '打開用藥管理應要求保護');
   const n = t.calls.length; t.change();
