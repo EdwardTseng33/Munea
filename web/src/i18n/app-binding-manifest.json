@@ -34,8 +34,7 @@
     {"anchorId": "authGoogleBtn", "target": "descendantText", "key": "auth.google", "applyMode": "static"},
     {"anchorId": "authDeveloperBtn", "target": "textContent", "key": "auth.developerMode", "applyMode": "static"},
     {"anchorId": "pageTitle", "target": "textContent", "key": "status.title", "applyMode": "state-owned"},
-    {"anchorId": "medSub", "target": "textContent", "key": "status.medicationUnset", "applyMode": "state-owned"},
-    {"anchorId": "medChip", "target": "textContent", "key": "medication.notTaken", "applyMode": "state-owned"}
+    {"anchorId": "medSub", "target": "textContent", "key": "status.medicationUnset", "applyMode": "state-owned"}
   ],
   "dynamicBindings": [
     {
