@@ -1939,5 +1939,10 @@
   "home.hero.spo2LowBody": "Rest for a bit and measure again later. If you feel unwell, let your family know.",
   "family.status.medToday": "Today's meds {done}/{total}",
   "family.status.medAllTaken": "All meds taken",
-  "family.status.noMedToday": "No meds today"
+  "family.status.noMedToday": "No meds today",
+  "status.water": "Water",
+  "status.waterToday": "{cups} cups today · about {cc} ml",
+  "status.waterNone": "Tap here each time you drink a cup",
+  "status.waterAdd": "Tap to add a cup",
+  "status.waterUndo": "Remove one cup"
 }

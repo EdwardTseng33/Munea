@@ -1939,5 +1939,10 @@
   "home.hero.spo2LowBody": "先休息一下，晚點再量一次。不舒服的話，跟家人說一聲。",
   "family.status.medToday": "今天的藥 {done}／{total}",
   "family.status.medAllTaken": "藥都吃了",
-  "family.status.noMedToday": "今天沒有藥"
+  "family.status.noMedToday": "今天沒有藥",
+  "status.water": "喝水",
+  "status.waterToday": "今天 {cups} 杯 · 約 {cc} cc",
+  "status.waterNone": "喝一杯就點一下，我幫你記",
+  "status.waterAdd": "點一下記一杯",
+  "status.waterUndo": "少記一杯"
 }

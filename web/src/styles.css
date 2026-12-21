@@ -1842,6 +1842,18 @@ html:lang(ja) body { word-break: auto-phrase; }   /* 日文照文節換行；不
 /* 連接卡左邊的小圓圖示 */
 .st-ci { flex: 0 0 46px; width: 46px; height: 46px; display: grid; place-items: center; border-radius: 50%; background: var(--tint-med); color: var(--ink-1); }
 .st-ci .ic { width: 22px; height: 22px; }
+/* 喝水：白底一列（畫布 12/18），點整列＝記一杯，右邊「－」＝少記一杯 */
+.st-water { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--sp-in); margin: 8px 0; padding: var(--sp-block); border-radius: var(--r-card); background: var(--card); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.st-water:active { transform: scale(.99); }
+.st-water:focus-visible { outline: 3px solid var(--ink-1); outline-offset: 2px; }
+.st-wi { background: var(--tint-you); }
+.st-wt { flex: 1 1 auto; min-width: 0; }
+.st-wt > * { display: block; }
+.st-wt b { font-size: var(--t3); line-height: var(--t3-lh); font-weight: 500; color: var(--ink-1); }
+.st-wt span { margin-top: 2px; font-size: var(--t4); line-height: var(--t4-lh); color: var(--ink-2); overflow-wrap: anywhere; }
+.st-wminus { flex: 0 0 46px; width: 46px; height: 46px; display: grid; place-items: center; border: none; border-radius: 50%; background: var(--ground); color: var(--ink-1); cursor: pointer; }
+.st-wminus .ic { width: 20px; height: 20px; }
+#status.st-none .st-water { margin: 0; }
 /* 血壓那條線：近 7 天的收縮壓，最後一個點塗黑 */
 #bpLine { position: relative; height: 28px; margin-top: auto; padding-top: 0; }
 .st-tile[data-k="bp"] .st-n { margin-bottom: var(--sp-in); }

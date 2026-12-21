@@ -1939,5 +1939,10 @@
   "home.hero.spo2LowBody": "Descansa un poco y vuelve a medir más tarde. Si no te sientes bien, avísale a tu familia.",
   "family.status.medToday": "Medicamentos de hoy {done}/{total}",
   "family.status.medAllTaken": "Ya tomó todos sus medicamentos",
-  "family.status.noMedToday": "Hoy no tiene medicamentos"
+  "family.status.noMedToday": "Hoy no tiene medicamentos",
+  "status.water": "Agua",
+  "status.waterToday": "{cups} vasos hoy · unos {cc} ml",
+  "status.waterNone": "Toca aquí cada vez que tomes un vaso",
+  "status.waterAdd": "Toca para sumar un vaso",
+  "status.waterUndo": "Quitar un vaso"
 }

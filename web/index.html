@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self' capacitor:; script-src 'self' capacitor: 'sha256-q6l2YwXVGGpgXD8gc4zdXnBQxyQkA7YruQXEDgykOm4=' 'sha256-UChQErcTRHvMr7/xYP5tNXxLig33tXXLniiv2UsXaaI=' 'sha256-KCECWnzRR6dk+iBS5LOsfD7x6CC8A/AIWxljxQxE5wM=' 'sha256-ljcZENeRRzAnfCNm8zk9/XpyhkIybqAWJMhgCOMLIEI=' 'sha256-p5wk1sCPjRg1173vbS37QVyIgBzUtoSxtpSyG0Ff3es=' 'sha256-1k9p/Z0+NXo520yEvwhG8MFSBo4WIWSGY+6Ni5C9ALA='; style-src 'self' capacitor: 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' capacitor: data: https://fonts.gstatic.com; img-src 'self' capacitor: data: blob: https:; media-src 'self' capacitor: data: blob: https:; connect-src 'self' capacitor: data: blob: https://*.run.app wss://*.run.app https://*.supabase.co wss://*.supabase.co https://api.open-meteo.com https://geocoding-api.open-meteo.com https://*.glows.ai:* wss://*.glows.ai:* https://*.proxy.runpod.net wss://*.proxy.runpod.net https://*.modal.run wss://*.modal.run http://127.0.0.1:* ws://127.0.0.1:* http://localhost:* ws://localhost:*; worker-src 'self' capacitor: blob:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' capacitor:; script-src 'self' capacitor: 'sha256-q6l2YwXVGGpgXD8gc4zdXnBQxyQkA7YruQXEDgykOm4=' 'sha256-UChQErcTRHvMr7/xYP5tNXxLig33tXXLniiv2UsXaaI=' 'sha256-KCECWnzRR6dk+iBS5LOsfD7x6CC8A/AIWxljxQxE5wM=' 'sha256-ljcZENeRRzAnfCNm8zk9/XpyhkIybqAWJMhgCOMLIEI=' 'sha256-p5wk1sCPjRg1173vbS37QVyIgBzUtoSxtpSyG0Ff3es=' 'sha256-le+Bwi6xvldW7XJGzabJXd81NYzNlWJOAKedI99ps5I='; style-src 'self' capacitor: 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' capacitor: data: https://fonts.gstatic.com; img-src 'self' capacitor: data: blob: https:; media-src 'self' capacitor: data: blob: https:; connect-src 'self' capacitor: data: blob: https://*.run.app wss://*.run.app https://*.supabase.co wss://*.supabase.co https://api.open-meteo.com https://geocoding-api.open-meteo.com https://*.glows.ai:* wss://*.glows.ai:* https://*.proxy.runpod.net wss://*.proxy.runpod.net https://*.modal.run wss://*.modal.run http://127.0.0.1:* ws://127.0.0.1:* http://localhost:* ws://localhost:*; worker-src 'self' capacitor: blob:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'" />
   <!-- 手機端本機資料加密儲存（資安檢測 4.1.2.3.6）：一定要是整頁第一支程式，才接得住後面每一次 localStorage 讀寫 -->
   <script src="src/secure-store.js?v=20261220d-v1076"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
@@ -245,6 +245,13 @@ setTimeout(function () {
         <p class="st-sub" id="hrSub"></p>
         <div class="st-viz" id="hrBars"></div>
       </article>
+      <!-- 喝水（2026-12-21 照畫布「狀態往下」那一列）：白底一列，點一下＝記一杯（一杯以 250 cc 算），記錯了按右邊的「－」少記一杯。
+           只存在這支手機（munea.water.日期），不上雲、家人看不到；之後要接 Apple 健康的飲水再說。 -->
+      <div class="st-water" id="waterRow" role="button" tabindex="0">
+        <span class="st-ci st-wi" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3s6 6.6 6 11a6 6 0 0 1-12 0c0-4.4 6-11 6-11Z"/></svg></span>
+        <span class="st-wt"><b data-i18n="status.water">喝水</b><span id="waterSub"></span></span>
+        <button type="button" class="st-wminus" id="waterUndo" hidden aria-label="少記一杯" data-i18n-aria-label="status.waterUndo"><svg class="ic" viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button>
+      </div>
       <!-- 用藥（2026-12-21 照畫布「狀態往下」改成方塊）：大數字＝今天記了幾次／共幾次，柱子＝近 7 天每天吃了幾成，今天那根是黑的。
            點一下＝記下一次吃了（沒設藥時＝去設定）。排在血壓旁邊。 -->
       <article class="st-tile st-med" data-k="med" id="medCard" role="button" tabindex="0">
@@ -1944,6 +1951,25 @@ window.MMDEV = function(){
     box.innerHTML=sums.filter(function(s){return s!==null;}).length>=2 ? barsHTML(vals,100) .replace(/<u [^>]*><\/u>/,'') : '';
   }
   window.__muneaStatusMedBars=function(){ if(currentPeriod==='today') medBars(); };
+  // 喝水：一天一個數字（杯），存在這支手機。點整列＝多一杯，右邊「－」＝少一杯。
+  var CUP_CC=250;
+  function waterKey(){ return 'munea.water.'+mmDateKey(); }
+  function waterCups(){ var n=0; try{ n=parseInt(localStorage.getItem(waterKey())||'0',10)||0; }catch(e){} return Math.max(0,Math.min(40,n)); }
+  function setWater(n){ try{ localStorage.setItem(waterKey(),String(Math.max(0,Math.min(40,n)))); }catch(e){} renderWater(); }
+  function renderWater(){
+    var row=document.getElementById('waterRow'), sub=document.getElementById('waterSub'), undo=document.getElementById('waterUndo'); if(!row||!sub) return;
+    var n=waterCups(), loc=window.muneaUiLocale();
+    sub.textContent = n ? window.muneaUiT('status.waterToday','今天 {cups} 杯 · 約 {cc} cc',{cups:n,cc:(n*CUP_CC).toLocaleString(loc)})
+      : window.muneaUiT('status.waterNone','喝一杯就點一下，我幫你記');
+    if(undo) undo.hidden=!n;
+    row.setAttribute('aria-label', window.muneaUiT('status.water','喝水')+' '+sub.textContent+' '+window.muneaUiT('status.waterAdd','點一下記一杯'));
+  }
+  (function(){
+    var row=document.getElementById('waterRow'), undo=document.getElementById('waterUndo'); if(!row) return;
+    row.addEventListener('click', function(e){ if(e.target.closest('#waterUndo')) return; setWater(waterCups()+1); });
+    row.addEventListener('keydown', function(e){ if(e.target!==row) return; if(e.key==='Enter'||e.key===' '){ e.preventDefault(); setWater(waterCups()+1); } });
+    if(undo) undo.addEventListener('click', function(e){ e.stopPropagation(); setWater(waterCups()-1); });
+  })();
   // 一條線：只連有量的那幾天，最後一個點塗黑（＝最近一次量的）。線本身不帶數字——數字在上面那一行。
   function bpLineSVG(vals){
     var pts=[], W=100, H=28, pad=4;
@@ -1985,6 +2011,7 @@ window.MMDEV = function(){
       });
       document.getElementById('bpNum').classList.toggle('long',v.bp.num.length>6);
       todayBars();
+      renderWater();
     }
     if(window.MMDEV) window.MMDEV(period);   // 最後再過一次誠實層：沒讀到的收回「—」
     // 血壓有數字才出現（畫布 12/18）：沒量的那天不擺一格「—」佔位子。放在誠實層之後判斷，它收回的「—」也算沒有。
