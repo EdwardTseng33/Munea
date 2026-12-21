@@ -13,7 +13,8 @@
 set -uo pipefail
 PKG=net.munea.app
 PORT=9222
-OUT="${OUT:-l3-out}"
+MODE="${1:-all}"   # pinning＝只驗憑證綁定（Android 11、可寫系統）；screens＝只驗擋截圖與畫面（Android 14，新版網頁元件）
+OUT="${OUT:-l3-out-$MODE}"
 mkdir -p "$OUT"
 SUMMARY="$OUT/summary.txt"
 : > "$SUMMARY"
@@ -73,6 +74,7 @@ const one = async (t) => { const c = new AbortController(); const k = setTimeout
 return await Promise.all(list.map(one));`);
 ')
 
+if [ "$MODE" != "screens" ]; then
 # ---------- 1. 模擬器裝上中間人根憑證（系統層） ----------
 say "== 準備：mitmproxy 根憑證裝進模擬器系統憑證庫 =="
 timeout 8 mitmdump --listen-port 8081 >/dev/null 2>&1 || true
@@ -147,8 +149,13 @@ if ws_reached: bad += 1
 open(f"{out}/pinning-bad.txt", "w").write(str(bad))
 PY
 grep -iE "handshake|trust|certificate" "$OUT/mitm.log" | cut -c1-220 | head -20 | tee -a "$SUMMARY"
+say "== 代理完整紀錄（前 60 行） =="; grep -vE "^\s*$" "$OUT/mitm.log" | cut -c1-220 | head -60 | tee -a "$SUMMARY"
+say "模擬器網頁元件版本：$(js "navigator.userAgent" 2>/dev/null)"
 [ "$(cat "$OUT/pinning-bad.txt" 2>/dev/null)" = "0" ] && pass "憑證綁定：全部對上" || fail "憑證綁定：有項目沒對上"
 
+fi
+
+if [ "$MODE" != "pinning" ]; then
 # ---------- 3. 擋截圖＋新設計畫面：自動登入測試包 ----------
 adb uninstall "$PKG" >/dev/null 2>&1
 adb install -r apks/devprofile.apk >/dev/null || { fail "裝不上測試包"; exit 1; }
@@ -226,6 +233,8 @@ for f in sorted(glob.glob(f"{out}/web-*.jpg")) + sorted(glob.glob(f"{out}/syscap
     print(base64.b64encode(buf.getvalue()).decode())
     print("=====END=====")
 PY
+fi
+
 say ""
 say "總結：$FAILS 項沒過"
 cat "$OUT/js-errors.txt" 2>/dev/null | tail -20
