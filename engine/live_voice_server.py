@@ -3222,15 +3222,39 @@ def _brain_health_context(memory_scope):
 _HOKKIEN_FALLBACK_LOCK = threading.Lock()
 _LOOKUP_CUE_LOCK = threading.Lock()
 
+# 過場句產聲音失敗時，空的結果只留一分鐘（2026-12-21）：以前失敗一次就一直存著，
+# 那台主機重開前這句都沒聲音，而且沒有任何紀錄。一分鐘內不重試，免得 Google 出狀況時每通都卡在這裡。
+_CUE_RETRY_AFTER_S = 60.0
+_CUE_FAILED_UNTIL = {}
+
+
+def _cached_cue(cache, cache_key):
+    """有聲音回聲音；剛失敗過回空的；None＝該去產一次。"""
+    cached = cache.get(cache_key)
+    if cached:
+        return cached
+    if cached is not None and time.monotonic() < _CUE_FAILED_UNTIL.get((id(cache), cache_key), 0.0):
+        return cached
+    return None
+
+
+def _remember_cue(cache, cache_key, pcm):
+    cache[cache_key] = pcm
+    if pcm:
+        _CUE_FAILED_UNTIL.pop((id(cache), cache_key), None)
+    else:
+        _CUE_FAILED_UNTIL[(id(cache), cache_key)] = time.monotonic() + _CUE_RETRY_AFTER_S
+    return pcm
+
 
 def _hokkien_fallback_pcm(char):
     """Generate and cache Mandarin fallback in the companion's own voice."""
     cache_key = str(char or "")
-    cached = _HOKKIEN_FALLBACK_PCM.get(cache_key)
+    cached = _cached_cue(_HOKKIEN_FALLBACK_PCM, cache_key)
     if cached is not None:
         return cached
     with _HOKKIEN_FALLBACK_LOCK:
-        cached = _HOKKIEN_FALLBACK_PCM.get(cache_key)
+        cached = _cached_cue(_HOKKIEN_FALLBACK_PCM, cache_key)
         if cached is not None:
             return cached
         # Never substitute the legacy generic TTS voice. If the matching
@@ -3239,8 +3263,7 @@ def _hokkien_fallback_pcm(char):
         pcm = _gemini_tts_pcm(
             localization.TAIWANESE_HOKKIEN_FALLBACK, char, "zh-TW"
         )
-        _HOKKIEN_FALLBACK_PCM[cache_key] = pcm
-        return pcm
+        return _remember_cue(_HOKKIEN_FALLBACK_PCM, cache_key, pcm)
 
 
 LOOKUP_WAIT_TEXT = live_lookup.WAIT_PHRASES[0]  # 舊常數保留相容：預設安撫句（實際輪播見 live_lookup.wait_phrase）
@@ -3252,18 +3275,17 @@ def _lookup_wait_pcm(char, text=LOOKUP_WAIT_TEXT, locale="zh-TW"):
     2026-07-30 快取鍵加入 locale，避免同字串跨語系誤用音訊。"""
     normalized_locale = localization.normalize_locale(locale)
     cache_key = (str(char or ""), normalized_locale, text)
-    cached = _LOOKUP_WAIT_PCM.get(cache_key)
+    cached = _cached_cue(_LOOKUP_WAIT_PCM, cache_key)
     if cached is not None:
         return cached
     with _LOOKUP_CUE_LOCK:
-        cached = _LOOKUP_WAIT_PCM.get(cache_key)
+        cached = _cached_cue(_LOOKUP_WAIT_PCM, cache_key)
         if cached is not None:
             return cached
         same_voice = _gemini_tts_pcm(text, char, normalized_locale)
         # Same-person invariant: a lookup may wait silently, but it must never
         # fall back to a generic voice that sounds like a second speaker.
-        _LOOKUP_WAIT_PCM[cache_key] = same_voice or b""
-        return _LOOKUP_WAIT_PCM[cache_key]
+        return _remember_cue(_LOOKUP_WAIT_PCM, cache_key, same_voice or b"")
 
 
 def _char_voice_name(char):
@@ -3280,10 +3302,11 @@ def _gemini_tts_pcm(text, char, locale="zh-TW"):
     2026-07-25：補上 language_code，避免繁中退回通用華語腔。
     2026-07-30：language_code 跟當輪 responseLocale 走，讓英文、日文、西文過場音
     不會拿 cmn-TW 合成。"""
+    model = os.environ.get("MUNEA_CUE_TTS_MODEL", gemini_models.TTS_MODELS[0])
     try:
         _, cli = _pick_client()
         r = cli.models.generate_content(
-            model=os.environ.get("MUNEA_CUE_TTS_MODEL", gemini_models.TTS_MODELS[0]),
+            model=model,
             contents=text,
             config=types.GenerateContentConfig(
                 response_modalities=["AUDIO"],
@@ -3295,8 +3318,12 @@ def _gemini_tts_pcm(text, char, locale="zh-TW"):
         )
         part = r.candidates[0].content.parts[0]
         # 2026-11-18：3.8 TTS 回 WAV（舊預覽版回裸 PCM），兩種都轉成 24kHz 裸 PCM；格式不對回空的
-        return gemini_models.pcm24k_from_inline(getattr(part, "inline_data", None))
-    except Exception:
+        pcm = gemini_models.pcm24k_from_inline(getattr(part, "inline_data", None))
+        if not pcm:
+            gemini_models.note_tts_failure(model, None)
+        return pcm
+    except Exception as exc:
+        gemini_models.note_tts_failure(model, exc)
         return b""
 
 
@@ -3306,18 +3333,17 @@ def _lookup_cue_pcm(char, text=live_lookup.CUE_TEXT, locale="zh-TW"):
     (char, locale, text)——只有第一次講某語系的某一句才付真的 TTS 成本。"""
     normalized_locale = localization.normalize_locale(locale)
     cache_key = (str(char or ""), normalized_locale, text)
-    cached = _LOOKUP_CUE_PCM.get(cache_key)
+    cached = _cached_cue(_LOOKUP_CUE_PCM, cache_key)
     if cached is not None:
         return cached
     with _LOOKUP_CUE_LOCK:
-        cached = _LOOKUP_CUE_PCM.get(cache_key)
+        cached = _cached_cue(_LOOKUP_CUE_PCM, cache_key)
         if cached is not None:
             return cached
         same_voice = _gemini_tts_pcm(text, char, normalized_locale)
         # Same-person invariant: keep the caption and continue the lookup, but
         # never inject a generic fallback voice into a Despina/Charon session.
-        _LOOKUP_CUE_PCM[cache_key] = same_voice or b""
-        return _LOOKUP_CUE_PCM[cache_key]
+        return _remember_cue(_LOOKUP_CUE_PCM, cache_key, same_voice or b"")
 
 
 def _warm_lookup_cue_pool(char, locale="zh-TW"):

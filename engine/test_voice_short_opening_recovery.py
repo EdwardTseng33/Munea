@@ -80,6 +80,31 @@ class SameVoiceCueTests(unittest.TestCase):
         voice._LOOKUP_WAIT_PCM.pop(wait_key, None)
         voice._LOOKUP_CUE_PCM.pop(cue_key, None)
 
+    def test_failed_cue_is_retried_after_a_minute_not_silent_forever(self):
+        """2026-12-21：產聲音失敗一次，那句到主機重開前都沒聲音。三種過場句都要會再試。"""
+        char = "cue-retry-regression"
+        cases = (
+            (voice._LOOKUP_WAIT_PCM, lambda: voice._lookup_wait_pcm(char, "我還在幫你確認。")),
+            (voice._LOOKUP_CUE_PCM, lambda: voice._lookup_cue_pcm(char, "我幫你看看。")),
+            (voice._HOKKIEN_FALLBACK_PCM, lambda: voice._hokkien_fallback_pcm(char)),
+        )
+        for cache, speak in cases:
+            clock = [1000.0]
+            with self.subTest(cache=id(cache)), \
+                    mock.patch.dict(cache, {}, clear=True), \
+                    mock.patch.dict(voice._CUE_FAILED_UNTIL, {}, clear=True), \
+                    mock.patch.object(voice.time, "monotonic", side_effect=lambda: clock[0]), \
+                    mock.patch.object(voice, "_gemini_tts_pcm", side_effect=(b"", b"voice")) as synth:
+                self.assertEqual(speak(), b"")
+                clock[0] += voice._CUE_RETRY_AFTER_S - 1
+                self.assertEqual(speak(), b"")
+                self.assertEqual(synth.call_count, 1)   # 一分鐘內不重試
+                clock[0] += 2
+                self.assertEqual(speak(), b"voice")
+                clock[0] += 99999
+                self.assertEqual(speak(), b"voice")     # 成功的一直用，不重產
+                self.assertEqual(synth.call_count, 2)
+
 
 class ProviderSessionRecoveryTests(unittest.TestCase):
     class ProviderError(Exception):
