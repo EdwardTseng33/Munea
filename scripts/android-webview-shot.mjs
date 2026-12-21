@@ -16,6 +16,9 @@ const out = arg('--out', 'shot.jpg');
 const selector = arg('--selector', '');
 const full = arg('--full', '0') === '1';
 const scrollShots = Number(arg('--scroll-shots', '0'));
+// 只收「#id」或「.class」這種簡單選擇器，避免把任意文字拼進頁面裡執行的程式（CodeQL：程式碼組字）
+if (selector && !/^[#.][A-Za-z][\w-]*$/.test(selector)) { console.error('selector 只能是 #id 或 .class'); process.exit(2); }
+if (!Number.isInteger(scrollShots) || scrollShots < 0 || scrollShots > 10) { console.error('--scroll-shots 要是 0–10 的整數'); process.exit(2); }
 const timer = setTimeout(() => { console.error('timeout'); process.exit(1); }, 60000);
 
 try {
