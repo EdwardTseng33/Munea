@@ -198,8 +198,7 @@ jobs:
             adb shell monkey -p net.munea.app -c android.intent.category.LAUNCHER 1
             sleep 8
             python3 scripts/android-ui-tap-by-text.py --dismiss-anr-only --dump-path release-pre-shot.xml || true
-            python3 scripts/android-ui-tap-by-text.py --text "聊聊,Talk" --dump-path release-first-screen.xml --timeout 120
-            adb exec-out screencap -p > release-first-screen.png
+            python3 scripts/android-capture-onboarding.py --out-prefix release-onboarding
             adb shell pidof net.munea.app
             if adb shell dumpsys package net.munea.app | grep -q "DEBUGGABLE"; then echo "FAIL 裝上去的是可偵錯版"; exit 1; fi
             echo "PASS 正式簽章檔裝得上、畫面出得來、不是可偵錯版"
@@ -210,8 +209,8 @@ jobs:
         with:
           name: munea-android-release-screens-${{ github.run_number }}
           path: |
-            release-first-screen.png
-            release-first-screen.xml
+            release-onboarding-*.png
+            release-onboarding-*.xml
             release-pre-shot.xml
           if-no-files-found: warn
           retention-days: 14

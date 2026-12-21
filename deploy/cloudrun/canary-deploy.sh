@@ -54,9 +54,11 @@ WHAT="${1:-}"
 # 語音模型（2026-11-13 立、2026-12-02 改）：第二個參數可選 31｜38，不給＝38。
 # 11/16 起正式已是 3.8；以前不給＝31，忘了帶參數就會悄悄退回舊模型（只靠筆記提醒擋不住）。
 # 3.1 最早 2026-11-17 被 Google 關閉，換 3.8 用這個參數明確切，不靠環境變數夾帶。
-# 2026-12-15：加 4＝gemini-4-live（3.8 的官方接替者、同價）。不給參數仍是 38；要用 4 一定要明確帶，
-# 正式線切 4 要 Edward 親口說。
-VOICE_ENGINE="${2:-38}"
+# 2026-12-15：加 4＝gemini-4-live（3.8 的官方接替者、同價）。
+# 2026-12-16：正式線 12/15 20:35 已切到 4（Edward「開始換吧」），預設跟著改成 4——
+#   跟 12/02 同一個教訓：預設值要等於正式線在跑的模型，不然忘了帶參數就悄悄退回舊模型。
+#   要退回 3.8 請明確帶 38。
+VOICE_ENGINE="${2:-4}"
 case "$VOICE_ENGINE" in
   31|38|4) ;;
   *) echo "⛔ 語音模型參數只能是 31、38 或 4"; exit 1 ;;
@@ -76,7 +78,7 @@ esac
 case "$WHAT" in
   brain) SVC="munea-brain-staging" ;;
   voice) SVC="munea-voice-staging" ;;
-  *) echo "用法：bash deploy/cloudrun/canary-deploy.sh brain|voice [38] [agent|server|agent-server]"; exit 1 ;;
+  *) echo "用法：bash deploy/cloudrun/canary-deploy.sh brain|voice [4|38|31] [agent|server|agent-server]"; exit 1 ;;
 esac
 
 # 薄門通行碼：App 帶這把碼才進得來門

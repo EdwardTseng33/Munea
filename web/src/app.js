@@ -15718,10 +15718,20 @@ function runBootSplash() {
   // 就算下面因為啟動頁已經被收掉而提早 return，原生那層也不能留著。
   if (typeof window.muneaHideNativeSplash === 'function') window.muneaHideNativeSplash();
   const splash = $('#bootSplash');
-  if (!splash || splash.hidden) return;
+  if (!splash) return;
   const needIntro = !onboardingIntroSeen();
-  // 第一次要接開場三頁，播久一點；平常只要蓋住載入那一兩秒就好
-  const hold = needIntro ? 2400 : 1600;
+  if (splash.hidden) {
+    // 手機很慢、超過 6 秒才跑到這裡：啟動頁已經被 index.html 的保險絲收掉。以前直接結束，
+    // 開場三頁和資料使用同意畫面就整段沒出現（2026-12-20 安卓模擬器開了 14 秒抓到）。
+    // 沒有記號＝本來就藏著（畫面驗收工具），照舊不動。
+    if (splash.dataset.fused !== '1') return;
+    if (needIntro) openOnboardingIntro();
+    else showDataConsentIfNeeded();
+    return;
+  }
+  // 第一次要接開場三頁，播久一點；平常只要蓋住載入那一兩秒就好。
+  // 已經載入很久的話就少播一點：要趕在保險絲（6 秒）之前開始淡出，不然中間會露出首頁。
+  const hold = Math.max(0, Math.min(needIntro ? 2400 : 1600, 5500 - performance.now()));
   window.setTimeout(() => {
     // 開場頁要在啟動頁「開始淡出之前」就鋪好。
     // 原本是等淡出跑完 500ms 才顯示——那半秒底下露出來的是 App 首頁，
