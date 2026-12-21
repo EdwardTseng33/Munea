@@ -1,0 +1,81 @@
+# 資安檢測 L3 自我驗證（2026-12-21）
+# Edward：「但你要能自己測試」。這條流程在雲端實際跑憑證綁定與擋截圖，不只看程式有沒有編得過：
+#   - Android 模擬器：手機被裝了中間人憑證時，自家主機要連不上、Google 照常；狀態／家人／設定頁系統截圖要全黑
+#   - macOS：用 App 裡同一份 iOS 憑證綁定程式，對真主機算一次，跟 Android 結果要一致
+# 截圖縮小後直接印在紀錄裡（=====IMG 名稱===== 區塊，base64 JPEG），附件下載不到也讀得到。
+name: l3-self-verify
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "scripts/android-l3-self-verify.sh"
+      - "scripts/android-webview-shot.mjs"
+      - "scripts/ios-cert-pins-check.sh"
+      - ".github/workflows/l3-self-verify.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: Android 模擬器：憑證綁定（中間人）＋擋截圖＋新設計畫面
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: 建正式設定的 debug 包（網路設定跟正式版同一份）
+        run: |
+          npx cap sync android
+          chmod +x android/gradlew
+          (cd android && ./gradlew assembleDebug --no-daemon -PmuneaVersionCode=${{ github.run_number }})
+          mkdir -p apks && cp android/app/build/outputs/apk/debug/app-debug.apk apks/clean.apk
+      - name: 建自動登入測試包（指向測試機，拍畫面與擋截圖用）
+        run: |
+          npm run android:dev-profile:direct
+          (cd android && ./gradlew assembleDebug --no-daemon -PmuneaVersionCode=${{ github.run_number }})
+          cp android/app/build/outputs/apk/debug/app-debug.apk apks/devprofile.apk
+      - name: 裝 mitmproxy 與 Pillow
+        run: python3 -m pip install --quiet mitmproxy pillow
+      - name: Enable KVM group perms
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: 模擬器實跑
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          force-avd-creation: true
+          emulator-options: -writable-system -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: bash scripts/android-l3-self-verify.sh
+      - name: 摘要
+        if: always()
+        run: cat l3-out/summary.txt >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: l3-self-verify-android-${{ github.run_number }}
+          path: l3-out/
+          retention-days: 14
+
+  ios-logic:
+    name: macOS：iOS 憑證綁定判斷對真主機
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - run: bash scripts/ios-cert-pins-check.sh
