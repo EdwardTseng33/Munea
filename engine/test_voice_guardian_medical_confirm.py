@@ -209,3 +209,14 @@ def test_confirmed_emergency_notifies_with_real_queue():
         assert notices == ["elder-1"]
 
     asyncio.run(run())
+
+
+if __name__ == "__main__":
+    # 2026-12-19：這支原本沒有入口，直接 `python` 執行＝一條都沒跑卻回 0（看起來像全過）。
+    # 補上入口並掛進 `npm run test:launch`，照檔內順序逐條跑，任何一條失敗就非 0 結束。
+    _tests = [(n, f) for n, f in list(globals().items()) if n.startswith("test_") and callable(f)]
+    for _name, _fn in _tests:
+        _fn()
+        print("OK  ", _name)
+    assert len(_tests) >= 10, "急症確認測試少於 10 條，檢查是不是被改名或刪掉"
+    print("Voice guardian medical-confirm PASS：%d 條" % len(_tests))
