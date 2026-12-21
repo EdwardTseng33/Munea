@@ -2004,6 +2004,10 @@ html[data-font-scale="xl"] .st-chart .st-n b { font-size: var(--t1); }
 .hr-status.med { align-items: center; color: var(--ink-1); }
 .hr-status.med::before { content: none; }
 .hr-status.med .ic { flex: 0 0 20px; width: 20px; height: 20px; color: var(--ink-1); }
+/* 2026-12-21：日文「お薬はぜんぶ飲みました」照詞斷行時「ぜんぶ飲みました」一整塊比格子寬，凸出格子 13px。
+   字可以縮、放不下就在詞中間換行；「2／3」那一塊不拆。 */
+.hr-status .hr-slabel { min-width: 0; overflow-wrap: anywhere; }
+.hr-slabel .hr-frac { white-space: nowrap; }
 
 /* 一位家人：心情 → 數值方塊 → 走勢。方塊與柱圖跟狀態頁同一套。 */
 .person-top { display: flex; align-items: center; gap: var(--sp-in); margin-bottom: var(--sp-block); }

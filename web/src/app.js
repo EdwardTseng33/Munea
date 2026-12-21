@@ -11441,7 +11441,9 @@ function init() {
     const label = kind === 'none' ? muneaT('family.status.noMedToday', '今天沒有藥')
       : kind === 'done' ? muneaT('family.status.medAllTaken', '藥都吃了')
         : muneaT('family.status.medToday', '今天的藥 {done}／{total}', { done: taken, total: expected });
-    return '<span class="hr-status med ' + kind + '"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + FAM_MED_ICONS[kind] + '</svg><span class="hr-slabel">' + muneaEscapeHtml(label) + '</span></span>';
+    // 「2／3」綁成一塊：格子窄時中文會在全形斜線後面斷行，變成「今天的藥 2／」換行「3」（2026-12-21 截圖抓到）
+    const text = muneaEscapeHtml(label).replace(/\d+\s*[／/]\s*\d+/, '<span class="hr-frac">$&</span>');
+    return '<span class="hr-status med ' + kind + '"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + FAM_MED_ICONS[kind] + '</svg><span class="hr-slabel">' + text + '</span></span>';
   }
   // 家人的心情臉跟首頁那六張同一組（同一張臉、同一個色）。「疲累」「煩躁」沒有自己的臉，
   // 借最接近的那張，字仍寫他真正的心情（Edward 2026-08-01：不要被歸納掉）。
