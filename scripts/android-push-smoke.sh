@@ -84,7 +84,7 @@ for key, value in extras.items():
     command += ["--es", key, value]
 print(shlex.join(command))
 PY
-)" || return 1
+)" || { fail "組出要送的通知（$1）" "主機程式跑不起來，看這一步的紀錄" "-"; return 1; }
   adb shell "$command" | tee -a "$OUT/broadcast.txt"
 }
 wait_for() {   # 等這一則真的在通知列上，而且走對頻道
@@ -133,6 +133,9 @@ CHANNEL=""
 for i in $(seq 1 15); do
   CHANNEL="$(adb shell dumpsys notification 2>/dev/null | tr -d '\r' | grep "NotificationChannel{mId='munea-safety'" | head -1)"
   [ -z "$CHANNEL" ] || break
+  # 模擬器的 Google 服務剛好在這時更新，Android 會順手把 App 收掉（2026-12-23 第一輪就遇到）。
+  # 真人會再打開 App；打開後 App 要自己把剛才答應的登記補完。
+  if [ -z "$(app_pid)" ]; then echo "App 在系統視窗那時被收掉，重新打開" >> "$OUT/02-channel-notes.txt"; open_app; fi
   sleep 2
 done
 echo "$CHANNEL" > "$OUT/02-channel.txt"

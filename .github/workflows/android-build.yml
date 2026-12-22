@@ -357,6 +357,10 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      # 通知內容由主機程式組出來，它要用這個中文轉換套件（版本跟主機同一行）
+      - name: Install the one package the server's notification copy needs
+        run: python3 -m pip install --quiet "$(grep '^opencc==' engine/requirements.txt)"
+
       - name: Run server push flow (allow → close App → notification → tap)
         uses: reactivecircus/android-emulator-runner@v2
         with:
