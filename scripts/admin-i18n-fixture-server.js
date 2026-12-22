@@ -338,6 +338,8 @@ Object.assign(payloads["/admin/feedback"], {
 });
 payloads["/admin/safety-events"].recent.push({ id: "safety-3", riskLevel: "high", categories: ["protection_event"], handling: "abuse", protectionMentioned: true,
   personId: "person-tw-001", eventTime: "2026-07-26T05:00:00Z", requiresHumanEscalation: true });
+payloads["/admin/safety-events"].notifiedKnown = true;
+payloads["/admin/safety-events"].recent[0].notified = { sent: 1, unreachable: 1 };
 Object.assign(payloads["/admin/safety-events"].totals, { requiresHumanEscalation: 2, byRiskLevel: { high: 2, low: 1 } });
 payloads["/admin/privacy-requests"].recent = [
   { id: "pv-1", accountId: "us-001", type: "account_deletion", status: "pending", reason: "", requestedAt: "2026-07-25T09:00:00Z", handledAt: null },

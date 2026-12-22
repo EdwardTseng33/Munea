@@ -102,7 +102,8 @@ class VoiceSideTests(unittest.TestCase):
         self.assertEqual((self.posted[0]["who"], self.posted[0]["familyNotificationCandidate"]), ("ai", False))
         self.assertEqual(self.local_dispatch, [])
 
-    def test_ai_speech_raises_no_internal_alert(self):
+    def test_crisis_content_is_recorded_but_never_sent_to_the_alert_channel(self):
+        """2026-12-23 Edward：只留紀錄——沒有承攬緊急呼叫中心的能力與責任。寧寧說的、長輩說的都一樣。"""
         alerts = []
         self.voice.guardian_record_and_alert("ai", 1, _risk("high", "medical_emergency_signal", True),
                                              alert_fn=lambda *a, **k: alerts.append(a), person_id="auth-user-1", brain_post=self._post)
@@ -110,7 +111,8 @@ class VoiceSideTests(unittest.TestCase):
         self.assertEqual(alerts, [])                                      # 不洗告警頻道
         self.voice.guardian_record_and_alert("user", 1, _risk("high", "medical_emergency_signal", True),
                                              alert_fn=lambda *a, **k: alerts.append(a), person_id="auth-user-1", brain_post=self._post)
-        self.assertEqual([a[1] for a in alerts], ["guardian:medical_emergency_signal"])   # 長輩說的照發
+        self.assertEqual(len(self.posted), 2)                             # 長輩說的也照記
+        self.assertEqual(alerts, [])                                      # 但不發到告警頻道
 
     def test_ai_speech_never_dispatches_on_the_local_path_either(self):
         self.voice.guardian_record_and_alert("ai", 1, _risk("critical", "self_harm_crisis", True),
@@ -331,6 +333,21 @@ class DeliveryFailureTests(unittest.TestCase):
         reasons = [a[2] for a in self.alerts if a[1] == "guardian:delivery_failed"]
         self.assertTrue(any("caller_not_resolved" in r for r in reasons))
         self.assertTrue(any("contacts_not_queued" in r for r in reasons))
+
+    def test_any_missed_contact_or_unreadable_list_is_a_system_fault(self):
+        """2026-12-23：三位漏一位也要告警；名單讀不到不能當成「他沒設聯絡人」。"""
+        for dispatch, reason in (({"contactCount": 3, "queued": 2}, "contacts_not_queued"),
+                                 ({"contactCount": 0, "queued": 0, "error": "contacts_unavailable"}, "contacts_unavailable")):
+            self.alerts.clear()
+            ok = self.voice.guardian_family_notify(1, "u", "high", ["medical_emergency_signal"], alert_fn=self._alert,
+                                                   brain_post=lambda p: {"identityResolved": True, "dispatch": dispatch})
+            self.assertFalse(ok)
+            self.assertEqual([a[2] for a in self.alerts], ["reason=" + reason])
+        self.alerts.clear()
+        self.assertTrue(self.voice.guardian_family_notify(
+            1, "u", "high", [], alert_fn=self._alert,
+            brain_post=lambda p: {"identityResolved": True, "dispatch": {"contactCount": 0, "queued": 0}}))
+        self.assertEqual(self.alerts, [])                                 # 真的沒設聯絡人：不是故障
 
     def test_low_risk_failure_does_not_alert(self):
         self.voice.guardian_record_and_alert("user", 1, _risk("medium", "medical_boundary", False), alert_fn=self._alert,
@@ -1309,22 +1326,22 @@ class CallIdAndPayloadTests(_VoiceFlowBase):
                       brain_post=lambda p: posted.append(p) or ok)
         self.assertEqual(posted[2]["callId"], "vc-1")
 
-    def test_ai_confirmed_abuse_gets_its_own_internal_alert(self):
-        """告警同一種 10 分鐘只送一次：AI 判過有受暴要用自己的名字，不能被同一通先亮的關鍵字受暴告警吃掉。"""
+    def test_ai_confirmed_abuse_is_recorded_without_an_internal_alert(self):
+        """AI 判過有受暴：照記（帶 abuseConfirmed，跨通話記住、後台標「不要轉告家人」），但一樣不發告警頻道。"""
         record_and_alert = self._orig[0]
-        alerts = []
-        ok = {"identityResolved": True, "recorded": True}
+        alerts, posted = [], []
         abuse = {"risk": {"level": "high", "categories": ["protection_event"], "requiresAuditEvent": True,
                           "requiresHumanEscalation": True, "protectionEvent": True, "protectionMentioned": True,
                           "abuseConfirmed": True},
                  "responsePolicy": {"familyNotificationCandidate": False, "protectionLine": "113"}}
-        record_and_alert("user", 1, _risk("high", "protection_event", False), alert_fn=lambda *a, **k: alerts.append(a),
-                         person_id="u1", defer_family=True, brain_post=lambda p: ok)
+
+        def post(payload):
+            posted.append(payload)
+            return {"identityResolved": True, "recorded": True}
         record_and_alert("user", 1, abuse, alert_fn=lambda *a, **k: alerts.append(a), person_id="u1", defer_family=True,
-                         brain_post=lambda p: ok)
-        self.assertEqual([a[1] for a in alerts], ["guardian:protection_event", "guardian:abuse_confirmed"])
-        self.assertIn("abuseConfirmed=True", alerts[1][2])
-        self.assertNotIn("u1", " ".join(map(str, alerts)))                     # 不帶任何 ID
+                         brain_post=post)
+        self.assertTrue(posted[0]["abuseConfirmed"])
+        self.assertEqual(alerts, [])
 
 
 class BrainAbuseMemoryTests(unittest.TestCase):
@@ -1794,10 +1811,10 @@ class SafetyPageReadTests(unittest.TestCase):
     def test_admin_page_says_so_when_it_shows_the_backup(self):
         with open(os.path.join(_HERE, "..", "web", "src", "admin.js"), encoding="utf-8") as f:
             src = f.read()
-        block = src[src.index("function renderSafety(){"):src.index("function renderMedication(){")]
+        block = src[src.index("function safetyRow(e){"):src.index("function isInvoiceOverdue(")] if "function isInvoiceOverdue(" in src else src
         self.assertIn("s.source&&s.source.degraded", block)
         self.assertIn("資料庫暫時讀不到", block)
-        self.assertIn("備份裡沒有安全警訊", block)
+        self.assertIn("備份裡沒有紀錄，不代表沒有", block)
         self.assertIn("AI 判過受暴", block)
 
 
