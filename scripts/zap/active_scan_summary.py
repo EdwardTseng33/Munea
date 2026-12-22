@@ -103,9 +103,10 @@ for part in parts:
                 limited[w] = got["429"]
             if got.get("500"):
                 err[w] = got["500"]
-    cleared = {(r["uri"], r["param"]) for r in load(f"{part}/replay.json") if r["same"]}
+    # 同一個欄位可能同時有好幾種警示：只消掉「重放過的那一種、那一句」，不連帶消掉別的
+    cleared = {(r.get("rule"), r["uri"], r["param"], r["attack"]) for r in load(f"{part}/replay.json") if r["same"]}
     for a in alerts(part):
-        if a["pluginid"] in ("6", "40018") and all((i["uri"], i.get("param", "")) in cleared for i in a["instances"]):
+        if a["pluginid"] in ("6", "40018") and all((a["pluginid"], i["uri"], i.get("param", ""), i.get("attack", "")) in cleared for i in a["instances"]):
             false_alarm += [f"{i['uri']} 的 {i.get('param', '')}" for i in a["instances"]]
         else:
             found.append(a)
