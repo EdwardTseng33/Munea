@@ -432,6 +432,7 @@
     "前往填寫": "Fill in",
     "明細": "Details",
     "先看": "First",
+    "馬上看": "Look now",
     "復原": "Undo",
     "做到": "Taken",
     "跳過": "Skipped",
@@ -824,6 +825,18 @@
     {
       "source": "一共 {0}，都還沒到期。",
       "target": "{0} in total, none are due yet."
+    },
+    {
+      "source": "{0} 件危機訊號要馬上看。",
+      "target": "{0} crisis signals to look at right now."
+    },
+    {
+      "source": "另外還有 {0} 件安全的事也要先看。",
+      "target": "{0} more safety items to read first."
+    },
+    {
+      "source": "{0} 件是危機訊號，排在最前面。",
+      "target": "{0} are crisis signals and are at the top."
     },
     {
       "source": "{0} 件安全的事要先看。",

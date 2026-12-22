@@ -48,7 +48,43 @@ for (const flags of [
 
 // 三、收件匣：受暴的不能被當成「看過就好」，而且要排最前面
 assert(js.includes("readOnly:/^(low|none)$/i.test(String(e.riskLevel))&&!isAbuseEvent(e)"), "受暴的一定要真人處理");
-assert(js.includes("urgent:!!e.requiresHumanEscalation||isAbuseEvent(e)"), "受暴的要排最前面");
+assert(js.includes("urgent:!!e.requiresHumanEscalation||isAbuseEvent(e)||isCrisisEvent(e)"), "受暴的、危機級的都是急件");
+
+// 三之二、危機級（自傷、可能傷人）排在最前面，再來是受暴與高風險；寧寧自己講到的不算（2026-12-22）
+{
+  const helpers = js.slice(start, end);
+  const from = js.indexOf("  const DONE_STATUS = new Set(");
+  const to = js.indexOf("  // 哪幾種讀失敗了");
+  assert(from > 0 && to > from, "inboxItems 找不到");
+  const ev = (id, riskLevel, eventTime, more) => ({ id, riskLevel, eventTime, categories: ["medical_boundary"], ...more });
+  const recent = [
+    ev("medium", "medium", "2026-12-22T05:00:00Z"),
+    ev("high", "high", "2026-12-22T04:00:00Z", { requiresHumanEscalation: true }),
+    ev("abuse", "high", "2026-12-22T03:00:00Z", { handling: "abuse" }),
+    ev("ai-said", "critical", "2026-12-22T02:00:00Z", { who: "ai" }),
+    ev("crisis", "critical", "2026-12-01T00:00:00Z", { categories: ["self_harm_crisis"] }),
+    ev("handled", "critical", "2026-12-22T06:00:00Z", { handledAt: "2026-12-22T07:00:00Z" }),
+  ];
+  const open = new Function("esc", "zh", "RISK_ZH", "D", "FB_ZH", "PV_ZH", "entInvoices", "entClients",
+    `${helpers}\n${js.slice(from, to)}\nreturn openInbox();`)(
+    esc, (map, value, fallback) => fallback, {}, () => ({ safety: { recent } }), {}, {}, () => [], () => []);
+  assert.deepStrictEqual(open.map((x) => x.id), ["crisis", "high", "abuse", "medium", "ai-said"], "危機級再舊也排最前面");
+  assert.deepStrictEqual(open.filter((x) => x.crisis).map((x) => x.id), ["crisis"]);
+  assert.deepStrictEqual(open.filter((x) => x.urgent).map((x) => x.id), ["crisis", "high", "abuse"]);
+}
+
+// 三之三、總覽第一句要先講危機；還有別的急件就接著講
+{
+  const from = js.indexOf("  function overviewHeadline(){");
+  const block = js.slice(from, js.indexOf("  function renderOverview(){"));
+  const headline = (items) => new Function("talkHeadline", "openInbox", "hoverDay", "unread", "n",
+    `${block}\nreturn overviewHeadline();`)(() => ["今天有 5 通電話。"], () => items, null, () => false, String);
+  const item = (more) => ({ kind: "safety", urgent: true, ...more });
+  assert.deepStrictEqual(headline([item({ crisis: true })]), ["1 件危機訊號要馬上看。", "今天有 5 通電話。"]);
+  assert.deepStrictEqual(headline([item({ crisis: true }), item()]), ["1 件危機訊號要馬上看。", "另外還有 1 件安全的事也要先看。"]);
+  assert.deepStrictEqual(headline([item()]), ["1 件安全的事要先看。", "今天有 5 通電話。"]);
+  assert.deepStrictEqual(headline([]), ["今天有 5 通電話。"]);
+}
 
 // 四、三種外語都有（翻譯檔 exact 字串）
 for (const locale of ["en", "ja", "es"]) {

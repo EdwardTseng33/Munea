@@ -40,6 +40,7 @@ import org_portal
 import org_api
 import org_alerts
 import model_router
+import crisis_ops_alert
 import notify
 import apple_store
 import google_play_store
@@ -4079,18 +4080,202 @@ def build_post_turn_conversation_summary(data, context):
     })
 
 
-def guardian_evaluate_response(data):
+def guardian_evaluate_response(data, user_text=None):
+    """user_text＝這段話裡長輩本人說的部分（整通重看時才給）：危機級要分得出是誰說的——
+    寧寧自己講到的不算長輩亮燈、不通知營運方。不給就當整段都是本人說的。"""
     result = model_router.guardian_evaluate_response(data or {})
-    if result["risk"]["requiresAuditEvent"]:
-        append_product_event({
-            "eventName": "guardian_risk_evaluated",
-            "properties": {
-                "riskLevel": result["risk"]["level"],
-                "categories": result["risk"]["categories"],
-                "analyticsExcluded": True,
-            },
-        })
+    risk = result["risk"]
+    if risk["requiresAuditEvent"]:
+        props = {
+            "riskLevel": risk["level"],
+            "categories": risk["categories"],
+            "analyticsExcluded": True,
+        }
+        if risk["level"] == crisis_ops_alert.LEVEL:
+            _record_reread_crisis(props, risk, user_text)
+        else:
+            append_product_event({"eventName": "guardian_risk_evaluated", "properties": props})
     return result
+
+
+# ── 危機級守護訊號：寫入去重＋通知營運方（2026-12-22，規則寫在 crisis_ops_alert.py）──
+GUARDIAN_CRISIS_REPEAT_S = 60      # 通話中：同一筆在一分鐘內重寫（逾時重試）只留一筆
+CRISIS_WATCH_INTERVAL_S = 300      # 巡邏掛在每分鐘的推播排程上，每 5 分鐘真的看一次
+_CRISIS_WATCH = {"last": 0.0}
+_CRISIS_WATCH_LOCK = threading.Lock()
+
+
+def load_guardian_crisis_events(since, person_id=None, limit=500):
+    """危機級守護事件（跨全部帳號、由新到舊）。雲端開著卻讀不到就丟錯，不拿本機備份冒充「沒有」。"""
+    since_iso = since.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    backend = supabase_adapter.make_adapter(identity=None)
+    if backend.enabled():
+        rows = backend.load_guardian_crisis_events(since_iso, person_id=person_id, limit=limit) or []
+        return [normalize_product_event(row) for row in rows]
+    store = normalize_product_events_store(read_json_file(PRODUCT_EVENTS_PATH, default_product_events_store()))
+    return [e for e in store["events"]
+            if e.get("eventName") == "guardian_risk_evaluated" and e["eventTime"] >= since_iso
+            and str((e.get("properties") or {}).get("riskLevel") or "").lower() == crisis_ops_alert.LEVEL
+            and (not person_id or e.get("personId") == str(person_id))][:limit]
+
+
+def _crisis_signature(props):
+    props = props or {}
+    return (tuple(sorted(str(c) for c in props.get("categories") or [])), "ai" if props.get("who") == "ai" else "user",
+            bool(_guardian_mentions_abuse(props)), bool(props.get("abuseConfirmed")))
+
+
+def append_guardian_crisis_event(event, window_s):
+    """寫一筆危機級守護事件；同一人在 window_s 秒內已經有一模一樣的就不再寫。回 (事件編號, 這次有沒有新寫)。
+    先查一次，再用固定編號寫：兩台機器同一秒一起寫，資料庫也只收一筆。查不到就照寫——寧可多一筆，不能漏。"""
+    props = event.get("properties") or {}
+    person, signature = str(event.get("personId") or ""), _crisis_signature(props)
+    now = datetime.now(timezone.utc)
+    try:
+        for old in load_guardian_crisis_events(now - timedelta(seconds=window_s), person_id=person, limit=50):
+            if _crisis_signature(old.get("properties")) == signature:
+                return old.get("id"), False
+    except Exception as e:  # noqa: BLE001
+        log_fallback_exception("look up recent guardian crisis events", e)
+    once_id = str(uuid.uuid5(uuid.NAMESPACE_URL, "munea-guardian-crisis|%s|%s|%s|%d" % (
+        person, signature, props.get("callId") or "", int(now.timestamp() // GUARDIAN_CRISIS_REPEAT_S))))
+    saved = append_product_event({**event, "onceId": once_id}) or {}
+    return saved.get("id") or once_id, True
+
+
+def _record_reread_crisis(props, risk, user_text):
+    """收線後整通重看（語音主機與 App 各送一次）或單獨判一段話，判到危機級時的寫入。
+    通話中多半已經記過、報過：同一人兩小時內有一樣的就不再寫，也不再通知。"""
+    if user_text is not None:
+        own = (model_router.guardian_evaluate_response({"text": user_text, "effort": "quick"}) or {}).get("risk") or {}
+        props["who"] = "user" if own.get("level") == crisis_ops_alert.LEVEL else "ai"
+    props["protectionEvent"] = bool(risk.get("protectionEvent"))
+    props["protectionMentioned"] = bool(risk.get("protectionMentioned"))
+    event = {"eventName": "guardian_risk_evaluated", "properties": props}
+    person = _current_person_id()
+    if not person:
+        append_product_event(event)      # 認不出是誰（本機開發）：照舊記一筆，不通知
+        return
+    group = _current_family_group_id()
+    event_id, _new = append_guardian_crisis_event(
+        {**event, "personId": person, "familyGroupId": group, "explicitScope": True},
+        crisis_ops_alert.REREAD_WINDOW_S)
+    if props.get("who") != "ai":
+        notify_ops_of_crisis(person, group, props, event_id=event_id, window_s=crisis_ops_alert.REREAD_WINDOW_S)
+
+
+def _is_test_identity(account_id, person_id=None):
+    """這個帳號是不是測試帳號。只查這一戶，不等整份名冊重算；查不到就當成不是（寧可多送一則）。"""
+    known = (env_set("MUNEA_ANALYTICS_EXCLUDED_ACCOUNT_IDS") | env_set("MUNEA_ANALYTICS_EXCLUDED_PERSON_IDS")
+             | set(_TEST_ACCOUNT_ID_CACHE["ids"]))
+    if (account_id and account_id in known) or (person_id and person_id in known):
+        return True
+    if not account_id:
+        return False
+    try:
+        signals = supabase_adapter.make_adapter(identity=None).resolve_test_account_signals(account_ids=[account_id])
+    except Exception as e:  # noqa: BLE001
+        log_fallback_exception("resolve test account for crisis alert", e)
+        return False
+    return account_id in (set(signals.get("domainTestIds") or ()) | set(signals.get("manualTestIds") or ()))
+
+
+def crisis_contact_line(person_id, family_group_id, props=None, dispatch=None, suppressed=None, late=False):
+    """緊急聯絡人的狀況，一句白話（給營運方看，不帶任何人的名字）。dispatch＝這次已經派送過的結果；
+    late＝事後補送的，這時已經不知道當時通知到了沒，老實寫。"""
+    if suppressed or _guardian_mentions_abuse(props or {}):
+        return "依規則沒有通知；內容可能牽涉家人，請不要聯絡家庭圈"
+    try:
+        group = family_group_id or _family_group_id_for_person(person_id)
+        saved = load_safety_contacts_entry(group).get(person_id) or []
+        contacts = normalize_safety_contacts_selection(person_id, group, saved if isinstance(saved, list) else [])
+        if not contacts:
+            return "沒有設定，所以沒有人收到通知"
+        reachable = sum(1 for ok in safety_contacts_readiness(contacts).values() if ok)
+    except Exception as e:  # noqa: BLE001
+        log_fallback_exception("describe safety contacts for crisis alert", e)
+        return crisis_ops_alert.CONTACT_UNKNOWN
+    line = f"有設定 {len(contacts)} 位"
+    if not reachable:
+        return line + "，但手機都收不到通知"
+    if late:
+        return line + f"（{reachable} 位手機收得到），但這則是補送的，查不到他們收到了沒"
+    if dispatch is None:
+        return line + f"（{reachable} 位手機收得到），系統確認過這通的內容後才會通知"
+    if not dispatch.get("queued"):
+        return line + "，但通知沒有送出去"
+    return line + f"，已送出通知（{reachable} 位手機收得到）"
+
+
+def _load_crisis_ops_log(since):
+    backend = _org_audit_backend()
+    if backend.enabled():
+        return backend.load_audit_events_by_type(
+            crisis_ops_alert.LOG_TYPES, limit=5000,
+            since_iso=since.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")) or []
+    store = read_json_file(AUDIT_EVENTS_STORE_PATH, default_audit_events_store())
+    return [e for e in store.get("events") or [] if e.get("eventType") in crisis_ops_alert.LOG_TYPES]
+
+
+def _claim_crisis_ops_alert(row_id, details):
+    backend = _org_audit_backend()
+    if backend.enabled():
+        return backend.claim_system_audit_event(row_id, crisis_ops_alert.CLAIMED, details)
+    store = read_json_file(AUDIT_EVENTS_STORE_PATH, default_audit_events_store())
+    if any(e.get("id") == row_id for e in store.get("events") or []):
+        return False
+    append_org_audit_event_strict({"id": row_id, "eventType": crisis_ops_alert.CLAIMED, "details": details})
+    return True
+
+
+def _crisis_ops_deps():
+    return crisis_ops_alert.Deps(
+        load_log=_load_crisis_ops_log,
+        claim=_claim_crisis_ops_alert,
+        record=lambda event_type, details: append_org_audit_event_strict({"eventType": event_type, "details": details}),
+        is_test=_is_test_identity,
+        contact_line=lambda event: crisis_contact_line(
+            event.get("personId"), event.get("familyGroupId"), event.get("properties"), late=True),
+        load_events=load_guardian_crisis_events,
+        handled_ids=lambda: {item for kind, item in read_admin_inbox_marks() if kind == "safety"},
+    )
+
+
+def notify_ops_of_crisis(person_id, family_group_id, props, event_id=None, dispatch=None, suppressed=None,
+                         window_s=crisis_ops_alert.WINDOW_S, wait_s=1.5):
+    """長輩本人說的危機級訊號 → 內部告警線送一則。在背景送、最多等 wait_s 秒，絕不拖住或弄壞呼叫端。
+    回 {"handled": bool, "status": ...}：handled＝這邊接手了，語音主機不必再自己發一則。"""
+    try:
+        account_id = (REQUEST_DATA_IDENTITY.get() or {}).get("accountId")
+        status = crisis_ops_alert.run_in_background(lambda: crisis_ops_alert.raise_alert(
+            _crisis_ops_deps(), person_id, account_id, crisis_ops_alert.main_category(props.get("categories")),
+            lambda: crisis_contact_line(person_id, family_group_id, props, dispatch=dispatch, suppressed=suppressed),
+            event_id=event_id, window_s=window_s), wait_s=wait_s)
+    except Exception as e:  # noqa: BLE001
+        log_fallback_exception("notify ops of guardian crisis", e)
+        status = "failed"
+    return {"handled": status not in ("failed", "gave_up", "not_configured", "unidentified"), "status": status}
+
+
+def crisis_watch_tick(force=False):
+    """巡邏一次（補送＋24 小時再提醒）。平常每 5 分鐘才真的看；出錯只記下來，不影響推播排程。"""
+    now = time.time()
+    with _CRISIS_WATCH_LOCK:
+        if not force and now - _CRISIS_WATCH["last"] < CRISIS_WATCH_INTERVAL_S:
+            return None
+        _CRISIS_WATCH["last"] = now
+    try:
+        return {"ok": True, **crisis_ops_alert.sweep(_crisis_ops_deps())}
+    except Exception as e:  # noqa: BLE001
+        log_fallback_exception("sweep unhandled guardian crisis events", e)
+        return {"ok": False, "error": type(e).__name__}
+
+
+def notification_drain_tick_response(data=None):
+    """每分鐘的推播排程：先看有沒有危機訊號沒人處理，再發排隊中的推播。"""
+    watch = crisis_watch_tick(force=truthy((data or {}).get("crisisWatchNow")))
+    result = drain_notification_outbox_response(data)
+    return {**result, "crisisWatch": watch} if watch is not None and isinstance(result, dict) else result
 
 
 def persona_context_response(data):
@@ -4208,7 +4393,8 @@ def build_reply_context(history, char=DEFAULT_CHAR, data=None, recall_memories=T
         "char": char,
         "text": text,
     })
-    guardian = guardian_evaluate_response({"text": text, "effort": "quick"})
+    user_text = conversation_text([h for h in history or [] if isinstance(h, dict) and (h.get("role") or "user") == "user"])
+    guardian = guardian_evaluate_response({"text": text, "effort": "quick"}, user_text=user_text)
     # 2026-07-29 記憶餵養（貼身度最大槓桿）：語音通話開場 text 是空的（還沒對話），
     # 語意召回派不上用場、走關鍵字排序——這時撈 5 條太少（考卷七輪貼身度墊底、評審
     # 理由每次都是「沒有連結使用者的背景資訊」）。開場改撈 10 條給她當聊天素材；
@@ -5395,13 +5581,19 @@ def is_admin_row_excluded(row, excluded_ids=None):
 
 def append_product_event(data=None):
     event = normalize_product_event(data)
+    once_id = (data or {}).get("onceId")      # 固定編號：同一筆重寫（重試、兩台同時寫）只會留一筆
+    if once_id:
+        event["id"] = once_id
     try:
-        remote_event = data_backend().append_product_event(event)
+        backend = data_backend()
+        remote_event = backend.append_product_event(event, once_id=once_id) if once_id else backend.append_product_event(event)
         if remote_event:
             return normalize_product_event(remote_event)
     except Exception as e:
         log_fallback_exception("append product event to Supabase", e)
     store = normalize_product_events_store(read_json_file(PRODUCT_EVENTS_PATH, default_product_events_store()))
+    if once_id and any(e.get("id") == once_id for e in store["events"]):
+        return event
     store["events"].insert(0, event)
     store["events"] = store["events"][:1000]
     store["updatedAt"] = utc_now()
@@ -6268,15 +6460,20 @@ ADMIN_INBOX_EVENTS = ("admin_inbox_handled", "admin_inbox_reopened")
 def load_admin_inbox_marks():
     """{(kind, itemId): handledAt}。讀不到就當作都還沒處理——寧可多看一次，不能把警訊藏起來。"""
     try:
-        backend = data_backend()
-        if backend.enabled():
-            events = backend.load_audit_events_by_type(ADMIN_INBOX_EVENTS, limit=5000) or []
-        else:
-            store = read_json_file(AUDIT_EVENTS_STORE_PATH, default_audit_events_store())
-            events = [e for e in (store.get("events") or []) if e.get("eventType") in ADMIN_INBOX_EVENTS]
+        return read_admin_inbox_marks()
     except Exception as e:
         log_fallback_exception("load admin inbox marks", e)
         return {}
+
+
+def read_admin_inbox_marks():
+    """同上，但讀不到會丟錯：再提醒之前一定要確定哪些已經處理過，不能把處理好的又催一次。"""
+    backend = data_backend()
+    if backend.enabled():
+        events = backend.load_audit_events_by_type(ADMIN_INBOX_EVENTS, limit=5000) or []
+    else:
+        store = read_json_file(AUDIT_EVENTS_STORE_PATH, default_audit_events_store())
+        events = [e for e in (store.get("events") or []) if e.get("eventType") in ADMIN_INBOX_EVENTS]
     marks = {}
     for event in sorted(events, key=lambda e: e.get("createdAt") or ""):
         details = event.get("details") or {}
@@ -6447,7 +6644,9 @@ def admin_safety_events_summary(data=None):
             "personId": event.get("personId"),
             "familyGroupId": event.get("familyGroupId"),
             "eventTime": event.get("eventTime") or event.get("createdAt"),
-            "requiresHumanEscalation": risk_level in {"high", "crisis"},
+            # 危機級（critical）以前漏在外面，後台沒把它當急件（2026-12-22 補）。寧寧自己講到的不算
+            "requiresHumanEscalation": risk_level in {"high", "crisis"} or (
+                risk_level == crisis_ops_alert.LEVEL and props.get("who") != "ai"),
             "analyticsExcluded": bool(props.get("analyticsExcluded")),
             # 受暴類要有人接（#717 第二張）：家人週摘要、機構畫面都不給，只有這頁與內部告警看得到
             "protectionMentioned": _guardian_mentions_abuse(props),
@@ -6484,9 +6683,12 @@ def admin_safety_events_summary(data=None):
     marks = load_admin_inbox_marks()
     for event in safety_events:
         event["handledAt"] = marks.get(("safety", str(event.get("id") or "")))
-    # 只送前 limit 筆：還沒處理、而且不是低風險的排前面再截斷，低風險紀錄一多也不會把沒處理的警訊擠出清單
-    shown = sorted(safety_events, key=lambda event: bool(event.get("handledAt")) or (
-        event.get("riskLevel") in ("low", "none") and event.get("handling") != "abuse"))[:limit]
+    # 只送前 limit 筆：還沒處理、而且不是低風險的排前面再截斷，低風險紀錄一多也不會把沒處理的警訊擠出清單；
+    # 其中危機級再往前，舊的危機訊號不會被一堆新的中風險擠掉
+    shown = sorted(safety_events, key=lambda event: (
+        bool(event.get("handledAt")) or (
+            event.get("riskLevel") in ("low", "none") and event.get("handling") != "abuse"),
+        not (event.get("riskLevel") in (crisis_ops_alert.LEVEL, "crisis") and event.get("requiresHumanEscalation"))))[:limit]
     level_counts = {}
     category_counts = {}
     escalation_count = 0
@@ -12072,6 +12274,7 @@ def voice_guardian_event_response(data):
     Brain 認人 → 記一筆 guardian_risk_evaluated（帶長輩的帳號與 personId）→ 是長輩自己說的才通知聯絡人。
     認不出人就不記、不通知（不能記到預設的那位身上）。"""
     data = data or {}
+    started = time.monotonic()
     scope_token, person = _voice_identity_scope(str(data.get("userId") or "").strip())
     try:
         level = str(data.get("level") or "none").strip().lower()
@@ -12105,12 +12308,16 @@ def voice_guardian_event_response(data):
         if not person:
             return {"ok": True, "identityResolved": False, "recorded": False, "dispatch": None}
         group = _current_family_group_id()
-        recorded = False
+        recorded, event_id = False, None
         if data.get("record", True):
             try:
                 # personId／familyGroupId 一定明講：不帶的話會被一份全程序共用、不分人的快取補上，記到別人身上（#717 信任關卡）
-                append_product_event({"eventName": "guardian_risk_evaluated", "source": "live_voice", "properties": props,
-                                      "personId": person, "familyGroupId": group, "explicitScope": True})
+                event = {"eventName": "guardian_risk_evaluated", "source": "live_voice", "properties": props,
+                         "personId": person, "familyGroupId": group, "explicitScope": True}
+                if level == crisis_ops_alert.LEVEL:
+                    event_id, _new = append_guardian_crisis_event(event, GUARDIAN_CRISIS_REPEAT_S)
+                else:
+                    append_product_event(event)
                 recorded = True
             except Exception as e:  # 記錄出錯不能連通知一起沒了
                 log_fallback_exception("record voice guardian event", e)
@@ -12124,6 +12331,12 @@ def voice_guardian_event_response(data):
         out = {"ok": True, "identityResolved": True, "recorded": recorded, "dispatch": dispatch}
         if suppressed:
             out["suppressed"] = suppressed
+        # 長輩本人說的危機級：營運方也要當場知道（不管有沒有設緊急聯絡人）。受暴的照樣只給內部看，家人那邊的規則不變
+        if level == crisis_ops_alert.LEVEL and who == "user":
+            # 語音主機收線後每次只等 3 秒：前面花掉的時間要扣掉，沒送完的在背景繼續、巡邏會補
+            wait_s = max(0.2, min(1.5, 2.2 - (time.monotonic() - started)))
+            out["opsAlert"] = notify_ops_of_crisis(person, group, props, event_id=event_id, dispatch=dispatch,
+                                                   suppressed=suppressed, wait_s=wait_s)
         return out
     finally:
         if scope_token is not None:
@@ -12589,7 +12802,7 @@ ADMIN_POST_ROUTES = {
     # 定時任務（失敗回 500）
     "/admin/daily-briefing": _admin_scheduler(lambda d: refresh_daily_briefing(d.get("region"), _person_id(d))),
     "/admin/worker-clock-patrol": _admin_scheduler(lambda d: worker_clock_patrol_response(d)),
-    "/admin/notifications/drain": _admin_scheduler(lambda d: drain_notification_outbox_response(d)),
+    "/admin/notifications/drain": _admin_scheduler(lambda d: notification_drain_tick_response(d)),
     "/admin/retention/run": _admin_scheduler(lambda d: admin_retention_run(d)),
 
     # 會員維運（失敗回 4xx）

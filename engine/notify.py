@@ -64,3 +64,30 @@ def alert(kind, where, detail="", critical=None, wait=False):
                       f"{(detail or '')[:300]}\n（使用者現在受影響，需要立刻看）", wait=wait)
     else:
         _post(_ALERT, f"🔴 [{_ENV}] 功能告警 · {kind} · {where}\n{(detail or '')[:300]}", wait=wait)
+
+
+def alert_configured():
+    """告警線有沒有接（測試機刻意不接）。"""
+    return bool(_ALERT)
+
+
+def crisis(text):
+    """危機級守護訊號專用：就地送完、回 (送成了沒, 沒送成的原因)。會響全頻道。
+    跟 alert() 不同：不在這裡節流（同一人同一類的去重由 crisis_ops_alert 跨機器做），
+    用詞也不同——這不是「服務中斷」，是要有人去看一下。"""
+    if not _ALERT:
+        return False, "not_configured"
+    reason = "unknown"
+    for attempt in range(2):
+        try:
+            req = urllib.request.Request(_ALERT, data=json.dumps({"text": "<!channel> " + text}).encode("utf-8"),
+                                         headers={"Content-Type": "application/json"})
+            with urllib.request.urlopen(req, timeout=6) as resp:
+                resp.read()
+            return True, None
+        except Exception as e:
+            # 只留錯誤種類：錯誤訊息裡可能帶著接訊息網址
+            reason = type(e).__name__ + (f" {e.code}" if hasattr(e, "code") else "")
+            if attempt == 0:
+                time.sleep(0.5)
+    return False, reason

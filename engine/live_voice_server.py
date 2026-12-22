@@ -999,6 +999,7 @@ def guardian_record_and_alert(who, cid, result, record_fn=None, alert_fn=None, p
     notify_family = family_candidate and bool(person_id)
     notify_now = notify_family and not defer_family
     brain_url, _brain_secret = _brain_memory_config()
+    ops_handled = False                          # 危機級由 Brain 通知營運方（白話、去重、測試帳號不送）；它接手了這邊就不再發
     via_brain = record_fn is None and bool(person_id) and (brain_post is not None or bool(brain_url))
     if via_brain and (risk.get("requiresAuditEvent") or notify_now):
         try:
@@ -1021,7 +1022,9 @@ def guardian_record_and_alert(who, cid, result, record_fn=None, alert_fn=None, p
             if resp is not None:
                 _diag(cid, "guardian.brain_event", who=who, level=level,
                       resolved=resp.get("identityResolved"), recorded=resp.get("recorded"),
-                      queued=(resp.get("dispatch") or {}).get("queued"))
+                      queued=(resp.get("dispatch") or {}).get("queued"),
+                      ops=(resp.get("opsAlert") or {}).get("status") or "-")
+                ops_handled = level == "critical" and (resp.get("opsAlert") or {}).get("handled") is True
             # 高風險「沒記到、沒發到、沒人知道」要有人知道：內部告警只帶等級、類別、原因，不帶任何 ID
             if high:
                 reason = None
@@ -1060,7 +1063,8 @@ def guardian_record_and_alert(who, cid, result, record_fn=None, alert_fn=None, p
         except Exception as e:
             _diag(cid, "guardian.record_err", err="%s:%s" % (type(e).__name__, str(e)[:60]))
     # 寧寧自己講的安全提醒（「胸痛要馬上打 119」）照記、但不發內部告警：告警網址掛上正式機後，這類會把 #沐寧-告警 洗版（#717 第三輪）
-    if risk.get("requiresHumanEscalation") and from_user:
+    # 危機級只有 Brain 沒接手（連不上、舊版、沒送成）才由這邊發，不然營運方會收到兩則
+    if risk.get("requiresHumanEscalation") and from_user and not ops_handled:
         al = alert_fn or guardian_notify.alert
         try:
             al(

@@ -338,7 +338,10 @@ Object.assign(payloads["/admin/feedback"], {
 });
 payloads["/admin/safety-events"].recent.push({ id: "safety-3", riskLevel: "high", categories: ["protection_event"], handling: "abuse", protectionMentioned: true,
   personId: "person-tw-001", eventTime: "2026-07-26T05:00:00Z", requiresHumanEscalation: true });
-Object.assign(payloads["/admin/safety-events"].totals, { requiresHumanEscalation: 2, byRiskLevel: { high: 2, low: 1 } });
+// 危機級：放得比別的舊，看畫面有沒有把它排到最前面（2026-12-22）
+payloads["/admin/safety-events"].recent.push({ id: "safety-4", source: "guardian", riskLevel: "critical", categories: ["self_harm_crisis"], who: "user", handling: "standard",
+  personId: "person-tw", familyGroupId: "family-tw", eventTime: "2026-07-01T02:00:00Z", requiresHumanEscalation: true });
+Object.assign(payloads["/admin/safety-events"].totals, { requiresHumanEscalation: 3, byRiskLevel: { critical: 1, high: 2, low: 1 } });
 payloads["/admin/privacy-requests"].recent = [
   { id: "pv-1", accountId: "us-001", type: "account_deletion", status: "pending", reason: "", requestedAt: "2026-07-25T09:00:00Z", handledAt: null },
 ];

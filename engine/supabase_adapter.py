@@ -2793,9 +2793,13 @@ class SupabaseAdapter:
         )
         return self.medication_dose_row_to_item(rows[0]) if rows else None
 
-    def append_product_event(self, event):
+    def append_product_event(self, event, once_id=None):
+        """once_id（uuid）：固定編號，同一個編號寫第二次會被資料庫擋下來、當成已經寫過（跨機器都算數）。"""
         if not self.enabled():
             return None
+        if once_id:
+            rows = self._insert_once("product_events", {**self.product_event_to_row(event), "id": once_id})
+            return self.product_event_row_to_event(rows[0]) if rows else {**(event or {}), "id": once_id}
         rows = self._request(
             "POST",
             "product_events",
@@ -2804,6 +2808,23 @@ class SupabaseAdapter:
             prefer="return=representation",
         )
         return self.product_event_row_to_event(rows[0]) if rows else None
+
+    def _insert_once(self, table, row):
+        """照 row 裡的 id 寫入；那個 id 已經在了就不動它、回空清單。"""
+        return self._request(
+            "POST",
+            table,
+            query={"on_conflict": "id", "select": "*"},
+            payload=row,
+            prefer="resolution=ignore-duplicates,return=representation",
+        ) or []
+
+    def claim_system_audit_event(self, row_id, event_type, details):
+        """系統紀錄佔位：第一個寫進去的回 True，後到的回 False。帳號欄一律空值（家人讀不到，見 append_org_audit_event）。"""
+        return bool(self._insert_once("audit_events", {
+            "id": row_id, "account_id": None, "event_type": event_type,
+            "target_table": "product_events", "details": details or {},
+        }))
 
     def append_audit_event(self, event):
         if not self.enabled():
@@ -2832,7 +2853,7 @@ class SupabaseAdapter:
         )
         return [self.audit_row_to_event(row) for row in rows or []]
 
-    def load_audit_events_by_type(self, event_types, limit=2000):
+    def load_audit_events_by_type(self, event_types, limit=2000, since_iso=None):
         """後台專用：不篩帳號，只撈指定幾種事件（待處理的「處理好了」記號掛在空帳號底下）。"""
         if not self.enabled():
             return None
@@ -2843,6 +2864,7 @@ class SupabaseAdapter:
             "event_type": f"in.({','.join(names)})",
             "select": "*",
             "order": "created_at.desc",
+            **({"created_at": f"gte.{since_iso}"} if since_iso else {}),
         }, max(1, min(5000, int(limit or 2000))))
         return [self.audit_row_to_event(row) for row in rows or []]
 
@@ -2928,6 +2950,22 @@ class SupabaseAdapter:
         if event_name:
             query["event_name"] = f"eq.{event_name}"     # 只撈這一種（例：安全事件頁只要守護事件，#727）
         rows = self._select_paged("product_events", query, limit)
+        return [self.product_event_row_to_event(row) for row in rows or []]
+
+    def load_guardian_crisis_events(self, since_iso, person_id=None, limit=500):
+        """危機級（critical）守護事件，不篩帳號、由新到舊。帶 person_id＝只看這個人的（寫入前去重用）。"""
+        if not self.enabled():
+            return None
+        query = {
+            "event_name": "eq.guardian_risk_evaluated",
+            "properties->>riskLevel": "eq.critical",
+            "event_time": f"gte.{since_iso}",
+            "select": "*",
+            "order": "event_time.desc",
+        }
+        if person_id:
+            query["person_id"] = f"eq.{person_id}"
+        rows = self._select_paged("product_events", query, max(1, min(1000, int(limit or 500))))
         return [self.product_event_row_to_event(row) for row in rows or []]
 
     # ── 機構專區（org_portal）批次查詢：一次撈整組帳號，不是每戶一查 ──
