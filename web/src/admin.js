@@ -16,9 +16,9 @@
   // 不在選單上、但吃得到網址的兩頁：單一公司明細（從企業卡片進去）、系統紀錄（右上角圖示進去）
   TITLE.enterpriseClientDetail = "企業客戶明細"; SECTION.enterpriseClientDetail = NAV[4];
   TITLE.records = "系統紀錄"; SECTION.records = null;
-  // 舊網址與入口代號 → 現在的分頁；安全警示與用戶意見併進「待處理」，順便幫他選好那一類
-  const ALIAS = { use: "talk", money: "subscription", biz: "enterpriseClients", safety: "todo", feedback: "todo" };
-  const ALIAS_KIND = { safety: "safety", feedback: "feedback" };
+  // 舊網址與入口代號 → 現在的分頁；用戶意見併進「待處理」，順便幫他選好那一類；安全的事只留紀錄，在「系統紀錄」
+  const ALIAS = { use: "talk", money: "subscription", biz: "enterpriseClients", safety: "records", feedback: "todo" };
+  const ALIAS_KIND = { feedback: "feedback" };
 
   const ICON_PATHS = {
     arrow: '<path d="M9 18l6-6-6-6"/>',
@@ -75,14 +75,14 @@
     bondDepth: ["bondDepth", "accounts"],
     growth: ["growth", "subscriptionMetrics", "usage", "voiceDiagnostics", "accounts"],
     subscription: ["subscriptionMetrics", "accounts"],
-    todo: ["safety", "feedback", "privacy", "accounts"],
-    records: ["summaries", "audit", "credits"],
+    todo: ["feedback", "privacy", "accounts"],
+    records: ["safety", "accounts", "summaries", "audit", "credits"],
   };
   // 少了這幾份就下不了結論的頁：讀失敗時整頁說「讀不到」，絕不能把讀不到畫成 0（2026-12-22 卡西法抓到）
   const MUST_HAVE = { users: ["accounts"], talk: ["usage"], medication: ["medication"], familyHealth: ["familyHealth"], moodTrend: ["moodTrend"], bondDepth: ["bondDepth"],
     growth: ["growth", "subscriptionMetrics", "usage", "accounts"], subscription: ["subscriptionMetrics", "accounts"] };
   const LATER_DATA = { overview: ["growth"], subscription: ["growth"] }; // 比較慢的那格晚點再補，不要讓整頁等它
-  const TODO_DATA = ["safety", "feedback", "privacy"]; // 「待處理」的數字要的
+  const TODO_DATA = ["feedback", "privacy"]; // 「待處理」的數字要的
   function pageDataKeys(id){ return (PAGE_DATA[id]||[]).concat(TODO_DATA); }
   // 跟著「看多久」走的資料；usage 一律抓 90 天，切 7／30／90 天在畫面上切就好，也才比得出前一段
   const RANGES = [7, 30, 90];
@@ -344,7 +344,7 @@
     el.classList.add("on"); clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.classList.remove("on"),action?6000:2600);
   }
 
-  const DATA_ZH={ northStar:"陪伴天數", usage:"用量", accounts:"用戶名冊", subscriptionMetrics:"收入", credits:"分鐘進出", feedback:"意見", safety:"安全事件", privacy:"隱私申請",
+  const DATA_ZH={ northStar:"陪伴天數", usage:"用量", accounts:"用戶名冊", subscriptionMetrics:"收入", credits:"分鐘進出", feedback:"意見", safety:"安全紀錄", privacy:"隱私申請",
     summaries:"聊天摘要", audit:"操作紀錄", medication:"用藥", familyHealth:"家人", moodTrend:"心情", bondDepth:"熟悉度", growth:"從註冊到付費", voiceDiagnostics:"通話紀錄" };
   function connectionNoticeHTML(){
     const failed=Object.keys(state.errors||{});
@@ -447,20 +447,15 @@
   function moneyBig(v){ return `<span class="big"><small class="pre">NT$</small>${v==null?"–":n(Math.round(v))}</span>`; }
   function todoCard(cls){
     const list=openInbox(), kinds=Object.entries(INBOX_KIND).map(([k,x])=>[k,x,list.filter((it)=>it.kind===k).length]).filter((x)=>x[2]);
-    const first=list[0]&&list[0].urgent?list[0]:null, known=TODO_DATA.every((k)=>D()[k])&&!inboxUnread().length;
-    return `<a class="card dark ${cls}" id="todoCard"${first?' data-first':""} href="#todo"><span class="t"><span class="lead"><span>等你處理</span>${icon("arrow")}</span></span><span class="big">${known||list.length?n(list.length):"–"}<small>件</small></span>${first?`<span class="gap12"><span>${esc(first.title)}</span><br><span class="sub">${esc(fmtTime(first.time))}</span></span>`:""}${inboxUnread().map((k)=>`<b class="gap12">${esc(`${INBOX_KIND[k].label}這一類讀不到`)}</b>`).join("")}<span class="push kinds">${kinds.length?kinds.map(([,x,c])=>`<span class="${x.cls}"><span>${esc(x.label)}</span> <b>${n(c)}</b></span>`).join(""):`<span class="none">${known?"都處理好了":"暫時讀不到"}</span>`}</span></a>`;
+    const known=TODO_DATA.every((k)=>D()[k])&&!inboxUnread().length;
+    return `<a class="card dark ${cls}" id="todoCard" href="#todo"><span class="t"><span class="lead"><span>等你處理</span>${icon("arrow")}</span></span><span class="big">${known||list.length?n(list.length):"–"}<small>件</small></span>${inboxUnread().map((k)=>`<b class="gap12">${esc(`${INBOX_KIND[k].label}這一類讀不到`)}</b>`).join("")}<span class="push kinds">${kinds.length?kinds.map(([,x,c])=>`<span class="${x.cls}"><span>${esc(x.label)}</span> <b>${n(c)}</b></span>`).join(""):`<span class="none">${known?"都處理好了":"暫時讀不到"}</span>`}</span></a>`;
   }
   // 一筆都沒有的頁：一張淡色卡講「第一筆什麼時候會出現」，不留一整片空白
   const firstOne=(tint,t,rows)=>`<div class="grid enter"><section class="card ${tint} c12 first-one">${rows?`<div class="ghost-rows" aria-hidden="true"><i></i><i></i><i></i></div>`:`<div class="ghost-bars" aria-hidden="true">${[34,52,40,66,48,78,60,88].map((h)=>`<i style="height:${h}%"></i>`).join("")}</div>`}<p>${t}</p></section></div>`;
-  function overviewHeadline(){
-    const lines=talkHeadline(), first=openInbox().filter((x)=>x.kind==="safety"&&x.urgent).length;
-    if(hoverDay==null&&unread("safety")) return ["安全事件暫時讀不到，不代表沒事。",lines[0]];
-    return hoverDay==null&&first?[`${n(first)} 件安全的事要先看。`,lines[0]]:lines;
-  }
   function renderOverview(){
-    setBoard(unread("usage")?null:usage().daily||[],talkSeries()); board.headline=overviewHeadline;
+    setBoard(unread("usage")?null:usage().daily||[],talkSeries()); board.headline=talkHeadline;
     const sm=subM();
-    return head(overviewHeadline(),rangeSeg())+`<div class="grid enter tint">
+    return head(talkHeadline(),rangeSeg())+`<div class="grid enter tint">
       ${dayCard("talk","talk c6 tall","聊聊",190,"talk")}
       ${dayCard("remind","med c3","提醒做到",130,"medication")}
       ${dayCard("family","fam c3","家人互動",130,"familyHealth")}
@@ -665,38 +660,48 @@
 
   // 受暴類（提到受暴／AI 判過受暴）：後端給 handling="abuse"；舊回應沒有這欄就看兩個旗標
   function isAbuseEvent(e){ return !!(e&&(e.handling==="abuse"||e.abuseConfirmed||e.protectionMentioned||(e.categories||[]).indexOf("protection_event")>-1)); }
-  // 處理步驟：受暴類的加害人可能就是家人——不照一般步驟聯絡家庭圈（#727 複審）
-  const SAFETY_STEPS = ["30 分鐘內先確認","聯繫家庭圈指定的人","必要時引導撥 119／1925 並記錄","標成處理好了"];
-  const ABUSE_STEPS = ["先確認本人安全","不要聯絡家人或家庭圈的人","必要時協助撥 113 保護專線或轉社工","標成處理好了"];
   function stepsHTML(list){ return `<ol class="do">${list.map((s)=>`<li>${esc(s)}</li>`).join("")}</ol>`; }
   // 守護警示的類別代碼 → 白話（2026-12-02 女巫：self_harm_signal 這種代碼 Edward 看不懂）。沒對到的照原樣顯示。
   const RISK_CATEGORY_ZH = { self_harm_crisis:"自傷訊號", self_harm_signal:"自傷訊號", self_harm:"自傷訊號", harm_others_crisis:"可能傷人",
     mental_state_abnormal:"精神狀態異常", medical_emergency_signal:"身體緊急狀況", medical_emergency:"身體緊急狀況",
     protection_event:"受暴或需要保護", abuse:"受暴或需要保護", medical_boundary:"問到醫療判斷", emotional_distress:"心情很難受", fall:"跌倒", low_mood:"情緒低落", lonely:"孤單" };
   function riskCategoryLabel(c){ if(!c) return "訊號"; return RISK_CATEGORY_ZH[String(c).toLowerCase()]||String(c); }
-  function safetyDetailHTML(e){
-    const tone=/high|crisis|crit/i.test(String(e.riskLevel))?"bad":/med|mod/i.test(String(e.riskLevel))?"warn":"mute", tags=(e.categories||[]).slice(1,6);
-    return `<div class="tag-row"><span class="pill ${tone}">${esc(e.source==="conversation_summary"?"聊天摘要":zh(RISK_ZH,e.riskLevel,"待查看"))}</span>${e.abuseConfirmed?'<span class="pill bad">AI 判過受暴</span>':(e.protectionMentioned?'<span class="pill bad">提到受暴</span>':"")}${tags.map((c)=>`<span class="pill mute">${esc(riskCategoryLabel(c))}</span>`).join("")}</div>
-      <p class="gap12">${esc(e.summary||"聊天中偵測到需關注訊號，請真人確認。")}</p>
-      ${stepsHTML(isAbuseEvent(e)?ABUSE_STEPS:SAFETY_STEPS)}${isAbuseEvent(e)?'<p class="sub gap12">加害人可能就是家人，不要照一般的步驟聯絡家庭圈。</p>':""}`;
+  // 只留紀錄（2026-12-23 Edward：沒有承攬緊急呼叫中心的能力與責任）：不排待辦、不寫處理步驟與時限。
+  // 受暴那幾件一定要提醒「不要轉告家人」——加害人可能就是家人（#727）。
+  // 通知聯絡人的結果：opened 已打開｜sent 已送到手機｜sending 還在送｜failed 沒送出去｜unreachable 手機收不到
+  const NOTIFIED = { opened:["已打開","ok"], sent:["已送出","ok"], sending:["正在送","warn"], failed:["沒送出去","bad"], unreachable:["手機收不到","warn"] };
+  function safetyNotifiedHTML(e){
+    if((D().safety||{}).notifiedKnown===false) return '<span class="sub">讀不到</span>';
+    const got=e.notified||{}, parts=Object.keys(NOTIFIED).filter((k)=>got[k]);
+    return parts.length?`<div class="tag-row">${parts.map((k)=>`<span class="pill ${NOTIFIED[k][1]}"><span>${NOTIFIED[k][0]}</span><span>${n(got[k])} 位</span></span>`).join("")}</div>`:'<span class="sub">沒有發</span>';
   }
-  // 資料庫讀不到、改顯示這台主機上的備份時要說出來：備份可能少了真實長輩的警訊，「沒有」不代表沒事（#727）
+  function safetyRow(e){
+    const tone=/high|crisis|crit/i.test(String(e.riskLevel))?"bad":/med|mod/i.test(String(e.riskLevel))?"warn":"mute", summary=e.source==="conversation_summary", i=acctByPerson(e.personId,e.familyGroupId), a=((D().accounts||{}).accounts||[])[i];
+    const names=(summary?["聊天摘要標了「涉及安全」"]:(e.categories||[]).slice(0,4).map(riskCategoryLabel)), kinds=Array.from(new Set(names.length?names:[riskCategoryLabel("")]));
+    return [`<span class="sub">${esc(fmtTime(e.eventTime))}</span>`,
+      `<b>${kinds.map((k)=>`<span>${esc(k)}</span>`).join("、")}</b>${e.abuseConfirmed?' <span class="pill bad">AI 判過受暴</span>':""}${isAbuseEvent(e)?'<div class="sub">加害人可能就是家人，不要轉告家人。</div>':""}`,
+      summary?dash:`<span class="pill ${tone}">${esc(zh(RISK_ZH,e.riskLevel,"待查看"))}</span>`,
+      summary?dash:safetyNotifiedHTML(e),
+      a?`<span data-i18n-skip>${esc(acctPersonName(a))}</span>`:dash,
+      a?`<button type="button" class="btn-ghost btn-sm" data-acct="${i}">查看</button>`:""];
+  }
+  function safetyRecordHTML(){
+    const s=D().safety||{}, list=(s.recent||[]).slice().sort((a,b)=>String(b.eventTime||"").localeCompare(String(a.eventTime||""))), backup=!!(s.source&&s.source.degraded);
+    return `<section class="card c12 tbl-card" id="safetyRecord"><div class="card-head"><div><h2>安全紀錄</h2><div class="card-note">寧寧當下會引導撥 119／1925，必要時通知用戶自己選的聯絡人。沐寧不是緊急服務，這裡只留紀錄。</div></div></div>${safetyBackupNotice(s)}${list.length?tableHTML(["時間","類型","程度","通知聯絡人","用戶",""],list.map(safetyRow)):emptyBox(unread("safety")?"這一格暫時讀不到，不代表沒有。":backup?"備份裡沒有紀錄，不代表沒有。":"近 90 天沒有安全紀錄。")}</section>`;
+  }
+  // 資料庫讀不到、改顯示這台主機上的備份時要說出來：備份可能少了真實長輩的警訊，所以沒看到不等於沒有（#727）
   function safetyBackupNotice(s){
     if(!(s&&s.source&&s.source.degraded)) return "";
-    return `<div class="ops-notice warn" role="status"><strong>資料庫暫時讀不到</strong><span>下面是這台主機上的備份，可能少了真實長輩的警訊——「沒有警訊」不代表沒事。</span></div>`;
+    return `<div class="ops-notice warn" role="status"><strong>資料庫暫時讀不到</strong><span>下面是這台主機上的備份，可能少了幾筆。</span></div>`;
   }
 
-  // ══════════ 待處理：安全、意見、隱私、收款併成一個收件匣 ══════════
+  // ══════════ 待處理：收款、隱私、意見併成一個收件匣 ══════════
   const INBOX_KIND = {
-    safety:{ label:"安全", cls:"risk" }, money:{ label:"收款", cls:"pay" }, privacy:{ label:"隱私", cls:"talk" }, feedback:{ label:"意見", cls:"fam" },
+    money:{ label:"收款", cls:"pay" }, privacy:{ label:"隱私", cls:"talk" }, feedback:{ label:"意見", cls:"fam" },
   };
   const DONE_STATUS = new Set(["done","completed","closed","cancelled","canceled"]);
   function inboxItems(){
     const out=[], d=D();
-    ((d.safety||{}).recent||[]).forEach((e)=>out.push({ kind:"safety", id:e.id, time:e.eventTime, done:e.handledAt||"", raw:e,
-      // 低風險的（情緒低落、孤單）記著就好，不算「等你處理」；中風險以上與受暴一律要真人看過
-      readOnly:/^(low|none)$/i.test(String(e.riskLevel))&&!isAbuseEvent(e),
-      urgent:!!e.requiresHumanEscalation||isAbuseEvent(e), title:e.source==="conversation_summary"?"聊天摘要標了「涉及安全」":riskCategoryLabel((e.categories||[])[0]) }));
     ((d.feedback||{}).latest||[]).forEach((f)=>{ const text=String(f.text||"").trim(), type=String(f.type||"").toLowerCase();
       // 稱讚、只打了分數沒寫字的：看過就好，不算「等你處理」
       const readOnly=type==="praise"||(!text&&!f.image);
@@ -704,8 +709,7 @@
     ((d.privacy||{}).recent||[]).forEach((p)=>out.push({ kind:"privacy", id:p.id, time:p.requestedAt, done:p.handledAt||(DONE_STATUS.has(String(p.status||"").toLowerCase())?(p.completedAt||p.requestedAt):""), raw:p, title:`申請${zh(PV_ZH,p.type,"隱私處理")}` }));
     entInvoices().filter((iv)=>Number(iv.overdueDays||0)>0&&!["paid","invoiced","void"].includes(iv.status)).forEach((iv)=>out.push({ kind:"money", id:iv.id, time:iv.dueDate||iv.periodEnd, done:"", raw:iv, title:iv.clientName||entClientNameOf(iv.enterpriseClientId), quote:true, invoice:true }));
     if(entClients().length&&entBillingSettingsMissingCount()) out.push({ kind:"money", id:"billing-settings", time:"", done:"", raw:{}, title:"開票與收款設定還沒填完", settings:true });
-    const body=(x)=>(x.raw.categories||[]).some((c)=>/self_harm|harm_others|emergency|mental_state/.test(c)); // 跟人身安全有關的排在「問到醫療判斷」這類前面
-    const rank=(x)=>x.urgent?0:x.kind==="safety"?(body(x)?1:2):x.kind==="privacy"?3:x.kind==="money"?4:5;
+    const rank=(x)=>["privacy","money","feedback"].indexOf(x.kind);
     return out.sort((a,b)=>rank(a)-rank(b)||String(b.time||"").localeCompare(String(a.time||"")));
   }
   const openInbox=()=>inboxItems().filter((x)=>!x.done&&!x.readOnly);
@@ -727,11 +731,7 @@
   }
   function inboxDetailHTML(x){
     const r=x.raw, when=x.time?`<span>${esc(x.invoice?fmtDate(x.time):fmtTime(x.time))}</span>`:""; let body="", go="";
-    if(x.kind==="safety"){
-      const i=acctByPerson(r.personId,r.familyGroupId);
-      body=safetyDetailHTML(r); if(i>-1) go=`<button type="button" class="btn-ghost" data-acct="${i}">看這位用戶</button>`;
-      else if(r.personId) body+=`<p class="sub small" data-i18n-skip>${esc(r.personId)}</p>`;
-    }else if(x.kind==="feedback"){
+    if(x.kind==="feedback"){
       body=`<div class="tag-row"><span class="pill mute">${esc(zh(FB_ZH,r.type,"意見"))}</span>${r.category?`<span class="pill mute">${esc(r.category)}</span>`:""}${r.score!=null?`<span class="pill mute"><span>${esc(r.score)}</span> <span>分</span></span>`:""}</div>
         ${typeof r.image==="string"&&r.image.indexOf("data:image/")===0?`<a class="shot" href="${esc(r.image)}" target="_blank" rel="noopener"><img src="${esc(r.image)}" alt="附圖"></a>`:""}<p class="sub small gap12" data-i18n-skip>App ${esc(r.appVersion||"?")}</p>`;
     }else if(x.kind==="privacy"){
@@ -749,18 +749,16 @@
   function renderTodo(){
     const all=inboxItems(), open=all.filter((x)=>!x.done&&!x.readOnly), past=!!state.tabs.todoPast, kind=INBOX_KIND[state.tabs.todoKind]?state.tabs.todoKind:"";
     const pool=past?all:open, list=pool.filter((x)=>!kind||x.kind===kind), cur=list.find((x)=>inboxKey(x)===state.tabs.todoPick)||list[0];
-    const failed=inboxUnread(), fb=D().feedback||{}, sf=(D().safety||{}).totals||{}, urgent=open.filter((x)=>x.urgent).length, safe=open.filter((x)=>x.kind==="safety").length;
+    const failed=inboxUnread(), fb=D().feedback||{};
     let lines;
     if(kind&&failed.includes(kind)) lines=[`${INBOX_KIND[kind].label}這一類暫時讀不到。`,"不代表沒事，按右上角重新整理。"];
     else if(kind==="feedback"&&fb.npsCount) lines=[`${n(open.filter((x)=>x.kind==="feedback").length)} 則意見等你看。`,`${n(fb.npsCount)} 個人打過分數，推薦分數 ${fb.nps==null?"–":fb.nps}。`];
-    else if(kind==="safety") lines=[`${n(open.filter((x)=>x.kind==="safety").length)} 件安全的事等你處理。`,`近 90 天一共 ${n(sumOf(Object.values(sf.byRiskLevel||{})))} 件，其中 ${n(sf.requiresHumanEscalation||0)} 件是高風險。`];
-    else lines=open.length?[`${n(open.length)} 件事等你處理。`,failed.length?"還有一部分讀不到，按右上角重新整理。":urgent?`${n(urgent)} 件要先看，排在最前面。`:safe?`${n(safe)} 件跟安全有關，排在最前面。`:"都不急，照順序來。"]:failed.length?["有一部分讀不到。","先按右上角重新整理。"]:["都處理好了。","有新的事會出現在這裡。"];
+    else lines=open.length?[`${n(open.length)} 件事等你處理。`,failed.length?"還有一部分讀不到，按右上角重新整理。":"都不急，照順序來。"]:failed.length?["有一部分讀不到。","先按右上角重新整理。"]:["都處理好了。","有新的事會出現在這裡。"];
     const kinds=Object.entries(INBOX_KIND).filter(([k])=>k===kind||pool.some((x)=>x.kind===k)).map(([k,x])=>[k,x.label]);
-    return head(lines,seg("todoWhen",[["open","還沒處理"],["past","全部"]],past?"past":"open","看哪些"))+(kind==="safety"||!kind?safetyBackupNotice(D().safety):"")
+    return head(lines,seg("todoWhen",[["open","還沒處理"],["past","全部"]],past?"past":"open","看哪些"))
       +(kinds.length>1||kind?`<div class="scrollx subnav2">${seg("todoKind",[["","全部"]].concat(kinds),kind,"看哪一種")}</div>`:"")
-      +(list.length?`<div class="inbox enter"><section class="card list" aria-label="待處理清單">${list.map((x)=>`<button type="button" class="item" data-item="${esc(inboxKey(x))}" aria-pressed="${x===cur}"><span class="dot ${INBOX_KIND[x.kind].cls}" aria-hidden="true">${esc(INBOX_KIND[x.kind].label[0])}</span><span class="gr"><b${x.quote?" data-i18n-skip":""}>${esc(x.title)}</b><span class="sub"><span>${esc(INBOX_KIND[x.kind].label)}</span> <span>${esc(x.time?(x.invoice?fmtDate(x.time):fmtTime(x.time)):"")}</span></span></span>${x.urgent&&!x.done?'<span class="pill bad">先看</span>':""}</button>`).join("")}</section>${inboxDetailHTML(cur)}</div>`
-        :`<section class="card enter">${emptyBox((kind?failed.includes(kind):failed.length)?"暫時讀不到，不代表沒事。":past?"還沒有任何紀錄。":(kind==="safety"&&(D().safety||{}).source&&D().safety.source.degraded)?"備份裡沒有安全警訊——資料庫讀不到，不代表沒事。":"目前沒有待處理的事。")}</section>`)
-      +((kind==="safety"||!kind)&&!(cur&&cur.kind==="safety"&&isAbuseEvent(cur.raw))?principle("寧寧發現不對勁時會協助聯絡指定的家人、引導撥 119／1925，但不做醫療判讀，每一件都要真人確認。紀錄只給授權的人看。"):"");
+      +(list.length?`<div class="inbox enter"><section class="card list" aria-label="待處理清單">${list.map((x)=>`<button type="button" class="item" data-item="${esc(inboxKey(x))}" aria-pressed="${x===cur}"><span class="dot ${INBOX_KIND[x.kind].cls}" aria-hidden="true">${esc(INBOX_KIND[x.kind].label[0])}</span><span class="gr"><b${x.quote?" data-i18n-skip":""}>${esc(x.title)}</b><span class="sub"><span>${esc(INBOX_KIND[x.kind].label)}</span> <span>${esc(x.time?(x.invoice?fmtDate(x.time):fmtTime(x.time)):"")}</span></span></span></button>`).join("")}</section>${inboxDetailHTML(cur)}</div>`
+        :`<section class="card enter">${emptyBox((kind?failed.includes(kind):failed.length)?"暫時讀不到，不代表沒事。":past?"還沒有任何紀錄。":"目前沒有待處理的事。")}</section>`);
   }
   // 有背景資料進來時，只更新「待處理」的數字，不重畫整頁
   function refreshTodo(){
@@ -952,6 +950,7 @@
     const search=(id,label,hint)=>`<input class="tbl-search" id="${id}" type="search" aria-label="${label}" placeholder="${hint}">`;
     const none=emptyBox("找不到符合的紀錄。");
     return head(["系統紀錄。","追查事情的時候才需要看。"])+`<div class="grid enter">
+      ${safetyRecordHTML()}
       <section class="card c12 tbl-card"><div class="card-head"><div><h2>系統操作紀錄</h2><div class="card-note">系統跟後台動過什麼</div></div>${auAll.length?search("recordsAuditSearch","搜尋事件類型、對象或資料表","搜尋事件或對象"):""}</div>${!auAll.length?emptyBox(unread("audit")?"這一格暫時讀不到。":"還沒有操作紀錄。"):au.length?tableHTML(["時間","事件","對象"],au.slice(0,25).map((e)=>[`<span class="sub">${esc(fmtTime(e.createdAt))}</span>`,EVENT_ZH[e.eventType]?`<b title="${esc(e.eventType)}">${esc(EVENT_ZH[e.eventType])}</b>`:`<b data-i18n-skip>${esc(e.eventType||"–")}</b>`,`<span class="code" data-i18n-skip>${esc(e.targetId||e.accountId||"–")} · ${esc(e.targetTable||"–")}</span>`])):none}</section>
       <section class="card c7 tbl-card"><div class="card-head"><div><h2>聊天摘要</h2><div class="card-note">只有示範帳號，真實用戶的聊天不放進後台</div></div>${smAll.length?search("recordsSummarySearch","搜尋聊天摘要內容或標籤","搜尋摘要"):""}</div>${!smAll.length?emptyBox(unread("summaries")?"這一格暫時讀不到。":"還沒有聊天摘要。"):sm.length?`<div class="rows">${sm.slice(0,15).map((s)=>`<div class="row-item"><div class="ri-body"><div class="sub">${esc(fmtTime(s.createdAt))}</div><div data-i18n-skip>${esc(s.summary||"")}</div><div class="tag-row">${(s.memoryTags||[]).map((t)=>`<span class="pill mute" data-i18n-skip>${esc(t)}</span>`).join("")}${s.safetyRelevant?'<span class="pill bad">涉及安全</span>':""}</div></div></div>`).join("")}</div>`:none}</section>
       <section class="card c5"><div class="card-head"><div><h2>分鐘進出</h2><div class="card-note">只有示範帳號，給工程核對用</div></div></div>${ws.total!=null?meters([["方案附的",ws.includedMonthly||0],["自己加買的",ws.purchased||0]],"分"):""}${tx.length?`<div class="rows gap20">${tx.map((t)=>`<div class="row-item"><div class="ri-body"><span>${esc(zh(CREDIT_ZH,t.reason||t.transactionType||t.type,"分鐘異動"))}</span><div class="sub">${esc(fmtTime(t.createdAt||t.occurredAt||t.time))}</div></div><b class="nowrap">${Number(t.amount)>0?"+":""}${n(t.amount||0)}</b></div>`).join("")}</div>`:emptyBox("還沒有分鐘進出。")}</section></div>
@@ -2089,7 +2088,7 @@
   // 左下角那行小字不夠醒目——Edward 花了三輪才發現自己看的是測試機。
   function envBannerHTML(){
     const host=location.hostname;
-    if(/munea-brain-staging/.test(host)) return `<div class="env-banner" role="status">這裡是<b>測試機</b>——數字不是正式營運資料。要看正式後台請改開 <code data-i18n-skip>admin.munea.net</code></div>`;
+    if(/munea-brain-staging/.test(host)) return `<div class="env-banner" role="status">這裡是<b>測試機</b>——數字不是正式營運資料。要看正式後台請改開 <code data-i18n-skip>admin.munea.net/admin.html</code></div>`;
     if(/^(localhost|127\.0\.0\.1)/.test(host)) return `<div class="env-banner" role="status">這裡是<b>本機預覽</b>——資料不是正式營運資料。</div>`;
     return ""; }
   function setStatus(t){
@@ -2126,7 +2125,7 @@
   function endpointParams(key,fresh,range){
     const params=Object.assign({},EP_LIST[key][1]||{});
     if(MORE_ROWS[key]) params.limit=MORE_ROWS[key];
-    if(key==="usage"||key==="safety") params.days=90; // 安全的事拉長到 90 天：還沒處理的不能因為過了一個月就從清單消失
+    if(key==="usage"||key==="safety") params.days=90; // 安全紀錄看 90 天
     else if(RANGED.includes(key)) params.days=range||state.range;
     if(key==="accounts") params.includeTest=!!(state.tabs||{}).showTestAccounts;
     if(fresh) params.fresh=true; // 按「重新整理」＝要伺服器現算，不拿 60 秒內的快取
