@@ -10,12 +10,13 @@ import ast
 import collections
 import json
 import os
+import re
 import sys
 import threading
 import time
 
 ROOT = os.path.abspath(os.environ.get("SCAN_ROOT") or os.getcwd())
-FIELD_LIMIT = 40   # 一個接口最多測幾個欄位；超過的列在說明檔的 x-skipped-fields，不默默略過
+FIELD_LIMIT = 60   # 一個接口最多測幾個欄位；超過的列在說明檔的 x-skipped-fields，不默默略過
 
 
 def routes():
@@ -23,16 +24,97 @@ def routes():
         return [r for r in json.load(f)["routes"] if r["surface"] == "brain"]
 
 
-def handler_fields():
-    """每個接口 → 它的處理函式（往下追兩層）用 .get("欄位") 讀了哪些欄位。"""
+# 每個欄位先送「格式對」的值，工具再逐一換成攻擊字串。全部送 "test" 的話，數字欄位第一步就被退回，後面都沒測到（第五～七輪的漏洞）
+ME = "00000000-0000-4000-8000-000000000001"
+DAY = "2026-12-22"
+ME2 = "00000000-0000-4000-8000-000000000002"     # 標成測試帳號的那一戶：刪帳號的接口只收這種
+NUMBERS = {"limit": 20, "days": 7, "amount": 10, "credits": 10, "minutes": 10, "durationMs": 1000, "duration_ms": 1000, "schemaVersion": 1,
+           "schema_version": 1, "periodDays": 7, "period_days": 7, "thresholdSeconds": 60, "expectedCount": 1, "expected_count": 1,
+           "turnCount": 3, "turn_count": 3, "maxMembers": 5, "count": 1, "score": 3, "abuseConfidence": 0.5, "stuckDays": 3, "seats": 5,
+           "balance": 10, "meaningfulTurnCount": 3, "effectiveInteractionCount": 3, "openedToday": 1, "year": 2026, "month": 11,
+           "ttlDays": 7, "ttl_days": 7, "paidAmountTwd": 100, "paid_amount_twd": 100}
+ITEM = {"id": ME, "personId": ME, "title": "test", "text": "test", "name": "test", "label": "test", "date": DAY, "scheduledDate": DAY,
+        "time": "08:00", "scheduledTime": "08:00", "status": "active", "type": "test", "note": "test", "medicationName": "test",
+        "doseKey": "test", "relationship": "test", "displayName": "test", "content": "test"}
+OBJECTS = {"companionProfile", "companion_profile", "relationshipState", "relationship_state", "familyGroup", "family_group", "account",
+           "metadata", "details", "properties", "settings", "context", "value", "patch", "purchase", "healthContext", "familyShare",
+           "profile", "store", "profileStore", "billingStore", "event", "schedule"}
+ITEMS = {"item", "member", "dose", "relay", "activity", "participant", "record", "reminder", "client", "staff"}
+EXAMPLES = {**NUMBERS, **{k: {"name": "test", "note": "test"} for k in OBJECTS}, **{k: ITEM for k in ITEMS},
+            "device": {"platform": "ios", "token": "a" * 64, "deviceId": "test", "notificationsEnabled": True, "personId": ME},
+            "history": [{"role": "user", "text": "test"}], "messages": [{"role": "user", "text": "test"}], "interests": ["test"],
+            "rows": [{"email": "room@example.test", "name": "test"}], "seatIds": [ME], "seat_ids": [ME],
+            "csv": "email,name\nroom@example.test,test", "mime": "audio/webm", "audio": "dGVzdA==",
+            "startDate": DAY, "endDate": DAY, "start_date": DAY, "end_date": DAY, "date": DAY, "paidAt": DAY, "paid_at": DAY, "sentAt": DAY,
+            "sent_at": DAY, "invoiceIssuedAt": DAY, "invoice_issued_at": DAY, "now": DAY + "T00:00:00Z", "locale": "zh-TW", "plan": "plus",
+            "period": "monthly", "email": "room@example.test", "dryRun": "", "dry_run": "", "redeemCode": "12345678", "granted": True, "noContactDays": 3, "no_contact_days": 3,
+            "uiLocale": "zh-TW", "ui_locale": "zh-TW", "conversationLocale": "zh-TW", "conversation_locale": "zh-TW",
+            "preferredLanguages": ["zh-TW"], "preferred_languages": ["zh-TW"], "countryCode": "TW", "country_code": "TW", "timeZone": "Asia/Taipei",
+            "time_zone": "Asia/Taipei", "timezone": "Asia/Taipei", "units": "metric", "currency": "TWD", "safetyRegion": "TW", "safety_region": "TW",
+            "legalRegion": "TW", "legal_region": "TW", "dataRegion": "TW", "data_region": "TW",
+            "localeContext": {"uiLocale": "zh-TW", "timeZone": "Asia/Taipei"}, "locale_context": {"uiLocale": "zh-TW", "timeZone": "Asia/Taipei"}}
+PER_PATH = {"/feedback": {"type": "idea"}, "/safety-alert": {"category": "vitals"}, "/admin/inbox/mark": {"kind": "feedback"},
+            "/family/state": {"key": "vitals"}, "/enterprise/redeem-code": {"code": "12345678"}, "/admin/enterprise/staff/invite": {"role": "case_manager", "email": "new@example.test"},
+            "/org/alert/mark": {"result": "correct"}, "/family/membership": {"action": "remove", "targetPersonId": ME2, "target_person_id": ME2},
+            "/admin/enterprise/invoice/mark-sent": {"invoiceId": ME2, "invoice_id": ME2},
+            "/family-relays": {k: dict(ITEM, recipientPersonId=ME2) for k in ("relay", "item")},
+            "/admin/accounts/delete": {"accountId": ME2, "account_id": ME2}}
+WRITE_FIRST = ("save", "upsert", "create", "add", "update", "set", "mark", "record", "register", "log", "append", "confirm", "send", "issue")
+
+
+def actions():
+    """每個接口認得哪幾種 action：從處理函式裡 action == "…"／action in (…) 找出來。"""
     with open(os.path.join(ROOT, "engine/server.py"), encoding="utf-8") as f:
         tree = ast.parse(f.read())
-    funcs = {n.name: n for n in tree.body if isinstance(n, ast.FunctionDef)}
+    found = {}
+    for fn in (n for n in tree.body if isinstance(n, ast.FunctionDef)):
+        for c in (x for x in ast.walk(fn) if isinstance(x, ast.Compare) and isinstance(x.left, ast.Name) and x.left.id == "action"):
+            for v in ast.walk(c.comparators[0]):
+                if isinstance(v, ast.Constant) and isinstance(v.value, str) and v.value:
+                    found.setdefault(fn.name, []).append(v.value)
+    return found
 
-    def names(nodes):
-        return {x.id for n in nodes for x in ast.walk(n) if isinstance(x, ast.Name) and x.id in funcs}
 
-    def fields(nodes, depth, seen):
+def example(path, field, verbs):
+    if field in PER_PATH.get(path, {}):
+        return PER_PATH[path][field]
+    if field == "action" and verbs:
+        return next((v for w in WRITE_FIRST for v in verbs if v.startswith(w)), verbs[0])
+    if field in EXAMPLES:
+        return EXAMPLES[field]
+    return ME if re.search(r"(^id|Id|_id)$", field) else "test"      # 編號一律填密室裡真的有的那一筆，才走得到「查到之後」的程式
+
+
+def schema_of(value):
+    if isinstance(value, dict):
+        return {"type": "object", "properties": {k: schema_of(v) for k, v in value.items()}, "example": value}
+    if isinstance(value, list):
+        return {"type": "array", "items": schema_of(value[0]) if value else {"type": "string"}, "example": value}
+    kind = "boolean" if isinstance(value, bool) else "integer" if isinstance(value, int) else "number" if isinstance(value, float) else "string"
+    return {"type": kind, "example": value}
+
+
+def handler_fields():
+    """每個接口 → 它的處理函式（往下追兩層，寫在別的檔案裡的也追，例如機構端的 org_api.py）用 .get("欄位") 讀了哪些欄位。"""
+    funcs = {}
+    for name in sorted(os.listdir(os.path.join(ROOT, "engine"))):
+        if name.endswith(".py") and not name.startswith(("test_", "l3_")):
+            with open(os.path.join(ROOT, "engine", name), encoding="utf-8") as f:
+                parsed = ast.parse(f.read())
+            if name == "server.py":
+                tree = parsed
+            funcs.update({(name[:-3], n.name): n for n in parsed.body if isinstance(n, ast.FunctionDef)})
+
+    def names(nodes, mod):
+        out = set()
+        for x in (x for n in nodes for x in ast.walk(n)):
+            if isinstance(x, ast.Name) and (mod, x.id) in funcs:
+                out.add((mod, x.id))
+            elif isinstance(x, ast.Attribute) and isinstance(x.value, ast.Name) and (x.value.id, x.attr) in funcs:
+                out.add((x.value.id, x.attr))
+        return out
+
+    def fields(nodes, depth, seen, mod="server"):
         out = []
         for n in nodes:
             for x in ast.walk(n):
@@ -42,9 +124,9 @@ def handler_fields():
                     if x.args[0].value not in out:
                         out.append(x.args[0].value)
         if depth:
-            for name in sorted(names(nodes) - seen):
+            for name in sorted(names(nodes, mod) - seen):
                 seen.add(name)
-                for f in fields([funcs[name]], depth - 1, seen):
+                for f in fields([funcs[name]], depth - 1, seen, name[0]):
                     if f not in out:
                         out.append(f)
         return out
@@ -67,9 +149,32 @@ def handler_fields():
     return found
 
 
+def path_verbs():
+    with open(os.path.join(ROOT, "engine/server.py"), encoding="utf-8") as f:
+        tree = ast.parse(f.read())
+    by_fn, out = actions(), {}
+
+    def take(path, node):
+        for x in ast.walk(node):
+            if isinstance(x, ast.Name) and x.id in by_fn:
+                out.setdefault(path, []).extend(v for v in by_fn[x.id] if v not in out.get(path, []))
+
+    for n in ast.walk(tree):
+        if isinstance(n, ast.If) and isinstance(n.test, ast.Compare) and isinstance(n.test.comparators[0], ast.Constant) \
+                and str(n.test.comparators[0].value).startswith("/"):
+            for b in n.body:
+                take(n.test.comparators[0].value, b)
+        if isinstance(n, ast.Dict):
+            for k, v in zip(n.keys, n.values):
+                if isinstance(k, ast.Constant) and str(k.value).startswith("/"):
+                    take(k.value, v)
+    return out
+
+
 def openapi(out_path):
     """SCAN_PART=0/2 這種寫法＝把接口分成兩份的第 1 份：兩份各開一台主機平行掃，才掃得完。"""
     known = handler_fields()
+    verbs = path_verbs()
     paths = {}
     part, parts = (int(n) for n in os.environ.get("SCAN_PART", "0/1").split("/"))
     ordered = sorted({r["path"] for r in routes()})
@@ -83,10 +188,10 @@ def openapi(out_path):
         if r["method"] == "POST":
             use = fs[:FIELD_LIMIT] or ["text"]
             op["requestBody"] = {"required": True, "content": {"application/json": {"schema": {
-                "type": "object", "properties": {f: {"type": "string", "example": "test"} for f in use}}}}}
+                "type": "object", "properties": {f: schema_of(example(r["path"], f, verbs.get(r["path"], []))) for f in use}}}}}
         elif r["path"] == "/enterprise/portal/report":
-            op["parameters"] = [{"name": n, "in": "query", "schema": {"type": "string"}, "example": "test"}
-                                for n in ("token", "report", "id")]
+            op["parameters"] = [{"name": n, "in": "query", "schema": {"type": "string"}, "example": ME if n in ("report", "id") else "test"}
+                                for n in ("t", "token", "report", "id")]
         paths.setdefault(r["path"], {})[r["method"].lower()] = op
     doc = {"openapi": "3.0.0", "info": {"title": "munea-brain", "version": "scan"},
            "servers": [{"url": os.environ.get("SCAN_BASE_URL", "http://brain:8200")}], "paths": paths}
@@ -96,10 +201,83 @@ def openapi(out_path):
     print(f"接口 {len(paths)} 個；找到欄位的 {sum(1 for p in paths if known.get(p))} 個；超過上限沒測的欄位 {skipped} 個")
 
 
+def room_database():
+    """密室裡的資料庫：沿用 engine/l3_fake_supabase.py（照正式資料庫的查詢寫法回答），每張表先放一列「這個人」的資料。
+    管家腦照原本的程式組查詢網址，攻擊字串就會真的進到查詢條件裡；條件寫壞了這裡回 400，跟正式的一樣。
+    寫入照樣算、但不留下來：每次問到的資料都一樣，工具才不會把「資料剛好變了」誤認成攻擊成功。"""
+    import importlib.util
+    import io
+    import urllib.error
+    import urllib.parse
+    import urllib.request
+    src = os.environ.get("SCAN_SRC", ROOT)
+    spec = importlib.util.spec_from_file_location("l3_fake_supabase", os.path.join(src, "engine/l3_fake_supabase.py"))
+    db = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(db)
+
+    class Room(db.FakeSupabase):
+        def _insert(self, table, payload, query, prefer):
+            return 201, [self._with_defaults(table, i) for i in (payload if isinstance(payload, list) else [payload])]
+
+        def _update(self, table, payload, query):
+            return 200, [{**row, **(payload or {})} for row in self.table(table) if db.row_matches(row, query)]
+
+        def _delete(self, table, query):
+            return 200, [dict(row) for row in self.table(table) if db.row_matches(row, query)]
+
+    room = Room()
+    assert len(room.defaults) > 30, "讀不到資料表結構（supabase/sql 沒掛進來）"
+    fixed = {"persons": {"display_name": "test", "is_primary_care_recipient": True}, "account_members": {"role": "owner", "status": "active"},
+             "enterprise_clients": {"name": "test", "status": "active", "contract_start": "2026-01-01", "contract_end": "2027-12-31", "seat_quota": 50},
+             "enterprise_seats": {"status": "active", "redeem_code": "12345678"}, "org_staff": {"role": "org_admin", "status": "active", "email": "room@example.test"},
+             "subscription_ledger": {"active_plan": "plus", "status": "active", "verified_at": DAY}, "enterprise_invoices": {"status": "issued"}, "credit_wallets": {"balance": 1000}, "accounts": {"name": "test"},
+             "audit_events": {"event_type": "org_alert_raised", "details": {"clientId": ME, "alertId": ME, "seatId": ME, "type": "mood_drop"}},
+             "enterprise_reports": {"report_html": "<p>test</p>"}, "family_memberships": {"role": "primary_user"}}
+    for who, only in ((ME, room.defaults), (ME2, ("accounts", "persons", "account_members", "family_groups", "family_memberships", "enterprise_invoices"))):
+        for name in only:
+            columns = room.defaults[name]
+            row = {**{c: who for c in columns if c.endswith("_id")}, **fixed.get(name, {}), "id": who}
+            if name == "accounts" and who == ME2:
+                row["is_test_account"] = True
+            if name == "enterprise_invoices" and who == ME2:
+                row.update(status="draft", enterprise_client_id=ME)
+            if name == "family_memberships":
+                row["family_group_id"] = ME              # 第二個人在第一個人的家裡，移除家人才移得到
+            room.seed(name, row)
+    base = "http://room-db.invalid"
+
+    class Answer(io.BytesIO):
+        status = 200
+
+    def urlopen(req, *a, **k):
+        url = req.full_url if hasattr(req, "full_url") else str(req)
+        if not url.startswith(base + "/rest/v1/"):
+            raise urllib.error.URLError("密室不連外")
+        part = urllib.parse.urlsplit(url)
+        try:
+            code, body = room.handle_rest(req.get_method(), part.path[len("/rest/v1/"):], dict(urllib.parse.parse_qsl(part.query, keep_blank_values=True)),
+                                          json.loads(req.data) if req.data else None, req.get_header("Prefer"))
+        except ValueError as e:
+            code, body = 400, {"code": "PGRST100", "message": str(e)}
+        room.requests.clear()
+        raw = json.dumps(body, ensure_ascii=False, default=str).encode()
+        if code >= 400:
+            raise urllib.error.HTTPError(url, code, "room", {}, io.BytesIO(raw))
+        return Answer(raw)
+
+    real_rpc = room._rpc
+    room._rpc = lambda name, payload: (200, {"ok": True}) if name == "munea_run_free_account_retention" else real_rpc(name, payload)
+    urllib.request.urlopen = urlopen
+    os.environ.update(MUNEA_DATABASE_PROVIDER="supabase", SUPABASE_URL=base, SUPABASE_SERVICE_ROLE_KEY="room", SUPABASE_PUBLISHABLE_KEY="room",
+                      MUNEA_SUPABASE_ACCOUNT_ID=ME, MUNEA_SUPABASE_PERSON_ID=ME, MUNEA_SUPABASE_FAMILY_GROUP_ID=ME,
+                      MUNEA_REQUIRE_AUTH="1", MUNEA_SKIP_ENV_LOCAL="1")
+
+
 def serve():
     # 只在密室裡：把「打太快就擋」關掉，不然攻擊大多停在門口（第三輪 /open 1517 次有 1280 次被擋）；
     # 連不到外網的 AI 換成固定回覆，程式才會真的走到後半段，回應也不會每次換句話。
     os.environ["MUNEA_AI_RATE_LIMIT_ENABLED"] = "0"
+    room_database()
     sys.path.insert(0, os.path.join(ROOT, "engine"))
     import types
     import server
@@ -119,11 +297,50 @@ def serve():
         raise socket.gaierror("密室不連外")
 
     socket.getaddrinfo = only_here
+    # 會員登入與「語音主機打管家腦」的密語：一律當成已驗過，不然這些接口的攻擊全停在門口（第五～七輪就是這樣漏掉的）
+    os.environ["MUNEA_VOICE_BRAIN_SECRET"] = "room-only-voice"
+    server.verify_auth_context = lambda headers=None: {"ok": True, "provider": "room", "authUserId": ME, "email": "room@example.test",
+                                                       "user": {"email_confirmed_at": "2026-01-01T00:00:00Z"}}
+    # 後台登入與機構窗口連結：驗證的程式照跑（攻擊字串真的會進去），驗不過時密室裡仍放行，後面的程式才測得到
+    os.environ.update(MUNEA_ADMIN_EMAIL="room@example.test", MUNEA_ADMIN_PASSWORD="test", MUNEA_ORG_PORTAL_SECRET="room-only-portal-secret-0123456789")
+    check = server.org_portal.verify_portal_token
+
+    def portal(token, now=None):
+        try:
+            return check(token, now)
+        except server.org_portal.PortalTokenError:
+            return {"clientId": ME, "expiresAt": 4102444800, "issuedAt": None}
+
+    server.org_portal.verify_portal_token = portal
     count = counter()
 
     class Counted(server.H):
+        refused = b""
+
+        def parse_request(self):
+            ok = super().parse_request()
+            if ok and not self.headers.get("Authorization"):
+                self.headers["Authorization"] = "Bearer room-only-voice"
+            size = int(self.headers.get("Content-Length") or 0) if ok else 0
+            if size and self.command == "POST":      # 主機一條連線只收一個請求，先讀出來再放回去不影響它
+                import io
+                raw = self.rfile.read(size)
+                self.rfile = io.BytesIO(raw)
+                count.fields(self.path.split("?", 1)[0], raw)
+            return ok
+
+        def _send(self, code, ctype, body, extra_headers=None):
+            # 「進了門、但馬上說查無資料／格式不對」跟真的做完一件事不一樣，代碼後面加 x 分開記；程式自己出錯（internal_error）算進到裡面
+            self.refused = "x" if body[:12] == b'{"ok": false' and b'"internal_error"' not in body[:200] else ""
+            return super()._send(code, ctype, body, extra_headers)
+
+        def _json_error(self, status, code, message, exc=None, *a, **k):
+            if os.environ.get("SCAN_DEBUG"):
+                print("退回", status, self.path, code, repr(exc)[:300], flush=True)
+            return super()._json_error(status, code, message, exc, *a, **k)
+
         def log_request(self, code="-", size="-"):
-            count(f"{self.command} {getattr(self, 'path', '（看不懂的請求）').split('?', 1)[0]}", getattr(code, "value", code))
+            count(f"{self.command} {getattr(self, 'path', '（看不懂的請求）').split('?', 1)[0]}", f"{getattr(code, 'value', code)}{self.refused or ''}")
 
     server.ThreadingHTTPServer((os.environ.get("SCAN_BIND", "0.0.0.0"), 8200), Counted).serve_forever()
 
@@ -132,21 +349,42 @@ def counter():
     """每個接口被打了幾次、各回什麼代碼，每 5 秒存一次：判讀時用來確認「真的有打到」。"""
     out_dir = os.environ.get("SCAN_OUT", "/scan-out")
     hits, lock = collections.defaultdict(collections.Counter), threading.Lock()
+    values = collections.defaultdict(lambda: collections.defaultdict(set))
 
     def dump():
         while True:
             time.sleep(5)
             with lock:
-                snap = {k: dict(v) for k, v in hits.items()}
-            tmp = out_dir + "/coverage.tmp"
-            with open(tmp, "w", encoding="utf-8") as f:
-                json.dump(snap, f, ensure_ascii=False, indent=1, sort_keys=True)
-            os.replace(tmp, out_dir + "/coverage.json")
+                snap = {"coverage": {k: dict(v) for k, v in hits.items()},
+                        "fields": {k: {f: len(x) for f, x in v.items()} for k, v in values.items()}}
+            for name, content in snap.items():
+                tmp = f"{out_dir}/{name}.tmp"
+                with open(tmp, "w", encoding="utf-8") as f:
+                    json.dump(content, f, ensure_ascii=False, indent=1, sort_keys=True)
+                os.replace(tmp, f"{out_dir}/{name}.json")
 
     def count(name, code):
         with lock:
             hits[name][str(code)] += 1
 
+    def fields(path, raw):
+        """每個欄位收到過幾種不同的值（最多記 50 種）：判讀時用來確認每個欄位都真的被塞過攻擊字串。"""
+        def walk(name, v):
+            if isinstance(v, dict) and v:
+                for k, x in v.items():
+                    walk(f"{name}.{k}" if name else k, x)
+            elif isinstance(v, list) and v:
+                walk(name + "[]", v[0])
+            elif len(values[path][name]) < 50:
+                values[path][name].add(hash(repr(v)))
+        try:
+            doc = json.loads(raw)
+        except ValueError:
+            return
+        with lock:
+            walk("", doc)
+
+    count.fields = fields
     threading.Thread(target=dump, daemon=True).start()
     return count
 
@@ -183,7 +421,13 @@ def gateway_openapi(out_path):
     doc["servers"] = [{"url": os.environ["SCAN_BASE_URL"]}]
     for ops in doc["paths"].values():
         for op in ops.values():       # 標頭由掃描工具另外帶
-            op["parameters"] = [dict(p, example="test") for p in op.get("parameters", []) if p["in"] != "header"]
+            op["parameters"] = [dict(p, example=True if p.get("schema", {}).get("type") == "boolean" else "test")
+                                for p in op.get("parameters", []) if p["in"] != "header"]
+    for model in doc.get("components", {}).get("schemas", {}).values():
+        for name, field in model.get("properties", {}).items():       # 有固定選項的欄位先送第一個選項，不然一律在門口被退
+            options = field.get("enum") or (["ready"] if name in ("state", "status") else None)
+            if options:
+                field["example"] = options[0]
     with open(out_path, "w", encoding="utf-8") as f:
         json.dump(doc, f, ensure_ascii=False, indent=1)
     print(f"接口 {sum(len(o) for o in doc['paths'].values())} 個")
@@ -198,6 +442,7 @@ def serve_gateway():
         name = next((r.path for r in app.routes if request.method in (getattr(r, "methods", None) or ())
                      and r.path_regex.match(request.url.path)), request.url.path)
         code = 500
+        count.fields(name, await request.body())
         try:
             response = await call_next(request)
             code = response.status_code
@@ -271,7 +516,7 @@ def replay(report, out_path, openapi_path):
         return {}
 
     def send(uri, param, value):
-        req = urllib.request.Request(uri, data=json.dumps({**whole_body(uri), param: value}).encode(), method="POST", headers={
+        req = urllib.request.Request(uri, data=json.dumps({**whole_body(uri), **({param: value} if param else {})}).encode(), method="POST", headers={
             "Content-Type": "application/json", "X-Munea-Admin-Token": os.environ.get("ROOM_ADMIN", "")})
         try:
             with urllib.request.urlopen(req, timeout=20) as r:
@@ -307,7 +552,8 @@ def replay(report, out_path, openapi_path):
             tried = [(v, ask(v)) for _ in range(10) for v in (pair[0], pair[1], "zqplainz")]
             seen = [r for _, r in tried]
             masked = {mask(v, c, b) for v, (c, b) in tried}
-            row.update(sent=len(seen), statuses=sorted({c for c, _ in seen}), same=len(masked) == 1,
+            plain = send(i["uri"], "", None)[0]       # 什麼都不改、原樣送一次：這樣都進不去的話，後面「每次都一樣」只代表每次都被擋
+            row.update(sent=len(seen), untouched=plain, statuses=sorted({c for c, _ in seen}), same=len(masked) == 1 and (plain < 400 or plain >= 500) and plain > 0,
                        time_masked=len(set(seen)) != 1, responses=sorted(b.decode("utf-8", "replace")[:600] for _, b in masked)[:3])
             if len(masked) > 1:         # 不一樣就把差在哪一段、各是送什麼時出現的記下來，才判斷得了
                 import difflib

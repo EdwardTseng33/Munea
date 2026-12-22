@@ -34,24 +34,59 @@ LABEL = {"gateway": "通話總機", "voice": "語音主機"}
 tally = {}
 if len({LABEL.get(p, "管家腦") for p in parts}) < 3:
     bad.append(f"App 會連的三種自家主機沒有全部掃到：{parts}")
-want, thin, door, err, found, false_alarm, sent, ran = [], [], [], {}, [], [], 0, {}
+# 這幾個進不到裡面是有理由的，照實列在報告，不算失敗；不在這張表上的一律要進得去
+REASON = {"/apple/transaction": "要蘋果的簽章", "/apple/notifications": "要蘋果的簽章", "/google/transaction": "要向 Google 查證購買",
+          "/dev/page-capture": "雲端主機上是關的（回 404）", "/chat-test": "雲端主機上是關的（回 404）", "/selftest/live": "沒帶自測通行碼一律回 404",
+          "/admin/notifications/drain": "只有一個數字欄位；密室不放推播鑰匙", "/admin/worker-clock-patrol": "要連通話總機；密室不放總機鑰匙",
+          "/quiz-questions": "程式有走完，但固定的 AI 回覆不是它要的格式，改用內建題目",
+          "/admin/memory-living-profile": "程式有走完，但固定的 AI 回覆不是它要的格式"}
+
+
+def leaves(name, v):
+    """示範內容裡每個可以塞字的欄位；寫法跟主機那邊記錄的一樣（a.b、a[].b）。"""
+    if isinstance(v, dict) and v:
+        return [x for k, y in v.items() for x in leaves(f"{name}.{k}" if name else k, y)]
+    if isinstance(v, list) and v:
+        return leaves(name + "[]", v[0])
+    return [name]
+
+
+def wanted(op, doc):
+    schema = op.get("requestBody", {}).get("content", {}).get("application/json", {}).get("schema", {})
+    if "$ref" in schema:
+        schema = doc["components"]["schemas"][schema["$ref"].rsplit("/", 1)[1]]
+    return [x for k, p in schema.get("properties", {}).items() for x in leaves(k, p.get("example", "test"))]
+
+
+total_fields, untouched = 0, []
+want, thin, door, shut, err, found, false_alarm, sent, ran = [], [], [], [], {}, [], [], 0, {}
 limited = {}
 for part in parts:
     cov = load(f"{part}/coverage.json")
     sent += sum(sum(v.values()) for v in cov.values())
     n = tally.setdefault(LABEL.get(part, "管家腦"), [0, 0])
     n[1] += sum(sum(v.values()) for v in cov.values())
-    for path, ops in load(f"{part}/openapi.json")["paths"].items():
+    doc = load(f"{part}/openapi.json")
+    seen = load(f"{part}/fields.json") if os.path.exists(os.path.join(out, part, "fields.json")) else {}
+    for path, ops in doc["paths"].items():
         for method, op in ops.items():
             got = cov.get(f"{method.upper()} {path}", {})
             w = f"{part} {method.upper()} {path}"
             want.append(w)
             n[0] += 1
             # 有欄位可以攻擊的至少 10 次；沒有欄位的（例如健康檢查）打到就算
-            if sum(got.values()) < (10 if op.get("requestBody") or op.get("parameters") else 1):
+            need = 10 if op.get("requestBody") or op.get("parameters") else 1
+            # 進到裡面＝真的做完一件事（2xx 而且不是「查無資料」那種拒絕）或程式自己出錯（5xx）；被登入、格式、查無資料擋回來的都不算。
+            # 前幾輪只看「回的代碼是不是全部都是擋掉」，混進幾個 400 就當成打到了，61 個沒進去的接口因此漏掉
+            inside = sum(n for c, n in got.items() if c[0] in "25" and not c.endswith("x"))
+            if sum(got.values()) < need:
                 thin.append(w)
-            elif set(got) <= {"401", "403", "404", "422"}:
-                door.append(w)
+            elif inside < need:
+                (shut if path in REASON else door).append(w if path not in REASON else f"{w}（{REASON[path]}）")
+            fields = wanted(op, doc)
+            total_fields += len(fields)
+            if part != "voice":           # 每個欄位至少收過 10 種不同的內容，才算真的被攻擊過
+                untouched += [f"{w} 的 {x}" for x in fields if seen.get(path, {}).get(x, 0) < 10]
             if got.get("429", 0) * 5 > sum(got.values()):
                 limited[w] = got["429"]
             if got.get("500"):
@@ -80,6 +115,10 @@ if limited:
     bad.append(f"{len(limited)} 個接口有兩成以上的攻擊被「打太快」擋在門口")
 if thin:
     bad.append(f"{len(thin)} 個接口沒有真的被打到")
+if door:
+    bad.append(f"{len(door)} 個接口的攻擊只停在門口，沒有進到裡面")
+if untouched:
+    bad.append(f"{len(untouched)} 個欄位沒有真的被塞過攻擊字串")
 if any(a["riskcode"] in ("2", "3") and INJECTION.search(a["name"]) for a in found):
     bad.append("主機有注入類的中／高風險項目，要逐項看")
 
@@ -89,7 +128,9 @@ print("## 密室主動掃描摘要\n")
 print("```\n" + tool + "\n```\n")
 print(f"- 對照站：SQL 注入{'抓到' if caught_sql else '沒抓到'}、跨站指令碼{'抓到' if caught_xss else '沒抓到'}")
 print("- 主機：" + "；".join(f"{k} {a} 個接口、{b} 次" for k, (a, b) in tally.items()) + f"；合計 {len(want)} 個接口、{sent} 次；沒打到 {len(thin)} 個 {thin}")
-print(f"- 只測到門口（全部回 401／403／404／422）：{len(door)} 個 {door}")
+print(f"- 只停在門口、沒有理由的：{len(door)} 個 {door}")
+print(f"- 進不到裡面、有理由的：{len(shut)} 個 {shut}")
+print(f"- 欄位：共 {total_fields} 個，沒有真的被塞過攻擊字串的 {len(untouched)} 個 {untouched[:60]}")
 print(f"- 被「打太快」擋掉兩成以上的接口：{len(limited)} 個 {limited}（密室已關掉這道限制，正式機是開著的）")
 print(f"- 出現過伺服器錯誤（500）的接口：{len(err)} 個 {err}")
 print(f"- 重放後確認是誤報的「SQL 注入」警示（真、假、原值交錯各 10 次，遮掉回應裡的時間與隨機編號後完全相同）：{len(false_alarm)} 筆 {false_alarm}")
@@ -101,5 +142,5 @@ print("\n| 等級 | 項目 | 筆數 | 例子 |\n|---|---|---|---|")
 for a in sorted(found, key=lambda a: -int(a["riskcode"])):
     ex = a["instances"][0] if a.get("instances") else {}
     print(f"| {a['riskdesc'].split()[0]} | {a['name']} | {a['count']} | {ex.get('method', '')} {ex.get('uri', '')} {ex.get('param', '')} |")
-print("\n**判定：" + ("；".join(bad) if bad else "對照組有效、每個接口都打到、注入類沒有中／高風險項目") + "**")
+print("\n**判定：" + ("；".join(bad) if bad else "對照組有效、除了列出理由的以外每個接口都進到裡面、每個欄位都被攻擊過、注入類沒有中／高風險項目") + "**")
 sys.exit(1 if bad else 0)

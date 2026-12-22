@@ -7,7 +7,9 @@ name: ZAP Active (密室主動掃描)
 # （docker --internal，出不了外網），放一份同版本的管家腦，資料只在這台檢查機裡，跑完就沒了。
 #   brain0／brain1＝管家腦（同一版開兩台，接口各掃一半）；gateway＝通話總機；voice＝語音主機；canary＝故意有洞的對照站。對照站的洞抓不到＝工具沒在工作，流程會紅。
 #
-# 測不到的（報告要照寫）：正式資料庫（這裡用本機檔案庫或固定回覆）、Google／Supabase 登入、通話中 WebSocket 裡的內容。
+# 管家腦接的是照正式查詢寫法回答的替身資料庫（engine/l3_fake_supabase.py），會員登入一律放行，攻擊才進得到登入後的程式。
+#
+# 測不到的（報告要照寫）：正式資料庫本身、Google／Supabase 登入、蘋果／Google 的購買簽章、通話中 WebSocket 裡的內容。
 
 on:
   workflow_dispatch:
@@ -63,7 +65,7 @@ jobs:
           # 接口分兩份，各開一台一樣的主機平行掃
           for n in 0 1; do
             docker run -d --name "brain$n" --network room -e GEMINI_API_KEY=dummy -e MUNEA_ADMIN_API_TOKEN="$ADMIN" \
-              -e PYTHONUTF8=1 -v "$PWD/scripts/zap:/scan:ro" -v "$PWD/out/brain$n:/scan-out" \
+              -e SCAN_SRC=/src -v "$PWD:/src:ro" -e PYTHONUTF8=1 -v "$PWD/scripts/zap:/scan:ro" -v "$PWD/out/brain$n:/scan-out" \
               brain-under-test python /scan/active_scan_server.py serve
             SCAN_PART="$n/2" SCAN_BASE_URL="http://brain$n:8200" \
               python3 scripts/zap/active_scan_server.py openapi "out/brain$n/openapi.json" | tee "out/brain$n/openapi-summary.txt"
