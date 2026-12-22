@@ -63,7 +63,10 @@ global.document = {
 global.CustomEvent = function (name, options) { this.type = name; this.detail = options.detail; };
 global.window = global;
 window.dispatchEvent = () => {};
-window.addEventListener = () => {};
+const windowListeners = {};
+window.addEventListener = (name, handler) => { (windowListeners[name] = windowListeners[name] || []).push(handler); };
+let consentPending = true;   // 還沒按過資料使用同意
+window.__muneaDataConsentPending = () => consentPending;
 window.__muneaSetHealth = () => {};
 window.__muneaSetSteps = () => {};
 window.__muneaSetHealthHistory = () => {};
@@ -83,6 +86,26 @@ vm.runInThisContext(fs.readFileSync('web/src/health.js', 'utf8'), { filename: 'h
   assert.strictEqual(MuneaHealth.connected(), false);
   assert.strictEqual(elements.cnHealthBtn.textContent, '連接');
   assert.strictEqual(elements.healthSettingsStateLabel.textContent, '未連接');
+
+  // 還沒同意（或按了不同意）：開 App、切回來都不可以讀手機的健康資料，也不可以在手機留下任何一筆
+  // （2026-12-22：同意畫面還蓋著就把步數、心跳、血壓讀出來存了；資安檢測 4.1.2.1.1／4.1.2.1.2）
+  const before = JSON.stringify([...values]);
+  MuneaHealth.boot();
+  await MuneaHealth.refresh({ force: true });
+  await new Promise(resolve => setTimeout(resolve, 1));
+  assert.strictEqual(summaryReads, 0, 'health data must not be read before the user agrees');
+  assert.strictEqual(JSON.stringify([...values]), before, 'nothing may be stored before the user agrees');
+  // 按同意之後要自己補讀一次：重裝過、iPhone 授權還在的人不用再按一次「連接」
+  consentPending = false;
+  (windowListeners['munea:data-consent-given'] || []).forEach(handler => handler());
+  await new Promise(resolve => setTimeout(resolve, 1));
+  assert.ok(summaryReads > 0, 'agreeing must trigger the read that was held back');
+  assert.strictEqual(MuneaHealth.connected(), true);
+  // 下面照舊從「沒連過」開始驗
+  MuneaHealth.disconnect();
+  ['munea.health.askedAt', 'munea.health.disconnectedAt', 'munea.devicesOn', 'munea.health.hasData'].forEach(key => values.delete(key));
+  await new Promise(resolve => setTimeout(resolve, 1));
+  summaryReads = 0; historyReads = 0;
 
   const result = await MuneaHealth.connect();
   await new Promise(resolve => setTimeout(resolve, 1));
