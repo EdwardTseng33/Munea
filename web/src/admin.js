@@ -11,7 +11,7 @@
     { id: "biz", label: "企業", pages: [["enterpriseClients", "客戶"], ["enterprisePayments", "收款"], ["enterpriseBillingSettings", "開票設定"]] },
     { id: "todo", label: "待處理", pages: [["todo", "待處理"]] },
   ];
-  const SECTION = {}, TITLE = {};
+  const SECTION = Object.create(null), TITLE = Object.create(null); // 頁名來自網址：不帶內建屬性，亂打的頁名才不會被當成有這一頁
   NAV.forEach((s) => s.pages.forEach(([id, label]) => { SECTION[id] = s; TITLE[id] = label; }));
   // 不在選單上、但吃得到網址的兩頁：單一公司明細（從企業卡片進去）、系統紀錄（右上角圖示進去）
   TITLE.enterpriseClientDetail = "企業客戶明細"; SECTION.enterpriseClientDetail = NAV[4];
@@ -389,7 +389,8 @@
       paintedPage=""; placeCaps(); renderEntImportPanel(); return;
     }
     root.classList.toggle("still",again);
-    root.innerHTML=envBannerHTML()+connectionNoticeHTML()+dataQualityNoticeHTML()+sectionTabs(id)+((MUST_HAVE[id]||[]).some(unread)?unreadPage():(VIEWS[id]||VIEWS.overview)());
+    const own=Object.prototype.hasOwnProperty.call(VIEWS,id)?VIEWS[id]:null, view=typeof own==="function"?own:VIEWS.overview; // 頁名來自網址，只認自己列的那幾頁
+    root.innerHTML=envBannerHTML()+connectionNoticeHTML()+dataQualityNoticeHTML()+sectionTabs(id)+((MUST_HAVE[id]||[]).some(unread)?unreadPage():view());
     paintedPage=id;
     placeCaps(); paintDay(again);
     if(!again) growBars();
@@ -2072,7 +2073,13 @@
     const s=storageGet(localStorage,ADMIN_BASE_KEY); if(s) return s;
     if(location.protocol.startsWith("http")) return location.origin;
     return DEFAULT_LOCAL_API; }
-  function envLabelFor(u){ if(/admin\.munea\.net/.test(u))return "正式後台"; if(/munea-brain-staging/.test(u))return "雲端試營運"; if(/127\.0\.0\.1|localhost/.test(u))return "這台電腦（本機）"; if(/run\.app/.test(u))return "雲端伺服器"; return u.replace(/^https?:\/\//,"")||"–"; }
+  function envLabelFor(u){
+    let host=""; try{ host=new URL(u,location.href).hostname; }catch(e){ return "–"; }
+    if(host==="admin.munea.net") return "正式後台";
+    if(host.startsWith("munea-brain-staging")&&host.endsWith(".run.app")) return "雲端試營運";
+    if(["localhost","127.0.0.1","[::1]"].includes(host)) return "這台電腦（本機）";
+    return host.endsWith(".run.app")?"雲端伺服器":host||"–";
+  }
   // 開錯台防呆：頁面在測試機時頂部掛一條明顯橫幅。兩台的網址只差一個字（brain 與 brain-staging），
   // 左下角那行小字不夠醒目——Edward 花了三輪才發現自己看的是測試機。
   function envBannerHTML(){
