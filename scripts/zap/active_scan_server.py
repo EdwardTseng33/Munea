@@ -1,0 +1,165 @@
+"""主動掃描用的密室（2026-12-22，資安檢測 4.2.2.1.2「注入類檢項」）。
+
+三種用法，都只在雲端檢查機的封閉網路裡跑，不連正式機、測試機、也不連外網：
+  openapi <輸出檔>   從接口清單＋主機程式，列出每個接口會讀哪些欄位，做成 ZAP 吃得下的說明檔
+  serve             開一份跟送測版相同的管家腦，並把「每個接口被打了幾次、回什麼」記下來
+  canary            開一個故意有洞的小站當對照組：掃描工具抓不到這兩個洞，就代表這次掃描不算數
+"""
+import ast
+import collections
+import json
+import os
+import sys
+import threading
+import time
+
+ROOT = os.path.abspath(os.environ.get("SCAN_ROOT") or os.getcwd())
+FIELD_LIMIT = 40   # 一個接口最多測幾個欄位；超過的列在說明檔的 x-skipped-fields，不默默略過
+
+
+def routes():
+    with open(os.path.join(ROOT, "docs/API-CONTRACT-INVENTORY.json"), encoding="utf-8") as f:
+        return [r for r in json.load(f)["routes"] if r["surface"] == "brain"]
+
+
+def handler_fields():
+    """每個接口 → 它的處理函式（往下追兩層）用 .get("欄位") 讀了哪些欄位。"""
+    with open(os.path.join(ROOT, "engine/server.py"), encoding="utf-8") as f:
+        tree = ast.parse(f.read())
+    funcs = {n.name: n for n in tree.body if isinstance(n, ast.FunctionDef)}
+
+    def names(nodes):
+        return {x.id for n in nodes for x in ast.walk(n) if isinstance(x, ast.Name) and x.id in funcs}
+
+    def fields(nodes, depth, seen):
+        out = []
+        for n in nodes:
+            for x in ast.walk(n):
+                if (isinstance(x, ast.Call) and isinstance(x.func, ast.Attribute) and x.func.attr == "get"
+                        and isinstance(x.func.value, ast.Name) and x.func.value.id in ("data", "body", "payload")
+                        and x.args and isinstance(x.args[0], ast.Constant) and isinstance(x.args[0].value, str)):
+                    if x.args[0].value not in out:
+                        out.append(x.args[0].value)
+        if depth:
+            for name in sorted(names(nodes) - seen):
+                seen.add(name)
+                for f in fields([funcs[name]], depth - 1, seen):
+                    if f not in out:
+                        out.append(f)
+        return out
+
+    found = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.If) and isinstance(node.test, ast.Compare) and len(node.test.comparators) == 1:
+            c = node.test.comparators[0]
+            left = node.test.left
+            is_path = (isinstance(left, ast.Attribute) and left.attr == "path") or (
+                isinstance(left, ast.Name) and left.id in ("path", "request_path"))
+            if is_path and isinstance(node.test.ops[0], ast.Eq) and isinstance(c, ast.Constant):
+                found.setdefault(c.value, fields(node.body, 2, set()))
+        if isinstance(node, ast.Dict):   # ADMIN_POST_ROUTES 這種「接口: 處理函式」的表
+            for k, v in zip(node.keys, node.values):
+                if isinstance(k, ast.Constant) and isinstance(k.value, str) and k.value.startswith("/"):
+                    got = fields([v], 2, set())
+                    if got:
+                        found.setdefault(k.value, got)
+    return found
+
+
+def openapi(out_path):
+    known = handler_fields()
+    paths = {}
+    for r in routes():
+        fs = known.get(r["path"], [])
+        op = {"operationId": (r["method"] + r["path"]).replace("/", "_"), "x-skipped-fields": fs[FIELD_LIMIT:],
+              "responses": {"200": {"description": "ok"}}}
+        if r["method"] == "POST":
+            use = fs[:FIELD_LIMIT] or ["text"]
+            op["requestBody"] = {"required": True, "content": {"application/json": {"schema": {
+                "type": "object", "properties": {f: {"type": "string", "example": "test"} for f in use}}}}}
+        elif r["path"] == "/enterprise/portal/report":
+            op["parameters"] = [{"name": n, "in": "query", "schema": {"type": "string"}, "example": "test"}
+                                for n in ("token", "report", "id")]
+        paths.setdefault(r["path"], {})[r["method"].lower()] = op
+    doc = {"openapi": "3.0.0", "info": {"title": "munea-brain", "version": "scan"},
+           "servers": [{"url": os.environ.get("SCAN_BASE_URL", "http://brain:8200")}], "paths": paths}
+    with open(out_path, "w", encoding="utf-8") as f:
+        json.dump(doc, f, ensure_ascii=False, indent=1)
+    skipped = sum(len(o.get("x-skipped-fields", [])) for p in paths.values() for o in p.values())
+    print(f"接口 {len(paths)} 個；找到欄位的 {sum(1 for p in paths if known.get(p))} 個；超過上限沒測的欄位 {skipped} 個")
+
+
+def serve():
+    sys.path.insert(0, os.path.join(ROOT, "engine"))
+    import server
+    hits, lock = collections.defaultdict(collections.Counter), threading.Lock()
+
+    class Counted(server.H):
+        def log_request(self, code="-", size="-"):
+            with lock:
+                hits[f"{self.command} {self.path.split('?', 1)[0]}"][str(getattr(code, 'value', code))] += 1
+
+    def dump():
+        while True:
+            time.sleep(5)
+            with lock:
+                snap = {k: dict(v) for k, v in hits.items()}
+            tmp = "/scan-out/coverage.tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(snap, f, ensure_ascii=False, indent=1, sort_keys=True)
+            os.replace(tmp, "/scan-out/coverage.json")
+
+    threading.Thread(target=dump, daemon=True).start()
+    server.ThreadingHTTPServer(("0.0.0.0", 8200), Counted).serve_forever()
+
+
+def canary():
+    import sqlite3
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    class C(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_POST(self):
+            raw = self.rfile.read(int(self.headers.get("Content-Length", 0))).decode("utf-8", "replace")
+            try:
+                name = str(json.loads(raw or "{}").get("name", ""))
+            except ValueError:
+                name = raw
+            if self.path == "/echo":     # 洞一：原樣吐回網頁
+                code, body = 200, f"<html><body><p>hello {name}</p></body></html>"
+            else:                         # 洞二：直接把字串拼進資料庫查詢
+                db = sqlite3.connect(":memory:")
+                db.execute("create table people(name text)")
+                db.execute("insert into people values('test')")
+                try:
+                    rows = db.execute(f"select name from people where name = '{name}'").fetchall()
+                    code, body = 200, f"<html><body>rows {len(rows)}</body></html>"
+                except sqlite3.Error as e:
+                    code, body = 500, f"<html><body>sqlite3.OperationalError: {e} SQL error near</body></html>"
+            data = body.encode()
+            self.send_response(code)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+    ThreadingHTTPServer(("0.0.0.0", 8200), C).serve_forever()
+
+
+def canary_openapi(out_path):
+    body = {"required": True, "content": {"application/json": {"schema": {
+        "type": "object", "properties": {"name": {"type": "string", "example": "test"}}}}}}
+    doc = {"openapi": "3.0.0", "info": {"title": "canary", "version": "scan"},
+           "servers": [{"url": "http://canary:8200"}],
+           "paths": {p: {"post": {"requestBody": body, "responses": {"200": {"description": "ok"}}}}
+                     for p in ("/echo", "/lookup")}}
+    with open(out_path, "w", encoding="utf-8") as f:
+        json.dump(doc, f)
+
+
+if __name__ == "__main__":
+    cmd = sys.argv[1]
+    {"openapi": lambda: openapi(sys.argv[2]), "canary-openapi": lambda: canary_openapi(sys.argv[2]),
+     "serve": serve, "canary": canary}[cmd]()
