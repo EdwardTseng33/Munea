@@ -3842,8 +3842,10 @@ class SupabaseAdapter:
             )
         if not rows:
             rows = self._request(
-                "POST", "push_devices", query={"select": "*"}, payload=payload,
-                prefer="return=representation",
+                # 同一支手機的登記可能同時到兩次（開 App 與登入完成各送一次）：晚到的那次改成更新，不要撞成錯誤。
+                "POST", "push_devices",
+                query={"select": "*", "on_conflict": "token_hash,environment,bundle_id"}, payload=payload,
+                prefer="resolution=merge-duplicates,return=representation",
             )
         return self.push_device_row_to_device(rows[0]) if rows else None
 
@@ -4049,14 +4051,26 @@ class SupabaseAdapter:
             )
         return self.notification_event_row_to_event(rows[0]) if rows else None
 
-    def claim_notification_deliveries(self, limit=50):
+    def claim_notification_deliveries(self, limit=50, channels=("apns",)):
         if not self.enabled():
             return None
-        rows = self._request(
-            "POST", "rpc/claim_notification_deliveries",
-            payload={"p_limit": max(1, min(int(limit or 50), 200))},
-            prefer="return=representation",
-        )
+        payload = {"p_limit": max(1, min(int(limit or 50), 200))}
+        try:
+            rows = self._request(
+                "POST", "rpc/claim_notification_deliveries",
+                payload={**payload, "p_channels": list(channels)},
+                prefer="return=representation",
+            )
+        except SupabaseRequestError as error:
+            # 資料庫還沒套 037（不認得 p_channels）：裡面只會有 iPhone 的，照舊領，不能讓 iPhone 的推播跟著停。
+            if error.error_code != "PGRST202":
+                raise
+            if "apns" not in channels:
+                return []
+            rows = self._request(
+                "POST", "rpc/claim_notification_deliveries", payload=payload,
+                prefer="return=representation",
+            )
         return rows or []
 
     def complete_notification_delivery(self, delivery_id, status, apns_id=None,
@@ -4425,7 +4439,7 @@ class SupabaseAdapter:
             "account_id": self.account_id,
             "person_id": self.person_id,
             "auth_user_id": self.auth_user_id,
-            "platform": "ios",
+            "platform": "android" if device.get("platform") == "android" else "ios",
             "environment": environment,
             "bundle_id": str(device.get("bundleId") or device.get("bundle_id") or "net.munea.app")[:160],
             "token": token,

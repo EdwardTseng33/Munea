@@ -26,6 +26,8 @@ on:
       - "scripts/android-launcher-icon-check.py"
       - "scripts/android-flow-smoke.sh"
       - "scripts/android-reminder-smoke.sh"
+      - "scripts/android-push-smoke.sh"
+      - "engine/fcm_service.py"
       - "scripts/android-webview-eval.mjs"
       - "scripts/android-vault-smoke.sh"
       - "scripts/enable-ios-development-profile.mjs"
@@ -84,6 +86,18 @@ jobs:
 
       - name: Make gradlew executable
         run: chmod +x android/gradlew
+
+      # 2026-12-23：收主機推播要有 Google 的設定檔。不放進公開程式庫，從 GitHub 保險箱還原；
+      # 沒有就照樣組得起來，只是收不到主機推過來的通知（App 會回報「沒設定」）。
+      - name: Restore Google push config from secrets
+        env:
+          ANDROID_GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.ANDROID_GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          if [ -z "$ANDROID_GOOGLE_SERVICES_JSON_BASE64" ]; then
+            echo "::notice::保險箱裡沒有 ANDROID_GOOGLE_SERVICES_JSON_BASE64，這顆安裝檔收不到主機推播"
+            exit 0
+          fi
+          printf '%s' "$ANDROID_GOOGLE_SERVICES_JSON_BASE64" | base64 -d > android/app/google-services.json
 
       - name: Build debug APK
         working-directory: android
@@ -366,3 +380,54 @@ jobs:
           path: reminder-shots/
           if-no-files-found: warn
           retention-days: 14
+
+  # 2026-12-23：緊急聯絡人的通知要到得了安卓手機。走真的會走的路：App 說明卡 → 系統視窗按「允許」→
+  # App 關掉 → 用主機 engine/fcm_service.py 組出來的那一則，照 Google 交件的格式餵進手機 → 看通知跳出來、
+  # 截圖 → 點開。「Google 伺服器 → 手機」那一段要有 google-services.json 才驗得到，腳本會寫清楚這輪有沒有。
+  push-smoke:
+    name: 主機推播（緊急聯絡人通知，App 關著也收得到）
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+
+      - name: Download APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: munea-android-debug-${{ github.run_number }}
+          path: ./apk-download
+
+      - name: Enable KVM group perms
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run server push flow (allow → close App → notification → tap)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          force-avd-creation: false
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: bash scripts/android-push-smoke.sh ./apk-download/app-debug.apk
+
+      - name: Upload server push evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: munea-android-push-${{ github.run_number }}
+          path: push-shots/
+          if-no-files-found: warn
+          retention-days: 30

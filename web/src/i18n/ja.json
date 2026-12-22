@@ -1514,6 +1514,8 @@
   "notification.askInContext.deniedHint@android": "通知はオフになっています。スマートフォンの設定からオンにできます。",
   "notification.android.channelName": "健康のリマインダー",
   "notification.android.channelDescription": "お薬・通院・家族の予定のリマインダー",
+  "notification.android.safetyChannelName": "緊急連絡先へのお知らせ",
+  "notification.android.safetyChannelDescription": "ご家族の様子が気になるときに、このスマートフォンにお知らせします",
   "notification.android.denied": "この端末の設定でMuneaの通知がオフになっているため、リマインダーが表示されません。設定からオンにできます。",
   "notification.android.permissionPrompt": "オンにすると、端末が通知の許可を確認します",
   "notification.android.allowInSettings": "端末の設定でMuneaの通知を許可してください。Muneaに戻ると自動でオンになります。",

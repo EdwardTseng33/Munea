@@ -4,4 +4,6 @@
          原生畫面淡出、網頁 #bootSplash 接手時才不會跳色。
          ⚠ 不是官網的 #FAF7F2——App 自己的奶油色是 #F4F0E8（docs/產品設計期待-對齊憲章.md 定色表）。 -->
     <color name="munea_cream">#F4F0E8</color>
+    <!-- 通知小圖示的底色，跟 capacitor.config.json 的 LocalNotifications.iconColor 同一個值 -->
+    <color name="munea_teal">#3AA8A0</color>
 </resources>
