@@ -379,8 +379,8 @@
   const unread=(k)=>!(D()[k])&&!!(state.errors||{})[k];
   // 頁名來自網址，只認自己列的那幾頁
   function drawView(id){
-    if(Object.prototype.hasOwnProperty.call(VIEWS,id)){ const draw=VIEWS[id]; if(typeof draw==="function") return draw(); }
-    return renderOverview();
+    const known=Object.entries(VIEWS).find(([name])=>name===id);
+    return known?known[1]():renderOverview();
   }
   function unreadPage(){ return head(["這一頁暫時讀不到。","不代表沒有資料，按重新整理再試一次。"])+`<div><button type="button" class="btn" data-retry>重新整理</button></div>`; }
   function renderPage(id){
