@@ -60,13 +60,14 @@ def normalize_notification_settings(item=None):
 def push_allowed(settings, event_type):
     """這則事件可不可以推到「本人手機」。只管本人裝置——家人告警是發給
     家人那個收件人、走家人自己的設定，所以長輩關掉安全通知不會關掉家人端的守護告警。"""
+    if event_type == "health_alert":
+        # 給緊急聯絡人的不看這份設定，只看「那支手機有沒有登記要收」（2026-12-23）：App 開了總開關才登記、關了就取消登記，
+        # 資料庫只發給有登記的手機，選人的那一方也是照登記顯示「還沒開通知」。設定可能沒同步到（登記成功、設定沒存到），
+        # 拿它來擋會讓開了通知的人漏收。分類也不看：那個分類寫的是「通知你選定的家人」，不是「不想收到家人的警訊」。
+        return True
     settings = normalize_notification_settings(settings)
     if not settings["pushEnabled"]:
         return False
-    if event_type == "health_alert":
-        # 給緊急聯絡人的只看總開關、不看分類：那個分類寫的是「通知你選定的家人」，聯絡人關掉它不等於不想收到家人的警訊。
-        # 真的不收就關總開關，選人的那一方會看到「還沒開通知」（2026-12-23）。
-        return True
     category = CATEGORY_BY_EVENT_TYPE.get(str(event_type or ""), "family")
     return settings["categories"].get(category, True)
 PERMISSION_STATUSES = {"not_determined", "denied", "authorized", "provisional", "ephemeral"}
