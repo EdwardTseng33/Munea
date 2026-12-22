@@ -1759,8 +1759,10 @@ window.MMDEV = function(){
   var allOk = KEYS.every(function(k){ return st[k] === 'ok'; });
 
   // 連線卡：三種情況講三種話，不可以互相沿用（只讀到一部分卻說「讀不到資料」也是假的）。五項都讀到了就不用出現。
+  // Android 版還沒有任何健康資料串接（沒有 Health Connect），那張「接上 Apple 健康」卡點了也接不上，Android 一律不出現（2026-12-22）
+  var isAndroid = !!(window.Capacitor && typeof window.Capacitor.getPlatform === 'function' && window.Capacitor.getPlatform() === 'android');
   var card=document.getElementById('stConnectCard');
-  if(card) card.hidden = allOk;
+  if(card) card.hidden = allOk || isAndroid;
   T('stConnectMsg', off
     ? window.muneaUiT('status.deviceSyncBody','接上 Apple 健康，血壓、心率、血氧、活動、睡眠全部自動同步。')
     : !anyOk
@@ -1776,7 +1778,7 @@ window.MMDEV = function(){
     var bars=document.getElementById(k+'Bars'); if(bars) bars.innerHTML='';
   });
   if(!anyOk){
-    var trendMsg = off
+    var trendMsg = (off && !isAndroid)
       ? window.muneaUiT('status.healthTrendAfterConnect','接上 Apple 健康後，這裡會長出你的趨勢')
       : window.muneaUiT('status.healthTrendAfterData','讀到資料後，這裡會長出你的趨勢');
     ['sleepTrend','act'].forEach(function(k){ var c=document.getElementById(k+'Chart'); if(c) c.innerHTML='<p class="st-note">'+trendMsg+'</p>'; T(k+'Chip',''); });
