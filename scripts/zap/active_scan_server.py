@@ -97,8 +97,29 @@ def openapi(out_path):
 
 
 def serve():
+    # 只在密室裡：把「打太快就擋」關掉，不然攻擊大多停在門口（第三輪 /open 1517 次有 1280 次被擋）；
+    # 連不到外網的 AI 換成固定回覆，程式才會真的走到後半段，回應也不會每次換句話。
+    os.environ["MUNEA_AI_RATE_LIMIT_ENABLED"] = "0"
     sys.path.insert(0, os.path.join(ROOT, "engine"))
+    import types
     import server
+    for name in ("invite_rate_limited", "seat_code_rate_limited", "login_rate_limited"):
+        assert callable(getattr(server, name))
+        setattr(server, name, lambda *a, **k: False)
+    fixed = types.SimpleNamespace(text="密室固定回覆", candidates=[], usage_metadata=None)
+    server.eng.client = types.SimpleNamespace(models=types.SimpleNamespace(generate_content=lambda **k: fixed))
+    server.tts_b64 = lambda *a, **k: ""      # 念成語音也要連外網，密室裡不念
+    server.eng.time = types.SimpleNamespace(**{**vars(time), "sleep": lambda s: None})   # 連不上時的重試不用真的等
+    import socket
+    real = socket.getaddrinfo
+
+    def only_here(host, *a, **k):            # 對外查名字一律立刻失敗，不讓每個請求都等到逾時
+        if host in (None, "", "127.0.0.1", "0.0.0.0", "localhost"):
+            return real(host, *a, **k)
+        raise socket.gaierror("密室不連外")
+
+    socket.getaddrinfo = only_here
+    out_dir = os.environ.get("SCAN_OUT", "/scan-out")
     hits, lock = collections.defaultdict(collections.Counter), threading.Lock()
 
     class Counted(server.H):
@@ -111,19 +132,20 @@ def serve():
             time.sleep(5)
             with lock:
                 snap = {k: dict(v) for k, v in hits.items()}
-            tmp = "/scan-out/coverage.tmp"
+            tmp = out_dir + "/coverage.tmp"
             with open(tmp, "w", encoding="utf-8") as f:
                 json.dump(snap, f, ensure_ascii=False, indent=1, sort_keys=True)
-            os.replace(tmp, "/scan-out/coverage.json")
+            os.replace(tmp, out_dir + "/coverage.json")
 
     threading.Thread(target=dump, daemon=True).start()
-    server.ThreadingHTTPServer(("0.0.0.0", 8200), Counted).serve_forever()
+    server.ThreadingHTTPServer((os.environ.get("SCAN_BIND", "0.0.0.0"), 8200), Counted).serve_forever()
 
 
 def replay(report, out_path):
     """掃描時很多請求同時在改資料，前後兩次回應不同會被誤認成「條件成立／不成立」。
     這裡在安靜的主機上交錯重放：真、假、原值三種回應每次都一樣，才算誤報。
-    有些接口會在回應裡寫「現在幾點」，每秒都不同、跟送什麼無關：先把時間遮掉再比，並把遮掉的樣子留在結果裡。"""
+    有些接口會在回應裡寫「現在幾點」，每秒都不同、跟送什麼無關：先把時間遮掉再比，並把遮掉的樣子留在結果裡。
+    把送進去的字原樣寫回來的接口（例如「誰改的」）也一樣：遮掉自己送的那段字與每次遞增的請求編號再比。"""
     import re
     import urllib.error
     import urllib.request
@@ -136,6 +158,8 @@ def replay(report, out_path):
                 return r.status, r.read()
         except urllib.error.HTTPError as e:
             return e.code, e.read()
+        except OSError as e:            # 逾時或斷線也是一種結果，記下來，不讓整輪中斷
+            return 0, type(e).__name__.encode()
 
     results = []
     with open(report, encoding="utf-8") as f:
@@ -144,8 +168,16 @@ def replay(report, out_path):
         pair = re.findall(r"\[(.*?)\]", i.get("otherinfo", ""))[:2]
         row = {"uri": i["uri"], "param": i.get("param", ""), "attack": i.get("attack", ""), "same": False}
         if i["method"] == "POST" and row["param"] and len(pair) == 2:
-            seen = [send(i["uri"], row["param"], v) for _ in range(10) for v in (pair[0], pair[1], "test")]
-            masked = {(c, re.sub(rb"\d{4}-\d\d-\d\dT[\d:.]+(?:Z|[+-]\d\d:?\d\d)?", b"<time>", b)) for c, b in seen}
+            def mask(v, code, body):
+                body = re.sub(rb"\d{4}-\d\d-\d\dT[\d:.]+(?:Z|[+-]\d\d:?\d\d)?", b"<time>", body)
+                body = re.sub(rb'"requestId": "req_\d+"', b'"requestId": "<n>"', body)
+                for sent in (v, v.strip()):
+                    body = body.replace(json.dumps(sent, ensure_ascii=False)[1:-1].encode(), b"<sent>")
+                return code, body
+
+            tried = [(v, send(i["uri"], row["param"], v)) for _ in range(10) for v in (pair[0], pair[1], "zqplainz")]
+            seen = [r for _, r in tried]
+            masked = {mask(v, c, b) for v, (c, b) in tried}
             row.update(sent=len(seen), statuses=sorted({c for c, _ in seen}), same=len(masked) == 1,
                        time_masked=len(set(seen)) != 1, responses=sorted(b.decode("utf-8", "replace")[:600] for _, b in masked)[:3])
         results.append(row)

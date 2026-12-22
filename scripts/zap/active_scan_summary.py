@@ -30,6 +30,7 @@ if not (caught_sql and caught_xss):
 
 parts = sorted(os.path.basename(p) for p in glob.glob(os.path.join(out, "brain*")))
 want, thin, door, err, found, false_alarm, sent, ran = [], [], [], {}, [], [], 0, {}
+limited = {}
 for part in parts:
     cov = load(f"{part}/coverage.json")
     sent += sum(sum(v.values()) for v in cov.values())
@@ -43,6 +44,8 @@ for part in parts:
                 thin.append(w)
             elif set(got) <= {"401", "403", "404"}:
                 door.append(w)
+            if got.get("429", 0) * 5 > sum(got.values()):
+                limited[w] = got["429"]
             if got.get("500"):
                 err[w] = got["500"]
     cleared = {(r["uri"], r["param"]) for r in load(f"{part}/replay.json") if r["same"]}
@@ -63,6 +66,8 @@ for part in parts:
         if INJECTION.search(r["name"]):
             ok, name, n = ran.get(rid, (True, r["name"], 0))
             ran[rid] = (ok and (rid in done or r["status"] == "Complete" and r["requests"] > 0), name, n + r["requests"])
+if limited:
+    bad.append(f"{len(limited)} 個接口有兩成以上的攻擊被「打太快」擋在門口")
 if thin:
     bad.append(f"{len(thin)} 個接口沒有真的被打到")
 if any(a["riskcode"] in ("2", "3") and INJECTION.search(a["name"]) for a in found):
@@ -75,6 +80,7 @@ print("```\n" + tool + "\n```\n")
 print(f"- 對照站：SQL 注入{'抓到' if caught_sql else '沒抓到'}、跨站指令碼{'抓到' if caught_xss else '沒抓到'}")
 print(f"- 主機：分 {len(parts)} 份平行掃，{len(want)} 個接口，打了 {sent} 次；沒打到 {len(thin)} 個 {thin}")
 print(f"- 只測到門口（全部回 401／403／404）：{len(door)} 個 {door}")
+print(f"- 被「打太快」擋掉兩成以上的接口：{len(limited)} 個 {limited}（密室已關掉這道限制，正式機是開著的）")
 print(f"- 出現過伺服器錯誤（500）的接口：{len(err)} 個 {err}")
 print(f"- 重放後確認是誤報的「SQL 注入」警示（真、假、原值交錯各 10 次，遮掉回應裡的時間後完全相同）：{len(false_alarm)} 筆 {false_alarm}")
 print("\n| 注入類規則 | 跑完 | 送出次數 |\n|---|---|---|")
