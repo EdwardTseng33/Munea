@@ -4,6 +4,7 @@
   const SUPPORTED = ["zh-TW", "en", "ja", "es"];
   const HTML_LANG = { "zh-TW": "zh-Hant", en: "en", ja: "ja", es: "es" };
   const LOCAL_HOST_RE = /^(?:localhost|127\.0\.0\.1|\[?::1\]?)$/i;
+  const HAN_RE = /[\u3400-\u9fff]/u;
   const ATTRIBUTE_NAMES = ["aria-label", "placeholder", "title", "data-label"];
   const SKIP_SELECTOR = "script,style,noscript,code,pre,[data-i18n-skip]";
 
@@ -56,6 +57,7 @@
     return {
       regex: new RegExp(expression, "u"),
       target: String(entry.target || ""),
+      unit: source.replace(/\{\d+\}/g, "").replace(/\s/g, "").length <= 3,
     };
   }
 
@@ -78,7 +80,12 @@
     }
     for (const pattern of compiledPatterns) {
       const match = source.match(pattern.regex);
-      if (match) return renderPattern(pattern.target, match.slice(1));
+      // 「{0} 分鐘」這種只有單位的短句型只認數字，不然會把整句話吃掉一半
+      if (match && pattern.unit && match.slice(1).some((part) => HAN_RE.test(part) && !translationFor(part))) continue;
+      if (match) {
+        // 空格裡如果也是後台自己的字（例如「最多人停在『註冊』」），一起翻
+        return renderPattern(pattern.target, match.slice(1).map((part) => translationFor(part) || part));
+      }
     }
     return "";
   }

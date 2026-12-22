@@ -8,27 +8,18 @@
     "主要功能": "Main navigation",
     "營運後台": "Operations Admin",
     "尚未連線": "Not connected",
-    "開啟選單": "Open menu",
     "重新整理營運資料": "Refresh operations data",
     "重新整理": "Refresh",
     "登出": "Sign out",
-    "營運總覽": "Operations",
     "總覽儀表板": "Overview dashboard",
-    "用戶與守護": "Members & safety",
     "用戶管理": "Member management",
     "安全守護警示": "Safety alerts",
-    "用藥與回診": "Medication & visits",
-    "家庭圈健康度": "Care-circle health",
-    "心情趨勢": "Mood trends",
-    "關係深度": "Relationship depth",
-    "成長與黏著": "Growth & engagement",
     "營收": "Revenue",
     "訂閱與分鐘": "Subscriptions & minutes",
     "企業客戶": "Enterprise",
     "客戶列表": "Clients",
     "收款登記": "Payments",
     "開票與收款設定": "Billing settings",
-    "服務與紀錄": "Service & records",
     "用戶意見": "Member feedback",
     "系統紀錄": "System records",
     "企業客戶明細": "Enterprise client details",
@@ -47,57 +38,29 @@
     "已登出": "Signed out",
     "需要重新登入": "Sign in again",
     "部分資料異常": "Some data is unavailable",
-    "連線異常": "Connection issue",
     "錯太多次了，先等 10 分鐘再試": "Too many attempts. Try again in 10 minutes.",
     "帳號或密碼不對": "Incorrect email or password.",
     "登入失敗，再試一次": "Sign-in failed. Try again.",
-    "北極星 · 有意義陪伴天數": "North star · Meaningful companion days",
     "活躍人數": "Active members",
-    "語音接通成功率": "Successful voice connection rate",
-    "撥了有講到話的比例 · 目標 ≥95%": "Calls with a real conversation · target ≥95%",
-    "本月新增訂閱": "New subscriptions this month",
-    "付費訂閱新增（近30天）": "New paid subscriptions (past 30 days)",
-    "每日有意義互動": "Daily meaningful interactions",
-    "每日通話與視訊臉（分鐘）": "Daily voice and avatar minutes",
-    "提醒完成": "Reminders completed",
-    "吃藥／回診有做到": "Medication and visit tasks completed",
     "家人互動": "Family interactions",
-    "家庭圈傳話、查看": "Care-circle messages and views",
-    "互動總數": "Total interactions",
-    "所有互動加總": "All interactions combined",
-    "有意義互動": "Meaningful interactions",
-    "通話分鐘": "Voice minutes",
-    "視訊臉分鐘": "Avatar minutes",
     "部分資料暫時讀不到": "Some data is temporarily unavailable",
     "部分數字還沒標明來源": "Some metrics have no verified source",
     "部分數字目前是暫代資料": "Some metrics currently use provisional data",
     "資料更新時間待確認": "Data timestamp not verified",
-    "總用戶": "Total members",
-    "今日活躍": "Active today",
-    "近 3 天內有真互動的帳號": "Accounts with a real interaction in the past 3 days",
-    "7 天以上沒通話": "No call for 7+ days",
-    "需要關懷的沉睡帳號": "Inactive accounts that may need outreach",
-    "安全警示待處理": "Safety alerts pending",
     "有安全守護警示、建議優先確認": "Safety alerts requiring priority review",
     "用戶與家庭圈名冊": "Members and care circles",
-    "現在有哪些人／家庭在用沐寧": "People and families currently using Munea",
     "全部": "All",
-    "活躍中": "Active",
-    "低度使用": "Low use",
-    "守護中": "Safety follow-up",
     "免費": "Free",
     "顯示測試帳號": "Show test accounts",
     "搜尋用戶名字或家庭": "Search member name or family",
     "搜尋名字或家庭": "Search name or family",
-    "用戶": "Member",
+    "用戶": "Members",
     "家庭": "Family",
     "地區／語言": "Region / language",
     "方案": "Plan",
     "剩餘分鐘": "Minutes left",
     "陪伴角色": "Companion",
-    "使用量": "Usage",
     "狀態": "Status",
-    "最近活躍": "Last active",
     "查看": "View",
     "離線": "Offline",
     "測試": "Test",
@@ -115,72 +78,25 @@
     "安全／法律區域": "Safety / legal region",
     "資料區域": "Data region",
     "家庭圈": "Care circle",
-    "活躍狀態": "Activity status",
-    "近 30 天使用": "Usage in past 30 days",
     "家人數": "Family members",
     "建立": "Created",
     "為保護隱私，健康與聊天內容需經該用戶授權才在此顯示。": "Health and conversation content appears here only with the member's authorization.",
-    "＋ 發分鐘": "+ Grant minutes",
-    "✎ 改方案": "✎ Change plan",
-    "⏱ 延長天數": "⏱ Extend term",
-    "🧪 標記為測試帳號": "🧪 Mark as test account",
-    "✓ 取消測試標記": "✓ Remove test flag",
     "關閉用戶明細": "Close member details",
-    "需人工跟進": "Human follow-up required",
-    "建議 30 分內確認": "Review within 30 minutes",
-    "近 30 天警訊": "Alerts in past 30 days",
-    "所有風險等級加總": "All risk levels",
     "高風險": "High risk",
-    "最需優先看": "Highest priority",
     "低風險": "Low risk",
-    "情緒低落等": "Low mood and similar signals",
     "守護原則：沐寧偵測到不對勁時協助聯繫指定家人並引導撥打 119／1925。系統不做醫療判讀——所有警示皆需真人確認後處理。": "Safety policy: Munea helps contact designated family and routes to the emergency service configured for the verified safety region. It does not make medical judgments; a person must review every alert.",
-    "安全警訊清單": "Safety alert list",
-    "聊天中出現高風險訊號會記在這": "High-risk conversation signals appear here",
-    "目前沒有安全警訊——是好消息。": "No safety alerts right now.",
-    "標紅為高風險，需 30 分內確認": "Red items are high risk and should be reviewed within 30 minutes",
     "待查看": "Pending review",
     "訊號": "Signal",
     "聊天中偵測到需關注訊號，請真人確認。": "A conversation signal needs human review.",
-    "出事時怎麼處理": "Incident response",
     "30 分鐘內先確認": "Review within 30 minutes",
     "聯繫家庭圈指定的人": "Contact the designated care-circle member",
     "必要時引導撥 119／1925 並記錄": "If needed, route to the verified local emergency service and record the action",
-    "結案回填": "Document resolution",
-    "所有紀錄僅授權營運與安全團隊檢視。": "Records are restricted to authorized operations and safety staff.",
     "新增訂閱": "New subscriptions",
     "加買分鐘": "Minute top-ups",
     "新註冊": "New registrations",
-    "免費→付費轉換率": "Free-to-paid conversion",
-    "付費數 ÷ 註冊數 · 目標 ≥8%": "Paid members ÷ registrations · target ≥8%",
-    "全平台剩餘分鐘": "Minutes left platform-wide",
-    "平均每戶剩餘分鐘": "Average minutes left per household",
-    "分鐘／戶": "minutes / household",
-    "近 30 天加購": "Purchases in past 30 days",
-    "分鐘組成與最近異動": "Minute balances and recent activity",
-    "方案內含與加買的餘額、最近的發放與使用": "Plan and purchased balances, plus recent grants and usage",
-    "方案內含分鐘餘額": "Plan minutes remaining",
-    "加購餘額": "Purchased balance",
     "合計": "Total",
-    "還沒有分鐘異動紀錄——有人開始聊天後就會出現。": "No minute activity yet.",
-    "每月經常性收入 ／ 退訂率": "Monthly recurring revenue / churn",
-    "App 還沒正式上架，所以還沒有真實付費訂閱": "The App is not publicly available yet, so there are no verified paid subscriptions.",
-    "每月訂閱收入": "Monthly subscription revenue",
-    "尚未開始": "Not started",
-    "等上架": "Waiting for launch",
-    "退訂率": "Churn rate",
-    "方案表現": "Plan performance",
-    "月費 · 每月分鐘 · 家庭圈上限（固定資訊）": "Monthly price · minutes per month · care-circle limit",
     "內容": "Details",
     "月費": "Monthly price",
-    "免費體驗": "Free trial",
-    "綁定送 5 分鐘 · 提醒與心情先用起來": "5 minutes on activation · reminders and mood features",
-    "Plus 家庭": "Plus Family",
-    "每月 100 分鐘 · 家庭圈最多 4 人": "100 minutes/month · up to 4 care-circle members",
-    "Pro 大家庭": "Pro Extended Family",
-    "每月 200 分鐘 · 家庭圈最多 12 人": "200 minutes/month · up to 12 care-circle members",
-    "訂閱試算（規劃工具·不是真數字）": "Subscription calculator (planning only)",
-    "填你的預期值，即時算 LTV／CAC／回本。這是規劃用的計算機，不是後台的真實數據。": "Enter assumptions to estimate LTV, CAC, and payback. These are planning estimates, not operational data.",
     "筆": "transactions",
     "分": "min",
     "人": "people",
@@ -189,18 +105,7 @@
     "雲端試營運": "Cloud pilot",
     "雲端伺服器": "Cloud server",
     "操作": "Actions",
-    "近 30 天付費訂閱新增": "New paid subscriptions in the past 30 days",
-    "近 30 天開通帳號": "Accounts activated in the past 30 days",
-    "App 上架、開始有人付費之後，這兩個數字就會自動長出來（用自家的訂閱紀錄算，不必另外接蘋果後台）。": "These metrics will populate after launch and verified payments, using Munea's subscription ledger.",
-    "Plus 月費 (NT$)": "Plus monthly price (NT$)",
-    "Pro 月費 (NT$)": "Pro monthly price (NT$)",
-    "目前 Plus 訂閱數": "Current Plus subscriptions",
-    "目前 Pro 訂閱數": "Current Pro subscriptions",
-    "本月新增付費": "New paid users this month",
-    "當月行銷花費 (NT$)": "Marketing spend this month (NT$)",
-    "預估平均訂閱月數": "Estimated average subscription months",
     "登入方式": "Sign-in method",
-    "登入信箱": "Sign-in email",
     "註冊時間": "Signed up",
     "最後登入": "Last sign-in",
     "Google 登入": "Google sign-in",
@@ -210,7 +115,6 @@
     "Apple 隱藏信箱": "Apple private relay",
     "查無登入身分": "No sign-in identity found",
     "未填姓名": "Name not provided",
-    "🗑 永久刪除": "🗑 Delete permanently",
     "永久刪除": "Delete permanently",
     "我知道刪掉就回不來了": "I understand this cannot be undone",
     "請先勾選確認": "Tick the confirmation box first",
@@ -222,33 +126,24 @@
     "這台伺服器沒接上資料庫，不能刪帳號": "This server has no database connection, so accounts cannot be deleted",
     "刪除沒有成功，請看系統操作紀錄": "Deletion failed — check the system activity log",
     "伺服器喚醒中，再試一次…": "Waking the server, retrying…",
-    "快被自動清除": "Nearing auto-deletion",
-    "還沒上線過": "Never opened the app",
     "沒上線過": "Never opened",
-    "快被清除": "Nearing deletion",
-    "待清除": "Due for deletion",
     "自動清除": "Auto-deletion",
     "最後上線": "Last opened",
     "離自動清除": "Until auto-deletion",
-    "今天有上線": "Opened today",
     "已達自動清除門檻": "Past the auto-deletion threshold",
-    "註冊後沒開過 App": "Signed up but never opened the app",
-    "註冊完就沒回來的帳號": "Accounts that signed up and never came back",
     "沒有活動紀錄": "No activity on record",
     "沒開過": "never opened",
     "還沒開過 App": "Never opened the app",
     "今天有動作": "Active today",
-    "還沒有真實用戶——有人註冊後，這裡會列出每一家。": "No real members yet — each household will appear here once someone signs up.",
     "使用狀況": "Usage",
     "登入紀錄": "Sign-in history",
     "最後開 App": "Last opened app",
     "近 30 天通話": "Calls, past 30 days",
     "還沒開過": "Never opened",
     "沒有紀錄": "No record",
-    "這裡是": "You are on",
+    "這裡是": "You are on:",
     "測試機": "the test server",
     "本機預覽": "a local preview",
-    "擬真女孩 01": "Realistic Female 01",
     "擬真男孩 01": "Realistic Male 01",
     "動畫女孩 01": "Animated Female 01",
     "動畫男孩 01": "Animated Male 01",
@@ -273,20 +168,11 @@
     "必要時協助撥 113 保護專線或轉社工": "If needed, help them call the 113 protection hotline or refer to a social worker",
     "標了受暴的那幾筆不照這個步驟": "Items marked as abuse do not follow these steps",
     "——加害人可能就是家人，照那一筆寫的處理。": "— the abuser may be a family member; follow the steps shown on that item.",
-    "通話健康": "Call health",
     "撥出": "Calls placed",
     "失敗": "Failed",
     "平均一通": "Average call",
-    "最常卡在": "Most common failure step",
-    "這段時間還沒有通話紀錄。": "No calls in this period.",
     "這段時間沒有失敗的通話。": "No failed calls in this period.",
-    "每月訂閱收入（估）": "Monthly subscription revenue (est.)",
     "還沒接上": "Not connected yet",
-    "缺退訂紀錄": "No cancellation data",
-    "有效訂閱": "Active subscriptions",
-    "註冊送一次 5 分鐘 · 提醒與心情免費用": "5 minutes once at sign-up · reminders and mood are free",
-    "用自家訂閱紀錄算的牌價估算，實收以 App Store Connect 為準": "List-price estimate from our own subscription records; App Store Connect is the source of truth for revenue",
-    "未用完分鐘": "Minutes unused",
     "已用掉分鐘": "Minutes used",
     "累積用掉": "Used to date",
     "自傷訊號": "Self-harm signal",
@@ -296,39 +182,940 @@
     "受暴或需要保護": "Abuse or needs protection",
     "跌倒": "Fall",
     "情緒低落": "Low mood",
-    "孤單": "Loneliness"
+    "孤單": "Loneliness",
+    "熟悉度": "Closeness",
+    "從註冊到付費": "Sign-up to paid",
+    "開票設定": "Billing setup",
+    "看多久": "Time range",
+    "有資料以後，這裡會出現比例。": "The ratio will appear here once there is data.",
+    "沒接成的通話": "Calls that did not connect",
+    "這天沒有人打給寧寧。": "Nobody called Ningning that day.",
+    "還沒有人付月費。": "Nobody pays monthly yet.",
+    "這一格暫時讀不到。": "This part could not load.",
+    "還沒有人付月費": "Nobody pays monthly yet",
+    "都處理好了": "All done",
+    "等你處理": "Waiting for you",
+    "隔幾天還會回來": "Who comes back after a few days",
+    "每月收入": "Monthly revenue",
+    "沒開麥克風權限": "Microphone not allowed",
+    "麥克風收不到聲音": "Microphone picks up no sound",
+    "連不上寧寧的語音": "Cannot reach Ningning's voice",
+    "通話排不進去": "No call slot available",
+    "分鐘用完了": "Out of minutes",
+    "寧寧的畫面出不來": "Ningning's picture did not appear",
+    "手機聲音沒有打開": "Phone sound is off",
+    "接通了但寧寧沒開口": "Connected, but Ningning did not speak",
+    "沒回報卡在哪": "Step not reported",
+    "沒接成，卡在哪一步": "Did not connect: where it stopped",
+    "還沒有講完的通話。": "No finished calls yet.",
+    "每天聊多久": "Minutes talked each day",
+    "目標 95% 以上": "Goal: 95% or more",
+    "真的陪上話": "Real conversations",
+    "人天": "person-days",
+    "看著寧寧的臉聊": "Talking with Ningning's face on",
+    "紀錄太多，最早的幾天可能沒算完整。": "There are many records, so the earliest days may be incomplete.",
+    "還沒有真實用戶。": "No real members yet.",
+    "連家人一起算": "Family members included",
+    "免費帳號滿 60 天會自動清除": "Free accounts are removed after 60 idle days",
+    "沒有符合的人。": "No matching members.",
+    "標成處理好了": "Mark as done",
+    "加害人可能就是家人，不要照一般的步驟聯絡家庭圈。": "The person causing harm may be family. Do not follow the usual steps to contact the family circle.",
+    "聊天摘要標了「涉及安全」": "Conversation summary is tagged as safety-related",
+    "隱私處理": "Privacy",
+    "看這位用戶": "View this member",
+    "核對是本人送出": "Check that the person sent this themselves",
+    "刪除後不能復原，先再看一次": "Deleting cannot be undone, so check once more",
+    "對銀行帳，看有沒有入帳": "Check the bank account for the payment",
+    "收到了就登記收款": "Record the payment once received",
+    "還沒收到就提醒對方": "Remind the client if it has not arrived",
+    "去登記收款": "Record a payment",
+    "還有欄位沒填，月結產出的請款單會印不出正確資訊。": "Some fields are empty, so monthly invoices will be missing details.",
+    "改回還沒處理": "Mark as not done",
+    "處理好了": "Done",
+    "看過就好，不用處理。": "Just read it, nothing to do.",
+    "都不急，照順序來。": "Nothing urgent, just go in order.",
+    "有一部分讀不到。": "Part of this could not be loaded.",
+    "先按右上角重新整理。": "Use refresh at the top right first.",
+    "都處理好了。": "All done.",
+    "有新的事會出現在這裡。": "New items will appear here.",
+    "還沒處理": "Not done",
+    "看哪些": "Which to show",
+    "看哪一種": "Which kind",
+    "待處理清單": "Items waiting",
+    "還沒有任何紀錄。": "No records yet.",
+    "目前沒有待處理的事。": "Nothing is waiting right now.",
+    "寧寧發現不對勁時會協助聯絡指定的家人、引導撥 119／1925，但不做醫療判讀，每一件都要真人確認。紀錄只給授權的人看。": "When something seems wrong, Ningning helps contact the chosen family member and points to 119 / 1925. It makes no medical judgement, and a person must confirm every item. Records are for authorised staff only.",
+    "處理好了，已經記下時間": "Done, and the time is recorded",
+    "改回還沒處理了": "Marked as not done again",
+    "沒有存起來，再試一次": "Not saved. Please try again",
+    "還沒有人用吃藥提醒。": "Nobody uses medicine reminders yet.",
+    "有人開始打卡，這裡就會長出來。": "This fills in once people start checking off.",
+    "次做到": "taken",
+    "漏掉": "Missed",
+    "次漏掉": "missed",
+    "還算不出做到的比例。": "Not enough data for a completion rate yet.",
+    "做到的比例": "Completion rate",
+    "連續漏掉 2 天以上": "Missed 2 or more days in a row",
+    "連續漏掉": "Missed in a row",
+    "還沒有用藥紀錄。": "No medicine records yet.",
+    "往上是做到，往下是漏掉": "Up is taken, down is missed",
+    "做到 ÷（做到＋跳過＋漏掉）": "Taken ÷ (taken + skipped + missed)",
+    "每個人的狀況": "How each person is doing",
+    "連續漏掉的排前面": "Longest missed streak first",
+    "還沒有家庭圈。": "No family circles yet.",
+    "有家人開始用，這裡就會長出來。": "This fills in once families start using it.",
+    "看家庭看板": "Family board views",
+    "每一戶都有人在顧。": "Every household has someone looking after it.",
+    "有家人在顧的比例": "Households with family looking after them",
+    "兩位以上家人在顧": "Two or more family members",
+    "沒有家人在顧": "No family looking after them",
+    "還沒有過": "Never",
+    "每一位長輩都有家人在顧。": "Every elder has family looking after them.",
+    "還沒有家人在顧的": "Nobody looking after them yet",
+    "開始聊天以後，這裡就會長出來。": "This fills in once people start talking.",
+    "每一天的平均心情": "Average mood each day",
+    "還算不出平均心情。": "Not enough data for an average mood yet.",
+    "滿分 5 分，從聊天推測，不是醫療評分。": "Out of 5, estimated from conversations. Not a medical score.",
+    "沒有人聊聊的日子就不會有。": "Days without conversation have none.",
+    "心情好的比例": "Good mood",
+    "心情低落的比例": "Low mood",
+    "7 天內低落 3 次，或連續 3 天": "Low 3 times in 7 days, or 3 days in a row",
+    "目前沒有人需要特別關心。": "Nobody needs extra care right now.",
+    "5 好": "5 good",
+    "1 低": "1 low",
+    "連續低落的排前面": "Longest low streak first",
+    "還沒有人跟寧寧變熟。": "Nobody is close to Ningning yet.",
+    "還沒有人走到信任。": "Nobody has reached trust yet.",
+    "平均記得幾件事": "Things remembered on average",
+    "只算件數，不看內容": "Counts only, never the content",
+    "停在剛認識": "Still just met",
+    "多久變熟": "Time to become familiar",
+    "還沒有記錄這個時間": "This time is not recorded yet",
+    "記得幾件事": "Things remembered",
+    "沒有人停在剛認識。": "Nobody is stuck at just met.",
+    "一直停在剛認識的": "Those still just met",
+    "用得最久的排前面": "Longest use first",
+    "還沒有月費收入。": "No monthly revenue yet.",
+    "有人訂閱，這裡就會出現。": "This appears once someone subscribes.",
+    "註冊後付費": "Paid after sign-up",
+    "目標 8% 以上": "Goal: 8% or more",
+    "還沒接上退訂紀錄": "Cancellations are not connected yet",
+    "Plus 月費（NT$）": "Plus monthly price (NT$)",
+    "Pro 月費（NT$）": "Pro monthly price (NT$)",
+    "這個月新增付費（戶）": "New paying households this month",
+    "這個月行銷花費（NT$）": "Marketing spend this month (NT$)",
+    "平均會訂幾個月": "Average months subscribed",
+    "試算：再多幾戶會怎樣": "What if there were more households",
+    "還沒用完的分鐘": "Unused minutes",
+    "算一算，花多少錢找客人划算": "What is worth paying to find a customer",
+    "這裡是規劃用的試算，不是真的營運數字。": "This is for planning, not real operating figures.",
+    "月費照牌價算，沒扣蘋果抽成，年繳也照月費算。實際入帳以 App Store Connect 為準。免費、Plus、Pro 的戶數含企業席次。": "Monthly prices are list prices before Apple's share, and yearly plans are counted by month. App Store Connect shows what is actually paid. Free, Plus and Pro counts include enterprise seats.",
+    "撥第一通": "First call placed",
+    "註冊的是誰": "Who signed up",
+    "第一通打得通嗎": "Does the first call connect",
+    "聊上以後會不會回來": "Do they come back after talking",
+    "誰付了錢": "Who paid",
+    "用哪一種語言聊": "Conversation language",
+    "平均用幾天": "Average days used",
+    "其中付費的": "Paid afterwards",
+    "還沒有人拿到送的 5 分鐘。": "Nobody has received the free 5 minutes yet.",
+    "還沒有人註冊": "No sign-ups yet",
+    "送的 5 分鐘，帶來多少人付費": "How many paid after the free 5 minutes",
+    "還沒有人註冊。": "No sign-ups yet.",
+    "有人註冊，這條路就會長出來。": "This path fills in once people sign up.",
+    "沒有人停在半路。": "Nobody stopped partway.",
+    "從上架到現在": "Since launch",
+    "走到哪一步": "How far they got",
+    "圓點是示意，不是即時人數": "Dots are for illustration, not live counts",
+    "找不到符合的紀錄。": "No matching records.",
+    "系統紀錄。": "System records.",
+    "追查事情的時候才需要看。": "Only needed when looking into something.",
+    "搜尋事件或對象": "Search events or targets",
+    "還沒有聊天摘要。": "No conversation summaries yet.",
+    "方案附的": "Included in the plan",
+    "自己加買的": "Bought separately",
+    "還沒有分鐘進出。": "No minutes added or used yet.",
+    "系統跟後台動過什麼": "What the system and this admin changed",
+    "只有示範帳號，真實用戶的聊天不放進後台": "Demo accounts only. Real members' conversations are not shown here",
+    "分鐘進出": "Minutes in and out",
+    "只有示範帳號，給工程核對用": "Demo accounts only, for engineering checks",
+    "付費方案不會清除": "Paid plans are not removed",
+    "合約還沒填席次上限": "The contract has no seat limit yet",
+    "新增客戶": "Add client",
+    "還沒有企業客戶。": "No enterprise clients yet.",
+    "談成第一家，這裡就會長出來。": "This fills in with the first client.",
+    "還沒有發過開通碼。點進一家機構，按「產生開通碼」就能發。": "No activation codes issued yet. Open an organisation and choose “Create codes”.",
+    "有人用": "Used",
+    "還沒有人用": "Nobody has used one yet",
+    "回到客戶": "Back to clients",
+    "選這一席": "Select this seat",
+    "這家公司還沒有任何席次——用下面「產生開通碼」開一批，或回客戶那一頁按「匯入名單」。": "This company has no seats yet. Create codes below, or go back to clients and import a list.",
+    "沐寧 Munea 機構開通碼": "Munea activation code",
+    "還沒有請款單。": "No invoices yet.",
+    "跑過月結，這裡就會長出來。": "This fills in after the monthly close.",
+    "寄出去的都收到錢了。": "Every invoice sent has been paid.",
+    "沒有要追的款項。": "No payments to chase.",
+    "登記收款、按下「已入帳」，這家的席次就會開通": "Record the payment and choose “Paid” to open this client's seats",
+    "開票與收款設定。": "Billing and payment setup.",
+    "必填的都填好了。": "All required fields are filled in.",
+    "」嗎？ 這個動作無法復原。": "”? This cannot be undone.",
+    "分鐘嗎？ 原因：": "minutes? Reason:",
+    "嗎？ 確定送出後立即生效，請再次確認。": "? It takes effect at once, so please check again.",
+    "一戶平均每月付": "Average paid per household per month",
+    "一戶總共帶來": "Total from one household",
+    "找到一戶要花": "Cost to find one household",
+    "先填新增付費與行銷花費": "Fill in new households and spend first",
+    "帶來的是花費的": "Return on spend",
+    "划算": "Worth it",
+    "有賺，但不多": "Positive, but not by much",
+    "還在虧": "Still losing money",
+    "沐寧營運後台": "Munea Admin",
+    "每天一根，按左右鍵可以逐天看。": "One bar per day. Use the left and right keys to move day by day.",
+    "總覽": "Overview",
+    "使用": "Usage",
+    "聊聊": "Conversations",
+    "用藥": "Medicine",
+    "心情": "Mood",
+    "收入": "Revenue",
+    "企業": "Enterprise",
+    "客戶": "Clients",
+    "收款": "Payments",
+    "待處理": "To do",
+    "危機": "Crisis",
+    "中風險": "Medium risk",
+    "低": "Low",
+    "問題回報": "Problem report",
+    "功能許願": "Feature request",
+    "稱讚": "Praise",
+    "打分數": "Score",
+    "問卷": "Survey",
+    "刪除帳號": "account deletion",
+    "資料副本": "a copy of their data",
+    "資料更正": "a data correction",
+    "已收到": "Received",
+    "處理中": "In progress",
+    "已完成": "Completed",
+    "已結案": "Closed",
+    "每月方案分鐘": "Monthly plan minutes",
+    "後台發放分鐘": "Minutes given by admin",
+    "使用分鐘": "Minutes used",
+    "註冊送的分鐘": "Sign-up minutes",
+    "加購退款": "Top-up refund",
+    "退款回沖": "Refund reversal",
+    "通話用掉": "Used in calls",
+    "聊天": "Conversation",
+    "今天": "Today",
+    "營運資料載入失敗": "Could not load operating data",
+    "重新登入": "Sign in again",
+    "正在讀取這一頁的資料…": "Loading this page…",
+    "分鐘": "min",
+    "通": "calls",
+    "提醒做到": "Reminders completed",
+    "次": "times",
+    "還沒到": "Not yet",
+    "暫時讀不到": "Could not load",
+    "件": "items",
+    "撥了有講到話": "Calls where someone spoke",
+    "所有互動": "All interactions",
+    "寧寧（溫柔型）": "Ningning (gentle)",
+    "沐沐（穩重型）": "Mumu (steady)",
+    "加入": "Joined",
+    "還沒聊過": "Has not talked yet",
+    "家": "households",
+    "有人註冊後，這裡會列出每一家。": "Each household appears here after sign-up.",
+    "成員": "Members",
+    "聊天摘要": "Conversation summary",
+    "安全": "Safety",
+    "隱私": "Privacy",
+    "意見": "Feedback",
+    "開票與收款設定還沒填完": "Billing setup is not finished",
+    "前往填寫": "Fill in",
+    "明細": "Details",
+    "先看": "First",
+    "復原": "Undo",
+    "做到": "Taken",
+    "跳過": "Skipped",
+    "需要關心": "Needs care",
+    "傳話": "Messages passed on",
+    "則": "messages",
+    "邀請成功": "Invitations accepted",
+    "最後一次家人動作": "Last family activity",
+    "最久沒有家人動作的排前面": "Longest without family activity first",
+    "還沒有心情紀錄。": "No mood records yet.",
+    "低落次數": "Low mood count",
+    "連續低落": "Low in a row",
+    "最近一次": "Most recent",
+    "新認識": "Just met",
+    "熟悉": "Familiar",
+    "信任": "Trust",
+    "親近": "Close",
+    "天": "days",
+    "從新認識到熟悉": "From just met to familiar",
+    "用了幾天": "Days used",
+    "最近聊天": "Last conversation",
+    "還沒有真實用戶": "No real members yet",
+    "退訂": "Cancellations",
+    "提醒與心情免費用": "Reminders and mood are free",
+    "每月": "per month",
+    "註冊": "Signed up",
+    "真的聊上": "Really talked",
+    "付費": "Paid",
+    "拿到": "Received",
+    "開始用": "Started using",
+    "用完": "Used up",
+    "搜尋事件類型、對象或資料表": "Search event type, target or table",
+    "還沒有操作紀錄。": "No activity records yet.",
+    "時間": "Time",
+    "事件": "Event",
+    "對象": "Target",
+    "搜尋聊天摘要內容或標籤": "Search summaries or tags",
+    "搜尋摘要": "Search summaries",
+    "涉及安全": "Safety-related",
+    "分鐘異動": "Minutes change",
+    "系統操作紀錄": "System activity",
+    "帳號": "Account",
+    "取消測試標記": "Remove test mark",
+    "標記為測試帳號": "Mark as test account",
+    "發分鐘": "Give minutes",
+    "改方案": "Change plan",
+    "延長天數": "Extend days",
+    "正常": "Normal",
+    "公司": "Company",
+    "顯示": "Show",
+    "隱藏": "Hide",
+    "正式後台": "Live admin",
+    "——資料不是正式營運資料。": ": these are not real operating figures.",
+    "連線失敗": "Connection failed",
+    "沐寧": "Munea",
+    "有互動的人": "People with real interactions",
+    "只看有沒有打卡，不判斷該不該吃，也不當作醫療建議。": "Only shows whether people checked off. It does not judge whether to take a medicine and is not medical advice.",
+    "只算家人有沒有動作，不看傳了什麼內容。": "Counts family activity only, never the message content.",
+    "需要關心的人": "People who need care",
+    "從聊天推測的心情，不是醫療診斷。": "Mood estimated from conversations, not a medical diagnosis.",
+    "只看互動次數與記得的件數，不看聊天內容。": "Uses interaction and memory counts only, never the conversation content.",
+    "註冊送一次 5 分鐘": "5 minutes once at sign-up",
+    "每月 100 分鐘": "100 minutes a month",
+    "每月 200 分鐘": "200 minutes a month",
+    "家庭圈最多 4 人": "Family circle up to 4 people",
+    "家庭圈最多 12 人": "Family circle up to 12 people",
+    "只算真實用戶，測試帳號不算。": "Real members only, test accounts are left out.",
+    "安": "S",
+    "隱": "P",
+    "收": "$",
+    "意": "F",
+    "匯入名單": "Import list",
+    "開票公司抬頭、收款銀行、戶名、帳號": "company name, bank, account name, account number",
+    "30 天內到期": "Ends within 30 days",
+    "逾期未付": "Overdue",
+    "開通碼": "Activation codes",
+    "機構": "Organisation",
+    "已發": "Issued",
+    "還沒用": "Unused",
+    "最近開通": "Recently activated",
+    "跑月結": "Run monthly close",
+    "請款單": "Invoices",
+    "草稿・待確認": "Draft, to check",
+    "已寄出・待收款": "Sent, unpaid",
+    "已收款": "Paid",
+    "已開發票": "Receipt issued",
+    "已作廢": "Void",
+    "逾期": "Overdue",
+    "單號": "Number",
+    "期間": "Period",
+    "金額": "Amount",
+    "登記收款": "Record payment",
+    "已入帳": "Paid",
+    "已寄出": "Sent",
+    "收合": "Close",
+    "還沒填完": "Not finished",
+    "開票資訊": "Billing details",
+    "印在請款單抬頭的公司資料": "Company details printed on invoices",
+    "開票公司抬頭": "Company name on invoices",
+    "統一編號": "Tax ID",
+    "公司地址": "Company address",
+    "聯絡電話": "Phone",
+    "聯絡人": "Contact person",
+    "收款資訊": "Payment details",
+    "印在請款單上的匯款帳戶": "Bank account printed on invoices",
+    "帳號是敏感資料": "The account number is sensitive",
+    "畫面上預設遮蔽，按「顯示」才會露出完整號碼，避免截圖外流。": "It is hidden by default. Choose “Show” to see the full number.",
+    "收款銀行": "Bank",
+    "分行": "Branch",
+    "戶名": "Account name",
+    "其他": "Other",
+    "付款期限與請款單上的備註": "Payment term and invoice note",
+    "付款期限天數": "Days to pay",
+    "對應需求單「次月 15 日前」——從帳單期間結束日起算天數，預設 15 天，可調": "Counted from the end of the billing period. 15 days by default.",
+    "請款單備註": "Invoice note",
+    "儲存變更": "Save changes",
+    "長輩在 App 設好吃藥時間，按下第一次「吃了」，這裡就會有第一根長條。": "The first bar appears after someone sets a medicine time in the app and taps “Taken” once.",
+    "家人加入家庭圈，傳第一句話或看一次家庭看板，這裡就會開始記。": "This starts once a family member joins, sends a first message or opens the family board.",
+    "有人跟寧寧聊過一次，聽得出心情的那天就會出現一個圓點。": "A dot appears on the first day a conversation shows how someone feels.",
+    "第一戶註冊以後，會從左邊開始往右走：撥電話、聊上、付費。": "After the first sign-up, households move from left to right: call, talk, pay.",
+    "第一位用戶登入 App 之後，名字、方案和用掉的分鐘會列在這裡。": "After the first member signs in, their name, plan and minutes used are listed here.",
+    "沒有人連續漏掉。": "Nobody missed several days in a row.",
+    "後台發分鐘": "Admin gave minutes",
+    "後台改方案": "Admin changed plan",
+    "後台延長天數": "Admin extended days",
+    "刪除測試帳號": "Test account deleted",
+    "改測試標記": "Test mark changed",
+    "蘋果通知已套用": "Apple notice applied",
+    "蘋果通知沒通過": "Apple notice rejected",
+    "蘋果付款沒通過": "Apple payment rejected",
+    "蘋果付款確認": "Apple payment confirmed",
+    "扣分鐘": "Minutes used",
+    "加分鐘": "Minutes added",
+    "改開票設定": "Billing setup changed",
+    "新增企業客戶": "Enterprise client added",
+    "用了開通碼": "Activation code used",
+    "權益變動": "Access changed",
+    "家人傳話": "Family message",
+    "Google 付款沒通過": "Google payment rejected",
+    "Google 付款確認": "Google payment confirmed",
+    "健康提醒": "Health alert",
+    "訂閱變動": "Subscription changed",
+    "訂閱到期": "Subscription ended",
+    "基本資料": "Basic details",
+    "可直接修改後儲存": "Edit and save",
+    "讀不到這家公司的資料": "Could not load this company",
+    "這一頁暫時讀不到。": "This page could not load.",
+    "不代表沒有資料，按重新整理再試一次。": "This does not mean there is no data. Refresh to try again.",
+    "用量暫時讀不到。": "Usage could not load.",
+    "不代表沒有人用，按右上角重新整理。": "This does not mean nobody used it. Refresh at the top right.",
+    "付費戶數暫時讀不到。": "Paying households could not load.",
+    "不代表沒事，按右上角重新整理。": "This does not mean all is well. Refresh at the top right.",
+    "還有一部分讀不到，按右上角重新整理。": "Some items could not load. Refresh at the top right.",
+    "暫時讀不到，不代表沒事。": "Could not load. This does not mean all is well.",
+    "有一部分讀不到": "Some could not load",
+    "名冊裡找不到這個帳號": "This account is not in the user list",
+    "安全事件暫時讀不到，不代表沒事。": "Safety items could not load. This does not mean all is well.",
+    "其他資料照常顯示，請稍後重新整理。": "Everything else is shown as usual. Refresh again later.",
+    "陪伴天數": "Companion days",
+    "用量": "Usage",
+    "用戶名冊": "User list",
+    "安全事件": "Safety items",
+    "隱私申請": "Privacy requests",
+    "通話紀錄": "Call records",
+    "操作紀錄": "Activity log",
+    "問到醫療判斷": "Asked for a medical opinion",
+    "心情很難受": "Emotional distress"
   },
   "patterns": [
-    { "source": "近 {0} 天", "target": "Past {0} days" },
-    { "source": "近 {0} 天有真互動的人", "target": "Members with a real interaction in the past {0} days" },
-    { "source": "近 {0} 天 · 真的有陪上話的「人×天」", "target": "Past {0} days · unique member-days with a real interaction" },
-    { "source": "近 {0} 天 · 兩條線", "target": "Past {0} days · two series" },
-    { "source": "近 {0} 天次數", "target": "Count in past {0} days" },
-    { "source": "家庭圈 {0} · 成員 {1} 人", "target": "{0} care circles · {1} members" },
-    { "source": "活躍率 {0}", "target": "Active rate {0}" },
-    { "source": "共 {0} 戶 · 點右側看單一用戶", "target": "{0} households · select a row to view details" },
-    { "source": "{0} 戶合計", "target": "{0} households total" },
-    { "source": "共 {0} 分鐘", "target": "{0} minutes total" },
-    { "source": "資料更新到 {0}", "target": "Data updated {0}" },
-    { "source": "剛剛抓的（{0}）", "target": "Fetched just now ({0})" },
-    { "source": "查看 {0} 的用戶明細", "target": "View member details for {0}" },
-    { "source": "{0} 分（通話 {1} · 視訊 {2}）", "target": "{0} min (voice {1} · avatar {2})" },
-    { "source": "{0}人", "target": "{0} people" },
-    { "source": "{0} 分鐘", "target": "{0} min" },
-    { "source": "{0}/月", "target": "{0}/month" },
-    { "source": "剩 {0} 天", "target": "{0} days left" },
-    { "source": "{0} 天沒上線", "target": "{0} days since last open" },
-    { "source": "{0} 天前上線", "target": "Opened {0} days ago" },
-    { "source": "閒置滿 {0} 天", "target": "Idle for {0} days" },
-    { "source": "{0} 天沒動作", "target": "{0} days without activity" },
-    { "source": "{0} 天前有動作", "target": "Last activity {0} days ago" },
-    { "source": "目前只有測試帳號（已隱藏 {0} 個）——有真實用戶註冊後，這裡就會列出來。", "target": "Only test accounts right now ({0} hidden) — real members will appear here once they sign up." },
-    { "source": "{0} 自動轉回免費", "target": "Reverts to Free on {0}" },
-    { "source": "{0} 由企業接手", "target": "Enterprise takes over on {0}" },
-    { "source": "合約到 {0}", "target": "Contract through {0}" },
-    { "source": "近 {0} 天 · 含內部測試通話 · 卡住的步驟是技術代碼，給工程看", "target": "Past {0} days · includes internal test calls · step names are technical codes" },
-    { "source": "最近一次：{0}", "target": "Most recent: {0}" },
-    { "source": "估每月 {0}", "target": "Est. {0}/month" },
-    { "source": "有效訂閱 {0} 戶 · {1}", "target": "{0} active subscriptions · {1}" }
+    {
+      "source": "有 {0} 個區塊還沒回報數字是從哪來、算到哪一刻；可以先看，但別當成已確認的最新值。",
+      "target": "{0} sections have not reported where their numbers come from or how recent they are. Fine to read, but not confirmed as the latest."
+    },
+    {
+      "source": "每月收入只算本人付的月費。企業席次 {0} 戶、後台送的 {1} 戶不算在內。",
+      "target": "Monthly revenue counts only plans people pay for themselves. {0} enterprise seats and {1} plans given by admin are left out."
+    },
+    {
+      "source": "有 {0} 個區塊用的是測試／備援資料，顯示 0 不代表真的是 0。{1}",
+      "target": "{0} sections use test or backup data, so a 0 may not really be 0. {1}"
+    },
+    {
+      "source": "還缺「{0}」——沒填的欄位，月結產出的請款單會印不出正確資訊。",
+      "target": "Still missing “{0}”. Monthly invoices will not print the right details."
+    },
+    {
+      "source": "還缺「{0}」——月結產出的請款單會印不出正確資訊。",
+      "target": "Still missing “{0}”. Monthly invoices will not print the right details."
+    },
+    {
+      "source": "近 30 天一共 {0} 件，其中 {1} 件是高風險。",
+      "target": "{0} in the past 30 days, {1} of them high risk."
+    },
+    {
+      "source": "發了 {0} 組，{1} 組有人用，{2} 組還沒用，{3} 組收回",
+      "target": "{0} issued, {1} used, {2} unused, {3} withdrawn"
+    },
+    {
+      "source": "{0}。畫面保留已成功載入的資料，請稍後重新整理。",
+      "target": "{0}. The data already loaded is still shown. Please refresh later."
+    },
+    {
+      "source": "近 90 天一共 {0} 件，其中 {1} 件是高風險。",
+      "target": "{0} in the past 90 days, {1} high risk."
+    },
+    {
+      "source": "{0} 戶有月費方案，全部還有 {1} 分鐘沒用完。",
+      "target": "{0} households have a monthly plan, {1} minutes left in total."
+    },
+    {
+      "source": "還沒有人付月費，全部還有 {0} 分鐘沒用完。",
+      "target": "Nobody pays monthly yet, {0} minutes left in total."
+    },
+    {
+      "source": "{0} 戶 Plus、{1} 戶 Pro，照牌價估。",
+      "target": "{0} Plus and {1} Pro households, estimated at list price."
+    },
+    {
+      "source": "用了 {0} 個席次，上限 {1} 個，合約到 {2}。",
+      "target": "{0} seats used, limit {1}, contract until {2}."
+    },
+    {
+      "source": "一共 {0} 通、{1} 分鐘，有 {2} 戶付月費。",
+      "target": "{0} calls, {1} minutes, {2} households pay monthly."
+    },
+    {
+      "source": "一共 {0} 通、{1} 分鐘，還沒有人付月費。",
+      "target": "{0} calls, {1} minutes, nobody pays monthly yet."
+    },
+    {
+      "source": "最多人停在「{0}」，有 {1} 戶還沒往下走。",
+      "target": "Most stop at “{0}”: {1} households have not moved on."
+    },
+    {
+      "source": "{0}。請稍後重試；若一直失敗請重新登入。",
+      "target": "{0}. Please try again later, or sign in again if it keeps failing."
+    },
+    {
+      "source": "註冊的 {0} 戶裡，{1} 戶還沒撥第一通。",
+      "target": "Of {0} sign-ups, {1} have not made a first call."
+    },
+    {
+      "source": "撥過的 {0} 戶裡，{1} 戶還沒真的聊上。",
+      "target": "Of {0} who called, {1} have not really talked yet."
+    },
+    {
+      "source": "近 {0} 天裡，每個人有幾天真的用到",
+      "target": "Days each person really used it in the past {0} days"
+    },
+    {
+      "source": "近 {0} 天撥了 {1} 通，{2} 通沒接成。",
+      "target": "{1} calls in the past {0} days, {2} did not connect."
+    },
+    {
+      "source": "近 {0} 天撥了 {1} 通，沒有失敗的。",
+      "target": "{1} calls in the past {0} days, none failed."
+    },
+    {
+      "source": "{0} 戶裡有 {1} 戶，目標 8% 以上",
+      "target": "{1} of {0} households, goal 8% or more"
+    },
+    {
+      "source": "{0} 家機構，{1} 個席次用了 {2} 個。",
+      "target": "{0} organisations use {2} of {1} seats."
+    },
+    {
+      "source": "{0} 位長輩連續漏掉 2 天以上。",
+      "target": "{0} people missed 2 or more days in a row."
+    },
+    {
+      "source": "聊上的 {0} 戶裡，{1} 戶還沒付費。",
+      "target": "Of {0} who talked, {1} have not paid yet."
+    },
+    {
+      "source": "有 {0} 個測試帳號先藏起來了。",
+      "target": "{0} test accounts are hidden for now."
+    },
+    {
+      "source": "{0} 個人打過分數，推薦分數 {1}。",
+      "target": "{0} people gave a score, recommendation score {1}."
+    },
+    {
+      "source": "其他 {0} 戶，家人還沒有動作。",
+      "target": "No family activity yet in the other {0} households."
+    },
+    {
+      "source": "用了 {0} 個席次，上限 {1} 個。",
+      "target": "{0} seats used, limit {1}."
+    },
+    {
+      "source": "提醒做到 {0} 次，漏掉 {1} 次。",
+      "target": "{0} reminders completed, {1} missed."
+    },
+    {
+      "source": "{0} 件跟安全有關，排在最前面。",
+      "target": "{0} about safety, listed first."
+    },
+    {
+      "source": "近 {0} 天有 {1} 天有人聊聊。",
+      "target": "People talked on {1} of the past {0} days."
+    },
+    {
+      "source": "近 {0} 天，一個人一天算一次",
+      "target": "Past {0} days, one per person per day"
+    },
+    {
+      "source": "另外 {0} 戶還沒用完就先付費",
+      "target": "Another {0} households paid before using them up"
+    },
+    {
+      "source": "{0} 家逾期還沒付款，一共 {1}。",
+      "target": "{0} overdue, {1} in total."
+    },
+    {
+      "source": "{0} 戶合計，平均一戶 {1} 分鐘",
+      "target": "{0} households in total, {1} minutes each on average"
+    },
+    {
+      "source": "{0} 戶 Plus，照牌價估。",
+      "target": "{0} Plus households, at list price."
+    },
+    {
+      "source": "撥了 {0} 通，{1} 通沒接成。",
+      "target": "{0} calls placed, {1} did not connect."
+    },
+    {
+      "source": "撥了 {0} 通，沒有失敗的。",
+      "target": "{0} calls placed, none failed."
+    },
+    {
+      "source": "{0} 件要先看，排在最前面。",
+      "target": "{0} should be read first and are at the top."
+    },
+    {
+      "source": "還有 {0} 張草稿等你確認。",
+      "target": "{0} drafts still need your check."
+    },
+    {
+      "source": "還有 {0} 個必填欄位沒填。",
+      "target": "{0} required fields are still empty."
+    },
+    {
+      "source": "{0} 戶 Pro，照牌價估。",
+      "target": "{0} Pro households, at list price."
+    },
+    {
+      "source": "近 {0} 天還沒有人聊聊。",
+      "target": "Nobody has talked in the past {0} days."
+    },
+    {
+      "source": "近 {0} 天聊了 {1} 分鐘。",
+      "target": "{1} minutes of conversation in the past {0} days."
+    },
+    {
+      "source": "累積用掉，{0} 戶查無紀錄",
+      "target": "Total used, no record for {0} households"
+    },
+    {
+      "source": "{0} 件安全的事等你處理。",
+      "target": "{0} safety items waiting for you."
+    },
+    {
+      "source": "{0} 張請款單還沒收到錢。",
+      "target": "{0} invoices are still unpaid."
+    },
+    {
+      "source": "近 {0} 天沒有人撥電話。",
+      "target": "Nobody called in the past {0} days."
+    },
+    {
+      "source": "看了 {0} 次家庭看板。",
+      "target": "Family board viewed {0} times."
+    },
+    {
+      "source": "{0} 個人已經信任寧寧。",
+      "target": "{0} people already trust Ningning."
+    },
+    {
+      "source": "{0} 個人正在認識寧寧。",
+      "target": "{0} people are getting to know Ningning."
+    },
+    {
+      "source": "{0} 戶註冊，{1} 戶付費。",
+      "target": "{0} households signed up, {1} pay."
+    },
+    {
+      "source": "已隱藏 {0} 個測試帳號",
+      "target": "{0} test accounts hidden"
+    },
+    {
+      "source": "一共 {0}，都還沒到期。",
+      "target": "{0} in total, none are due yet."
+    },
+    {
+      "source": "{0} 件安全的事要先看。",
+      "target": "{0} safety items to read first."
+    },
+    {
+      "source": "一共 {0} 通、{1} 分鐘。",
+      "target": "{0} calls, {1} minutes in total."
+    },
+    {
+      "source": "查看 {0} 的用戶明細",
+      "target": "View member details for {0}"
+    },
+    {
+      "source": "平均一天 {0} 分鐘。",
+      "target": "{0} minutes a day on average."
+    },
+    {
+      "source": "比前 {0} 天多 {1}%。",
+      "target": "{1}% more than the previous {0} days."
+    },
+    {
+      "source": "比前 {0} 天少 {1}%。",
+      "target": "{1}% less than the previous {0} days."
+    },
+    {
+      "source": "跟前 {0} 天一樣多。",
+      "target": "Same as the previous {0} days."
+    },
+    {
+      "source": "平均一通 {0} 分鐘。",
+      "target": "{0} minutes per call on average."
+    },
+    {
+      "source": "{0} 個人還在剛認識。",
+      "target": "{0} people have just met Ningning."
+    },
+    {
+      "source": "註冊的人有 {0} 付費",
+      "target": "{0} of sign-ups pay"
+    },
+    {
+      "source": "這個月大約請款 {0}。",
+      "target": "About {0} to invoice this month."
+    },
+    {
+      "source": "語音 {0} · 視訊 {1}",
+      "target": "Voice {0} · video {1}"
+    },
+    {
+      "source": "一共 {0}，{1} 張逾期。",
+      "target": "{0} in total, {1} overdue."
+    },
+    {
+      "source": "{0}這一類暫時讀不到。",
+      "target": "{0} could not load."
+    },
+    {
+      "source": "{0}，聊了 {1} 分鐘。",
+      "target": "{0}: {1} minutes of conversation."
+    },
+    {
+      "source": "有 {0} 戶付月費。",
+      "target": "{0} households pay monthly."
+    },
+    {
+      "source": "{0} 則意見等你看。",
+      "target": "{0} comments to read."
+    },
+    {
+      "source": "{0} 件事等你處理。",
+      "target": "{0} items waiting for you."
+    },
+    {
+      "source": "{0} 戶有家人在顧。",
+      "target": "Family is looking after {0} households."
+    },
+    {
+      "source": "欠 {0}，逾期 {1} 天",
+      "target": "{0} owed, {1} days overdue"
+    },
+    {
+      "source": "心情平均 {0} 分。",
+      "target": "Average mood {0}."
+    },
+    {
+      "source": "{0} 自動轉回免費",
+      "target": "Reverts to Free on {0}"
+    },
+    {
+      "source": "送出 {0} 份邀請",
+      "target": "{0} invitations sent"
+    },
+    {
+      "source": "停在這裡 {0} 戶",
+      "target": "{0} households stopped here"
+    },
+    {
+      "source": "{0}沒有心情紀錄。",
+      "target": "{0}: no mood records."
+    },
+    {
+      "source": "用了超過 {0} 天",
+      "target": "Used for more than {0} days"
+    },
+    {
+      "source": "Plus {0} 元",
+      "target": "Plus NT${0}"
+    },
+    {
+      "source": "資料更新到 {0}",
+      "target": "Data updated {0}"
+    },
+    {
+      "source": "剛剛抓的（{0}）",
+      "target": "Fetched just now ({0})"
+    },
+    {
+      "source": "{0} 由企業接手",
+      "target": "Enterprise takes over on {0}"
+    },
+    {
+      "source": "漏掉 {0} 次。",
+      "target": "Missed {0} times."
+    },
+    {
+      "source": "{0}傳話 {1} 則。",
+      "target": "{0}: {1} messages passed on."
+    },
+    {
+      "source": "每月收入 {0}。",
+      "target": "Monthly revenue {0}."
+    },
+    {
+      "source": "這個月大約 {0}",
+      "target": "About {0} this month"
+    },
+    {
+      "source": "{0}做到 {1} 次。",
+      "target": "{0}: taken {1} times."
+    },
+    {
+      "source": "提醒做到 {0}。",
+      "target": "Reminders completed: {0}."
+    },
+    {
+      "source": "{0}平均 {1} 分。",
+      "target": "{0}: average {1}."
+    },
+    {
+      "source": "Pro {0} 元",
+      "target": "Pro NT${0}"
+    },
+    {
+      "source": "合約 {0} 到 {1}",
+      "target": "Contract {0} to {1}"
+    },
+    {
+      "source": "{0}這一類讀不到",
+      "target": "{0} could not load"
+    },
+    {
+      "source": "共 {0} 分鐘",
+      "target": "{0} minutes total"
+    },
+    {
+      "source": "{0} 天沒上線",
+      "target": "{0} days since last open"
+    },
+    {
+      "source": "{0} 天沒動作",
+      "target": "{0} days without activity"
+    },
+    {
+      "source": "最近一次：{0}",
+      "target": "Most recent: {0}"
+    },
+    {
+      "source": "{0} 戶註冊。",
+      "target": "{0} households signed up."
+    },
+    {
+      "source": "{0} 處理好了",
+      "target": "Done {0}"
+    },
+    {
+      "source": "上一步的 {0}",
+      "target": "{0} of the previous step"
+    },
+    {
+      "source": "{0}／{1} 席在用",
+      "target": "{0} of {1} seats in use"
+    },
+    {
+      "source": "／{0} 席在用",
+      "target": "of {0} seats in use"
+    },
+    {
+      "source": "還要 {0} 天",
+      "target": "{0} more days"
+    },
+    {
+      "source": "本月 {0} 分",
+      "target": "{0} min this month"
+    },
+    {
+      "source": "{0} 天未上線",
+      "target": "Not opened for {0} days"
+    },
+    {
+      "source": "列出 {0} 戶",
+      "target": "{0} households listed"
+    },
+    {
+      "source": "逾期 {0} 天",
+      "target": "{0} days overdue"
+    },
+    {
+      "source": "等待接手 {0}",
+      "target": "Waiting {0}"
+    },
+    {
+      "source": "近 {0} 天",
+      "target": "Past {0} days"
+    },
+    {
+      "source": "{0} 戶合計",
+      "target": "{0} households total"
+    },
+    {
+      "source": "剩 {0} 天",
+      "target": "{0} days left"
+    },
+    {
+      "source": "合約到 {0}",
+      "target": "Contract through {0}"
+    },
+    {
+      "source": "第 {0} 天",
+      "target": "Day {0}"
+    },
+    {
+      "source": "緩衝期 {0}",
+      "target": "Grace period {0}"
+    },
+    {
+      "source": "停 {0} 戶",
+      "target": "{0} stopped"
+    },
+    {
+      "source": "{0} 分鐘",
+      "target": "{0} min"
+    },
+    {
+      "source": "現在 {0}",
+      "target": "Now {0}"
+    },
+    {
+      "source": "統編 {0}",
+      "target": "Tax ID {0}"
+    },
+    {
+      "source": "碼尾 {0}",
+      "target": "Ends in {0}"
+    },
+    {
+      "source": "{0} 天",
+      "target": "{0} days"
+    },
+    {
+      "source": "申請{0}",
+      "target": "Requested {0}"
+    },
+    {
+      "source": "{0} 次",
+      "target": "{0} times"
+    },
+    {
+      "source": "{0} 戶",
+      "target": "{0} households"
+    },
+    {
+      "source": "{0} 分",
+      "target": "{0} min"
+    },
+    {
+      "source": "欠 {0}",
+      "target": "{0} owed"
+    },
+    {
+      "source": "{0}人",
+      "target": "{0} people"
+    }
   ]
 }
