@@ -4,6 +4,7 @@
   openapi <輸出檔>   從接口清單＋主機程式，列出每個接口會讀哪些欄位，做成 ZAP 吃得下的說明檔
   serve             開一份跟送測版相同的管家腦，並把「每個接口被打了幾次、回什麼」記下來
   canary            開一個故意有洞的小站當對照組：掃描工具抓不到這兩個洞，就代表這次掃描不算數
+  replay <報告> <輸出檔>  掃完、沒有別人在打的時候，把「SQL 注入」警示的真／假兩個條件各重放 10 次比對
 """
 import ast
 import collections
@@ -67,9 +68,15 @@ def handler_fields():
 
 
 def openapi(out_path):
+    """SCAN_PART=0/2 這種寫法＝把接口分成兩份的第 1 份：兩份各開一台主機平行掃，才掃得完。"""
     known = handler_fields()
     paths = {}
+    part, parts = (int(n) for n in os.environ.get("SCAN_PART", "0/1").split("/"))
+    ordered = sorted({r["path"] for r in routes()})
+    mine = {p for i, p in enumerate(ordered) if i % parts == part}
     for r in routes():
+        if r["path"] not in mine:
+            continue
         fs = known.get(r["path"], [])
         op = {"operationId": (r["method"] + r["path"]).replace("/", "_"), "x-skipped-fields": fs[FIELD_LIMIT:],
               "responses": {"200": {"description": "ok"}}}
@@ -111,6 +118,37 @@ def serve():
 
     threading.Thread(target=dump, daemon=True).start()
     server.ThreadingHTTPServer(("0.0.0.0", 8200), Counted).serve_forever()
+
+
+def replay(report, out_path):
+    """掃描時很多請求同時在改資料，前後兩次回應不同會被誤認成「條件成立／不成立」。
+    這裡在安靜的主機上交錯重放：真、假、原值三種回應每次都一樣，才算誤報。"""
+    import re
+    import urllib.error
+    import urllib.request
+
+    def send(uri, param, value):
+        req = urllib.request.Request(uri, data=json.dumps({param: value}).encode(), method="POST", headers={
+            "Content-Type": "application/json", "X-Munea-Admin-Token": os.environ.get("ROOM_ADMIN", "")})
+        try:
+            with urllib.request.urlopen(req, timeout=20) as r:
+                return r.status, r.read()
+        except urllib.error.HTTPError as e:
+            return e.code, e.read()
+
+    results = []
+    with open(report, encoding="utf-8") as f:
+        found = [a for s in json.load(f)["site"] for a in s["alerts"] if a["pluginid"] == "40018"]
+    for i in (i for a in found for i in a["instances"]):
+        pair = re.findall(r"\[(.*?)\]", i.get("otherinfo", ""))[:2]
+        row = {"uri": i["uri"], "param": i.get("param", ""), "attack": i.get("attack", ""), "same": False}
+        if i["method"] == "POST" and row["param"] and len(pair) == 2:
+            seen = [send(i["uri"], row["param"], v) for _ in range(10) for v in (pair[0], pair[1], "test")]
+            row.update(sent=len(seen), statuses=sorted({c for c, _ in seen}), same=len(set(seen)) == 1)
+        results.append(row)
+    with open(out_path, "w", encoding="utf-8") as f:
+        json.dump(results, f, ensure_ascii=False, indent=1)
+    print("重放", results)
 
 
 def canary():
@@ -162,4 +200,4 @@ def canary_openapi(out_path):
 if __name__ == "__main__":
     cmd = sys.argv[1]
     {"openapi": lambda: openapi(sys.argv[2]), "canary-openapi": lambda: canary_openapi(sys.argv[2]),
-     "serve": serve, "canary": canary}[cmd]()
+     "serve": serve, "replay": lambda: replay(sys.argv[2], sys.argv[3]), "canary": canary}[cmd]()
