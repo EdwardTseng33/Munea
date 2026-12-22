@@ -3873,6 +3873,20 @@ class SupabaseAdapter:
         )
         return self.push_device_row_to_device(rows[0]) if rows else None
 
+    def disable_push_devices_for_person(self):
+        """這個人關掉通知總開關：名下每一支還在收的手機都停。回停了幾支。"""
+        if not self.enabled() or not self.request_scoped:
+            return 0
+        rows = self._request(
+            "PATCH", "push_devices",
+            query={"account_id": f"eq.{self.account_id}", "person_id": f"eq.{self.person_id}",
+                   "invalidated_at": "is.null", "select": "id"},
+            payload={"notifications_enabled": False,
+                     "invalidated_at": time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())},
+            prefer="return=representation",
+        )
+        return len(rows or [])
+
     def family_group_ids_for_person(self, person_id):
         """這個人在的每一個家庭圈，新加入的排前面（跟 resolve_auth_identity 同一個順序）。"""
         if not self.enabled() or not self._is_uuid(person_id or ""):
@@ -4071,7 +4085,20 @@ class SupabaseAdapter:
                 "POST", "rpc/claim_notification_deliveries", payload=payload,
                 prefer="return=representation",
             )
-        return rows or []
+        rows = rows or []
+        # 領件函式沒帶收件人，分類開關就查不到是誰的設定（2026-12-23 補查一次）。給緊急聯絡人的不看設定，不用查。
+        # 查不到就不補，呼叫端一律放行。
+        ids = {r.get("event_id") for r in rows if r.get("event_type") != "health_alert" and self._is_uuid(r.get("event_id") or "")}
+        if ids:
+            try:
+                owners = {e.get("id"): e.get("recipient_person_id") for e in self._select("notification_events", {
+                    "id": "in.(%s)" % ",".join(sorted(ids)), "select": "id,recipient_person_id"}) or []}
+            except Exception:
+                owners = {}
+            for row in rows:
+                if owners.get(row.get("event_id")):
+                    row["recipient_person_id"] = owners[row["event_id"]]
+        return rows
 
     def complete_notification_delivery(self, delivery_id, status, apns_id=None,
                                        error_code=None, error_detail=None, retry_after_seconds=None):

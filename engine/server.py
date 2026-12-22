@@ -2949,6 +2949,25 @@ def load_notification_settings(person_id=None):
     return settings
 
 
+def disable_all_push_devices():
+    """總開關是跟著人的：在一支手機關掉，名下其他手機也要停，不然另一支會繼續跳（2026-12-23）。
+    停不掉就丟例外，App 會記成「還沒同步」、下次打開再送一次。"""
+    backend = data_backend()
+    if backend.enabled():
+        return backend.disable_push_devices_for_person()
+    identity = _notification_identity()
+    if not identity.get("personId"):
+        return 0
+    items, count, now = read_json_file(PUSH_DEVICES_PATH, []), 0, notification_service.utc_now()
+    for item in items if isinstance(items, list) else []:
+        if item.get("personId") == identity["personId"] and not item.get("invalidatedAt"):
+            item.update(notificationsEnabled=False, invalidatedAt=now, updatedAt=now)
+            count += 1
+    if count:
+        write_json_file(PUSH_DEVICES_PATH, items)
+    return count
+
+
 def save_notification_settings(patch, person_id=None):
     """只收 pushEnabled 與四個分類；其他欄位一律忽略。冪等。"""
     current = load_notification_settings(person_id)
@@ -2986,6 +3005,8 @@ def notification_settings_response(data):
     data = data or {}
     if str(data.get("action") or "get") == "set":
         settings = save_notification_settings(data)
+        if data.get("pushEnabled") is False:
+            disable_all_push_devices()
     else:
         settings = load_notification_settings()
     return {"ok": True, "settings": settings}

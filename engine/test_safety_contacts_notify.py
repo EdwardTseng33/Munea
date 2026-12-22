@@ -304,7 +304,8 @@ class NeverSilentlyMissedTest(_IsolatedTestCase):
         off = {"pushEnabled": True, "categories": {"safety": False, "medication": False}}
         self.assertTrue(notification_service.push_allowed(off, "health_alert"))
         self.assertFalse(notification_service.push_allowed(off, "medication_due"))
-        self.assertFalse(notification_service.push_allowed({**off, "pushEnabled": False}, "health_alert"))    # 總開關照樣尊重
+        # 總開關由「手機停止登記」執行，不在這裡擋（見 test_notification_settings 的 MasterSwitchStopsEveryPhoneTest）
+        self.assertTrue(notification_service.push_allowed({**off, "pushEnabled": False}, "health_alert"))
 
     def test_someone_who_left_the_circle_is_not_notified(self):
         _seed_members(("n5", "大女兒"))
