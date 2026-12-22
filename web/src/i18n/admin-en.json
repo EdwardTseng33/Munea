@@ -337,7 +337,7 @@
     "還沒有分鐘進出。": "No minutes added or used yet.",
     "系統跟後台動過什麼": "What the system and this admin changed",
     "只有示範帳號，真實用戶的聊天不放進後台": "Demo accounts only. Real members' conversations are not shown here",
-    "分鐘進出": "Minutes added and used",
+    "分鐘進出": "Minutes in and out",
     "只有示範帳號，給工程核對用": "Demo accounts only, for engineering checks",
     "付費方案不會清除": "Paid plans are not removed",
     "合約還沒填席次上限": "The contract has no seat limit yet",
@@ -587,7 +587,16 @@
     "還有一部分讀不到，按右上角重新整理。": "Some items could not load. Refresh at the top right.",
     "暫時讀不到，不代表沒事。": "Could not load. This does not mean all is well.",
     "有一部分讀不到": "Some could not load",
-    "名冊裡找不到這個帳號": "This account is not in the user list"
+    "名冊裡找不到這個帳號": "This account is not in the user list",
+    "安全事件暫時讀不到，不代表沒事。": "Safety items could not load. This does not mean all is well.",
+    "其他資料照常顯示，請稍後重新整理。": "Everything else is shown as usual. Refresh again later.",
+    "陪伴天數": "Companion days",
+    "用量": "Usage",
+    "用戶名冊": "User list",
+    "安全事件": "Safety items",
+    "隱私申請": "Privacy requests",
+    "通話紀錄": "Call records",
+    "操作紀錄": "Activity log"
   },
   "patterns": [
     {
@@ -735,6 +744,10 @@
       "target": "{0} households in total, {1} minutes each on average"
     },
     {
+      "source": "{0} 戶 Plus，照牌價估。",
+      "target": "{0} Plus households, at list price."
+    },
+    {
       "source": "撥了 {0} 通，{1} 通沒接成。",
       "target": "{0} calls placed, {1} did not connect."
     },
@@ -753,6 +766,10 @@
     {
       "source": "還有 {0} 個必填欄位沒填。",
       "target": "{0} required fields are still empty."
+    },
+    {
+      "source": "{0} 戶 Pro，照牌價估。",
+      "target": "{0} Pro households, at list price."
     },
     {
       "source": "近 {0} 天還沒有人聊聊。",
@@ -957,6 +974,10 @@
     {
       "source": "合約 {0} 到 {1}",
       "target": "Contract {0} to {1}"
+    },
+    {
+      "source": "{0}這一類讀不到",
+      "target": "{0} could not load"
     },
     {
       "source": "共 {0} 分鐘",

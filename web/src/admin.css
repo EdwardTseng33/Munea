@@ -32,7 +32,7 @@ b { font-weight: 500; }
 .skip-link { position: fixed; left: 12px; top: 12px; z-index: 100; padding: 12px 20px; border-radius: 99px; background: var(--ink); color: #fff; transform: translateY(-80px); }
 .skip-link:focus { transform: none; }
 .wrap { max-width: 1360px; margin: 0 auto; padding: 0 32px; }
-main.wrap { padding-bottom: 64px; }
+main.wrap { padding-bottom: 112px; }
 .sub, .muted { color: var(--ink2); font-weight: 400; }
 .small { font-size: 14px; line-height: 20px; }
 .nowrap { white-space: nowrap; }
@@ -109,6 +109,8 @@ main.wrap { padding-bottom: 64px; }
 .first-one p { font-size: 18px; line-height: 28px; max-width: 32em; }
 .ghost-bars { display: flex; align-items: flex-end; gap: 12px; height: 150px; }
 .ghost-bars i { flex: 1; max-width: 56px; border-radius: 12px; background: #fff; opacity: .55; }
+.ghost-rows { display: grid; gap: 12px; }
+.ghost-rows i { height: 42px; border-radius: 21px; background: #fff; opacity: .55; }
 .more summary { cursor: pointer; font-size: 18px; line-height: 26px; font-weight: 500; border-radius: 8px; }
 
 /* ── 每天一根的長條：最後一天或指到的那天是黑的；0 縮成一個點 ── */
@@ -408,6 +410,7 @@ input.tbl-search { width: 260px; border-radius: 99px; padding: 9px 20px; }
   .pair, .inbox, .ent-form-grid { grid-template-columns: 1fr; }
   .detail { min-height: 0; position: static; } .inbox .list { max-height: none; }
   .split .part { min-width: 92px; padding: 8px 10px; height: auto; min-height: 64px; }
+  .split .part span { white-space: normal; }
   .road { padding: 20px 16px; }
   .steps { grid-template-columns: repeat(3, minmax(0, 1fr)) 62px; } .steps button { padding-right: 6px; }
   .steps .nm { min-height: 32px; line-height: 20px; padding: 6px 7px; font-size: 14px; }

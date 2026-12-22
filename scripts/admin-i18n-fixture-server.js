@@ -169,9 +169,9 @@ const payloads = {
     pointsTotal: 500,
     registrations: 12,
     freeToPaidConversion: 0.25,
-    mrr: 2397,
-    activeSubscribersByPlan: { plus: 2, pro: 1 },
-    unpaidGrants: { enterprise: 1, admin: 0 },
+    mrr: 599,
+    activeSubscribersByPlan: { plus: 1 },
+    unpaidGrants: { enterprise: 2, admin: 0 },
     churnRate: null,
     pending: {},
   },
@@ -234,7 +234,7 @@ const payloads = {
       { step: "registered", label: "註冊", count: 24, rate: null },
       { step: "firstCall", label: "撥出第一通", count: 15, rate: 0.625 },
       { step: "firstChat", label: "第一次真的聊上", count: 11, rate: 0.7333 },
-      { step: "paid", label: "付費", count: 2, rate: 0.1818 },
+      { step: "paid", label: "付費", count: 1, rate: 0.0909 },
     ],
     freeMinutesFunnel: {
       steps: [
@@ -249,7 +249,7 @@ const payloads = {
   "/admin/enterprise/clients": {
     ok: true, count: 2,
     clients: [
-      { id: "c1", name: "示範長照據點 A", contractStart: "2026-11-01", contractEnd: "2027-04-30", seatQuota: 20, activeSeats: 6, statusLight: "ok", estimatedMonthlyTwd: 2994,
+      { id: "c1", name: "示範長照據點 A", contractStart: "2026-11-01", contractEnd: "2027-04-30", seatQuota: 20, activeSeats: 1, statusLight: "ok", estimatedMonthlyTwd: 2994,
         codes: { issued: 10, redeemed: 6, unused: 4, released: 0, lastRedeemedAt: "2026-12-01T06:20:00Z" } },
       { id: "c2", name: "示範社區關懷站 B", contractStart: "2026-12-01", contractEnd: "2027-05-31", seatQuota: 10, activeSeats: 0, statusLight: "ok", estimatedMonthlyTwd: 0,
         codes: { issued: 5, redeemed: 0, unused: 5, released: 0, lastRedeemedAt: null } },

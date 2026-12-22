@@ -266,7 +266,7 @@
   }
   function setBoard(rows, defs){
     const dates=windowDates(state.range); board={ dates, series:{} };
-    Object.entries(defs).forEach(([k,d])=>{ board.series[k]=Object.assign({ values:rows||d.rows?pickDays(d.rows||rows,dates,d.key||k,d.avg?null:0):dates.map(()=>null) },d,rows||d.rows?{}:{ avg:true }); });
+    Object.entries(defs).forEach(([k,d])=>{ board.series[k]=Object.assign({ values:rows||d.rows?pickDays(d.rows||rows,dates,d.key||k,d.avg?null:0):dates.map(()=>null) },d,rows||d.rows?{}:{ avg:true, missing:true }); });
   }
   const sumOf=(a)=>a.reduce((s,v)=>s+(Number(v)||0),0);
   function seriesValue(k){
@@ -290,7 +290,8 @@
   function axis(){ return `<div class="axis"><span>${esc(dayLabel(board.dates[0]||""))}</span><b>今天</b></div>`; }
   function num(k){ return `<div class="big"><span data-num="${k}">–</span><small>${esc(board.series[k].unit)}</small></div>`; }
   function dayCard(k, cls, title, height, link){
-    return `<section class="card ${cls}">${cardTitle(title,link)}${num(k)}<div class="push">${bars(k,height)}${axis()}</div></section>`;
+    const plot=board.series[k].missing?`<p class="sub">暫時讀不到</p>`:bars(k,height)+axis(); // 讀不到不能畫成一排 0
+    return `<section class="card ${cls}">${cardTitle(title,link)}${num(k)}<div class="push">${plot}</div></section>`;
   }
   function cardTitle(title, link){ return link?`<h2 class="t"><a href="#${link}">${esc(title)}${icon("arrow")}</a></h2>`:`<h2 class="t">${esc(title)}</h2>`; }
 
@@ -343,12 +344,14 @@
     el.classList.add("on"); clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.classList.remove("on"),action?6000:2600);
   }
 
+  const DATA_ZH={ northStar:"陪伴天數", usage:"用量", accounts:"用戶名冊", subscriptionMetrics:"收入", credits:"分鐘進出", feedback:"意見", safety:"安全事件", privacy:"隱私申請",
+    summaries:"聊天摘要", audit:"操作紀錄", medication:"用藥", familyHealth:"家人", moodTrend:"心情", bondDepth:"熟悉度", growth:"從註冊到付費", voiceDiagnostics:"通話紀錄" };
   function connectionNoticeHTML(){
     const failed=Object.keys(state.errors||{});
     if(!failed.length) return "";
-    const paths=failed.map((key)=>EP_LIST[key]?.[0]||key).join("、");
+    const names=failed.map((key)=>`<span>${esc(DATA_ZH[key]||key)}</span>`).join(" · ");
     if(state.connected){
-      return `<div class="ops-notice warn" role="status"><strong>部分資料暫時讀不到</strong>${esc(paths)}。畫面保留已成功載入的資料，請稍後重新整理。</div>`;
+      return `<div class="ops-notice warn" role="status"><strong>部分資料暫時讀不到</strong>${names}<br><span>其他資料照常顯示，請稍後重新整理。</span></div>`;
     }
     const first=state.errors[failed[0]];
     return `<div class="ops-notice error" role="alert"><strong>營運資料載入失敗</strong>${esc(explainErr(first))}。請稍後重試；若一直失敗請重新登入。 <button type="button" class="btn-ghost" data-retry>重新整理</button> <button type="button" class="btn-ghost" data-relogin>重新登入</button></div>`;
@@ -394,6 +397,8 @@
     bindPageEvents(id);
     renderEntImportPanel(); // body-level面板，每次 renderPage 都同步一次狀態（開／關／內容）
     if(focusId&&$(focusId)&&document.activeElement!==$(focusId)) $(focusId).focus({preventScroll:true});
+    // 直接開公司明細的網址、或在那一頁重新整理：沒有人按過「查看」，要自己去抓，不然永遠停在讀取中
+    const cid=state.tabs.entClientId; if(id==="enterpriseClientDetail"&&cid&&state.connected&&(state.tabs.entDetail||{}).clientId!==cid) loadEnterpriseClientDetail(cid);
   }
 
   // ══════════ 總覽：便當盒 ══════════
@@ -438,12 +443,13 @@
   function todoCard(cls){
     const list=openInbox(), kinds=Object.entries(INBOX_KIND).map(([k,x])=>[k,x,list.filter((it)=>it.kind===k).length]).filter((x)=>x[2]);
     const first=list[0]&&list[0].urgent?list[0]:null, known=TODO_DATA.every((k)=>D()[k])&&!inboxUnread().length;
-    return `<a class="card dark ${cls}" id="todoCard"${first?' data-first':""} href="#todo"><span class="t"><span class="lead"><span>等你處理</span>${icon("arrow")}</span></span><span class="big">${known||list.length?n(list.length):"–"}<small>件</small></span>${first?`<span class="gap12"><span>${esc(first.title)}</span><br><span class="sub">${esc(fmtTime(first.time))}</span></span>`:""}<span class="push kinds">${kinds.length?kinds.map(([,x,c])=>`<span class="${x.cls}"><span>${esc(x.label)}</span> <b>${n(c)}</b></span>`).join(""):`<span class="none">${known?"都處理好了":"暫時讀不到"}</span>`}${kinds.length&&!known&&inboxUnread().length?`<span class="none">有一部分讀不到</span>`:""}</span></a>`;
+    return `<a class="card dark ${cls}" id="todoCard"${first?' data-first':""} href="#todo"><span class="t"><span class="lead"><span>等你處理</span>${icon("arrow")}</span></span><span class="big">${known||list.length?n(list.length):"–"}<small>件</small></span>${first?`<span class="gap12"><span>${esc(first.title)}</span><br><span class="sub">${esc(fmtTime(first.time))}</span></span>`:""}${inboxUnread().map((k)=>`<b class="gap12">${esc(`${INBOX_KIND[k].label}這一類讀不到`)}</b>`).join("")}<span class="push kinds">${kinds.length?kinds.map(([,x,c])=>`<span class="${x.cls}"><span>${esc(x.label)}</span> <b>${n(c)}</b></span>`).join(""):`<span class="none">${known?"都處理好了":"暫時讀不到"}</span>`}</span></a>`;
   }
   // 一筆都沒有的頁：一張淡色卡講「第一筆什麼時候會出現」，不留一整片空白
-  const firstOne=(tint,t)=>`<div class="grid enter"><section class="card ${tint} c12 first-one"><div class="ghost-bars" aria-hidden="true">${[34,52,40,66,48,78,60,88].map((h)=>`<i style="height:${h}%"></i>`).join("")}</div><p>${t}</p></section></div>`;
+  const firstOne=(tint,t,rows)=>`<div class="grid enter"><section class="card ${tint} c12 first-one">${rows?`<div class="ghost-rows" aria-hidden="true"><i></i><i></i><i></i></div>`:`<div class="ghost-bars" aria-hidden="true">${[34,52,40,66,48,78,60,88].map((h)=>`<i style="height:${h}%"></i>`).join("")}</div>`}<p>${t}</p></section></div>`;
   function overviewHeadline(){
     const lines=talkHeadline(), first=openInbox().filter((x)=>x.kind==="safety"&&x.urgent).length;
+    if(hoverDay==null&&unread("safety")) return ["安全事件暫時讀不到，不代表沒事。",lines[0]];
     return hoverDay==null&&first?[`${n(first)} 件安全的事要先看。`,lines[0]]:lines;
   }
   function renderOverview(){
@@ -621,7 +627,7 @@
     const purge=accts.filter(dueForPurge).length;
     const testToggle=`<label class="test-toggle"><input type="checkbox" id="showTestAccountsChk"${showTest?" checked":""}> <span>顯示測試帳號</span></label>`;
     if(!accts.length){
-      return head(["還沒有真實用戶。",hidden?`有 ${n(hidden)} 個測試帳號先藏起來了。`:"有人註冊後，這裡會列出每一家。"],testToggle)+firstOne("fam","第一位用戶登入 App 之後，名字、方案和用掉的分鐘會列在這裡。");
+      return head(["還沒有真實用戶。",hidden?`有 ${n(hidden)} 個測試帳號先藏起來了。`:"有人註冊後，這裡會列出每一家。"],testToggle)+firstOne("fam","第一位用戶登入 App 之後，名字、方案和用掉的分鐘會列在這裡。",true);
     }
     const filt=state.tabs.userFilter||"all", q=(state.tabs.userSearch||"").toLowerCase();
     const pass=(a)=>filt==="purge-due"?dueForPurge(a):["free","plus","pro"].includes(filt)?(a.plan||"free")===filt:true;
@@ -833,7 +839,7 @@
   // ══════════ 營收・收入 ══════════
   function renderSubscription(){
     const sm=subM(), s=activeSubs(), accts=(D().accounts||{}).accounts||[], left=sumOf(accts.map((a)=>a.points)), count=planCounts(accts), win=sm.windowDays||state.range, road=roadCounts(), gifts=sm.unpaidGrants||{};
-    const lines=s.plus+s.pro?[`每月收入 ${fmtMoney(sm.mrr)}。`,`${n(s.plus)} 戶 Plus、${n(s.pro)} 戶 Pro，照牌價估。`]:["還沒有月費收入。","有人訂閱，這裡就會出現。"];
+    const lines=s.plus+s.pro?[`每月收入 ${fmtMoney(sm.mrr)}。`,!s.pro?`${n(s.plus)} 戶 Plus，照牌價估。`:!s.plus?`${n(s.pro)} 戶 Pro，照牌價估。`:`${n(s.plus)} 戶 Plus、${n(s.pro)} 戶 Pro，照牌價估。`]:["還沒有月費收入。","有人訂閱，這裡就會出現。"];
     const slider=(id,label,v)=>`<label><span class="t"><span>${label}</span><span class="nowrap"><span id="${id}Out"></span> <span>戶</span></span></span><input type="range" id="${id}" min="0" max="${Math.max(300,v*2)}" value="${v}"></label>`;
     const a=loadAssume(), field=(id,label,v)=>`<label class="field"><span>${label}</span><input type="number" min="0" id="${id}" value="${v}"></label>`;
     return head(lines,rangeSeg())+`<div class="grid enter tint">
