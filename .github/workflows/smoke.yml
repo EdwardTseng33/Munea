@@ -30,6 +30,10 @@ jobs:
       - name: Install Python dependencies
         run: python -m pip install -r engine/requirements.txt
 
+      # 有些測試檔只有 pytest 跑得動；只有這一格要用，不放進主機的 requirements.txt
+      - name: Install pytest
+        run: python -m pip install "pytest==9.1.1"
+
       - name: Run every engine test nobody else runs
         run: python scripts/run-unlisted-engine-tests.py
 
