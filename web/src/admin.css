@@ -229,7 +229,7 @@ input[type="range"]::-moz-range-thumb { width: 28px; height: 28px; border: 0; bo
 /* ── 提示 ── */
 .ops-notice, .env-banner { margin-bottom: 20px; padding: 16px 24px; border-radius: 20px; background: var(--mute); }
 .ops-notice strong { display: block; font-weight: 700; }
-.ops-notice button { margin: 12px 12px 0 0; }
+.ops-notice button { display: flex; width: fit-content; margin: 12px 0 0; }
 .ops-notice.warn { background: var(--pay); } .ops-notice.error { background: var(--risk); } .ops-notice.info { background: var(--fam); }
 .env-banner { padding: 10px 24px; text-align: center; text-wrap: balance; }
 .skeleton-box { display: grid; gap: 12px; padding: 12px 0; }
