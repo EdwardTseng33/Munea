@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self' capacitor:; script-src 'self' capacitor: 'sha256-q6l2YwXVGGpgXD8gc4zdXnBQxyQkA7YruQXEDgykOm4=' 'sha256-UChQErcTRHvMr7/xYP5tNXxLig33tXXLniiv2UsXaaI=' 'sha256-KCECWnzRR6dk+iBS5LOsfD7x6CC8A/AIWxljxQxE5wM=' 'sha256-ljcZENeRRzAnfCNm8zk9/XpyhkIybqAWJMhgCOMLIEI=' 'sha256-p5wk1sCPjRg1173vbS37QVyIgBzUtoSxtpSyG0Ff3es=' 'sha256-le+Bwi6xvldW7XJGzabJXd81NYzNlWJOAKedI99ps5I='; style-src 'self' capacitor: 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' capacitor: data: https://fonts.gstatic.com; img-src 'self' capacitor: data: blob: https:; media-src 'self' capacitor: data: blob: https:; connect-src 'self' capacitor: data: blob: https://*.run.app wss://*.run.app https://*.supabase.co wss://*.supabase.co https://api.open-meteo.com https://geocoding-api.open-meteo.com https://*.glows.ai:* wss://*.glows.ai:* https://*.proxy.runpod.net wss://*.proxy.runpod.net https://*.modal.run wss://*.modal.run http://127.0.0.1:* ws://127.0.0.1:* http://localhost:* ws://localhost:*; worker-src 'self' capacitor: blob:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' capacitor:; script-src 'self' capacitor: 'sha256-q6l2YwXVGGpgXD8gc4zdXnBQxyQkA7YruQXEDgykOm4=' 'sha256-UChQErcTRHvMr7/xYP5tNXxLig33tXXLniiv2UsXaaI=' 'sha256-KCECWnzRR6dk+iBS5LOsfD7x6CC8A/AIWxljxQxE5wM=' 'sha256-ljcZENeRRzAnfCNm8zk9/XpyhkIybqAWJMhgCOMLIEI=' 'sha256-9TevaFZkTnUdRtPooHRnw7Ic/ZRXYqUmlb2t+yINxa8=' 'sha256-le+Bwi6xvldW7XJGzabJXd81NYzNlWJOAKedI99ps5I='; style-src 'self' capacitor: 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' capacitor: data: https://fonts.gstatic.com; img-src 'self' capacitor: data: blob: https:; media-src 'self' capacitor: data: blob: https:; connect-src 'self' capacitor: data: blob: https://*.run.app wss://*.run.app https://*.supabase.co wss://*.supabase.co https://api.open-meteo.com https://geocoding-api.open-meteo.com https://*.glows.ai:* wss://*.glows.ai:* https://*.proxy.runpod.net wss://*.proxy.runpod.net https://*.modal.run wss://*.modal.run http://127.0.0.1:* ws://127.0.0.1:* http://localhost:* ws://localhost:*; worker-src 'self' capacitor: blob:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'" />
   <!-- 手機端本機資料加密儲存（資安檢測 4.1.2.3.6）：一定要是整頁第一支程式，才接得住後面每一次 localStorage 讀寫 -->
   <script src="src/secure-store.js?v=20261220d-v1076"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
@@ -1750,8 +1750,11 @@ window.MMDEV = function(){
   // 網頁預覽沒有原生外掛，維持原本的示範切換。
   var KEYS = ['bp','hr','spo2','sleep','steps'];
   var st = (H && H.available && H.available() && H.metricStates) ? H.metricStates() : null;
+  // Android 版沒有健康外掛的時候，「接上 Apple 健康」點了也接不上，卡片一律不出現；裝了外掛的版本會自己恢復（2026-12-22）
+  var noSource = !st && !!(window.Capacitor && typeof window.Capacitor.getPlatform === 'function' && window.Capacitor.getPlatform() === 'android');
   if(!st){
-    var flag = !!localStorage.getItem('munea.devicesOn'), demo = flag ? 'ok' : 'off';
+    // 示範切換只給網頁預覽用。手機 App 裡沒有健康外掛＝什麼都讀不到，舊的「已連接」記號不算數（2026-12-22）
+    var flag = !noSource && !!localStorage.getItem('munea.devicesOn'), demo = flag ? 'ok' : 'off';
     st = {}; KEYS.forEach(function(k){ st[k] = demo; });
   }
   var off = st.bp === 'off';                                              // 沒連：五項同時 off
@@ -1760,7 +1763,7 @@ window.MMDEV = function(){
 
   // 連線卡：三種情況講三種話，不可以互相沿用（只讀到一部分卻說「讀不到資料」也是假的）。五項都讀到了就不用出現。
   var card=document.getElementById('stConnectCard');
-  if(card) card.hidden = allOk;
+  if(card) card.hidden = allOk || noSource;
   T('stConnectMsg', off
     ? window.muneaUiT('status.deviceSyncBody','接上 Apple 健康，血壓、心率、血氧、活動、睡眠全部自動同步。')
     : !anyOk
@@ -1776,7 +1779,7 @@ window.MMDEV = function(){
     var bars=document.getElementById(k+'Bars'); if(bars) bars.innerHTML='';
   });
   if(!anyOk){
-    var trendMsg = off
+    var trendMsg = (off && !noSource)
       ? window.muneaUiT('status.healthTrendAfterConnect','接上 Apple 健康後，這裡會長出你的趨勢')
       : window.muneaUiT('status.healthTrendAfterData','讀到資料後，這裡會長出你的趨勢');
     ['sleepTrend','act'].forEach(function(k){ var c=document.getElementById(k+'Chart'); if(c) c.innerHTML='<p class="st-note">'+trendMsg+'</p>'; T(k+'Chip',''); });
