@@ -113,3 +113,15 @@ jobs:
           name: munea-ios-netcap-report-${{ github.run_number }}
           path: report/
           retention-days: 14
+
+      # 流程沒斷不代表真的走完（2026-12-23：登入那段的分頁其實沒點到，流程照樣顯示成功）
+      - name: Every step was really tapped
+        if: always()
+        run: |
+          bad=0
+          for part in guest login; do
+            f="ios-netcap/$part/walk-log.txt"; echo "== $part"; cat "$f" || true
+            grep -q '✓停手' "$f" || { echo "FAIL $part 沒有走到最後"; bad=1; }
+            ! grep '✗' "$f" || { echo "FAIL $part 有步驟沒點到"; bad=1; }
+          done
+          exit $bad

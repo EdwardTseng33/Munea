@@ -529,7 +529,7 @@ def main():
     def conn_row(f, owner, shift):
         t = (f['time'] or 0) + shift
         kind, _ = classify(f)
-        return {'time_utc': datetime.datetime.fromtimestamp(t, datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ') if t else '',
+        return {'time_utc': datetime.datetime.fromtimestamp(t, datetime.timezone.utc).isoformat(timespec='milliseconds').replace('+00:00', 'Z') if t else '',
                 'phase': PHASE_LABELS.get(phase_of(t, marks), phase_of(t, marks)), 'owner': owner,
                 'host': host_label(f, ip_names), 'remote_ip': f['rip'], 'remote_port': f['rport'], 'proto': f['proto'],
                 'kind': kind, 'tls_negotiated': tls_name(f['negotiated']), 'cipher': cipher_name(f['cipher']),

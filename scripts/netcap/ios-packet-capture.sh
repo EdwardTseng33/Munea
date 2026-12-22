@@ -17,7 +17,7 @@ BASELINE="${NETCAP_BASELINE_SECONDS:-40}"
 rm -rf "$WORK"; mkdir -p "$WORK" "$OUT/shots"
 APP="$WORK/App.app"; cp -R "$SRC" "$APP"
 
-# 每一步從網頁載入起算第幾秒開始、叫什麼（ios-walk.js 用同一張表）
+# 每一步從網頁載入起算第幾秒開始（ios-walk.js 用同一張表）。先記預定時間，錄完再換成實際按下去的時間
 if [ "$SEGMENT" = guest ]; then
   PLAN='[["intro",3],["waiting",14],["decline",34],["agree",50],["call",62],["tabs",100],["idle_end",125]]'
 else
@@ -72,7 +72,7 @@ sc 120 launch "$UDID" "$BUNDLE" | tail -1
 T0="$T0" PLAN="$PLAN" python3 >> "$OUT/marks.tsv" <<'PY'
 import json, os
 label = {'intro': '開場介紹卡按完', 'waiting': '資料使用同意畫面出現，什麼都不按', 'decline': '按「不同意」，停著不動',
-         'agree': '回上一步，按「同意，開始使用」', 'call': '聊聊 → 按通話 → 說明卡按「我知道了，開始聊」，停著',
+         'agree': '回上一步，按「同意，開始使用」', 'call': '聊聊 → 按通話 → 沒登入會停在登入畫面；登入過就按「我知道了，開始聊」',
          'tabs': '其餘分頁各點一次', 'idle_end': '停手，錄收尾'}
 for code, at in json.loads(os.environ['PLAN']):
     print('%.3f\t%s\t%s' % (float(os.environ['T0']) + at, code, label[code]))
@@ -85,6 +85,33 @@ done
 # 哪些程式是這台模擬器裡的（證明下面留的「網頁連線程式」是沐寧用的那一個）
 ps -axo pid,comm | grep -E "$UDID|CoreSimulator" | grep -iE "App.app/App|WebKit|SafariView" | tee "$OUT/simulator-processes.txt" || true
 mark "$(now)" end "錄製結束"
+# 自動點畫面的文字紀錄（ios-walk.js 寫在 App 不用的 IndexedDB 裡）：截圖會漏，這份不會
+sc 30 terminate "$UDID" "$BUNDLE" || true
+python3 - "$(sc 60 get_app_container "$UDID" "$BUNDLE" data)" "$OUT/walk-log.txt" "$OUT/marks.tsv" <<'PY' || true
+import glob, json, os, re, shutil, sqlite3, sys, tempfile
+best = []
+for db in glob.glob(sys.argv[1] + '/Library/**/IndexedDB.sqlite3', recursive=True):
+    tmp = tempfile.mkdtemp()
+    for f in glob.glob(db + '*'): shutil.copy(f, tmp)
+    for (value,) in sqlite3.connect(os.path.join(tmp, 'IndexedDB.sqlite3')).execute('select value from Records'):
+        for text in (bytes(value).decode('latin-1'), bytes(value).decode('utf-16-le', 'ignore'), bytes(value)[1:].decode('utf-16-le', 'ignore')):
+            m = re.search(r'WALKLOG<(.*?)>WALKEND', text, re.S)
+            if m and len(json.loads(m.group(1))) > len(best): best = json.loads(m.group(1))
+open(sys.argv[2], 'w', encoding='utf-8').write('\n'.join(best) + '\n')
+print('自動點畫面的紀錄：', *(best or ['沒有讀到']), sep='\n  ')
+# 預定時間從「叫模擬器開 App」起算，實際按下去會晚十秒上下；分段一律換成實際時間，沒按到的步驟就拿掉
+first = {}
+for line in best:
+    at, text = line.split(' ', 1)
+    first.setdefault(text, at)
+real = {'intro': '✓介紹卡', 'waiting': '✓同意畫面在，什麼都不按', 'decline': '✓不同意', 'agree': '✓同意',
+        'call': '✓聊聊分頁', 'tabs': '✓離開聊聊', 'idle_end': '✓停手'}
+if best:
+    rows = [r.rstrip('\n').split('\t') for r in open(sys.argv[3], encoding='utf-8')]
+    rows = [[first.get(real[r[1]], ''), *r[1:]] if r[1] in real else r for r in rows]
+    rows = sorted((r for r in rows if r[0]), key=lambda r: float(r[0]))
+    open(sys.argv[3], 'w', encoding='utf-8').write(''.join('\t'.join(r) + '\n' for r in rows))
+PY
 sudo pkill -INT tcpdump; sleep 4
 sudo chown "$USER" "$WORK/full.pcapng"; cat "$WORK/tcpdump.log"
 
