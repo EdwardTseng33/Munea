@@ -38,4 +38,28 @@ const read = (file) => fs.readFileSync(file, 'utf8');
   assert.ok(!/\bLog\.[deivw]\(|printStackTrace|System\.out/.test(guard), 'OverlayGuard must not log');
 }
 
-console.log('L3 app hardening PASS: text fields have length limits, Android overlay protection wired');
+// ── 4.1.2.3.5／4.1.2.3.6：iPhone 不把推播裝置代碼與就診摘要留在手機上 ─────────────
+{
+  const notify = read('ios/App/App/NotifyPlugin.swift');
+  assert.ok(!/UserDefaults\.standard\.set\([^)]*[tT]oken/.test(notify), 'The push token must stay in memory, never in UserDefaults');
+  assert.ok(/override public func load\(\) \{[\s\S]*?MuneaNotificationBridge\.purgeLegacyRemoteToken\(\)/.test(notify),
+    'Upgrading must erase the push token older versions left in UserDefaults');
+  const exporter = read('ios/App/App/ExportPlugin.swift');
+  assert.ok(exporter.includes('if completed || activity == nil { Self.removeExportedFiles() }'), 'The exported PDF must be deleted once sharing ends');
+  assert.ok(/override public func load\(\) \{\s*Self\.removeExportedFiles\(\)\s*Self\.removeLegacyExportedFiles\(\)/.test(exporter),
+    'Leftover PDFs must be cleared when the App starts');
+  assert.ok(exporter.includes('.completeFileProtectionUnlessOpen'), 'The exported PDF must be encrypted at rest');
+}
+
+// ── 4.1.1.1.2：只宣告真的用得到的權限；沒宣告的就不能呼叫（iPhone 會直接閃退）──────────
+{
+  const plist = read('ios/App/App/Info.plist');
+  for (const key of ['NSSpeechRecognitionUsageDescription', 'NSLocalNetworkUsageDescription', 'NSAllowsLocalNetworking']) {
+    assert.ok(!plist.includes(key), `${key} is not used by the shipped App and must not be declared`);
+  }
+  assert.ok(plist.includes('NSPinnedDomains'), 'Certificate pinning must stay in Info.plist');
+  assert.ok(read('web/src/app.js').includes('const SR2 = isPackagedApp() ? null : (window.SpeechRecognition || window.webkitSpeechRecognition);'),
+    'The packaged App must never call the system speech recognizer');
+}
+
+console.log('L3 app hardening PASS: text fields have length limits, Android overlay protection wired, iOS leaves no push token or PDF behind, unused iOS permissions removed');

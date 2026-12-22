@@ -15422,7 +15422,9 @@ function init() {
   if ($('#bookBack')) $('#bookBack').addEventListener('click', () => { $('#viewBook').classList.remove('active'); $('#viewAll').classList.add('active'); $('#family').scrollTop = famTopBeforeBook; });
 
   // 聊聊：日常語音陪聊 · [ENGINE] 正式版換中文（台灣）/英文即時語音 + 反射腦
-  const SR2 = window.SpeechRecognition || window.webkitSpeechRecognition;
+  // 裝在手機上的 App 不用系統的語音辨識（聲音只送我們自己的語音主機），也沒有宣告那項權限——
+  // iPhone 沒宣告就呼叫會直接閃退，所以在這裡就關掉，只留給瀏覽器開發時用。
+  const SR2 = isPackagedApp() ? null : (window.SpeechRecognition || window.webkitSpeechRecognition);
   let chatRec = null, chatOn = false;
   const CHAT_RULES = [
     [/(藥.*(怎麼吃|幾顆|[0-9一二兩三四五]顆|停|加量|減量|可以吃|能不能吃))|劑量|(可以吃.*藥)/, '藥怎麼吃、吃幾顆，我不能幫你決定，這要聽醫生或藥師的喔。要不要我幫你記下來，回診時問醫生？'],
