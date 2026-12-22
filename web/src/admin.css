@@ -117,6 +117,7 @@ main.wrap { padding-bottom: 112px; }
 .bars { display: flex; align-items: flex-end; gap: var(--g, 5px); height: var(--h, 120px); touch-action: pan-y; cursor: pointer; border-radius: 8px; }
 .bars i { flex: 1; position: relative; height: 100%; display: flex; align-items: flex-end; }
 .bars i b { display: block; width: 100%; max-width: 30px; margin: 0 auto; min-height: 4px; border-radius: 6px; background: var(--d); transition: height .55s var(--ease), background .15s; }
+.bars i:not(.z) b { min-height: 10px; } /* 只聊一下下的那天也要看得出來，不能跟沒聊一樣 */
 .bars i.on b { background: var(--ink); }
 .down { transform: scaleY(-1); margin-top: 6px; --d: var(--risk-d); }
 .down i.on b { background: var(--risk-d); }

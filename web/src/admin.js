@@ -377,6 +377,11 @@
   };
   let paintedPage = "";
   const unread=(k)=>!(D()[k])&&!!(state.errors||{})[k];
+  // 頁名來自網址，只認自己列的那幾頁
+  function drawView(id){
+    if(Object.prototype.hasOwnProperty.call(VIEWS,id)){ const draw=VIEWS[id]; if(typeof draw==="function") return draw(); }
+    return renderOverview();
+  }
   function unreadPage(){ return head(["這一頁暫時讀不到。","不代表沒有資料，按重新整理再試一次。"])+`<div><button type="button" class="btn" data-retry>重新整理</button></div>`; }
   function renderPage(id){
     const root=$("pageRoot"), again=paintedPage===id; // 同一頁重畫（打字搜尋、背景補資料）不重播進場、數字不重跑
@@ -389,8 +394,7 @@
       paintedPage=""; placeCaps(); renderEntImportPanel(); return;
     }
     root.classList.toggle("still",again);
-    const own=Object.prototype.hasOwnProperty.call(VIEWS,id)?VIEWS[id]:null, view=typeof own==="function"?own:VIEWS.overview; // 頁名來自網址，只認自己列的那幾頁
-    root.innerHTML=envBannerHTML()+connectionNoticeHTML()+dataQualityNoticeHTML()+sectionTabs(id)+((MUST_HAVE[id]||[]).some(unread)?unreadPage():view());
+    root.innerHTML=envBannerHTML()+connectionNoticeHTML()+dataQualityNoticeHTML()+sectionTabs(id)+((MUST_HAVE[id]||[]).some(unread)?unreadPage():drawView(id));
     paintedPage=id;
     placeCaps(); paintDay(again);
     if(!again) growBars();
@@ -668,7 +672,7 @@
   // 守護警示的類別代碼 → 白話（2026-12-02 女巫：self_harm_signal 這種代碼 Edward 看不懂）。沒對到的照原樣顯示。
   const RISK_CATEGORY_ZH = { self_harm_crisis:"自傷訊號", self_harm_signal:"自傷訊號", self_harm:"自傷訊號", harm_others_crisis:"可能傷人",
     mental_state_abnormal:"精神狀態異常", medical_emergency_signal:"身體緊急狀況", medical_emergency:"身體緊急狀況",
-    protection_event:"受暴或需要保護", abuse:"受暴或需要保護", fall:"跌倒", low_mood:"情緒低落", lonely:"孤單" };
+    protection_event:"受暴或需要保護", abuse:"受暴或需要保護", medical_boundary:"問到醫療判斷", emotional_distress:"心情很難受", fall:"跌倒", low_mood:"情緒低落", lonely:"孤單" };
   function riskCategoryLabel(c){ if(!c) return "訊號"; return RISK_CATEGORY_ZH[String(c).toLowerCase()]||String(c); }
   function safetyDetailHTML(e){
     const tone=/high|crisis|crit/i.test(String(e.riskLevel))?"bad":/med|mod/i.test(String(e.riskLevel))?"warn":"mute", tags=(e.categories||[]).slice(1,6);
@@ -744,12 +748,12 @@
   function renderTodo(){
     const all=inboxItems(), open=all.filter((x)=>!x.done&&!x.readOnly), past=!!state.tabs.todoPast, kind=INBOX_KIND[state.tabs.todoKind]?state.tabs.todoKind:"";
     const pool=past?all:open, list=pool.filter((x)=>!kind||x.kind===kind), cur=list.find((x)=>inboxKey(x)===state.tabs.todoPick)||list[0];
-    const failed=inboxUnread(), fb=D().feedback||{}, sf=(D().safety||{}).totals||{}, urgent=open.filter((x)=>x.urgent).length;
+    const failed=inboxUnread(), fb=D().feedback||{}, sf=(D().safety||{}).totals||{}, urgent=open.filter((x)=>x.urgent).length, safe=open.filter((x)=>x.kind==="safety").length;
     let lines;
     if(kind&&failed.includes(kind)) lines=[`${INBOX_KIND[kind].label}這一類暫時讀不到。`,"不代表沒事，按右上角重新整理。"];
     else if(kind==="feedback"&&fb.npsCount) lines=[`${n(open.filter((x)=>x.kind==="feedback").length)} 則意見等你看。`,`${n(fb.npsCount)} 個人打過分數，推薦分數 ${fb.nps==null?"–":fb.nps}。`];
     else if(kind==="safety") lines=[`${n(open.filter((x)=>x.kind==="safety").length)} 件安全的事等你處理。`,`近 90 天一共 ${n(sumOf(Object.values(sf.byRiskLevel||{})))} 件，其中 ${n(sf.requiresHumanEscalation||0)} 件是高風險。`];
-    else lines=open.length?[`${n(open.length)} 件事等你處理。`,failed.length?"還有一部分讀不到，按右上角重新整理。":urgent?`${n(urgent)} 件要先看，排在最前面。`:"都不急，照順序來。"]:failed.length?["有一部分讀不到。","先按右上角重新整理。"]:["都處理好了。","有新的事會出現在這裡。"];
+    else lines=open.length?[`${n(open.length)} 件事等你處理。`,failed.length?"還有一部分讀不到，按右上角重新整理。":urgent?`${n(urgent)} 件要先看，排在最前面。`:safe?`${n(safe)} 件跟安全有關，排在最前面。`:"都不急，照順序來。"]:failed.length?["有一部分讀不到。","先按右上角重新整理。"]:["都處理好了。","有新的事會出現在這裡。"];
     const kinds=Object.entries(INBOX_KIND).filter(([k])=>k===kind||pool.some((x)=>x.kind===k)).map(([k,x])=>[k,x.label]);
     return head(lines,seg("todoWhen",[["open","還沒處理"],["past","全部"]],past?"past":"open","看哪些"))+(kind==="safety"||!kind?safetyBackupNotice(D().safety):"")
       +(kinds.length>1||kind?`<div class="scrollx subnav2">${seg("todoKind",[["","全部"]].concat(kinds),kind,"看哪一種")}</div>`:"")
@@ -2076,7 +2080,7 @@
   function envLabelFor(u){
     let host=""; try{ host=new URL(u,location.href).hostname; }catch(e){ return "–"; }
     if(host==="admin.munea.net") return "正式後台";
-    if(host.startsWith("munea-brain-staging")&&host.endsWith(".run.app")) return "雲端試營運";
+    if(host.includes("munea-brain-staging")&&host.endsWith(".run.app")) return "雲端試營運";
     if(["localhost","127.0.0.1","[::1]"].includes(host)) return "這台電腦（本機）";
     return host.endsWith(".run.app")?"雲端伺服器":host||"–";
   }
@@ -2084,7 +2088,7 @@
   // 左下角那行小字不夠醒目——Edward 花了三輪才發現自己看的是測試機。
   function envBannerHTML(){
     const host=location.hostname;
-    if(/munea-brain-staging/.test(host)) return `<div class="env-banner" role="status">這裡是<b>測試機</b>——數字不是正式營運資料。要看正式後台請改開 <code data-i18n-skip>munea-brain-491603544409.asia-east1.run.app</code></div>`;
+    if(/munea-brain-staging/.test(host)) return `<div class="env-banner" role="status">這裡是<b>測試機</b>——數字不是正式營運資料。要看正式後台請改開 <code data-i18n-skip>admin.munea.net</code></div>`;
     if(/^(localhost|127\.0\.0\.1)/.test(host)) return `<div class="env-banner" role="status">這裡是<b>本機預覽</b>——資料不是正式營運資料。</div>`;
     return ""; }
   function setStatus(t){

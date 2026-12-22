@@ -596,7 +596,9 @@
     "安全事件": "Safety items",
     "隱私申請": "Privacy requests",
     "通話紀錄": "Call records",
-    "操作紀錄": "Activity log"
+    "操作紀錄": "Activity log",
+    "問到醫療判斷": "Asked for a medical opinion",
+    "心情很難受": "Emotional distress"
   },
   "patterns": [
     {
@@ -722,6 +724,10 @@
     {
       "source": "提醒做到 {0} 次，漏掉 {1} 次。",
       "target": "{0} reminders completed, {1} missed."
+    },
+    {
+      "source": "{0} 件跟安全有關，排在最前面。",
+      "target": "{0} about safety, listed first."
     },
     {
       "source": "近 {0} 天有 {1} 天有人聊聊。",
