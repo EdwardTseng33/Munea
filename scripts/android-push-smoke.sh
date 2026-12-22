@@ -85,6 +85,9 @@ for key, value in extras.items():
 print(shlex.join(command))
 PY
 )" || { fail "組出要送的通知（$1）" "主機程式跑不起來，看這一步的紀錄" "-"; return 1; }
+  # 真的由 Google 送來時，系統會先給 App 一小段「可以在背景做事」的時間；從手機這端餵沒有，要自己補上，
+  # 不然 Google 的套件會走備援路線，下一則就被它當成重複的吃掉（2026-12-23 第二輪）。
+  adb shell cmd deviceidle tempwhitelist -d 30000 "$PKG" >> "$OUT/broadcast.txt" 2>&1
   adb shell "$command" | tee -a "$OUT/broadcast.txt"
 }
 wait_for() {   # 等這一則真的在通知列上，而且走對頻道
@@ -165,11 +168,13 @@ fi
 
 echo "== 4. App 開著 =="
 connect || true
+sleep 3
 feed "ci-open" "munea://medications/ci" contact_set
+wait_for "ci-open"; SHOWN=$?
 sleep 1; shot "ci-open-banner"
-if wait_for "ci-open" && open_from_shade "ci-open"; then
-  VIEW="$(active_view)"; shot "ci-open-opened"
-  if echo "$VIEW" | grep -q status; then pass "App 開著收到通知、點開" "照樣跳，點下去到對的頁面" "ci-open-banner.png、ci-open-opened.png"; else fail "App 開著收到通知、點開" "停在 $VIEW" "ci-open-opened.png"; fi
+if [ "$SHOWN" -eq 0 ] && open_from_shade "ci-open"; then
+  VIEW="$(active_view)"; echo "$VIEW" > "$OUT/ci-open-view.json"   # 用藥那一頁規定不給截圖，拍出來是黑的，用程式問
+  if echo "$VIEW" | grep -q status; then pass "App 開著收到通知、點開" "照樣跳，點下去到對的頁面" "ci-open-banner.png、ci-open-view.json"; else fail "App 開著收到通知、點開" "停在 $VIEW" "ci-open-view.json"; fi
 else
   fail "App 開著收到通知、點開" "沒跳或點不到" "ci-open-banner.png"
 fi
@@ -178,13 +183,21 @@ echo "== 5. App 關著，點通知要到對的頁面 =="
 close_app
 feed "ci-cold" "munea://medications/ci" contact_set
 if wait_for "ci-cold" && open_from_shade "ci-cold" && connect; then
-  sleep 3; VIEW="$(active_view)"; shot "ci-cold-opened"
-  if echo "$VIEW" | grep -q status; then pass "App 關著點通知" "打開後到對的頁面" "ci-cold-opened.png"; else fail "App 關著點通知" "停在 $VIEW" "ci-cold-opened.png"; fi
+  sleep 3; VIEW="$(active_view)"; echo "$VIEW" > "$OUT/ci-cold-view.json"
+  if echo "$VIEW" | grep -q status; then pass "App 關著點通知" "打開後到對的頁面" "ci-cold-view.json"; else fail "App 關著點通知" "停在 $VIEW" "ci-cold-view.json"; fi
 else
   shot "ci-cold-opened"; fail "App 關著點通知" "沒跳或點不到" "ci-cold-opened.png"
 fi
 
+# 第 3 步點過的那一則，App 被收掉又打開之後不能再算一次（第二輪抓到：算了兩次）
+OPENED="$(grep -c '"eventId":"ci-closed"' "$OUT/logcat.txt")"
+if [ "$OPENED" -eq 1 ]; then pass "點過的通知只算一次" "App 被收掉再打開也沒有重來" "logcat.txt"; else fail "點過的通知只算一次" "算了 $OPENED 次" "logcat.txt"; fi
+
 if grep -q "FATAL EXCEPTION" "$OUT/logcat.txt" && grep -A3 "FATAL EXCEPTION" "$OUT/logcat.txt" | grep -q "$PKG"; then fail "全程沒有閃退" "有閃退" "logcat.txt"; else pass "全程沒有閃退" "沒有" "logcat.txt"; fi
+
+# 證據會公開放在 GitHub 上：手機代碼不留在紀錄裡（只有測試用的安裝檔會寫這種紀錄，正式版不會）
+kill "$LOGCAT_PID" >/dev/null 2>&1; sleep 1
+sed -i -E 's/("token":")[^"]+/\1（遮掉）/g' "$OUT/logcat.txt"
 
 {
   echo "## 緊急聯絡人通知：安卓模擬器"

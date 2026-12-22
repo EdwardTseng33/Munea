@@ -40,9 +40,9 @@ public class PushPlugin extends Plugin {
     @Override
     public void load() {
         current = this;
-        publishOpened(getActivity().getIntent());
     }
 
+    /** App 開著時點通知、和點通知把 App 打開，都會走到這裡（BridgeActivity 啟動時也會把開啟的請求交過來一次）。 */
     @Override
     protected void handleOnNewIntent(Intent intent) {
         super.handleOnNewIntent(intent);
@@ -112,6 +112,14 @@ public class PushPlugin extends Plugin {
         channel.setDescription(description);
         channel.enableVibration(true);
         getContext().getSystemService(NotificationManager.class).createNotificationChannel(channel);
+    }
+
+    /**
+     * App 被系統收掉後再打開，系統會把「當初開它的那個請求」原樣再給一次。那則通知早就點過了，
+     * 不能再把人帶去同一頁（2026-12-23 模擬器抓到）。MainActivity 重建時呼叫。
+     */
+    static void forgetHandledTap(Intent intent) {
+        if (intent != null) intent.removeExtra(GOOGLE_MESSAGE_ID);
     }
 
     /** 點通知打開 App：系統（或 PushService）把通知帶的資料放在開啟 App 的那個請求裡。 */

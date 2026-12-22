@@ -74,6 +74,7 @@ assert(read('engine/fcm_service.py').includes(`SAFETY_CHANNEL_ID = "${CHANNEL}"`
 assert(pushPlugin.includes(`CHANNEL_ID = "${CHANNEL}"`) && pushPlugin.includes('@CapacitorPlugin(name = "MuneaPush")'), 'Push plugin must create the same channel');
 assert(new RegExp(`default_notification_channel_id"\\s+android:value="${CHANNEL}"`).test(manifest), 'Fallback channel must be the same one');
 assert(mainActivity.includes('registerPlugin(PushPlugin.class)'), 'The push plugin must be registered');
+assert(/savedInstanceState != null\) PushPlugin\.forgetHandledTap\(getIntent\(\)\)[\s\S]*super\.onCreate\(savedInstanceState\)/.test(mainActivity), 'Reopening a reclaimed App must not replay an old tap');
 assert(/\.PushService"\s+android:exported="false">[\s\S]{0,120}com\.google\.firebase\.MESSAGING_EVENT/.test(manifest), 'Push service must receive messages and stay private to the App');
 assert(/firebase_messaging_auto_init_enabled" android:value="false"/.test(manifest), 'The phone must not register with Google before the user turns notifications on');
 assert(!/firebase-analytics/.test(read('android/app/build.gradle')), 'Push must not bring Google Analytics along');
