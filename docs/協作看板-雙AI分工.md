@@ -17,6 +17,7 @@
 - **後台看得到**：每一件安全紀錄多一欄「通知聯絡人」：已打開／已送出／正在送／沒送出去／手機收不到／沒有發；讀不到就寫讀不到。
 - **檔**：`engine/server.py`、`engine/supabase_adapter.py`、`engine/apns_service.py`、`engine/notification_service.py`、`engine/live_voice_server.py`、`web/src/admin.{js,css}`、`web/src/app.js`、`web/src/notify.js`、`web/src/i18n/*`、`scripts/sql_sandbox/check_safety_contact_push.mjs`（資料庫規則從頭走到尾）。沒有新的 SQL。
 - **會撞**：#873、#799、#802、#746 動 `live_voice_server.py`；#801 動 `server.py`；#880、#877、#708 動 `app.js`。
+- **上線**：#885，版本 `8560cede`；12/23 00:47 大腦 `munea-brain-00292-lep`、語音 `munea-voice-00196-qis`（引擎 4）各 100%。退回點：大腦 `munea-brain-00289-zec`、語音 `munea-voice-00194-coh`。正式機自己的排程用示範帳號＋不存在的手機送過一次：Apple 認得我們、結果寫回。**真 iPhone 收到待真機驗**；App 端的修正要下一版 App。
 - **還沒有**：Android 收不到遠端推播（沒有接 FCM，`push_devices.platform` 只收 ios），Android 上市前要補；正式庫沒有 `notification_settings` 表（SQL 017 沒套），通知分類開關存不進雲端。
 - **App E2E pending**：真 iPhone 收到推播沒驗過；App 端的修正要等下一個 App 版本。
 
