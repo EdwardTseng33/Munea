@@ -347,11 +347,11 @@ async function remotePushTests() {
     return push;
   }
   // 開一個 App：push＝假的原生外掛；consent＝同意畫面是不是還沒按（null＝問不到）
-  function open(push, { consent = false, permission = 'granted', settings = true } = {}) {
+  function open(push, { consent = false, permission = 'granted', settings = true, doc = null } = {}) {
     const sent = [], authHandlers = [];
     const win = runNotify({ getPlatform: () => 'android', isNativePlatform: () => true,
       Plugins: { LocalNotifications: fakeLocalNotifications(permission), MuneaPush: push } },
-    { [SETTINGS]: JSON.stringify({ pushEnabled: settings, categories: { safety: true } }) }, null, (window, context) => {
+    { [SETTINGS]: JSON.stringify({ pushEnabled: settings, categories: { safety: true } }) }, doc, (window, context) => {
       if (consent !== null) window.__muneaDataConsentPending = () => consent;
       window.addEventListener = (name, cb) => { if (name === 'munea:auth-state') authHandlers.push(cb); };
       window.MUNEA_BRAIN_BASE = 'https://brain.test';
@@ -401,6 +401,29 @@ async function remotePushTests() {
   push.release();
   await wait(60);
   assert.deepStrictEqual(push.log, ['register', 'unregister', 'unregistered', 'register'], 'The next person gets a fresh token');
+
+  // 「有登記＝他要收」，跟 iPhone 同一條規則：通知中心關總開關 → 主機拿掉這支手機、代碼作廢；再打開 → 重新登記
+  const clicks = {};
+  const node = (id) => ({ id, style: {}, dataset: {}, classList: { add() {}, remove() {}, toggle() {} }, setAttribute() {}, appendChild() {}, focus() {},
+    querySelector: (selector) => node(selector), querySelectorAll: () => [], addEventListener(name, cb) { if (name === 'click') clicks[this.id || id] = cb; } });
+  const row = node('row');
+  const doc = { readyState: 'complete', getElementById: (id) => ({ notificationCenterRow: row, safetyRow: { style: {}, parentNode: {} } }[id] || null), querySelector: () => null, querySelectorAll: () => [row],
+    addEventListener() {}, createElement: () => node('created'), body: { appendChild() {} } };
+  const switching = fakePush(token);
+  const phone = open(switching, { doc });
+  await wait(60);
+  clicks.row();
+  await wait(20);
+  const flip = () => clicks.notificationSettingsPage({ target: { closest: (selector) => (selector === '[data-notification-setting]' ? { dataset: { notificationSetting: 'pushEnabled' } } : null) } });
+  flip();
+  await wait(60);
+  switching.release();
+  await wait(20);
+  assert.deepStrictEqual(phone.sent.map((body) => body.action), ['register', 'unregister'], 'Turning notifications off must take this phone off the server');
+  flip();
+  await wait(60);
+  assert.deepStrictEqual(phone.sent.map((body) => body.action), ['register', 'unregister', 'register'], 'Turning notifications back on must register again');
+  assert.deepStrictEqual(switching.log, ['register', 'unregister', 'unregistered', 'register'], 'The old token must be gone before asking for a new one');
 
   // 安裝檔沒帶 Google 設定、或外掛不在：安靜跳過，本機提醒照舊
   const bare = fakePush({ registered: false, reason: 'not_configured' });
