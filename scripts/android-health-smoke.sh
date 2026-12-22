@@ -178,7 +178,13 @@ S="$(js "$STATE")"; echo "$S" > "$OUT/14-denied.json"; shot 14-denied
 if echo "$S" | grep -q '"ui":"off"' && echo "$S" | grep -q '"flag":null' && echo "$S" | grep -q '"action":"openHealth"'; then pass "按取消之後" "照實說未連接，沒有假裝連上" "14-denied.png"
 else fail "按取消之後" "$(echo "$S" | head -c 200)" "14-denied.png"; fi
 press_connect; sleep 5; shot 15-health-connect-page
-FOCUS="$(adb shell dumpsys window 2>/dev/null | grep mCurrentFocus | head -1 | tr -d '\r')"
+# 看「現在在最上面的是哪個畫面」。第二輪用 mCurrentFocus 的第一行，拿到的是桌面（截圖明明已經在系統頁）。
+FOCUS=""
+for i in 1 2 3 4 5; do
+  FOCUS="$(adb shell dumpsys activity activities 2>/dev/null | grep -E 'topResumedActivity|mResumedActivity' | tr -d '\r' | tr '\n' ' ')"
+  echo "$FOCUS" | grep -qiE 'healthconnect|healthdata' && break
+  sleep 2
+done
 if echo "$FOCUS" | grep -qiE 'healthconnect|healthdata'; then pass "再按連接" "帶到系統的「健康資料同步」" "15-health-connect-page.png"
 else fail "再按連接" "$FOCUS" "15-health-connect-page.png"; fi
 tap "Allow all,全部允許" 15-allow-all 15 || { tap "App permissions,應用程式權限" 15-perms 10; tap "Munea" 15-munea 10; tap "Allow all,全部允許" 15-allow-all-2 15; }
