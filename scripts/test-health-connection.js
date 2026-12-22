@@ -245,6 +245,47 @@ vm.runInThisContext(fs.readFileSync('web/src/health.js', 'utf8'), { filename: 'h
     await new Promise(resolve => setTimeout(resolve, 5));
     assert.strictEqual(summaryReads, readsBefore, '他自己按過解除連接，開 App 不准自動接回');
 
+    // ⑥ 2026-12-22：解除之後他自己再按「連接」，授權還在就要當場接回，不用去健康 App 繞一圈。
+    let openedBefore = openedHealthApp;
+    assert.strictEqual(elements.cnHealthBtn.dataset.action, 'openHealth');
+    clickMain();
+    await new Promise(resolve => setTimeout(resolve, 5));
+    assert.strictEqual(MuneaHealth.uiState(), 'on', '解除後再按「連接」必須接得回來');
+    assert.strictEqual(elements.healthSettingsStateLabel.textContent, '已連接');
+    assert.strictEqual(openedHealthApp, openedBefore, '讀得到就不必帶去健康 App');
+
+    //    解除之後項目被關掉：按「連接」帶去健康 App；他打開項目、切回來就要自己接上。
+    MuneaHealth.disconnect();
+    await new Promise(resolve => setTimeout(resolve, 5));
+    emptySummary = true;
+    clickMain();
+    await new Promise(resolve => setTimeout(resolve, 5));
+    assert.strictEqual(openedHealthApp, openedBefore + 1, '讀不到才帶去健康 App');
+    assert.strictEqual(MuneaHealth.uiState(), 'off');
+    emptySummary = false;
+    clockSkew += 20000;
+    await MuneaHealth.refresh({ force: true });     // 切回沐寧
+    await new Promise(resolve => setTimeout(resolve, 5));
+    assert.strictEqual(MuneaHealth.uiState(), 'on', '從健康 App 回來必須接得上，不可以被之前的解除紀錄擋住');
+
+    // 2026-12-22 安卓模擬器走出來的：按「連接」被帶去開項目，十秒內就開好切回來——
+    // 探測冷卻是 15 秒，切回來那一次被擋掉，畫面一直停在「未連接」，要再切出去一次才會好。
+    // （上面那段先把時鐘往前撥 20 秒才切回來，所以沒抓到。）
+    clockSkew += 60000;
+    MuneaHealth.disconnect();
+    await new Promise(resolve => setTimeout(resolve, 5));
+    emptySummary = true;
+    openedBefore = openedHealthApp;
+    clickMain();                                    // 先直接讀一次：讀不到 → 帶他去開項目
+    await new Promise(resolve => setTimeout(resolve, 5));
+    assert.strictEqual(openedHealthApp, openedBefore + 1, '讀不到要帶他去開項目');
+    assert.strictEqual(MuneaHealth.uiState(), 'off', '項目還沒開，不可以說已連接');
+    emptySummary = false;
+    clockSkew += 5000;                              // 五秒就開好
+    await MuneaHealth.refresh({ force: true });     // 切回沐寧
+    await new Promise(resolve => setTimeout(resolve, 5));
+    assert.strictEqual(MuneaHealth.uiState(), 'on', '是我們帶他去開項目的，切回來那一次一定要讀，不可以被 15 秒冷卻擋掉');
+
     // 診斷事件：只有「讀到哪幾項、有沒有錯」，不可以帶任何數值出去。
     const reads = healthEvents.filter(ev => ev && ev.type === 'munea:health-read');
     assert.ok(reads.length >= 2, '每次真的讀過都要發診斷事件，後台才看得到手機讀到了什麼');

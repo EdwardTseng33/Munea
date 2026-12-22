@@ -128,9 +128,7 @@ REQUIRED_LOCALIZED_USAGE_KEYS=(
   "NSMicrophoneUsageDescription"
   "NSCameraUsageDescription"
   "NSPhotoLibraryUsageDescription"
-  "NSSpeechRecognitionUsageDescription"
   "NSUserNotificationsUsageDescription"
-  "NSLocalNetworkUsageDescription"
   "NSHealthShareUsageDescription"
   "NSHealthUpdateUsageDescription"
 )

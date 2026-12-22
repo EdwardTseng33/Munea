@@ -12,7 +12,11 @@ enum MuneaNotificationEvent: String {
 
 enum MuneaNotificationBridge {
     private static let pendingLaunchKey = "munea.notification.pendingLaunch"
-    private static let remoteTokenKey = "munea.notification.remoteToken"
+    /// 1.0.76（含）以前把推播裝置代碼明碼存在 UserDefaults；升級後第一次開啟就清掉。
+    private static let legacyRemoteTokenKey = "munea.notification.remoteToken"
+    /// 推播裝置代碼只放記憶體、不落地：系統每次註冊都會再給一次，不需要存（資安檢測 4.1.2.3.6）。
+    /// 只在主執行緒讀寫。
+    private static var latestRemoteToken: [String: Any]?
 
     static func payload(_ userInfo: [AnyHashable: Any]) -> [String: Any] {
         var result: [String: Any] = [:]
@@ -52,8 +56,8 @@ enum MuneaNotificationBridge {
             "bundleId": Bundle.main.bundleIdentifier ?? "net.munea.app",
             "appVersion": Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "",
         ]
-        UserDefaults.standard.set(value, forKey: remoteTokenKey)
         DispatchQueue.main.async {
+            latestRemoteToken = value
             NotificationCenter.default.post(
                 name: Notification.Name(MuneaNotificationEvent.remoteToken.rawValue),
                 object: nil,
@@ -80,7 +84,11 @@ enum MuneaNotificationBridge {
     }
 
     static func savedRemoteToken() -> [String: Any]? {
-        UserDefaults.standard.dictionary(forKey: remoteTokenKey)
+        latestRemoteToken
+    }
+
+    static func purgeLegacyRemoteToken() {
+        UserDefaults.standard.removeObject(forKey: legacyRemoteTokenKey)
     }
 
     static func apnsEnvironment() -> String {
@@ -115,6 +123,7 @@ public class NotifyPlugin: CAPPlugin, CAPBridgedPlugin {
         center.addObserver(self, selector: #selector(notificationReceived(_:)), name: Notification.Name(MuneaNotificationEvent.received.rawValue), object: nil)
         center.addObserver(self, selector: #selector(notificationOpened(_:)), name: Notification.Name(MuneaNotificationEvent.opened.rawValue), object: nil)
         center.addObserver(self, selector: #selector(registrationFailed(_:)), name: Notification.Name(MuneaNotificationEvent.registrationError.rawValue), object: nil)
+        MuneaNotificationBridge.purgeLegacyRemoteToken()
         if let token = MuneaNotificationBridge.savedRemoteToken() {
             notifyListeners("remoteToken", data: token, retainUntilConsumed: true)
         }

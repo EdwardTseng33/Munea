@@ -537,7 +537,7 @@ async def process_request_with_selftest(connection, request):
 
 
 import server  # 重用文字聊天同一套「腦」組裝：人格層＋記憶層＋感知層＋守護腦，確保即時語音同步
-import notify as guardian_notify  # 守護腦命中 high/critical 時的內部安全告警（Slack #沐寧-告警 kind=voice）；送不出去就默默記日誌，不影響通話
+import notify as guardian_notify  # 系統故障告警（記錄或通知沒送成、AI 複判連續失敗）；危機內容本身只留紀錄、不發（2026-12-23）
 import perception_engine  # 守護腦第二層：拐彎危機語意判讀（Gemini Flash）——第一層沒抓到硬危機、但有軟訊號苗頭時才升級
 
 
@@ -996,23 +996,34 @@ def _guardian_conf(value):
         return 0.0
 
 
-def _guardian_delivery_alert(cid, level, categories, reason, alert_fn=None):
+def _guardian_delivery_alert(cid, reason, alert_fn=None):
     """高風險「沒記到、沒發到」要有人知道。用最高級告警（@channel＝「叫不到人」那一級，#717 複審），
-    只帶等級、類別、原因，不帶任何 ID。這裡本來就在背景執行緒 → 就地送完：收線後 CPU 會被節流，另開小執行緒可能送不出去。"""
+    只講哪裡壞了，不帶等級、類別、任何 ID（2026-12-23）。這裡本來就在背景執行緒 → 就地送完：收線後 CPU 會被節流，另開小執行緒可能送不出去。"""
     try:
         (alert_fn or guardian_notify.alert)(
             "voice", "guardian:delivery_failed",
-            "level=%s categories=%s reason=%s" % (level, ",".join(categories) or "-", reason),
+            "reason=%s" % reason,
             critical=True, wait=True)
     except Exception as e:  # noqa: BLE001
         _diag(cid, "guardian.delivery_alert_err", err="%s:%s" % (type(e).__name__, str(e)[:60]))
 
 
+def _guardian_dispatch_problem(dispatch):
+    """Brain 回來的派送結果有沒有漏：名單讀不到，或有任何一位沒排進去（2026-12-23：以前要全部都沒排進去才算）。"""
+    dispatch = dispatch or {}
+    if dispatch.get("error"):
+        return str(dispatch["error"])[:40]
+    if int(dispatch.get("queued") or 0) < int(dispatch.get("contactCount") or 0):
+        return "contacts_not_queued"
+    return None
+
+
 def guardian_record_and_alert(who, cid, result, record_fn=None, alert_fn=None, person_id=None, brain_post=None,
                               defer_family=False, call_id=None, brain_timeout=None):
-    """side effect 段（會打 Brain/Slack，一律在背景執行緒跑）：
+    """side effect 段（會打 Brain，一律在背景執行緒跑）：
     一記一筆安全事件（guardian_risk_evaluated），帶 protectionEvent／familyNotificationCandidate／protectionLine／who／source。
-    二內部安全告警（Slack #沐寧-告警），只送等級/類別，不送逐字稿、不送個資。
+    二（2026-12-23 拿掉）長輩說了什麼危機的話，不再發到內部告警頻道——沐寧沒有承攬緊急呼叫中心的能力與責任，
+      營運端只留紀錄。alert_fn 只剩「該記沒記到、該通知沒送出去」這種系統故障在用（_guardian_delivery_alert）。
     三長輩自己說的、而且 familyNotificationCandidate 為真 → 通知長輩設定的緊急聯絡人（2026-11-09 1.0.72）。
 
     2026-11-18 改：一和三改走 Brain（POST /voice/guardian-event，內部密語）。Voice 這台沒有雲端鑰匙、
@@ -1063,18 +1074,17 @@ def guardian_record_and_alert(who, cid, result, record_fn=None, alert_fn=None, p
                 _diag(cid, "guardian.brain_event", who=who, level=level,
                       resolved=resp.get("identityResolved"), recorded=resp.get("recorded"),
                       queued=(resp.get("dispatch") or {}).get("queued"))
-            # 高風險「沒記到、沒發到、沒人知道」要有人知道：內部告警只帶等級、類別、原因，不帶任何 ID
+            # 高風險「沒記到、沒發到、沒人知道」要有人知道：內部告警只講原因，不帶等級、類別、任何 ID
             if high:
                 reason = None
                 if last_err is not None:
                     reason = "brain_unreachable"
                 elif not (resp or {}).get("identityResolved"):
                     reason = "caller_not_resolved"
-                elif notify_now and ((resp or {}).get("dispatch") or {}).get("contactCount") and \
-                        not ((resp or {}).get("dispatch") or {}).get("queued"):
-                    reason = "contacts_not_queued"
+                elif notify_now:
+                    reason = _guardian_dispatch_problem((resp or {}).get("dispatch"))
                 if reason:
-                    _guardian_delivery_alert(cid, level, categories, reason, alert_fn)
+                    _guardian_delivery_alert(cid, reason, alert_fn)
         except Exception as e:
             _diag(cid, "guardian.brain_event_err", err="%s:%s" % (type(e).__name__, str(e)[:60]))
     elif risk.get("requiresAuditEvent"):
@@ -1100,23 +1110,6 @@ def guardian_record_and_alert(who, cid, result, record_fn=None, alert_fn=None, p
             })
         except Exception as e:
             _diag(cid, "guardian.record_err", err="%s:%s" % (type(e).__name__, str(e)[:60]))
-    # 寧寧自己講的安全提醒（「胸痛要馬上打 119」）照記、但不發內部告警：告警網址掛上正式機後，這類會把 #沐寧-告警 洗版（#717 第三輪）
-    if risk.get("requiresHumanEscalation") and from_user:
-        al = alert_fn or guardian_notify.alert
-        try:
-            al(
-                "voice",
-                # AI 判過有受暴的用自己的名字：告警同一種 10 分鐘只送一次，跟關鍵字亮的受暴同名會被吃掉（級數沒改，待 Edward 定）
-                "guardian:%s" % ("abuse_confirmed" if risk.get("abuseConfirmed") else (categories or ["-"])[0]),
-                "level=%s who=%s categories=%s protectionEvent=%s familyNotificationCandidate=%s%s" % (
-                    level, who, ",".join(categories) or "-",
-                    risk.get("protectionEvent"), policy.get("familyNotificationCandidate"),
-                    " abuseConfirmed=True" if risk.get("abuseConfirmed") else "",
-                ),
-                wait=True,
-            )
-        except Exception as e:
-            _diag(cid, "guardian.alert_err", err="%s:%s" % (type(e).__name__, str(e)[:60]))
     if notify_now and not via_brain:
         try:
             server.dispatch_safety_alert(person_id, "guardian")
@@ -1149,12 +1142,12 @@ def guardian_family_notify(cid, person_id, level, categories, alert_fn=None, bra
         reason = "brain_unreachable"
     elif not (resp or {}).get("identityResolved"):
         reason = "caller_not_resolved"
-    elif dispatch.get("contactCount") and not dispatch.get("queued"):
-        reason = "contacts_not_queued"
+    else:
+        reason = _guardian_dispatch_problem(dispatch)
     _diag(cid, "guardian.family_notify", level=level, queued=dispatch.get("queued"),
-          contacts=dispatch.get("contactCount"), reason=reason or "-", suppressed=(resp or {}).get("suppressed") or "-")
+          contacts=dispatch.get("contactCount"), reachable=dispatch.get("reachable"), reason=reason or "-", suppressed=(resp or {}).get("suppressed") or "-")
     if reason:
-        _guardian_delivery_alert(cid, level, categories, reason, alert_fn)
+        _guardian_delivery_alert(cid, reason, alert_fn)
         return False
     return True
 

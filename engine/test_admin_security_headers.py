@@ -63,7 +63,12 @@ require("admin asset has no document CSP", "Content-Security-Policy" not in admi
 
 app_page = response_headers("/index.html", "text/html; charset=utf-8")
 require("regular app is outside admin CSP", "Content-Security-Policy" not in app_page)
-require("regular app framing policy is unchanged", "X-Frame-Options" not in app_page)
+# 2026-12-22：App 網頁與隱私／條款頁不准被別的網站包進框裡（自己網域的檢查頁可以）；接口回應不是頁面、不帶
+require("regular app cannot be framed by other sites", app_page.get("X-Frame-Options") == "SAMEORIGIN")
+legal_page = response_headers("/legal/en/privacy.html", "text/html; charset=utf-8")
+require("legal page cannot be framed by other sites", legal_page.get("X-Frame-Options") == "SAMEORIGIN")
+app_api = response_headers("/health", "application/json; charset=utf-8")
+require("app API responses carry no framing header", "X-Frame-Options" not in app_api)
 
 # 機構專區（照護人員版）：防嵌框只能靠標頭；頁面自己的 meta CSP 管其他的，標頭這邊只放 frame-ancestors
 org_html = response_headers("/org.html?demo=1", "text/html; charset=utf-8")
@@ -93,7 +98,7 @@ require("/src/org.js/ disables MIME sniffing", response_headers("/src/org.js/", 
 require("header path normalizes like file serving", server.normalized_request_path("/src/../org.html") == "/org.html"
         and server.normalized_request_path("//org.html") == "/org.html" and server.normalized_request_path("/") == "/")
 link_portal = response_headers("/org-portal.html", "text/html; charset=utf-8")
-require("link-based org portal is unchanged", "Content-Security-Policy" not in link_portal and "X-Frame-Options" not in link_portal)
+require("link-based org portal is unchanged", "Content-Security-Policy" not in link_portal and link_portal.get("X-Frame-Options") == "SAMEORIGIN")
 
 # 2026-12-02（送測前加固）：每個回應都要帶加密連線與不猜檔案類型這兩條，個別回應不能蓋掉
 HSTS = "max-age=31536000; includeSubDomains"
@@ -112,5 +117,32 @@ weakened = response_headers("/chat", "application/json; charset=utf-8",
                             extra_headers={"Strict-Transport-Security": "max-age=0", "X-Content-Type-Options": "sniff"})
 require("baseline headers cannot be weakened per response",
         weakened.get("Strict-Transport-Security") == HSTS and weakened.get("X-Content-Type-Options") == "nosniff")
+
+
+
+def open_page(path, host):
+    handler = server.H.__new__(server.H)
+    handler.path = path
+    handler.headers = {"Host": host}
+    handler.client_address = ("127.0.0.1", 0)
+    handler.wfile = io.BytesIO()
+    captured = {}
+    handler.send_response = lambda code: captured.update({":status": code})
+    handler.send_header = lambda name, value: captured.update({name: str(value)})
+    handler.end_headers = lambda: None
+    handler.do_GET()
+    return captured
+
+
+# 2026-12-22：只打 admin.munea.net 以前會開到 App 首頁；現在帶去後台，其他網域的首頁不受影響
+short_address = open_page("/", "admin.munea.net")
+require("admin host root opens the console",
+        short_address.get(":status") == 302 and short_address.get("Location") == "/admin.html")
+for other_host in ("munea-brain-491603544409.asia-east1.run.app", "admin.munea.net.example.com", ""):
+    other = open_page("/", other_host)
+    require(f"root of {other_host or 'no host'} still serves the app",
+            other.get(":status") == 200 and "Location" not in other)
+console = open_page("/admin.html", "admin.munea.net")
+require("console page itself is not redirected", console.get(":status") == 200 and console.get("X-Frame-Options") == "DENY")
 
 print("Admin security header contract PASS")
