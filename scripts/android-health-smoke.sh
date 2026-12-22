@@ -8,7 +8,7 @@
 #   3. 比對：外掛讀到的、狀態頁顯示的，都要等於寫進去的
 #   4. 手錶晚一點又同步一次 → 回到沐寧，數字要跟著更新
 #   5. 解除連接 → 再按連接 → 要接得回來
-#   6. 全新安裝、在授權畫面按「不允許」→ 不可以說已連接；再按「連接」帶去健康資料同步，打開項目回來要自己接上
+#   6. 全新安裝、在授權畫面按「取消」→ 不可以說已連接；再按「連接」帶去健康資料同步，打開項目回來要自己接上
 # 模擬器只能證明「資料進了健康資料同步，沐寧就讀得到」；各牌手錶的 App 有沒有把資料交出來，要真的手錶才驗得到。
 #
 # 故意不用 set -e：哪一步壞了照實記在表上，後面能驗的照樣驗。
@@ -44,8 +44,8 @@ connect_webview() {
   [ -n "$pid" ] || { echo "devtools socket not found"; return 1; }
   adb forward --remove "tcp:$PORT" >/dev/null 2>&1 || true
   adb forward "tcp:$PORT" "localabstract:webview_devtools_remote_$pid" >/dev/null
-  for i in $(seq 1 30); do
-    node scripts/android-webview-eval.mjs --port "$PORT" --timeout 10 --expr "!!(window.MuneaHealth && window.showView && document.readyState === 'complete')" 2>/dev/null | grep -q true && return 0
+  for i in $(seq 1 15); do
+    node scripts/android-webview-eval.mjs --port "$PORT" --timeout 10 --expr "!!(window.MuneaHealth && document.getElementById('cnHealthBtn') && document.readyState === 'complete')" 2>/dev/null | grep -q true && return 0
     sleep 2
   done
   echo "App page did not become ready"; return 1
@@ -95,6 +95,7 @@ watch_sync() { # 假手錶寫入一組資料
   return 1
 }
 # 狀態列的兩種結論：頁面上寫的字、按鍵、內部記號一起看
+STATUS_TAB="document.querySelector('.tab-btn[data-view=\"status\"]').click()"
 STATE="({ ui: MuneaHealth.uiState(), label: document.getElementById('healthSettingsStateLabel').textContent, button: document.getElementById('cnHealthBtn').textContent, action: document.getElementById('cnHealthBtn').dataset.action, read: document.getElementById('cnHealthReadState').textContent, flag: localStorage.getItem('munea.devicesOn') })"
 NUMBERS="({ steps: stepsNum.textContent, hr: hrNum.textContent, bp: bpNum.textContent, sleep: sleepNum.textContent, card: document.getElementById('stConnectCard').hidden })"
 press_connect() { js "document.getElementById('cnHealthBtn').click(); return true" >/dev/null; }
@@ -112,7 +113,7 @@ adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
 sleep 8
 python3 scripts/android-ui-tap-by-text.py --dismiss-anr-only --dump-path "$OUT/00-pre.xml" || true
 onboard 01
-B="$(js "showView('status'); await new Promise(r => setTimeout(r, 1500)); return { card: stConnectCard.hidden, msg: stConnectMsg.textContent, all: document.getElementById('status').innerText }" 02-status-before)"
+B="$(js "$STATUS_TAB; await new Promise(r => setTimeout(r, 1500)); return { card: stConnectCard.hidden, msg: stConnectMsg.textContent, all: document.getElementById('status').innerText }" 02-status-before)"
 echo "$B" > "$OUT/02-status-before.json"
 if echo "$B" | grep -q '"card":false' && ! echo "$B" | grep -qE 'Apple|iPhone'; then pass "連接前的狀態頁" "出現「接上手錶或手環」、沒有提到 Apple" "02-status-before.png"
 else fail "連接前的狀態頁" "$(echo "$B" | head -c 160)" "02-status-before.png"; fi
@@ -126,7 +127,7 @@ else shot 05-allow-FAILED; fail "系統授權畫面" "沒有出現或點不到" 
 sleep 5; connect_webview
 wait_js "MuneaHealth.uiState() === 'on'" 45 || true
 S="$(js "$STATE")"; echo "$S" > "$OUT/06-state.json"; shot 06-connected
-echo "$S" | grep -q '"ui":"on"' && pass "連接後" "顯示已連接、按鍵變成解除連接" "06-connected.png" || fail "連接後" "$(echo "$S" | head -c 200)" "06-connected.png"
+echo "$S" | grep -q '"ui":"on"' && echo "$S" | grep -qE '"label":"(On|已連接)"' && echo "$S" | grep -qE '"button":"(Disconnect|解除連接)"' && pass "連接後" "顯示已連接、按鍵變成解除連接" "06-connected.png" || fail "連接後" "$(echo "$S" | head -c 200)" "06-connected.png"
 
 echo "== 4. 數字一模一樣 =="
 R="$(js "await Capacitor.Plugins.Health.getSummary()")"; echo "$R" > "$OUT/07-summary.json"
@@ -136,7 +137,7 @@ got=json.load(sys.stdin); want=dict(steps=3456,hr=71,spo2=97,bpSys=128,bpDia=79,
 bad={k:(v,got.get(k)) for k,v in want.items() if got.get(k)!=v}
 print("errors",got.get("errors"),"bad",bad); sys.exit(1 if bad or got.get("errors") else 0)'; then pass "讀到的數字" "步數 3456、心率 71、血氧 97、血壓 128／79、睡眠 7.5 小時，跟寫進去的一樣" "07-summary.json"
 else fail "讀到的數字" "$(echo "$R" | head -c 220)" "07-summary.json"; fi
-N="$(js "showView('status'); await new Promise(r => setTimeout(r, 2500)); return $NUMBERS" 08-status-connected)"; echo "$N" > "$OUT/08-status.json"
+N="$(js "$STATUS_TAB; await new Promise(r => setTimeout(r, 2500)); return $NUMBERS" 08-status-connected)"; echo "$N" > "$OUT/08-status.json"
 if echo "$N" | tr -d ',' | grep -q '"steps":"3456"' && echo "$N" | grep -q '"hr":"71"' && echo "$N" | grep -q '128' && echo "$N" | grep -q '79'; then pass "狀態頁顯示的數字" "$(echo "$N" | head -c 160)" "08-status-connected.png"
 else fail "狀態頁顯示的數字" "$(echo "$N" | head -c 200)" "08-status-connected.png"; fi
 H="$(js "await Capacitor.Plugins.Health.getHistory({ days: 35 })")"; echo "$H" > "$OUT/09-history.json"
@@ -153,7 +154,7 @@ watch_sync second || fail "手錶第二次同步" "寫不進去" "logcat.txt"
 front 5
 if wait_js "/^3,?956$/.test(stepsNum.textContent.trim()) && hrNum.textContent.trim() === '82'" 75; then pass "手錶晚一點又同步" "切回沐寧，步數變 3956、心率變 82" "10-status-updated.png"
 else fail "手錶晚一點又同步" "$(js "$NUMBERS" | head -c 200)" "10-status-updated.png"; fi
-js "return true" 10-status-updated >/dev/null
+js "$STATUS_TAB; await new Promise(r => setTimeout(r, 1500)); return true" 10-status-updated >/dev/null
 
 echo "== 6. 解除再接回 =="
 js "document.getElementById('setDevices').click(); return true" >/dev/null; sleep 1
@@ -164,18 +165,18 @@ press_connect; sleep 4
 wait_js "MuneaHealth.uiState() === 'on'" 20 && pass "再按連接" "接得回來" "12-reconnected.png" || fail "再按連接" "$(js "$STATE" | head -c 200)" "12-reconnected.png"
 shot 12-reconnected
 
-echo "== 7. 全新的手機、在授權畫面不允許 =="
+echo "== 7. 全新的手機、在授權畫面按取消 =="
 adb shell pm clear "$PKG" >/dev/null 2>&1
 for p in STEPS HEART_RATE OXYGEN_SATURATION BLOOD_PRESSURE SLEEP; do adb shell pm revoke "$PKG" "android.permission.health.READ_$p" >/dev/null 2>&1; done
 adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
 sleep 8; onboard 13
 js "document.getElementById('setDevices').click(); return true" >/dev/null; sleep 1
 press_connect; sleep 5; shot 13-system-dialog
-tap "Don't allow,Don’t allow,不允許" 13-deny 20 || fail "按「不允許」" "找不到按鈕" "13-system-dialog.png"
+tap "Cancel,取消,Don't allow,Don’t allow,不允許" 13-deny 20 || fail "按「取消」" "找不到按鈕" "13-system-dialog.png"
 sleep 4; connect_webview
 S="$(js "$STATE")"; echo "$S" > "$OUT/14-denied.json"; shot 14-denied
-if echo "$S" | grep -q '"ui":"off"' && echo "$S" | grep -q '"flag":null' && echo "$S" | grep -q '"action":"openHealth"'; then pass "不允許之後" "照實說未連接，沒有假裝連上" "14-denied.png"
-else fail "不允許之後" "$(echo "$S" | head -c 200)" "14-denied.png"; fi
+if echo "$S" | grep -q '"ui":"off"' && echo "$S" | grep -q '"flag":null' && echo "$S" | grep -q '"action":"openHealth"'; then pass "按取消之後" "照實說未連接，沒有假裝連上" "14-denied.png"
+else fail "按取消之後" "$(echo "$S" | head -c 200)" "14-denied.png"; fi
 press_connect; sleep 5; shot 15-health-connect-page
 FOCUS="$(adb shell dumpsys window 2>/dev/null | grep mCurrentFocus | head -1 | tr -d '\r')"
 if echo "$FOCUS" | grep -qiE 'healthconnect|healthdata'; then pass "再按連接" "帶到系統的「健康資料同步」" "15-health-connect-page.png"

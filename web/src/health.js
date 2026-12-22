@@ -151,8 +151,10 @@ window.MuneaHealth = (function () {
       const label = FIELD_LABEL[k] && FIELD_LABEL[k]();
       if (label && names.indexOf(label) < 0) names.push(label);
     });
+    const sep = t('common.listSeparator', '、');
+    const items = names.join(sep === ',' ? ', ' : sep);   // 英文、西文的逗號後面要空一格
     return names.length
-      ? fill(t('health.readOkAt', '{time} 讀到：{items}', { time: clock, items: names.join('、') }), { time: clock, items: names.join('、') })
+      ? fill(t('health.readOkAt', '{time} 讀到：{items}', { time: clock, items }), { time: clock, items })
       : fill(t('health.readNothingAt', '{time} 讀過了，一項都沒有', { time: clock }), { time: clock });
   }
 
