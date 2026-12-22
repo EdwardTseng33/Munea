@@ -2,9 +2,7 @@
 "NSMicrophoneUsageDescription" = "MuneaでAIコンパニオンと話すために、マイクへのアクセスが必要です。";
 "NSCameraUsageDescription" = "Muneaは、プロフィール画像、薬の写真、またはフィードバックの添付画像を自分で撮影するときにのみカメラを使用します。";
 "NSPhotoLibraryUsageDescription" = "Muneaは、プロフィール画像、薬の写真、またはフィードバックの添付画像として自分で選んだ写真だけを読み取ります。";
-"NSSpeechRecognitionUsageDescription" = "Muneaはコンパニオンへの発話を理解するために音声認識を使用します。";
 "NSUserNotificationsUsageDescription" = "Muneaはやさしいリマインダーと家族ケアの更新を通知します。";
-"NSLocalNetworkUsageDescription" = "Muneaはリアルタイム会話のため、ローカルWi-Fi上の音声サービスに接続します。";
 "NSHealthShareUsageDescription" = "Muneaは日々の健康状態の把握を支援するため、歩数、心拍数、睡眠、血圧、血中酸素などの健康データを読み取ります。";
 "NSHealthUpdateUsageDescription" = "Muneaは現在、健康データを読み取るだけです。将来データを書き込む前には同意を求めます。";
 "native.auth.apple.inProgress" = "Appleでサインインを処理中です。";

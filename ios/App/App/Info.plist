@@ -10,20 +10,14 @@
 	<string>沐寧需要使用相機，讓你主動拍攝個人頭像、用藥照片或意見回饋附件。</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>沐寧只會讀取你主動選取的照片，讓你設定個人頭像、用藥照片或附加意見回饋圖片。</string>
-	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Munea may use speech recognition to help turn your voice into companion responses.</string>
 	<key>NSUserNotificationsUsageDescription</key>
 	<string>Munea uses notifications for reminders, family care updates, and gentle check-ins.</string>
-	<key>NSLocalNetworkUsageDescription</key>
-	<string>Munea connects to a voice service on your local Wi-Fi so you can talk with your AI companion in real time.</string>
 	<key>NSHealthShareUsageDescription</key>
 	<string>沐寧需要讀取你的健康資料（步數、心率、睡眠、血壓、血氧等），用來陪你看顧每天的身體狀況，並在數字不對勁時通知你和你選的家人。</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>沐寧目前只讀取健康資料、不寫入；此說明為系統要求預留，若未來記錄健康資料會先徵求你的同意。</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
-		<key>NSAllowsLocalNetworking</key>
-		<true/>
 		<key>NSPinnedDomains</key>
 		<dict>
 			<key>munea-brain-491603544409.asia-east1.run.app</key>

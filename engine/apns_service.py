@@ -15,7 +15,12 @@ import notification_service
 APNS_PRODUCTION_HOST = "https://api.push.apple.com"
 APNS_SANDBOX_HOST = "https://api.sandbox.push.apple.com"
 INVALID_TOKEN_REASONS = {"BadDeviceToken", "DeviceTokenNotForTopic", "Unregistered"}
-RETRYABLE_STATUS_CODES = {429, 500, 503}
+# 403＝我們自己的鑰匙有問題（過期、換了沒更新），不是那支手機的問題：留著重送，不能當成「不用送了」（2026-12-23）
+RETRYABLE_STATUS_CODES = {403, 429, 500, 503}
+SAFETY_ALERT_AFTER_ATTEMPTS = 3
+RETRY_CAP_SECONDS = 7200
+# 這兩種多半是我們送錯地方（測試／正式弄混、App 代號不對），不是他換手機：給緊急聯絡人的要告警
+MISROUTED_TOKEN_REASONS = {"BadDeviceToken", "DeviceTokenNotForTopic"}
 
 
 def _b64url(value):
@@ -152,7 +157,7 @@ def classify_response(status_code, response_body=None, headers=None):
         return {
             "status": "failed", "apnsId": apns_id,
             "errorCode": reason or f"HTTP_{status_code}",
-            "retryAfterSeconds": retry_after or (300 if status_code == 429 else 60),
+            "retryAfterSeconds": retry_after or (300 if status_code in (403, 429) else 60),
         }
     return {
         "status": "suppressed", "apnsId": apns_id,
@@ -206,7 +211,30 @@ class APNSSender:
                 client.close()
 
 
-def drain_outbox(adapter, sender=None, limit=50, push_allowed_fn=None):
+def safety_delivery_problem(delivery, result):
+    """給緊急聯絡人的那則是不是「我們送不出去」。回原因或 None。
+    手機那邊的事（移除 App、換手機＝Unregistered）不算故障，名單上會顯示他的手機收不到。"""
+    if (delivery.get("event_type") or delivery.get("eventType")) != "health_alert":
+        return None
+    status = result.get("status")
+    attempts = int(delivery.get("attempt_count") or delivery.get("attemptCount") or 0)
+    if status == "suppressed" or (status == "failed" and attempts >= SAFETY_ALERT_AFTER_ATTEMPTS):
+        return result.get("errorCode") or status
+    if status == "invalid_token" and result.get("errorCode") in MISROUTED_TOKEN_REASONS:
+        return result.get("errorCode")
+    return None
+
+
+def retry_after_seconds(delivery, result):
+    """失敗的等愈久再送（資料庫最多給 10 次）：固定等 5 分鐘的話，鑰匙壞掉 50 分鐘就永遠放棄了；這樣撐得到半天。"""
+    if result.get("status") != "failed":
+        return result.get("retryAfterSeconds")
+    attempts = max(1, int(delivery.get("attempt_count") or delivery.get("attemptCount") or 1))
+    base = int(result.get("retryAfterSeconds") or 60)
+    return max(base, min(RETRY_CAP_SECONDS, base * 2 ** (attempts - 1)))
+
+
+def drain_outbox(adapter, sender=None, limit=50, push_allowed_fn=None, on_safety_problem=None):
     sender = sender or APNSSender()
     deliveries = adapter.claim_notification_deliveries(limit=limit) or []
     summary = {"claimed": len(deliveries), "accepted": 0, "failed": 0, "invalidToken": 0, "suppressed": 0}
@@ -239,8 +267,14 @@ def drain_outbox(adapter, sender=None, limit=50, push_allowed_fn=None):
             apns_id=result.get("apnsId"),
             error_code=result.get("errorCode"),
             error_detail=result.get("errorDetail"),
-            retry_after_seconds=result.get("retryAfterSeconds"),
+            retry_after_seconds=retry_after_seconds(delivery, result),
         )
+        problem = safety_delivery_problem(delivery, result) if on_safety_problem else None
+        if problem:
+            try:
+                on_safety_problem(problem)
+            except Exception:  # 告警送不出去，不能連帶讓其他人的通知停下來
+                pass
         key = {
             "accepted": "accepted", "failed": "failed",
             "invalid_token": "invalidToken", "suppressed": "suppressed",
