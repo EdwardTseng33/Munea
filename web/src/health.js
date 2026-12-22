@@ -117,6 +117,9 @@ window.MuneaHealth = (function () {
   async function openHealthApp() {
     const p = plugin();
     if (!p || typeof p.openHealthApp !== 'function') return { opened: false };
+    // 是我們帶他去開項目的，切回來那一次一定要讀：探測冷卻歸零。
+    // 2026-12-22 模擬器走出來的——十秒內就開好切回來，那一次被 15 秒冷卻擋掉，畫面一直停在「未連接」。
+    relinkLastAt = 0;
     try { return await p.openHealthApp(); } catch (e) { return { opened: false }; }
   }
 
