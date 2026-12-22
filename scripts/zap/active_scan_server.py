@@ -474,7 +474,7 @@ def voice_openapi(out_path):
 def serve_voice():
     import asyncio
     sys.path.insert(0, os.path.join(ROOT, "engine"))
-    os.environ.update(PORT="8200", LIVE_VOICE_HOST=os.environ.get("SCAN_BIND", "0.0.0.0"))
+    os.environ.update(PORT="8200", LIVE_VOICE_HOST=os.environ.get("SCAN_BIND", "0.0.0.0"), MUNEA_SKIP_ENV_LOCAL="1")   # 在自己電腦試跑時不要吃到本機的真鑰匙
     import live_voice_server as lv
     count, real = counter(), lv.process_request_with_selftest
 
@@ -530,15 +530,17 @@ def replay(report, out_path, openapi_path):
     results = []
     with open(report, encoding="utf-8") as f:
         found = [a for s in json.load(f)["site"] for a in s["alerts"] if a["pluginid"] in ("6", "40018")]
-    for i in (i for a in found for i in a["instances"]):
-        pair = re.findall(r"\[(.*?)\]", i.get("otherinfo", ""))[:2]
-        word = i.get("attack", "")
-        if not pair and re.fullmatch(r"[\w-]+", word):
+    for rule, i in ((a["pluginid"], i) for a in found for i in a["instances"]):
+        # 只有「條件成立／不成立」那一型的說明，中括號裡才是要比的兩句話。「資料庫報錯」型的說明也有兩組中括號
+        # （資料庫名稱、錯誤樣式），拿去重放一定一模一樣，真的洞會被判成誤報——所以其他型一律不重放、留下來人工看。
+        info, word = i.get("otherinfo", ""), i.get("attack", "")
+        pair = re.findall(r"\[(.*?)\]", info)[:2] if rule == "40018" and "boolean conditions" in info else []
+        if rule == "6" and re.fullmatch(r"[\w-]+", word):
             # 「路徑穿越」裡最弱的一種：只是把網址最後一段塞進欄位、結果沒被退，就懷疑它是檔名。
             # 換成同樣長相、但不是任何檔名的字（倒過來寫），回應還是一樣，就代表這個欄位只看格式、沒有去開檔案。
             # 攻擊字串裡有斜線、點點這類真的在走路徑的，不走這條、一律留下來人工看。
             pair = [word, word[::-1]]
-        row = {"uri": i["uri"], "param": i.get("param", ""), "attack": i.get("attack", ""), "same": False}
+        row = {"rule": rule, "uri": i["uri"], "param": i.get("param", ""), "attack": i.get("attack", ""), "same": False}
         if i["method"] == "POST" and row["param"] and len(pair) == 2:
             def mask(v, code, body):
                 body = re.sub(rb"\d{4}-\d\d-\d\dT[\d:.]+(?:Z|[+-]\d\d:?\d\d)?", b"<time>", body)
@@ -578,7 +580,29 @@ def replay(report, out_path, openapi_path):
     print("重放", results)
 
 
-def canary():
+def replay_selftest():
+    """重放這段會決定哪些警示算誤報，所以每一輪先拿對照站的真洞考它：真的洞一個都不准被判成誤報（2026-12-23 沙利曼抓到過一次）。"""
+    import tempfile
+    import time
+    threading.Thread(target=canary, args=("127.0.0.1", 8299), daemon=True).start()
+    time.sleep(1)
+    url, d = "http://127.0.0.1:8299/lookup", tempfile.mkdtemp()
+    case = lambda rule, attack, info: {"pluginid": rule, "instances": [{"uri": url, "method": "POST", "param": "name", "attack": attack, "otherinfo": info}]}
+    alerts = [case("40018", "test'", "RDBMS [SQLite] likely, given error message regular expression [\\Qsqlite3.OperationalError\\E] matched by the HTML results."),
+              case("40018", "test' AND '1'='1' -- ", "The page results were successfully manipulated using the boolean conditions [test' AND '1'='1' -- ] and [test' AND '1'='2' -- ]"),
+              case("6", "../../etc/passwd", "")]
+    with open(os.path.join(d, "report.json"), "w", encoding="utf-8") as f:
+        json.dump({"site": [{"alerts": alerts}]}, f)
+    canary_openapi(os.path.join(d, "openapi.json"))
+    replay(os.path.join(d, "report.json"), os.path.join(d, "replay.json"), os.path.join(d, "openapi.json"))
+    with open(os.path.join(d, "replay.json"), encoding="utf-8") as f:
+        wrong = [r["attack"] for r in json.load(f) if r["same"]]
+    if wrong:
+        raise SystemExit(f"FAIL 重放把真的洞判成誤報：{wrong}")
+    print("PASS 重放沒有把真的洞判成誤報")
+
+
+def canary(host="0.0.0.0", port=8200):
     import sqlite3
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -610,7 +634,7 @@ def canary():
             self.end_headers()
             self.wfile.write(data)
 
-    ThreadingHTTPServer(("0.0.0.0", 8200), C).serve_forever()
+    ThreadingHTTPServer((host, port), C).serve_forever()
 
 
 def canary_openapi(out_path):
@@ -629,4 +653,4 @@ if __name__ == "__main__":
     {"openapi": lambda: openapi(sys.argv[2]), "canary-openapi": lambda: canary_openapi(sys.argv[2]),
      "gateway-openapi": lambda: gateway_openapi(sys.argv[2]), "voice-openapi": lambda: voice_openapi(sys.argv[2]),
      "serve": serve, "serve-gateway": serve_gateway, "serve-voice": serve_voice,
-     "replay": lambda: replay(*sys.argv[2:5]), "canary": canary}[cmd]()
+     "replay": lambda: replay(*sys.argv[2:5]), "replay-selftest": replay_selftest, "canary": canary}[cmd]()
