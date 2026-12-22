@@ -334,10 +334,11 @@ def serve():
             self.refused = "x" if body[:12] == b'{"ok": false' and b'"internal_error"' not in body[:200] else ""
             return super()._send(code, ctype, body, extra_headers)
 
-        def _json_error(self, status, code, message, exc=None, *a, **k):
+        def _json_error(self, status, *a, **k):
             if os.environ.get("SCAN_DEBUG"):
-                print("退回", status, self.path, code, repr(exc)[:300], flush=True)
-            return super()._json_error(status, code, message, exc, *a, **k)
+                # 只印代碼與路徑（不含問號後面）：錯誤說明可能夾著送進來的欄位值，不寫進紀錄
+                print("退回", int(status), self.command, self.path.split("?", 1)[0], flush=True)
+            return super()._json_error(status, *a, **k)
 
         def log_request(self, code="-", size="-"):
             count(f"{self.command} {getattr(self, 'path', '（看不懂的請求）').split('?', 1)[0]}", f"{getattr(code, 'value', code)}{self.refused or ''}")
