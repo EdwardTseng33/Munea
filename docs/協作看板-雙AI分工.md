@@ -12,6 +12,15 @@
 - **檔**：`web/admin.html`、`web/src/admin.{js,css}`、`web/src/admin-i18n.js`、`web/src/i18n/admin-*.json`、`engine/server.py`、`engine/supabase_adapter.py`、`scripts/admin-*`、`scripts/test-admin-safety-steps.js`、`engine/test_admin_usage_all_accounts.py`。
 - **會撞**：#870、#801、#705 也動 `engine/server.py` 或 `supabase_adapter.py`，段落不同。
 - **還沒做**：企業表單的英日文；西班牙文新字先用英文（Edward 11/20 說先放著）。
+### 2026-12-22 蘇菲｜🔒 送測前收尾：iPhone 不留推播代碼與就診摘要、拿掉兩項沒用到的權限、網頁防嵌框（草稿）
+
+- **推播裝置代碼**：以前明碼存在手機設定檔（UserDefaults），改成只放記憶體；升級後第一次開啟清掉舊的那份。系統每次註冊都會再給一次，不需要存。
+- **就診摘要 PDF**：改放專用暫存夾、寫入即加密，分享完或關掉面板就刪；分享中被關掉的殘留，下次開 App 清。
+- **iPhone 權限**：拿掉「語音辨識」「區域網路」兩條說明與 `NSAllowsLocalNetworking`，正式版都用不到。沒宣告就呼叫語音辨識會閃退，所以 `web/src/app.js` 在安裝版直接不取用系統語音辨識（`SR2`）。
+- **網頁防嵌框**：大腦主機送出的 App 網頁、隱私與條款頁補 `X-Frame-Options: SAMEORIGIN`（後台與機構專區原本就是 DENY，沒變）。
+- **守門**：`scripts/test-l3-app-hardening.js`、`engine/test_admin_security_headers.py`。
+- **開發影響**：iPhone 開發包不能再直接連區網的 http 主機；要連請走 https 測試機。
+- **App E2E pending**：雲端 iOS 27 模擬器只驗打得開；推播註冊、PDF 分享後刪檔沒在實機驗過。
 
 ### 2026-12-21 蘇菲｜📞 她接起電話先關心藥和看診＋他說「吃了」就替他打勾（草稿 · call-path risk 中：動到開場那一句與一個新工具，撥號與接通沒動）
 

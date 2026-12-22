@@ -12430,6 +12430,10 @@ def admin_security_headers(path, content_type=""):
         or clean_path.startswith("/admin/")
     )
     if not is_admin_surface:
+        # 2026-12-22（送測前加固）：App 網頁與隱私／條款頁不准被別的網站包進框裡騙點擊；
+        # 自己網域的檢查頁（selftest.html）仍可以。接口回應是資料、不是頁面，不必帶。
+        if "text/html" in str(content_type).lower():
+            return {"X-Frame-Options": "SAMEORIGIN"}
         return {}
 
     headers = {

@@ -63,7 +63,12 @@ require("admin asset has no document CSP", "Content-Security-Policy" not in admi
 
 app_page = response_headers("/index.html", "text/html; charset=utf-8")
 require("regular app is outside admin CSP", "Content-Security-Policy" not in app_page)
-require("regular app framing policy is unchanged", "X-Frame-Options" not in app_page)
+# 2026-12-22：App 網頁與隱私／條款頁不准被別的網站包進框裡（自己網域的檢查頁可以）；接口回應不是頁面、不帶
+require("regular app cannot be framed by other sites", app_page.get("X-Frame-Options") == "SAMEORIGIN")
+legal_page = response_headers("/legal/en/privacy.html", "text/html; charset=utf-8")
+require("legal page cannot be framed by other sites", legal_page.get("X-Frame-Options") == "SAMEORIGIN")
+app_api = response_headers("/health", "application/json; charset=utf-8")
+require("app API responses carry no framing header", "X-Frame-Options" not in app_api)
 
 # 機構專區（照護人員版）：防嵌框只能靠標頭；頁面自己的 meta CSP 管其他的，標頭這邊只放 frame-ancestors
 org_html = response_headers("/org.html?demo=1", "text/html; charset=utf-8")
@@ -93,7 +98,7 @@ require("/src/org.js/ disables MIME sniffing", response_headers("/src/org.js/", 
 require("header path normalizes like file serving", server.normalized_request_path("/src/../org.html") == "/org.html"
         and server.normalized_request_path("//org.html") == "/org.html" and server.normalized_request_path("/") == "/")
 link_portal = response_headers("/org-portal.html", "text/html; charset=utf-8")
-require("link-based org portal is unchanged", "Content-Security-Policy" not in link_portal and "X-Frame-Options" not in link_portal)
+require("link-based org portal is unchanged", "Content-Security-Policy" not in link_portal and link_portal.get("X-Frame-Options") == "SAMEORIGIN")
 
 # 2026-12-02（送測前加固）：每個回應都要帶加密連線與不猜檔案類型這兩條，個別回應不能蓋掉
 HSTS = "max-age=31536000; includeSubDomains"
