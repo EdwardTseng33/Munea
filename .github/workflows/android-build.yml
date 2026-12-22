@@ -28,6 +28,7 @@ on:
       - "scripts/android-reminder-smoke.sh"
       - "scripts/android-webview-eval.mjs"
       - "scripts/android-vault-smoke.sh"
+      - "scripts/android-health-smoke.sh"
       - "scripts/enable-ios-development-profile.mjs"
       - "capacitor.config.json"
       - "package.json"
@@ -87,7 +88,7 @@ jobs:
 
       - name: Build debug APK
         working-directory: android
-        run: ./gradlew assembleDebug --no-daemon -PmuneaVersionCode=${{ github.run_number }}
+        run: ./gradlew assembleDebug :app:testDebugUnitTest --no-daemon -PmuneaVersionCode=${{ github.run_number }}
 
       # 2026-12-08：安裝檔的版號要跟 package.json 同一個數字、流水號要是這次流程的編號——
       # 以前寫死 1.0／1，裝到手機上分不出哪一版，也送不了商店（流水號不能重複）。
@@ -130,6 +131,15 @@ jobs:
         with:
           name: munea-android-debug-${{ github.run_number }}
           path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      # 2026-12-22：健康資料流程用的「假手錶」（android/health-writer），跟沐寧的安裝檔分開放
+      - name: Upload test watch APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: munea-android-health-writer-${{ github.run_number }}
+          path: android/health-writer/build/outputs/apk/debug/health-writer-debug.apk
           if-no-files-found: error
           retention-days: 14
 
@@ -364,5 +374,62 @@ jobs:
         with:
           name: munea-android-reminder-${{ github.run_number }}
           path: reminder-shots/
+          if-no-files-found: warn
+          retention-days: 14
+
+  # 2026-12-22：手錶、手環的健康資料（Google 的「健康資料同步」）。
+  # 一支獨立的「假手錶」App 把固定的數字寫進手機的健康平台，沐寧走真的系統授權畫面去讀，
+  # 逐項比對數字一模一樣；再驗「晚一點又同步」會更新、「不允許」時不說已連接、之後打開項目會自己接上。
+  health-smoke:
+    name: 健康資料流程（別的 App 寫入 → 系統授權 → 沐寧讀到同樣的數字）
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+
+      - name: Download APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: munea-android-debug-${{ github.run_number }}
+          path: ./apk-download
+
+      - name: Download test watch APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: munea-android-health-writer-${{ github.run_number }}
+          path: ./apk-download
+
+      - name: Enable KVM group perms
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run health data flow
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          force-avd-creation: false
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: bash scripts/android-health-smoke.sh ./apk-download/app-debug.apk ./apk-download/health-writer-debug.apk
+
+      - name: Upload health flow evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: munea-android-health-${{ github.run_number }}
+          path: health-shots/
           if-no-files-found: warn
           retention-days: 14

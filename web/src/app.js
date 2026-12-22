@@ -11418,7 +11418,10 @@ function init() {
           : muneaT('health.hintConnected', '好，連上 Apple 健康了，步數和身體數據我會自動幫你留意。'));
       } else {
         clearBtnBusy(b, b.dataset.label || muneaT('health.connect', '連接'));
-        hint(r && r.reason === 'unavailable' ? muneaT('health.noDeviceData', '這台裝置沒有健康資料可讀。') : muneaT('health.connectRetryHint', '沒有連上，晚點在「連接裝置」再試一次也可以。'));
+        hint(r && r.reason === 'unavailable' ? muneaT('health.noDeviceData', '這台裝置沒有健康資料可讀。')
+          : r && r.reason === 'denied' ? muneaT('health.hintAskedOnce', '還讀不到資料。按上面那顆鍵，我帶你去把沐寧的項目打開。')
+          : r && r.reason === 'install' ? muneaT('health.hintInstall', '先裝好「健康資料同步」，再回來按一次「連接」。')
+          : muneaT('health.connectRetryHint', '沒有連上，晚點在「連接裝置」再試一次也可以。'));
       }
       return;
     }

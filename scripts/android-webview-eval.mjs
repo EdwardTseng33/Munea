@@ -8,6 +8,7 @@
 //
 // 用法：node scripts/android-webview-eval.mjs --port 9222 --expr "await MuneaNotify.permissionStatus()"
 // 成功：stdout 印 JSON；運算式丟錯或逾時：exit 1。
+// 加 --shot out.png 會在運算式跑完後從網頁殼裡面拍一張：狀態、家人、設定頁設了「不給截圖」，adb 拍到的是黑畫面。
 
 const args = process.argv.slice(2);
 function arg(name, fallback) {
@@ -17,6 +18,7 @@ function arg(name, fallback) {
 
 const port = Number(arg('--port', '9222'));
 const expression = arg('--expr', '');
+const shotPath = arg('--shot', '');
 const timeoutMs = Number(arg('--timeout', '60')) * 1000;
 
 if (!expression) {
@@ -50,6 +52,17 @@ try {
       if (data.id === 1) resolve(data);
     });
   });
+  if (shotPath && !reply.error && !reply.result.exceptionDetails) {
+    const shot = await new Promise((resolve) => {
+      socket.addEventListener('message', (event) => {
+        const data = JSON.parse(event.data);
+        if (data.id === 2) resolve(data);
+      });
+      socket.send(JSON.stringify({ id: 2, method: 'Page.captureScreenshot', params: { format: 'png' } }));
+    });
+    if (shot.result && shot.result.data) (await import('node:fs')).writeFileSync(shotPath, Buffer.from(shot.result.data, 'base64'));
+    else console.error('screenshot failed: ' + JSON.stringify(shot.error || shot).slice(0, 300));
+  }
   socket.close();
   clearTimeout(timer);
   if (reply.error || (reply.result && reply.result.exceptionDetails)) {

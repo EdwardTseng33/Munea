@@ -1,4 +1,5 @@
 apply plugin: 'com.android.application'
+apply plugin: 'org.jetbrains.kotlin.android'
 
 // 版號只有一個來源：根目錄 package.json（跟 iOS、網頁同一個數字，scripts/check-release-consistency.js 在守）。
 // 以前這裡寫死 1.0／1，裝到手機上看不出是哪一版。
@@ -54,6 +55,13 @@ android {
     }
 }
 
+// Java 那邊由 capacitor.build.gradle 定在 21，Kotlin 要一致，不然建置會直接擋下來
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21
+    }
+}
+
 repositories {
     flatDir{
         dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
@@ -68,6 +76,9 @@ dependencies {
     implementation project(':capacitor-android')
     // Google Play 付款（StorePlugin.java）。2026-12-16 當下最新版；只用 8.0 起就穩定的介面。
     implementation "com.android.billingclient:billing:9.2.1"
+    // Google 的「健康資料同步」（HealthPlugin.kt）：手錶、手環的 App 把資料交給它，沐寧只讀
+    implementation "androidx.health.connect:connect-client:$healthConnectVersion"
+    implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:$coroutinesVersion"
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
