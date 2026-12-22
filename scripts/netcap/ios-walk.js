@@ -34,6 +34,13 @@
   document.addEventListener('DOMContentLoaded', () => {
     document.body.appendChild(bar);
     setInterval(paint, 500);
-    plan.forEach(([code, at]) => { if (step[code]) setTimeout(() => step[code]().catch((e) => done.push('✗' + code + ' ' + e.message)), at * 1000); });
+    // App 自己會重新載入一次（已登入的人按了同意之後）：從第一次開 App 起算，做過的步驟不重來，跟外面記的時間才對得上
+    const began = Number(sessionStorage.getItem('__walkBegan')) || Date.now();
+    sessionStorage.setItem('__walkBegan', String(began));
+    const past = (Date.now() - began) / 1000;
+    if (past > 1) done.push('App 重新載入了一次');
+    plan.filter(([code, at]) => step[code] && at > past).forEach(([code, at]) => {
+      setTimeout(() => step[code]().catch((e) => done.push('✗' + code + ' ' + e.message)), (at - past) * 1000);
+    });
   });
 })();

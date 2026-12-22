@@ -61,6 +61,7 @@ IFACE="$(route -n get default | awk '/interface:/ {print $2}')"
 sudo tcpdump -i "pktap,$IFACE" -s 0 -w "$WORK/full.pcapng" > "$WORK/tcpdump.log" 2>&1 &
 sleep 3
 mark "$(now)" baseline "App 還沒安裝，放著 $BASELINE 秒錄這台 Mac 自己的連線"
+sc 30 io "$UDID" screenshot "$WORK/warmup.png" >/dev/null 2>&1 || true   # 第一次截圖特別慢，先暖一次
 sleep "$BASELINE"
 mark "$(now)" install "安裝 App"
 sc 180 install "$UDID" "$APP"
@@ -78,7 +79,7 @@ for code, at in json.loads(os.environ['PLAN']):
 PY
 START=$SECONDS
 while [ $((SECONDS - START)) -lt "$LAST" ]; do
-  sc 30 io "$UDID" screenshot "$OUT/shots/$(printf '%03d' $((SECONDS - START)))s.png" >/dev/null 2>&1 || true
+  sc 8 io "$UDID" screenshot "$OUT/shots/$(printf '%03d' $((SECONDS - START)))s.png" >/dev/null 2>&1 || true
   sleep 6
 done
 # 哪些程式是這台模擬器裡的（證明下面留的「網頁連線程式」是沐寧用的那一個）
