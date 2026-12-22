@@ -12413,6 +12413,14 @@ BASELINE_SECURITY_HEADERS = {
 }
 
 
+ADMIN_SITE_HOST = "admin.munea.net"
+
+
+def opens_admin_console(path, host):
+    """只打後台網域、沒寫頁名（https://admin.munea.net/）＝要開後台，不是 App 首頁。"""
+    return path in ("/", "") and str(host or "").strip().lower().split(":")[0] == ADMIN_SITE_HOST
+
+
 def admin_security_headers(path, content_type=""):
     clean_path = normalized_request_path(path)
     if clean_path in ORG_PORTAL_SURFACE:
@@ -12781,6 +12789,9 @@ class H(BaseHTTPRequestHandler):
             query_string = self.path.split("?", 1)[1] if "?" in self.path else ""
             status, ctype, body = org_portal_report_response(query_string)
             self._send(status, ctype, body, extra_headers={"X-Robots-Tag": "noindex, nofollow"})
+            return
+        if opens_admin_console(path, self.headers.get("Host")):
+            self._send(302, "text/plain; charset=utf-8", b"", extra_headers={"Location": "/admin.html"})
             return
         if path in ("/", ""):
             path = "/index.html"
