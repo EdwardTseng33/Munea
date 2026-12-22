@@ -231,8 +231,80 @@ class NeverSilentlyMissedTest(_IsolatedTestCase):
         with mock.patch.object(server, "data_backend", return_value=backend), \
                 mock.patch.object(server, "load_safety_contacts_entry", side_effect=lambda g: entries[g]), \
                 mock.patch.object(server, "load_family_members", return_value=[{"personId": "n4"}]) as members:
-            self.assertEqual(server.resolve_safety_contacts("elder-n4", "g-own"), [("g-joined", "n4")])
+            self.assertEqual(server.resolve_safety_contacts("elder-n4", "g-own"), ([("g-joined", "n4")], None))
         self.assertEqual(members.call_args.kwargs["family_group_id"], "g-joined")   # 對方要是那個圈的人才算
+
+    def _two_circles(self, entries, unreadable=()):
+        """兩個家庭圈都有名單；回 (進場用的 context, 存檔紀錄)。"""
+        own, joined = "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"
+        book = {own: dict(entries[0]), joined: dict(entries[1])}
+        backend = mock.Mock()
+        backend.enabled.return_value = True
+        backend.family_group_id = own
+        backend.person_id = "e1"
+        backend.family_group_ids_for_person.return_value = [joined, own]
+        backend.push_readiness_for_persons.side_effect = lambda ids: {i: False for i in ids}
+
+        def read(group):
+            if group in unreadable:
+                raise RuntimeError("db down")
+            return dict(book[group])
+
+        def write(group, elder, ids):
+            book[group][elder] = list(ids)
+        ctx = [mock.patch.object(server, "data_backend", return_value=backend),
+               mock.patch.object(server, "load_safety_contacts_entry", side_effect=read),
+               mock.patch.object(server, "save_safety_contacts_entry", side_effect=write),
+               mock.patch.object(server, "load_family_members", return_value=[{"personId": p} for p in ("a", "b", "e1")]),
+               mock.patch.object(server, "_safety_alert_elder_label", return_value="")]
+        for c in ctx:
+            c.start()
+            self.addCleanup(c.stop)
+        return own, joined, book
+
+    def test_removed_contact_is_gone_from_every_circle(self):
+        """在別的圈設過的人，這次沒選就要真的拿掉——他可能正是想避開的人。"""
+        own, joined, book = self._two_circles(({"e1": ["a"], "x": ["a"]}, {}))
+        self.assertEqual(server.safety_contacts_response({"familyGroupId": joined})["contactPersonIds"], ["a"])   # 看得到
+        out = server.safety_contacts_response({"action": "save", "familyGroupId": joined, "contactPersonIds": ["b"]})
+        self.assertEqual((out["ok"], out["contactPersonIds"]), (True, ["b"]))
+        self.assertEqual(server.resolve_safety_contacts("e1", own), ([(joined, "b")], None))
+        self.assertEqual(book[own]["x"], ["a"])                             # 別人的名單不動
+
+    def test_saving_under_the_alias_does_not_clear_itself(self):
+        own, _joined, book = self._two_circles(({}, {}))
+        book["shared"] = book[own]
+        self.assertTrue(server.safety_contacts_response({"action": "save", "familyGroupId": "shared", "contactPersonIds": ["b"]})["ok"])
+        self.assertEqual(book[own]["e1"], ["b"])
+
+    def test_one_unreadable_circle_does_not_silence_the_other(self):
+        own, joined = "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"
+        self._two_circles(({}, {"e1": ["b"]}), unreadable=(own,))
+        with mock.patch.object(server, "_enqueue_safety_notification", return_value=True) as sent:
+            result = server.dispatch_safety_alert("e1", "guardian", own)
+        self.assertEqual(sent.call_args.args[1:3], ("b", joined))
+        self.assertEqual((result["queued"], result["error"]), (1, "contacts_unavailable"))      # 送得到的先送，仍然告警
+        with self.assertRaises(RuntimeError):
+            server.safety_contacts_response({"familyGroupId": joined})                          # 畫面不能當成「沒設」
+
+    def test_contact_in_another_circle_is_told_too(self):
+        self._two_circles(({"a": ["e1"]}, {"b": ["e1"], "a": ["e1"]}))
+        self.assertEqual(sorted(x["personId"] for x in server.safety_contact_assignments_for("e1", None)), ["a", "b"])
+
+    def test_alert_expires_so_an_old_one_never_pops_up(self):
+        _seed_members(("n8", "大女兒"))
+        server.save_safety_contacts_entry("shared", "elder-n8", ["n8"])
+        with mock.patch.object(server, "enqueue_notification_event", return_value=({"id": "x"}, "json")) as enqueue:
+            server.dispatch_safety_alert("elder-n8", "guardian")
+        left = server.parse_iso_datetime(enqueue.call_args.args[0]["expiresAt"]) - server.datetime.now(server.timezone.utc)
+        self.assertAlmostEqual(left.total_seconds() / 3600, 12, delta=0.1)
+
+    def test_contact_category_switch_does_not_block_it(self):
+        """分類開關寫的是「通知你選定的家人」；聯絡人關掉它，不能讓家人的警訊安靜消失。"""
+        off = {"pushEnabled": True, "categories": {"safety": False, "medication": False}}
+        self.assertTrue(notification_service.push_allowed(off, "health_alert"))
+        self.assertFalse(notification_service.push_allowed(off, "medication_due"))
+        self.assertFalse(notification_service.push_allowed({**off, "pushEnabled": False}, "health_alert"))    # 總開關照樣尊重
 
     def test_someone_who_left_the_circle_is_not_notified(self):
         _seed_members(("n5", "大女兒"))
@@ -332,11 +404,22 @@ class AdminNotifiedTest(_IsolatedTestCase):
             self._row("c", 1, [{"status": "suppressed", "error_code": "BadTopic"}]),
             self._row("d", 1, [{"status": "suppressed", "error_code": "push_disabled_by_settings"}]),
             self._row("f", 1, [{"status": "queued"}]),
+            self._row("i", 1, [{"status": "suppressed", "error_code": "device_changed_owner"}]),
             self._row("g", 600, [{"status": "accepted"}]),                                # 十小時後那次，不算這件
             self._row("h", 1, [{"status": "accepted"}], category="contact_set"),          # 設定時那則，不算
         ])
         self.assertTrue(known)
-        self.assertEqual(event["notified"], {"sent": 1, "unreachable": 2, "failed": 1, "sending": 1})
+        self.assertEqual(event["notified"], {"sent": 1, "unreachable": 3, "failed": 1, "sending": 1})
+
+    def test_never_sent_before_it_expired_counts_as_failed(self):
+        self.assertEqual(server._safety_delivery_state([{"status": "sending"}], expired=True), "failed")
+        self.assertEqual(server._safety_delivery_state([{"status": "sending"}, {"status": "accepted"}], expired=True), "sent")
+
+    def test_without_the_database_it_says_unknown(self):
+        backend = mock.Mock()
+        backend.enabled.return_value = False
+        with mock.patch.object(server, "data_backend", return_value=backend):
+            self.assertFalse(server.attach_safety_notifications([], "2026-12-01T00:00:00Z"))
 
     def test_unreadable_is_not_reported_as_not_sent(self):
         known, event = self._attach(RuntimeError("db down"))

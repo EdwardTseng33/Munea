@@ -3826,6 +3826,14 @@ class SupabaseAdapter:
         })
         rows = None
         if existing:
+            if existing.get("person_id") != payload.get("person_id"):
+                # 同一支手機換人登入：前一位還沒送出去的通知先作廢，不能跳到這一位的手機上（2026-12-23）
+                self._request(
+                    "PATCH", "notification_deliveries",
+                    query={"device_id": f"eq.{existing.get('id')}", "status": "in.(queued,sending,failed)", "select": "id"},
+                    payload={"status": "suppressed", "error_code": "device_changed_owner"},
+                    prefer="return=representation",
+                )
             rows = self._request(
                 "PATCH", "push_devices",
                 query={"id": f"eq.{existing.get('id')}", "select": "*"},
@@ -3872,11 +3880,12 @@ class SupabaseAdapter:
         })
         return [row["family_group_id"] for row in rows or [] if row.get("family_group_id")]
 
-    def has_overdue_safety_delivery(self, before_iso):
-        """有沒有給緊急聯絡人的通知，在這個時間以前就排進去、到現在還沒送出去（手機已經失效的不算）。"""
+    def has_overdue_safety_delivery(self, before_iso, after_iso):
+        """有沒有給緊急聯絡人的通知，在這段時間內排進去、到現在還沒送出去（手機已經失效的不算）。
+        更早的已經過期、不會再送，不算「卡住」，不然一筆舊的會讓告警一直響。"""
         return bool(self._select("notification_deliveries", {
             "status": "in.(queued,sending,failed)",
-            "created_at": f"lt.{before_iso}",
+            "and": f"(created_at.lt.{before_iso},created_at.gte.{after_iso})",
             "select": "id,notification_events!inner(event_type),push_devices!inner(id)",
             "notification_events.event_type": "eq.health_alert",
             "push_devices.invalidated_at": "is.null",
@@ -3884,18 +3893,23 @@ class SupabaseAdapter:
             "limit": "1",
         }))
 
-    def load_safety_notifications(self, since_iso, limit=1000):
-        """後台「安全紀錄」用：給緊急聯絡人的通知有沒有送出去。只回編號、時間、狀態，不回內容。"""
-        if not self.enabled():
-            return []
-        return self._select("notification_events", {
-            "event_type": "eq.health_alert",
-            "created_at": f"gte.{since_iso}",
-            "select": "actor_person_id,recipient_person_id,metadata,created_at,"
-                      "notification_deliveries(status,error_code)",
-            "order": "created_at.desc",
-            "limit": str(limit),
-        }) or []
+    def load_safety_notifications(self, since_iso):
+        """後台「安全紀錄」用：聊天警訊給緊急聯絡人的通知有沒有送出去。只回編號、時間、狀態，不回內容。"""
+        rows, page = [], 1000
+        for offset in range(0, 10 * page, page):
+            batch = self._select("notification_events", {
+                "event_type": "eq.health_alert",
+                "metadata->>category": "eq.guardian",
+                "created_at": f"gte.{since_iso}",
+                "select": "actor_person_id,recipient_person_id,metadata,created_at,"
+                          "notification_deliveries(status,error_code)",
+                "order": "created_at.desc,id",
+                "limit": str(page), "offset": str(offset),
+            }) or []
+            rows += batch
+            if len(batch) < page:
+                break
+        return rows
 
     def person_label(self, person_id):
         """緊急聯絡人通知文案要怎麼稱呼這位長輩——本人填過的稱呼/名稱優先，沒填就退到

@@ -1255,6 +1255,7 @@ def family_state_response(data):
 SAFETY_CONTACTS_MAX = 3
 SAFETY_ALERT_CATEGORIES = ("guardian", "vitals")
 SAFETY_ALERT_WINDOW_MINUTES = 30  # 同一位長輩對同一位聯絡人、同一類事件，30 分鐘內只送一次
+SAFETY_ALERT_EXPIRES_HOURS = 12  # 過了這麼久才送到只會嚇人：不再送，後台寫「沒送出去」
 
 
 def load_safety_contacts_entry(family_group_id):
@@ -1386,20 +1387,36 @@ def _safety_groups_for_person(person_id, preferred=None):
     groups = [str(preferred)] if preferred else []
     backend = data_backend()
     if backend.enabled():
-        groups += [str(g) for g in backend.family_group_ids_for_person(person_id) or []]
+        real = [str(g) for g in backend.family_group_ids_for_person(person_id) or []]
+        groups = [g for g in groups if _looks_like_uuid(g) or not real] + real      # 「shared」是代稱，有真的圈就用真的
     return list(dict.fromkeys(groups)) or ["shared"]
 
 
 def resolve_safety_contacts(elder_person_id, family_group_id=None):
-    """回 [(家庭圈, 聯絡人)]，最多 3 位、不重複。讀不到就丟例外——「讀不到」跟「沒設」要分得出來。"""
-    found = {}
+    """回 ([(家庭圈, 聯絡人)], 讀不到的原因或 None)，最多 3 位、不重複。
+    「讀不到」跟「沒設」要分得出來；某一個圈讀不到，其他圈找到的人照樣要通知。"""
+    found, error = {}, None
     for group in _safety_groups_for_person(elder_person_id, family_group_id):
-        contact_ids = load_safety_contacts_entry(group).get(elder_person_id) or []
-        if not isinstance(contact_ids, list) or not contact_ids:
-            continue
-        for contact_id in normalize_safety_contacts_selection(elder_person_id, group, contact_ids):
-            found.setdefault(contact_id, group)
-    return [(group, contact_id) for contact_id, group in found.items()][:SAFETY_CONTACTS_MAX]
+        try:
+            contact_ids = load_safety_contacts_entry(group).get(elder_person_id) or []
+            if not isinstance(contact_ids, list) or not contact_ids:
+                continue
+            for contact_id in normalize_safety_contacts_selection(elder_person_id, group, contact_ids):
+                found.setdefault(contact_id, group)
+        except Exception as e:
+            error = e
+    return [(group, contact_id) for contact_id, group in found.items()][:SAFETY_CONTACTS_MAX], error
+
+
+def clear_safety_contacts_elsewhere(elder_person_id, family_group_id):
+    """名單只有一份：在這個圈存了，他在其他圈的舊名單就清掉（2026-12-23）。
+    不清的話，他已經拿掉的人（可能正是想避開的人）還會從別的圈收到通知。"""
+    current = str(family_group_id)
+    if data_backend().enabled() and not _looks_like_uuid(current):
+        current = str(data_backend().family_group_id or "")
+    for group in _safety_groups_for_person(elder_person_id):
+        if group != current and load_safety_contacts_entry(group).get(elder_person_id):
+            save_safety_contacts_entry(group, elder_person_id, [])
 
 
 def _notification_locale_for(person_id):
@@ -1413,7 +1430,7 @@ def _notification_locale_for(person_id):
     return None
 
 
-def _enqueue_safety_notification(elder_person_id, contact_id, group, category, dedupe_key, elder_label):
+def _enqueue_safety_notification(elder_person_id, contact_id, group, category, dedupe_key, elder_label, expires_at=None):
     """排一則給緊急聯絡人的通知。排不進去再試一次（同一個 dedupeKey，不會變兩則）。回 True＝排進去了。"""
     locale = _notification_locale_for(contact_id)
     copy = notification_service.health_alert_copy(category, elder_label, locale)
@@ -1434,6 +1451,7 @@ def _enqueue_safety_notification(elder_person_id, contact_id, group, category, d
                 "deepLink": "munea://notifications",
                 "dedupeKey": dedupe_key,
                 "locale": locale,
+                "expiresAt": expires_at,
                 "metadata": {"category": category},
             })
             if notification:
@@ -1453,27 +1471,29 @@ def dispatch_safety_alert(elder_person_id, category, family_group_id=None):
     elder_person_id = str(elder_person_id or "").strip()
     if not elder_person_id or category not in SAFETY_ALERT_CATEGORIES:
         return {"queued": 0, "contactCount": 0}
-    contacts, last_error = None, None
+    contacts, error = [], None
     for _attempt in (1, 2):
         try:
-            contacts = resolve_safety_contacts(elder_person_id, family_group_id)
-            break
+            contacts, error = resolve_safety_contacts(elder_person_id, family_group_id)
         except Exception as e:
-            last_error = e
-    if contacts is None:
-        log_fallback_exception("load safety contacts for dispatch", last_error)
-        return {"queued": 0, "contactCount": 0, "error": "contacts_unavailable"}
+            error = e
+        if error is None:
+            break
+    if error is not None:
+        log_fallback_exception("load safety contacts for dispatch", error)
+    unread = {"error": "contacts_unavailable"} if error is not None else {}
     if not contacts:
-        return {"queued": 0, "contactCount": 0}
+        return {"queued": 0, "contactCount": 0, **unread}
     elder_label = _safety_alert_elder_label(elder_person_id)
     bucket = _safety_alert_bucket()
+    expires_at = (datetime.now(timezone.utc) + timedelta(hours=SAFETY_ALERT_EXPIRES_HOURS)).strftime("%Y-%m-%dT%H:%M:%SZ")
     queued = 0
     for group, contact_id in contacts:
         dedupe_key = "health-alert:" + category + ":" + elder_person_id + ":" + contact_id + ":" + bucket
-        if _enqueue_safety_notification(elder_person_id, contact_id, group, category, dedupe_key, elder_label):
+        if _enqueue_safety_notification(elder_person_id, contact_id, group, category, dedupe_key, elder_label, expires_at):
             queued += 1
     ready = safety_contacts_readiness([contact_id for _group, contact_id in contacts])
-    return {"queued": queued, "contactCount": len(contacts), "reachable": sum(1 for ok in ready.values() if ok)}
+    return {"queued": queued, "contactCount": len(contacts), "reachable": sum(1 for ok in ready.values() if ok), **unread}
 
 
 def confirm_safety_contact(elder_person_id, contact_id, group):
@@ -1511,16 +1531,15 @@ def safety_contact_assignments_for(contact_person_id, family_group_id):
     contact_person_id = str(contact_person_id or "").strip()
     if not contact_person_id:
         return []
+    elders = []
     try:
-        entry = load_safety_contacts_entry(family_group_id)
+        for group in _safety_groups_for_person(contact_person_id, family_group_id):
+            for elder_id, contact_ids in load_safety_contacts_entry(group).items():
+                if isinstance(contact_ids, list) and contact_person_id in contact_ids and elder_id not in elders:
+                    elders.append(elder_id)
     except Exception as e:
         log_fallback_exception("load safety contacts for assignment lookup", e)
-        return []
-    assignments = []
-    for elder_id, contact_ids in (entry or {}).items():
-        if isinstance(contact_ids, list) and contact_person_id in contact_ids:
-            assignments.append({"personId": elder_id, "label": _safety_alert_elder_label(elder_id) or ""})
-    return assignments
+    return [{"personId": elder_id, "label": _safety_alert_elder_label(elder_id) or ""} for elder_id in elders]
 
 
 def safety_contacts_response(data):
@@ -1544,6 +1563,11 @@ def safety_contacts_response(data):
             log_fallback_exception("load family members for safety contacts validation", e)
             return {"ok": False, "error": "family_members_unavailable"}      # 原本的名單不動
         save_safety_contacts_entry(family_group_id, actor_person_id, cleaned)
+        try:
+            clear_safety_contacts_elsewhere(actor_person_id, family_group_id)
+        except Exception as e:      # 拿掉的人還可能收到通知，不能說存好了；再按一次會重做
+            log_fallback_exception("clear safety contacts in other circles", e)
+            return {"ok": False, "error": "contacts_not_fully_saved"}
         for contact_id in cleaned:
             try:
                 confirm_safety_contact(actor_person_id, contact_id, family_group_id)
@@ -1552,10 +1576,10 @@ def safety_contacts_response(data):
         return {"ok": True, "contactPersonIds": cleaned, "readiness": safety_contacts_readiness(cleaned)}
     if not actor_person_id:
         return {"ok": True, "contactPersonIds": [], "readiness": {}, "contactFor": []}
-    entry = load_safety_contacts_entry(family_group_id)
-    contact_ids = entry.get(actor_person_id) or []
-    if not isinstance(contact_ids, list):
-        contact_ids = []
+    contacts, error = resolve_safety_contacts(actor_person_id, family_group_id)
+    if error is not None:
+        raise error                 # 讀不到不能回空名單：App 會照主機的把畫面改成「沒設」
+    contact_ids = [contact_id for _group, contact_id in contacts]
     return {
         "ok": True,
         "contactPersonIds": contact_ids,
@@ -3279,8 +3303,10 @@ def alert_if_safety_push_stuck():
         backend = data_backend()
         if not backend.enabled():
             return False
-        before = datetime.now(timezone.utc) - timedelta(minutes=SAFETY_PUSH_OVERDUE_MINUTES)
-        if not backend.has_overdue_safety_delivery(before.strftime("%Y-%m-%dT%H:%M:%SZ")):
+        now, iso = datetime.now(timezone.utc), "%Y-%m-%dT%H:%M:%SZ"
+        if not backend.has_overdue_safety_delivery(
+                (now - timedelta(minutes=SAFETY_PUSH_OVERDUE_MINUTES)).strftime(iso),
+                (now - timedelta(hours=SAFETY_ALERT_EXPIRES_HOURS)).strftime(iso)):
             return False
     except Exception as e:
         log_fallback_exception("check overdue safety push", e)
@@ -6496,7 +6522,10 @@ def admin_privacy_requests_summary(data=None):
 SAFETY_NOTIFY_WINDOW = (timedelta(minutes=SAFETY_ALERT_WINDOW_MINUTES), timedelta(minutes=10))
 
 
-def _safety_delivery_state(deliveries):
+SAFETY_PHONE_SIDE_CODES = {"push_disabled_by_settings", "device_changed_owner"}
+
+
+def _safety_delivery_state(deliveries, expired=False):
     """一位聯絡人的那則通知走到哪：opened 已打開｜sent Apple 收下、送往他手機｜sending 還在送｜failed 沒送出去｜
     unreachable 他沒有收得到推播的手機（沒開通知、移除了 App、或自己關掉）。有好幾支手機時取最好的那個結果。"""
     states = {str(d.get("status") or "") for d in deliveries or []}
@@ -6505,8 +6534,8 @@ def _safety_delivery_state(deliveries):
     if "accepted" in states:
         return "sent"
     if states & {"queued", "sending", "failed"}:
-        return "sending"
-    if any(d.get("status") == "suppressed" and d.get("error_code") != "push_disabled_by_settings" for d in deliveries or []):
+        return "failed" if expired else "sending"
+    if any(d.get("status") == "suppressed" and d.get("error_code") not in SAFETY_PHONE_SIDE_CODES for d in deliveries or []):
         return "failed"
     return "unreachable"
 
@@ -6515,12 +6544,14 @@ def attach_safety_notifications(safety_events, since_iso):
     """每筆安全紀錄補上「通知聯絡人的結果」（2026-12-23 Edward：我們的義務是通知真的送到緊急聯絡人的手機）。
     同一個人、那件事前 30 分到後 10 分之間發的算同一次（派送有 30 分鐘去重、通話中會等幾十秒才決定）。
     讀不到就不補，回 False，後台要寫「讀不到」，不能寫成沒通知。"""
+    if not data_backend().enabled():
+        return False
     try:
-        rows = data_backend().load_safety_notifications(since_iso) if data_backend().enabled() else []
+        rows = data_backend().load_safety_notifications(since_iso)
     except Exception as e:
         log_fallback_exception("load safety notifications", e)
         return False
-    by_elder = {}
+    by_elder, too_old = {}, datetime.now(timezone.utc) - timedelta(hours=SAFETY_ALERT_EXPIRES_HOURS)
     for row in rows or []:
         if (row.get("metadata") or {}).get("category") == "guardian":
             by_elder.setdefault(str(row.get("actor_person_id") or ""), []).append(row)
@@ -6532,7 +6563,7 @@ def attach_safety_notifications(safety_events, since_iso):
         for row in by_elder.get(str(event.get("personId") or ""), []):
             sent_at = parse_iso_datetime(row.get("created_at"))
             if at - SAFETY_NOTIFY_WINDOW[0] <= sent_at <= at + SAFETY_NOTIFY_WINDOW[1]:
-                contacts.setdefault(row.get("recipient_person_id"), _safety_delivery_state(row.get("notification_deliveries")))
+                contacts.setdefault(row.get("recipient_person_id"), _safety_delivery_state(row.get("notification_deliveries"), sent_at < too_old))
         event["notified"] = {state: list(contacts.values()).count(state) for state in sorted(set(contacts.values()))}
     return True
 

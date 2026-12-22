@@ -31,10 +31,10 @@ check("緊急聯絡人名單存得進資料庫", (await q("select 1 from public.
 const phone = async (n) => (await q(`insert into public.push_devices(account_id, person_id, auth_user_id, environment, bundle_id, token, token_hash,
   permission_status, notifications_enabled) values ($1, $2, $3, 'production', 'net.munea.app', $4, $5, 'authorized', true) returning id`,
 [kidAcct, kid, kidUser, String(n).repeat(64), `hash-${n}`]))[0].id;
-const enqueue = async (key, actor = elder) => (await q(`select (public.enqueue_notification_event(p_recipient_person_id => $1, p_event_type => 'health_alert',
+const enqueue = async (key, actor = elder, expires = null) => (await q(`select (public.enqueue_notification_event(p_recipient_person_id => $1, p_event_type => 'health_alert',
   p_title => 't', p_body => 'b', p_public_title => 'pt', p_public_body => 'pb', p_sensitivity => 'health_sensitive', p_deep_link => 'munea://notifications',
   p_actor_person_id => $2, p_family_group_id => $3, p_resource_type => 'safety_alert', p_resource_id => 'r', p_dedupe_key => $4,
-  p_metadata => '{"category":"guardian"}'::jsonb, p_expires_at => null)).id`, [kid, actor, circle, key]))[0].id;
+  p_metadata => '{"category":"guardian"}'::jsonb, p_expires_at => $5)).id`, [kid, actor, circle, key, expires]))[0].id;
 const claim = () => q("select * from public.claim_notification_deliveries(50)");
 const done = (id, status, code = null, retry = null) => q("select public.complete_notification_delivery($1, $2, null, $3, null, $4)", [id, status, code, retry]);
 const deliveries = (event) => q("select * from public.notification_deliveries where event_id = $1 order by created_at", [event]);
@@ -67,11 +67,20 @@ check("時間到會再送，而且記得是第二次", batch.length === 1 && bat
 // 五、他移除了 App：那支手機標成失效；換新手機後再登記，新手機收得到
 await done(batch[0].delivery_id, "invalid_token", "Unregistered");
 check("失效的手機不再算收得到", (await q("select 1 from public.push_devices where id = $1 and invalidated_at is not null and not notifications_enabled", [first])).length === 1);
-await phone(2);
+const second_phone = await phone(2);
 await enqueue("early");
 check("換新手機後，新手機補得到", (await deliveries(early)).filter((d) => d.status === "queued").length === 1);
 
-// 六、不在同一個家庭圈的人，排不進去
+// 六、過期的不再送；這支手機換人登入前，前一位還沒送的先作廢（supabase_adapter.upsert_push_device 做的事）
+await enqueue("expired", elder, new Date(Date.now() - 60000).toISOString());
+const picked = await claim();
+check("過期的不會跳到手機上", picked.length === 1 && picked[0].event_id === early, picked.map((b) => b.event_id));
+await enqueue("third");
+await q("update public.notification_deliveries set status = 'suppressed', error_code = 'device_changed_owner' where device_id = $1 and status in ('queued', 'sending', 'failed')", [second_phone]);
+await q("update public.push_devices set person_id = $1, account_id = $2 where id = $3", [elder, elderAcct, second_phone]);
+check("換人登入後，前一位的通知不會跳到新的人手機上", (await claim()).length === 0);
+
+// 七、不在同一個家庭圈的人，排不進去
 let refused = "";
 try { await enqueue("stranger", kidAcct); } catch (e) { refused = e.message; }
 check("不是同一個家庭圈的人排不進去", /not_in_family/.test(refused), refused);

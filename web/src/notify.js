@@ -1097,7 +1097,7 @@ window.MuneaNotify = (function () {
   function askInContextBody(reasonKey) {
     if (reasonKey === 'medication') return t('notification.askInContext.medicationBody', '要在吃藥時間提醒你，需要先打開通知。');
     if (reasonKey === 'clinic') return t('notification.askInContext.clinicBody', '要在回診前提醒你，需要先打開通知。');
-    if (reasonKey === 'safetyContact') return t('notification.askInContext.safetyContactBody', '要在需要留意時通知你選定的家人，需要先打開通知。');
+    if (reasonKey === 'safetyContact') return t('notification.askInContext.safetyContactBody', '家人把你設為緊急聯絡人。要在他需要留意時通知你，請先打開通知。');
     return t('notification.askInContext.defaultBody', '要能提醒你，需要先打開通知。');
   }
 

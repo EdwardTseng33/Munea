@@ -89,6 +89,7 @@ class APNSServiceTests(unittest.TestCase):
             self.delivery(delivery_id="d3", event_type="health_alert", attempt_count=1),
             self.delivery(delivery_id="d4", event_type="health_alert", attempt_count=1),
             self.delivery(delivery_id="d5", event_type="family_relay", attempt_count=5),
+            self.delivery(delivery_id="d6", event_type="health_alert", attempt_count=1),
         ])
         sender = FakeSender([
             {"status": "failed", "errorCode": "ServiceUnavailable"},      # 第一次失敗：還會重送，先不吵
@@ -96,6 +97,7 @@ class APNSServiceTests(unittest.TestCase):
             {"status": "suppressed", "errorCode": "BadTopic"},            # 不會再送了：立刻報
             {"status": "invalid_token", "errorCode": "Unregistered"},     # 他移除了 App
             {"status": "failed", "errorCode": "ServiceUnavailable"},      # 不是安全通知
+            {"status": "invalid_token", "errorCode": "BadDeviceToken"},   # 多半是我們送錯地方：報
         ])
         problems = []
 
@@ -103,9 +105,18 @@ class APNSServiceTests(unittest.TestCase):
             problems.append(reason)
             raise RuntimeError("alert channel down")                       # 告警送不出去也不能卡住後面的人
         result = apns_service.drain_outbox(adapter, sender=sender, on_safety_problem=report)
-        self.assertEqual(problems, ["InvalidProviderToken", "BadTopic"])
-        self.assertEqual(result["summary"]["claimed"], 5)
-        self.assertEqual(len(adapter.completed), 5)
+        self.assertEqual(problems, ["InvalidProviderToken", "BadTopic", "BadDeviceToken"])
+        self.assertEqual(result["summary"]["claimed"], 6)
+        self.assertEqual(len(adapter.completed), 6)
+
+    def test_retries_back_off_long_enough_to_outlast_a_broken_key(self):
+        """資料庫最多送 10 次：鑰匙壞掉半天內修好，都還送得到。"""
+        failed = {"status": "failed", "errorCode": "InvalidProviderToken", "retryAfterSeconds": 300}
+        waits = [apns_service.retry_after_seconds({"attempt_count": n}, failed) for n in range(1, 10)]
+        self.assertEqual(waits[:3], [300, 600, 1200])
+        self.assertGreater(sum(waits), 10 * 3600)
+        self.assertEqual(apns_service.retry_after_seconds({"attempt_count": 9}, {"status": "failed", "retryAfterSeconds": 86400}), 86400)
+        self.assertIsNone(apns_service.retry_after_seconds({"attempt_count": 1}, {"status": "accepted"}))
 
     def test_contact_who_turned_safety_off_is_not_a_fault(self):
         adapter = FakeAdapter([self.delivery(delivery_id="d1", event_type="health_alert", attempt_count=1)])

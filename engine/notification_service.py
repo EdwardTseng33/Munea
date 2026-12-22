@@ -63,6 +63,10 @@ def push_allowed(settings, event_type):
     settings = normalize_notification_settings(settings)
     if not settings["pushEnabled"]:
         return False
+    if event_type == "health_alert":
+        # 給緊急聯絡人的只看總開關、不看分類：那個分類寫的是「通知你選定的家人」，聯絡人關掉它不等於不想收到家人的警訊。
+        # 真的不收就關總開關，選人的那一方會看到「還沒開通知」（2026-12-23）。
+        return True
     category = CATEGORY_BY_EVENT_TYPE.get(str(event_type or ""), "family")
     return settings["categories"].get(category, True)
 PERMISSION_STATUSES = {"not_determined", "denied", "authorized", "provisional", "ephemeral"}

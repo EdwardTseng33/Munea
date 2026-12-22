@@ -673,7 +673,7 @@
   function safetyNotifiedHTML(e){
     if((D().safety||{}).notifiedKnown===false) return '<span class="sub">讀不到</span>';
     const got=e.notified||{}, parts=Object.keys(NOTIFIED).filter((k)=>got[k]);
-    return parts.length?parts.map((k)=>`<span class="pill ${NOTIFIED[k][1]}"><span>${NOTIFIED[k][0]}</span> <span>${n(got[k])} 位</span></span>`).join(" "):'<span class="sub">沒有發</span>';
+    return parts.length?`<div class="tag-row">${parts.map((k)=>`<span class="pill ${NOTIFIED[k][1]}"><span>${NOTIFIED[k][0]}</span><span>${n(got[k])} 位</span></span>`).join("")}</div>`:'<span class="sub">沒有發</span>';
   }
   function safetyRow(e){
     const tone=/high|crisis|crit/i.test(String(e.riskLevel))?"bad":/med|mod/i.test(String(e.riskLevel))?"warn":"mute", summary=e.source==="conversation_summary", i=acctByPerson(e.personId,e.familyGroupId), a=((D().accounts||{}).accounts||[])[i];

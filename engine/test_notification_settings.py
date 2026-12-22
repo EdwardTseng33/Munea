@@ -80,14 +80,16 @@ class PushAllowedTest(unittest.TestCase):
         self.assertTrue(notification_service.push_allowed(settings, "family_relay"))
 
     def test_safety_switch_is_per_recipient(self):
-        """長輩關掉 safety 只影響長輩自己的手機；家人收件人用家人自己的設定。"""
+        """每個人用自己的設定。給緊急聯絡人的警訊只看總開關、不看 safety 分類（2026-12-23）：
+        那個開關寫的是「通知你選定的家人」，聯絡人關掉它，不能讓家人的警訊安靜消失。"""
         server.save_notification_settings(
             {"pushEnabled": True, "categories": {"safety": False}}, person_id="elder-1")
         server.save_notification_settings(
             {"pushEnabled": True}, person_id="family-1")
         elder = server.load_notification_settings("elder-1")
         family = server.load_notification_settings("family-1")
-        self.assertFalse(notification_service.push_allowed(elder, "health_alert"))
+        self.assertTrue(notification_service.push_allowed(elder, "health_alert"))
+        self.assertFalse(notification_service.push_allowed({**elder, "pushEnabled": False}, "health_alert"))
         self.assertTrue(notification_service.push_allowed(family, "health_alert"))
 
 
