@@ -273,9 +273,12 @@ vm.runInThisContext(fs.readFileSync('web/src/health.js', 'utf8'), { filename: 'h
     // （上面那段先把時鐘往前撥 20 秒才切回來，所以沒抓到。）
     clockSkew += 60000;
     MuneaHealth.disconnect();
+    await new Promise(resolve => setTimeout(resolve, 5));
     emptySummary = true;
+    openedBefore = openedHealthApp;
     clickMain();                                    // 先直接讀一次：讀不到 → 帶他去開項目
     await new Promise(resolve => setTimeout(resolve, 5));
+    assert.strictEqual(openedHealthApp, openedBefore + 1, '讀不到要帶他去開項目');
     assert.strictEqual(MuneaHealth.uiState(), 'off', '項目還沒開，不可以說已連接');
     emptySummary = false;
     clockSkew += 5000;                              // 五秒就開好
