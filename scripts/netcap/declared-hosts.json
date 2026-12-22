@@ -1,0 +1,59 @@
+{
+  "_說明": "送檢測單位的資料調查表第 20 項「封包流向網域名稱與國家宣告」目前填的內容（2026-12-15 版，5 列）。封包實錄會拿實際連到的主機來對這張表。調查表改了，這裡要跟著改。",
+  "rows": [
+    {
+      "row": 1,
+      "hosts": [
+        "munea-brain-491603544409.asia-east1.run.app",
+        "munea-voice-491603544409.asia-east1.run.app",
+        "munea-call-control-fiu65jd4da-de.a.run.app"
+      ],
+      "purpose": "自家後端 API、即時語音、通話憑證（Google Cloud Run asia-east1）",
+      "country": "國內（台灣）"
+    },
+    {
+      "row": 2,
+      "hosts": ["fespbkdwafueyonppzwq.supabase.co"],
+      "purpose": "登入與資料庫（Supabase）",
+      "country": "日本（東京）"
+    },
+    {
+      "row": 3,
+      "hosts": ["accounts.google.com", "appleid.apple.com"],
+      "purpose": "Google／Apple 登入",
+      "country": "美國（Google／Apple 全球服務）"
+    },
+    {
+      "row": 4,
+      "hosts": ["fonts.googleapis.com", "fonts.gstatic.com"],
+      "purpose": "Google 字型",
+      "country": "美國（Google 全球服務）"
+    },
+    {
+      "row": 5,
+      "hosts": ["api.open-meteo.com", "geocoding-api.open-meteo.com"],
+      "purpose": "天氣查詢，只傳縣市名稱",
+      "country": "歐洲（Open-Meteo 公開氣象服務）"
+    }
+  ],
+  "staging_equivalents": {
+    "munea-brain-staging-491603544409.asia-east1.run.app": "munea-brain-491603544409.asia-east1.run.app",
+    "munea-voice-staging-491603544409.asia-east1.run.app": "munea-voice-491603544409.asia-east1.run.app"
+  },
+  "purposes": {
+    "munea-brain-491603544409.asia-east1.run.app": "自家管家腦（App 的資料接口）",
+    "munea-voice-491603544409.asia-east1.run.app": "自家即時語音",
+    "munea-call-control-fiu65jd4da-de.a.run.app": "自家通話總機（發通話憑證）",
+    "munea-brain-staging-491603544409.asia-east1.run.app": "自家管家腦（測試機）",
+    "munea-voice-staging-491603544409.asia-east1.run.app": "自家即時語音（測試機）",
+    "fespbkdwafueyonppzwq.supabase.co": "登入與即時通知（Supabase 東京）",
+    "accounts.google.com": "Google 登入",
+    "appleid.apple.com": "Apple 登入",
+    "fonts.googleapis.com": "Google 字型樣式表",
+    "fonts.gstatic.com": "Google 字型檔",
+    "api.open-meteo.com": "首頁天氣",
+    "geocoding-api.open-meteo.com": "縣市名稱轉座標（天氣用）",
+    "content-autofill.googleapis.com": "系統 WebView 元件（Chromium）的表單自動填入查詢；安裝檔裡沒有這個網址",
+    "firebaselogging.googleapis.com": "Google 元件的運作紀錄回報（安裝檔內含 Google datatransport 元件，隨 Google Play 付款元件帶入）"
+  }
+}
