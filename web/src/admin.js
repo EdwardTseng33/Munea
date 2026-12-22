@@ -704,7 +704,8 @@
     ((d.privacy||{}).recent||[]).forEach((p)=>out.push({ kind:"privacy", id:p.id, time:p.requestedAt, done:p.handledAt||(DONE_STATUS.has(String(p.status||"").toLowerCase())?(p.completedAt||p.requestedAt):""), raw:p, title:`申請${zh(PV_ZH,p.type,"隱私處理")}` }));
     entInvoices().filter((iv)=>Number(iv.overdueDays||0)>0&&!["paid","invoiced","void"].includes(iv.status)).forEach((iv)=>out.push({ kind:"money", id:iv.id, time:iv.dueDate||iv.periodEnd, done:"", raw:iv, title:iv.clientName||entClientNameOf(iv.enterpriseClientId), quote:true, invoice:true }));
     if(entClients().length&&entBillingSettingsMissingCount()) out.push({ kind:"money", id:"billing-settings", time:"", done:"", raw:{}, title:"開票與收款設定還沒填完", settings:true });
-    const rank=(x)=>x.urgent?0:x.kind==="safety"?1:x.kind==="privacy"?2:x.kind==="money"?3:4;
+    const body=(x)=>(x.raw.categories||[]).some((c)=>/self_harm|harm_others|emergency|mental_state/.test(c)); // 跟人身安全有關的排在「問到醫療判斷」這類前面
+    const rank=(x)=>x.urgent?0:x.kind==="safety"?(body(x)?1:2):x.kind==="privacy"?3:x.kind==="money"?4:5;
     return out.sort((a,b)=>rank(a)-rank(b)||String(b.time||"").localeCompare(String(a.time||"")));
   }
   const openInbox=()=>inboxItems().filter((x)=>!x.done&&!x.readOnly);
