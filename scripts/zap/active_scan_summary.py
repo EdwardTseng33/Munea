@@ -52,12 +52,17 @@ for part in parts:
         else:
             found.append(a)
     rules = {r["id"]: r for r in load(f"{part}/rules.json")}
-    for rid in MUST_RUN - {i for i, r in rules.items() if r["status"] == "Complete" and r["requests"] > 0}:
+    done = {i for i, r in rules.items() if r["status"] == "Complete" and r["requests"] > 0}
+    # 「存進去再顯示」這條要先由 40016（到處塞記號）、40017（回頭找記號）找到會顯示的地方才有東西可打；
+    # 那兩條都跑完、而且沒有一處把記號顯示出來，它送 0 次就是正常結果
+    if {"40016", "40017"} <= done and rules.get("40014", {}).get("status") == "Complete":
+        done.add("40014")
+    for rid in MUST_RUN - done:
         bad.append(f"{part} 的規則 {rid} 沒有跑完")
     for rid, r in rules.items():
         if INJECTION.search(r["name"]):
             ok, name, n = ran.get(rid, (True, r["name"], 0))
-            ran[rid] = (ok and r["status"] == "Complete" and r["requests"] > 0, name, n + r["requests"])
+            ran[rid] = (ok and (rid in done or r["status"] == "Complete" and r["requests"] > 0), name, n + r["requests"])
 if thin:
     bad.append(f"{len(thin)} 個接口沒有真的被打到")
 if any(a["riskcode"] in ("2", "3") and INJECTION.search(a["name"]) for a in found):
@@ -71,10 +76,10 @@ print(f"- 對照站：SQL 注入{'抓到' if caught_sql else '沒抓到'}、跨�
 print(f"- 主機：分 {len(parts)} 份平行掃，{len(want)} 個接口，打了 {sent} 次；沒打到 {len(thin)} 個 {thin}")
 print(f"- 只測到門口（全部回 401／403／404）：{len(door)} 個 {door}")
 print(f"- 出現過伺服器錯誤（500）的接口：{len(err)} 個 {err}")
-print(f"- 重放後確認是誤報的「SQL 注入」警示（真、假、原值交錯各 10 次，回應完全相同）：{len(false_alarm)} 筆 {false_alarm}")
+print(f"- 重放後確認是誤報的「SQL 注入」警示（真、假、原值交錯各 10 次，遮掉回應裡的時間後完全相同）：{len(false_alarm)} 筆 {false_alarm}")
 print("\n| 注入類規則 | 跑完 | 送出次數 |\n|---|---|---|")
 for rid, (ok, name, n) in sorted(ran.items(), key=lambda x: x[1][1]):
-    print(f"| {name}（{rid}） | {'是' if ok else '沒有'} | {n} |")
+    print(f"| {name}（{rid}） | {'是' if ok else '沒有可打的對象' if n == 0 else '沒有'} | {n} |")
 print("\n| 等級 | 項目 | 筆數 | 例子 |\n|---|---|---|---|")
 for a in sorted(found, key=lambda a: -int(a["riskcode"])):
     ex = a["instances"][0] if a.get("instances") else {}

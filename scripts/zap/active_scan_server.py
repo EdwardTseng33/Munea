@@ -104,7 +104,7 @@ def serve():
     class Counted(server.H):
         def log_request(self, code="-", size="-"):
             with lock:
-                hits[f"{self.command} {self.path.split('?', 1)[0]}"][str(getattr(code, 'value', code))] += 1
+                hits[f"{self.command} {getattr(self, 'path', '（看不懂的請求）').split('?', 1)[0]}"][str(getattr(code, 'value', code))] += 1
 
     def dump():
         while True:
@@ -122,7 +122,8 @@ def serve():
 
 def replay(report, out_path):
     """掃描時很多請求同時在改資料，前後兩次回應不同會被誤認成「條件成立／不成立」。
-    這裡在安靜的主機上交錯重放：真、假、原值三種回應每次都一樣，才算誤報。"""
+    這裡在安靜的主機上交錯重放：真、假、原值三種回應每次都一樣，才算誤報。
+    有些接口會在回應裡寫「現在幾點」，每秒都不同、跟送什麼無關：先把時間遮掉再比，並把遮掉的樣子留在結果裡。"""
     import re
     import urllib.error
     import urllib.request
@@ -144,7 +145,9 @@ def replay(report, out_path):
         row = {"uri": i["uri"], "param": i.get("param", ""), "attack": i.get("attack", ""), "same": False}
         if i["method"] == "POST" and row["param"] and len(pair) == 2:
             seen = [send(i["uri"], row["param"], v) for _ in range(10) for v in (pair[0], pair[1], "test")]
-            row.update(sent=len(seen), statuses=sorted({c for c, _ in seen}), same=len(set(seen)) == 1)
+            masked = {(c, re.sub(rb"\d{4}-\d\d-\d\dT[\d:.]+(?:Z|[+-]\d\d:?\d\d)?", b"<time>", b)) for c, b in seen}
+            row.update(sent=len(seen), statuses=sorted({c for c, _ in seen}), same=len(masked) == 1,
+                       time_masked=len(set(seen)) != 1, responses=sorted(b.decode("utf-8", "replace")[:600] for _, b in masked)[:3])
         results.append(row)
     with open(out_path, "w", encoding="utf-8") as f:
         json.dump(results, f, ensure_ascii=False, indent=1)
