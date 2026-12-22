@@ -175,6 +175,9 @@ window.MuneaHealth = (function () {
       btn.disabled = false;
       btn.setAttribute('aria-pressed', on ? 'true' : 'false');
     }
+    // App 裡沒有健康外掛（Android 目前就是）：按了也接不上，設定頁那一列就不要出現（2026-12-22）
+    const row = document.getElementById('setDevices');
+    if (row) row.hidden = isNative() && !available();
     const state = document.getElementById('healthSettingsState');
     if (state) state.classList.toggle('off', !on);
     const stateLabel = document.getElementById('healthSettingsStateLabel');
