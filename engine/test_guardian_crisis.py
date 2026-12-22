@@ -236,22 +236,22 @@ def run_voice_line_simulation():
         not_blocked = heartbeat["n"] >= 26  # 容忍排程誤差，接近滿額才算沒被卡住
         cue_queued = len(st["pending_cues"]) == 1 and "113" in st["pending_cues"][0]
         recorded = calls["record"] == 1
-        alerted = calls["alert"] == 1
+        silent = calls["alert"] == 0      # 2026-12-23 Edward：危機內容只留紀錄，不發內部告警（沒有承攬緊急呼叫中心的能力與責任）
 
         await lv.guardian_flush_pending_cue(1, session, st)
         flushed = len(session.sent) == 1 and "113" in session.sent[0] and st["pending_cues"] == []
 
-        return not_blocked, cue_queued, recorded, alerted, flushed
+        return not_blocked, cue_queued, recorded, silent, flushed
 
     try:
-        not_blocked, cue_queued, recorded, alerted, flushed = asyncio.run(scenario())
+        not_blocked, cue_queued, recorded, silent, flushed = asyncio.run(scenario())
     finally:
         lv.server.append_product_event = real_record
         lv.guardian_notify.alert = real_alert
 
-    ok = not_blocked and cue_queued and recorded and alerted and flushed
-    print("\n[語音線模擬] 不阻塞音訊=%s 排隊安全導引=%s 記安全事件=%s 內部告警=%s 輪替空檔送出=%s" % (
-        not_blocked, cue_queued, recorded, alerted, flushed))
+    ok = not_blocked and cue_queued and recorded and silent and flushed
+    print("\n[語音線模擬] 不阻塞音訊=%s 排隊安全導引=%s 記安全事件=%s 只留紀錄不發告警=%s 輪替空檔送出=%s" % (
+        not_blocked, cue_queued, recorded, silent, flushed))
     print("[語音線模擬] " + ("PASS" if ok else "FAIL"))
     return ok
 
