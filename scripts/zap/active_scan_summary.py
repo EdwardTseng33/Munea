@@ -28,21 +28,29 @@ caught_sql, caught_xss = "40018" in control, "40012" in control
 if not (caught_sql and caught_xss):
     bad.append("對照站的洞沒有全抓到，這次掃描不能當證據")
 
-parts = sorted(os.path.basename(p) for p in glob.glob(os.path.join(out, "brain*")))
+# brain0／brain1＝管家腦（接口分兩份）；gateway＝通話總機；voice＝語音主機
+parts = sorted(os.path.basename(os.path.dirname(p)) for p in glob.glob(os.path.join(out, "*/openapi.json")) if "control" not in p)
+LABEL = {"gateway": "通話總機", "voice": "語音主機"}
+tally = {}
+if len({LABEL.get(p, "管家腦") for p in parts}) < 3:
+    bad.append(f"App 會連的三種自家主機沒有全部掃到：{parts}")
 want, thin, door, err, found, false_alarm, sent, ran = [], [], [], {}, [], [], 0, {}
 limited = {}
 for part in parts:
     cov = load(f"{part}/coverage.json")
     sent += sum(sum(v.values()) for v in cov.values())
+    n = tally.setdefault(LABEL.get(part, "管家腦"), [0, 0])
+    n[1] += sum(sum(v.values()) for v in cov.values())
     for path, ops in load(f"{part}/openapi.json")["paths"].items():
         for method, op in ops.items():
-            w = f"{method.upper()} {path}"
+            got = cov.get(f"{method.upper()} {path}", {})
+            w = f"{part} {method.upper()} {path}"
             want.append(w)
-            got = cov.get(w, {})
+            n[0] += 1
             # 有欄位可以攻擊的至少 10 次；沒有欄位的（例如健康檢查）打到就算
             if sum(got.values()) < (10 if op.get("requestBody") or op.get("parameters") else 1):
                 thin.append(w)
-            elif set(got) <= {"401", "403", "404"}:
+            elif set(got) <= {"401", "403", "404", "422"}:
                 door.append(w)
             if got.get("429", 0) * 5 > sum(got.values()):
                 limited[w] = got["429"]
@@ -78,11 +86,11 @@ with open(os.path.join(out, "tool.txt"), encoding="utf-8") as f:
 print("## 密室主動掃描摘要\n")
 print("```\n" + tool + "\n```\n")
 print(f"- 對照站：SQL 注入{'抓到' if caught_sql else '沒抓到'}、跨站指令碼{'抓到' if caught_xss else '沒抓到'}")
-print(f"- 主機：分 {len(parts)} 份平行掃，{len(want)} 個接口，打了 {sent} 次；沒打到 {len(thin)} 個 {thin}")
-print(f"- 只測到門口（全部回 401／403／404）：{len(door)} 個 {door}")
+print("- 主機：" + "；".join(f"{k} {a} 個接口、{b} 次" for k, (a, b) in tally.items()) + f"；合計 {len(want)} 個接口、{sent} 次；沒打到 {len(thin)} 個 {thin}")
+print(f"- 只測到門口（全部回 401／403／404／422）：{len(door)} 個 {door}")
 print(f"- 被「打太快」擋掉兩成以上的接口：{len(limited)} 個 {limited}（密室已關掉這道限制，正式機是開著的）")
 print(f"- 出現過伺服器錯誤（500）的接口：{len(err)} 個 {err}")
-print(f"- 重放後確認是誤報的「SQL 注入」警示（真、假、原值交錯各 10 次，遮掉回應裡的時間後完全相同）：{len(false_alarm)} 筆 {false_alarm}")
+print(f"- 重放後確認是誤報的「SQL 注入」警示（真、假、原值交錯各 10 次，遮掉回應裡的時間與隨機編號後完全相同）：{len(false_alarm)} 筆 {false_alarm}")
 print("\n| 注入類規則 | 跑完 | 送出次數 |\n|---|---|---|")
 for rid, (ok, name, n) in sorted(ran.items(), key=lambda x: x[1][1]):
     print(f"| {name}（{rid}） | {'是' if ok else '沒有可打的對象' if n == 0 else '沒有'} | {n} |")

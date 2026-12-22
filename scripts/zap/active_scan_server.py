@@ -119,13 +119,19 @@ def serve():
         raise socket.gaierror("密室不連外")
 
     socket.getaddrinfo = only_here
-    out_dir = os.environ.get("SCAN_OUT", "/scan-out")
-    hits, lock = collections.defaultdict(collections.Counter), threading.Lock()
+    count = counter()
 
     class Counted(server.H):
         def log_request(self, code="-", size="-"):
-            with lock:
-                hits[f"{self.command} {getattr(self, 'path', '（看不懂的請求）').split('?', 1)[0]}"][str(getattr(code, 'value', code))] += 1
+            count(f"{self.command} {getattr(self, 'path', '（看不懂的請求）').split('?', 1)[0]}", getattr(code, "value", code))
+
+    server.ThreadingHTTPServer((os.environ.get("SCAN_BIND", "0.0.0.0"), 8200), Counted).serve_forever()
+
+
+def counter():
+    """每個接口被打了幾次、各回什麼代碼，每 5 秒存一次：判讀時用來確認「真的有打到」。"""
+    out_dir = os.environ.get("SCAN_OUT", "/scan-out")
+    hits, lock = collections.defaultdict(collections.Counter), threading.Lock()
 
     def dump():
         while True:
@@ -137,11 +143,109 @@ def serve():
                 json.dump(snap, f, ensure_ascii=False, indent=1, sort_keys=True)
             os.replace(tmp, out_dir + "/coverage.json")
 
+    def count(name, code):
+        with lock:
+            hits[name][str(code)] += 1
+
     threading.Thread(target=dump, daemon=True).start()
-    server.ThreadingHTTPServer((os.environ.get("SCAN_BIND", "0.0.0.0"), 8200), Counted).serve_forever()
+    return count
 
 
-def replay(report, out_path):
+def gateway():
+    """通話總機：真的程式、真的路由。登入與鑰匙換成一律放行（不然全停在門口），
+    資料庫那一層換成固定回覆，但網址照真的組、組壞了就跟正式機一樣出錯。"""
+    import types
+    import urllib.request
+    sys.path[:0] = [ROOT, os.path.join(ROOT, "deploy/gateway")]
+    os.environ.update(SUPABASE_URL="http://room.invalid", SUPABASE_SERVICE_ROLE_KEY="room", MUNEA_CALL_TOKEN_SECRET="room-only-secret")
+    import gateway_server as gs
+    uid = "00000000-0000-4000-8000-000000000001"
+    row = {"id": uid, "account_id": uid, "person_id": uid, "locale": "zh-TW", "preferred_languages": ["zh-TW"], "timezone": "Asia/Taipei",
+           "region_code": "TW", "attributes": {}, "worker_id": "phone", "url": "phone://on-device-face", "status": "ready"}
+    call = {"ok": True, "status": "connect", "state": "connecting", "call_id": uid, "lease_version": 1, "slot_id": 1,
+            "worker": {"worker_id": "phone", "url": "phone://on-device-face"}, "voice": {"shard_id": "voice-1"}}
+
+    def answer(self, method, url, *, body=None, headers=None, timeout=15):
+        urllib.request.Request(url, data=json.dumps(body).encode() if body is not None else None, method=method)
+        if url.endswith("munea_call_reap_expired"):
+            return 0
+        return dict(call) if "/rpc/" in url else [dict(row)]
+
+    gs.SupabaseCallStore._json = answer
+    gs._authenticate_user = lambda store, authorization: types.SimpleNamespace(user_id=uid)
+    gs._admin_bearer = lambda *a: None
+    gs._client_ok = gs._admin_ok = lambda key: True
+    return gs.app
+
+
+def gateway_openapi(out_path):
+    doc = gateway().openapi()
+    doc["servers"] = [{"url": os.environ["SCAN_BASE_URL"]}]
+    for ops in doc["paths"].values():
+        for op in ops.values():       # 標頭由掃描工具另外帶
+            op["parameters"] = [dict(p, example="test") for p in op.get("parameters", []) if p["in"] != "header"]
+    with open(out_path, "w", encoding="utf-8") as f:
+        json.dump(doc, f, ensure_ascii=False, indent=1)
+    print(f"接口 {sum(len(o) for o in doc['paths'].values())} 個")
+
+
+def serve_gateway():
+    import uvicorn
+    app, count = gateway(), counter()
+
+    @app.middleware("http")
+    async def counted(request, call_next):
+        name = next((r.path for r in app.routes if request.method in (getattr(r, "methods", None) or ())
+                     and r.path_regex.match(request.url.path)), request.url.path)
+        code = 500
+        try:
+            response = await call_next(request)
+            code = response.status_code
+            return response
+        finally:
+            count(f"{request.method} {name}", code)
+
+    uvicorn.run(app, host=os.environ.get("SCAN_BIND", "0.0.0.0"), port=8200, access_log=False, log_level="error")
+
+
+VOICE_PAGES = {"/version": None, "/healthz": None, "/chat-test": None, "/app": None, "/selftest/live": "mode", "/src/version.js": "v", "/{file}": "v"}
+
+
+def voice_openapi(out_path):
+    """語音主機的一般網址只有這幾個（其餘都是靜態檔）；通話走 WebSocket，這個工具打不了，要在報告寫明。"""
+    paths = {}
+    for path, query in VOICE_PAGES.items():
+        params = [{"name": query, "in": "query", "schema": {"type": "string"}, "example": "test"}] if query else []
+        if "{file}" in path:
+            params.append({"name": "file", "in": "path", "required": True, "schema": {"type": "string"}, "example": "icon.svg"})
+        paths[path] = {"get": {"parameters": params, "responses": {"200": {"description": "ok"}}}}
+    with open(out_path, "w", encoding="utf-8") as f:
+        json.dump({"openapi": "3.0.0", "info": {"title": "munea-voice", "version": "scan"},
+                   "servers": [{"url": os.environ["SCAN_BASE_URL"]}], "paths": paths}, f, ensure_ascii=False, indent=1)
+    print(f"接口 {len(paths)} 個")
+
+
+def serve_voice():
+    import asyncio
+    sys.path.insert(0, os.path.join(ROOT, "engine"))
+    os.environ.update(PORT="8200", LIVE_VOICE_HOST=os.environ.get("SCAN_BIND", "0.0.0.0"))
+    import live_voice_server as lv
+    count, real = counter(), lv.process_request_with_selftest
+
+    async def counted(connection, request):
+        path, code = request.path.split("?")[0], 500
+        try:
+            response = await real(connection, request)
+            code = getattr(response, "status_code", 101)
+            return response
+        finally:
+            count("GET " + (path if path in VOICE_PAGES else "/{file}"), code)
+
+    lv.process_request_with_selftest = counted
+    asyncio.run(lv.main())
+
+
+def replay(report, out_path, openapi_path):
     """掃描時很多請求同時在改資料，前後兩次回應不同會被誤認成「條件成立／不成立」。
     這裡在安靜的主機上交錯重放：真、假、原值三種回應每次都一樣，才算誤報。
     有些接口會在回應裡寫「現在幾點」，每秒都不同、跟送什麼無關：先把時間遮掉再比，並把遮掉的樣子留在結果裡。
@@ -150,8 +254,24 @@ def replay(report, out_path):
     import urllib.error
     import urllib.request
 
+    with open(openapi_path, encoding="utf-8") as f:
+        doc = json.load(f)
+
+    def whole_body(uri):
+        """掃描時送的是「整包欄位、只換其中一個」；只送一個欄位會被當成缺欄位擋掉，看起來就像沒差別。"""
+        path = re.sub(r"^https?://[^/]+", "", uri).split("?")[0]
+        for template, ops in doc["paths"].items():
+            if re.fullmatch(re.sub(r"\{[^}]+\}", "[^/]+", template), path) and "requestBody" in ops.get("post", {}):
+                schema = ops["post"]["requestBody"]["content"]["application/json"]["schema"]
+                if "$ref" in schema:
+                    schema = doc["components"]["schemas"][schema["$ref"].rsplit("/", 1)[1]]
+                fill = {"integer": 1, "number": 1, "boolean": True}
+                return {k: v.get("example", fill.get(v.get("type"), "test")) for k, v in schema["properties"].items()
+                        if k in schema.get("required", schema["properties"])}
+        return {}
+
     def send(uri, param, value):
-        req = urllib.request.Request(uri, data=json.dumps({param: value}).encode(), method="POST", headers={
+        req = urllib.request.Request(uri, data=json.dumps({**whole_body(uri), param: value}).encode(), method="POST", headers={
             "Content-Type": "application/json", "X-Munea-Admin-Token": os.environ.get("ROOM_ADMIN", "")})
         try:
             with urllib.request.urlopen(req, timeout=20) as r:
@@ -251,4 +371,6 @@ def canary_openapi(out_path):
 if __name__ == "__main__":
     cmd = sys.argv[1]
     {"openapi": lambda: openapi(sys.argv[2]), "canary-openapi": lambda: canary_openapi(sys.argv[2]),
-     "serve": serve, "replay": lambda: replay(sys.argv[2], sys.argv[3]), "canary": canary}[cmd]()
+     "gateway-openapi": lambda: gateway_openapi(sys.argv[2]), "voice-openapi": lambda: voice_openapi(sys.argv[2]),
+     "serve": serve, "serve-gateway": serve_gateway, "serve-voice": serve_voice,
+     "replay": lambda: replay(*sys.argv[2:5]), "canary": canary}[cmd]()
