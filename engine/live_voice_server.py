@@ -652,6 +652,17 @@ _REMINDER_CLAIM_RE = re.compile(
 )
 
 
+# 「幫你改好了」也是承諾（2026-12-22，合成通話錄到「我幫你更新時間」）。通話裡只能新增提醒、
+# 改不了也刪不掉原本那一筆；她說改好了，舊的時間到了還是會響，長輩會搞混。
+_REMINDER_EDIT_CLAIM_RE = re.compile(
+    r"幫[你您妳](?:把[^。！？!?]{0,20}?)?(?:更新|更改|修改|改成|改到|改為|改好|改了|改掉|調整|調到|調成|延後|提前|取消|刪掉|刪除)"
+    r"[^。！？!?]{0,20}(?:時間|提醒|鬧鐘|點|回診|看診|吃藥|的藥)"
+    r"|幫[你您妳]把[^。！？!?]{0,20}(?:時間|提醒|鬧鐘|回診|看診)[^。！？!?]{0,12}"
+    r"(?:更新|更改|修改|改|調整|調|延後|提前|取消|刪掉|刪除)(?:好了|好|了|成|到|為)"
+    r"|(?:時間|提醒|鬧鐘)[^。！？!?]{0,6}(?:更新|改|調整|調|取消|刪掉|刪除)(?:好了|好囉|好|了)"
+)
+
+
 # 詢問或提議不是「已經做了」。2026-11-13 測試機誤判：她說「我幫妳記下來，回診時再問他們好嗎？」
 # 被當成「說了沒做」而多補了一句。所以改成整輪講完後逐句看，問句與提議一律跳過。
 _OFFER_RE = re.compile(r"(要不要|需不需要|需要我|好嗎|好不好|可以嗎|你覺得|妳覺得|您覺得|我可以幫|可以幫[你您妳]|我們可以|我也可以)")
@@ -679,6 +690,32 @@ def reminder_claim_in(text):
         if m:
             return m.group(0)
     return ""
+
+
+# 老實說改不了、或教他自己去 App 改，都不是承諾。
+_EDIT_DECLINE_RE = re.compile(r"(沒辦法|不能|無法|改不了|刪不掉|取消不了|幫不上|還不行|你自己|您自己|妳自己|請你|請您|請妳)")
+
+
+def reminder_edit_claim_in(text):
+    """她這一輪有沒有「幫你改好／取消提醒了」的意思。問句、提議、老實說改不了的都不算。"""
+    for sentence in _statement_sentences(text):
+        if _EDIT_DECLINE_RE.search(sentence):
+            continue
+        m = _REMINDER_EDIT_CLAIM_RE.search(sentence)
+        if m:
+            return m.group(0)
+    return ""
+
+
+def reminder_edit_cue(said):
+    """她說改好／取消了，但通話裡沒有改和刪的工具——讓她下一句老實講，並給一條做得到的路。"""
+    return (
+        "（系統提示，絕對不要唸出這段：你剛剛說了「%s」，但這通電話裡**只能新增提醒，改不了也刪不掉原本那一筆**，"
+        "所以原本的時間還在。下一句請自然地老實說，不要長篇道歉，並給他做得到的下一步："
+        "請他掛掉電話後，到 App 的用藥提醒或看診提醒裡按「編輯」把原本那一筆移除，再加一筆新的。"
+        "他如果要你先幫他加一筆新時間的，可以呼叫設定提醒的工具，成功後要提醒他舊的那筆還在、記得自己刪掉。"
+        "不要再說已經改好或取消了。）" % str(said or "")[:40]
+    )
 
 
 _NOTE_CLAIM_RE = re.compile(
@@ -869,7 +906,7 @@ _CLAIM_AFTER_WRITE_S = 45.0
 def queue_unfulfilled_claim_cue(cid, st, now=None):
     """一輪講完時呼叫：她這一輪說了「設好了／記著了」，但沒有任何一筆真的寫成功 → 排一句更正。
 
-    回傳排了哪一種（"write_failed"／"reminder"／"note"／""）。兩條收尾路（正常收尾、替遲到的結束訊號
+    回傳排了哪一種（"write_failed"／"edit"／"reminder"／"note"／"dose"／""）。兩條收尾路（正常收尾、替遲到的結束訊號
     收尾）都要呼叫；同一通電話 20 秒內最多更正一次，避免她一直繞著同一件事道歉。
     判讀用整輪講完的文字逐句看（問句與提議不算），不在字幕進來的當下就下結論。"""
     text = st.get("turn_ai_text") or ""
@@ -884,6 +921,7 @@ def queue_unfulfilled_claim_cue(cid, st, now=None):
         return ""
     now = time.monotonic() if now is None else now
     reminder_claim = reminder_claim_in(text)
+    edit_claim = reminder_edit_claim_in(text)
     note_claim = note_claim_in(text)
     # 剛剛才真的存成功過：下一輪再說一次「都幫你記著了」是實話，不要更正它
     written_at = st.get("last_write_ok_at")
@@ -894,8 +932,10 @@ def queue_unfulfilled_claim_cue(cid, st, now=None):
     dose_claim = "" if (just_written or not st.get("can_log_dose") or st.get("dose_logged")) \
         else care_opening.dose_claim_in(text, locale, st.get("user_buf") or "")
     kind, said = "", ""
-    if failed and (note_claim or reminder_claim or dose_claim):
-        kind, said = "write_failed", (note_claim or reminder_claim or dose_claim)
+    if failed and (note_claim or reminder_claim or edit_claim or dose_claim):
+        kind, said = "write_failed", (note_claim or reminder_claim or edit_claim or dose_claim)
+    elif edit_claim and not just_written:
+        kind, said = "edit", edit_claim
     elif reminder_claim:
         kind, said = "reminder", reminder_claim
     elif note_claim:
@@ -912,6 +952,7 @@ def queue_unfulfilled_claim_cue(cid, st, now=None):
         return ""
     st["pending_promise_cue"] = (
         write_failed_cue(said) if kind == "write_failed"
+        else reminder_edit_cue(said) if kind == "edit"
         else care_opening.dose_not_logged_cue(said, locale, st.get("user_buf") or "") if kind == "dose"
         else reminder_unfulfilled_cue(said, bool(st.get("can_log_dose")))
     )
