@@ -69,6 +69,7 @@ const sandbox = {
   trackProductEvent: (name, props) => { events.push({ name, props }); return Promise.resolve(null); },
   // 守門要看當下語系；沙盒預設繁中，四語行為另在 B 段逐一指定 locale 驗
   muneaLocale: () => 'zh-TW',
+  secureRandomHex: n => 'ab'.repeat(n),   // 編號後綴；2026-12-21 補：app.js 換掉 Math.random 之後這支一直是紅的、又沒排進整套檢查
   Date, Math, JSON, String, Array, Object, Number, Set, console,
 };
 sandbox.window = sandbox;
@@ -167,6 +168,11 @@ expect(CARE_Q_MAX > 0 && CARE_Q_MAX_LEN > 0, '常數沒有正確導出，後面�
   sandbox.toast = m => toasts.push(String(m));
   sandbox.muneaT = (k, fb, v) => String(fb).replace(/\{(\w+)\}/g, (_, n) => (v && v[n] != null ? v[n] : ''));
   sandbox.brainPost = async () => ({ ok: false });
+  // 不在通話畫面時，做完一件事走「跳一行提示」那條路（真的那支函式，不是替身）
+  sandbox.callConnected = false;
+  sandbox.document = { getElementById: () => null };
+  vm.runInContext(sliceBlock(app, 'function announceVoiceDone(title, details, toastText) {', '\n}', 'announceVoiceDone'),
+    sandbox, { filename: 'app.js#announceVoiceDone' });
   vm.runInContext(actionBlock, sandbox, { filename: 'app.js#handleVoiceAction' });
   const handleVoiceAction = sandbox.handleVoiceAction;
   expect(typeof handleVoiceAction === 'function', 'A-8 抽不出 handleVoiceAction');
@@ -253,8 +259,10 @@ expect(CARE_Q_MAX > 0 && CARE_Q_MAX_LEN > 0, '常數沒有正確導出，後面�
   console.log('PASS B-3 App 有接 add_care_question 動作');
 
   // B-4 語音說明書要有「保管問題、不回答問題」的邊界（配 chat_engine.CORE ②-B）
-  expect(voiceServer.includes('不要順口幫他判斷嚴重不嚴重'), 'B-4 說明書缺「不判嚴重度」邊界');
-  expect(voiceServer.includes('不要猜可能是什麼病'), 'B-4 說明書缺「不猜病名」邊界');
+  // 2026-08-13 說明書段落搬到 persona/voice-sections.<語系>.txt，這裡跟著改讀那份
+  const sections = fs.readFileSync(path.join(root, 'engine/persona/voice-sections.zh-TW.txt'), 'utf8');
+  expect(sections.includes('不要順口幫他判斷嚴重不嚴重'), 'B-4 說明書缺「不判嚴重度」邊界');
+  expect(sections.includes('不要猜可能是什麼病'), 'B-4 說明書缺「不猜病名」邊界');
   console.log('PASS B-4 說明書有不判嚴重度／不猜病名的邊界');
 
   // B-5 推播只帶數量、不帶問題內文（事故③同一條原則）

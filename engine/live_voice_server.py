@@ -44,6 +44,7 @@ import chat_engine as eng
 import gemini_models
 import health_kb
 import health_selector
+import care_opening
 import localization
 import live_lookup
 import voice_turn_semantics
@@ -707,18 +708,23 @@ def write_failed_cue(said):
     )
 
 
-def reminder_unfulfilled_cue(said):
+def reminder_unfulfilled_cue(said, can_log_dose=False):
     """她說設好了／記下來了，但這一輪沒有任何一筆真的寫進 App——排一句讓她下一句自己補上。"""
+    dose_line = (
+        "・如果他說的是今天的藥已經吃了：呼叫 log_medication_taken 打勾，成功了才說記好了，不要另外新增一個提醒。"
+        if can_log_dose else ""
+    )
     return (
         "（系統提示，絕對不要唸出這段：你剛剛說了「%s」，但其實**還沒有任何東西真的存成功**。"
         "下一句請自然地補上，不要長篇道歉。"
         "・如果他要的是吃藥或回診提醒：把還缺的問清楚（哪一種藥、幾點、每天還是只有這次），"
         "然後**一定要呼叫設定提醒的工具**，工具回報成功之後才可以說設好了。"
+        "%s"
         "・如果是要記下來問醫生的問題：呼叫記錄問題的工具，成功了才說記好了。"
         "・如果是你設不了的提醒（量血壓、喝水、運動這類）或你沒有對應的工具："
         "老實說目前只能幫忙設吃藥和回診提醒，請他用手機鬧鐘或請家人幫忙設，"
         "像『欸不好意思，量血壓的提醒我這邊還設不了，你用手機鬧鐘設一個，我陪你想幾點比較好』。）"
-        % str(said or "")[:40]
+        % (str(said or "")[:40], dose_line)
     )
 
 
@@ -857,6 +863,7 @@ def tool_response_for_model(response):
 
 
 _CLAIM_CUE_MIN_GAP_S = 20.0
+_CLAIM_AFTER_WRITE_S = 45.0
 
 
 def queue_unfulfilled_claim_cue(cid, st, now=None):
@@ -875,18 +882,28 @@ def queue_unfulfilled_claim_cue(cid, st, now=None):
     st["turn_write_failed"] = ""
     if written_any or not text:
         return ""
+    now = time.monotonic() if now is None else now
     reminder_claim = reminder_claim_in(text)
     note_claim = note_claim_in(text)
+    # 剛剛才真的存成功過：下一輪再說一次「都幫你記著了」是實話，不要更正它
+    written_at = st.get("last_write_ok_at")
+    just_written = written_at is not None and now - written_at < _CLAIM_AFTER_WRITE_S
+    if just_written:
+        note_claim = ""
+    locale = (st.get("voice_locale_profile") or {}).get("sessionLocale") or "zh-TW"
+    dose_claim = "" if (just_written or not st.get("can_log_dose") or st.get("dose_logged")) \
+        else care_opening.dose_claim_in(text, locale, st.get("user_buf") or "")
     kind, said = "", ""
-    if failed and (note_claim or reminder_claim):
-        kind, said = "write_failed", (note_claim or reminder_claim)
+    if failed and (note_claim or reminder_claim or dose_claim):
+        kind, said = "write_failed", (note_claim or reminder_claim or dose_claim)
     elif reminder_claim:
         kind, said = "reminder", reminder_claim
     elif note_claim:
         kind, said = "note", note_claim
+    elif dose_claim:
+        kind, said = "dose", dose_claim
     if not kind:
         return ""
-    now = time.monotonic() if now is None else now
     last = st.get("claim_cue_at")
     if last is not None and now - last < _CLAIM_CUE_MIN_GAP_S:
         _diag(cid, "claim.unfulfilled_after_cue", kind=kind, said=said[:30])
@@ -894,7 +911,9 @@ def queue_unfulfilled_claim_cue(cid, st, now=None):
     if st.get("pending_promise_cue"):
         return ""
     st["pending_promise_cue"] = (
-        write_failed_cue(said) if kind == "write_failed" else reminder_unfulfilled_cue(said)
+        write_failed_cue(said) if kind == "write_failed"
+        else care_opening.dose_not_logged_cue(said, locale, st.get("user_buf") or "") if kind == "dose"
+        else reminder_unfulfilled_cue(said, bool(st.get("can_log_dose")))
     )
     st["claim_cue_at"] = now
     _diag(cid, "claim.without_write", kind=kind, said=said[:30], tool=failed or "-")
@@ -2131,7 +2150,7 @@ def _agent_time_line(now=None):
 
 
 def _agent_opening(sections, character, char, name, fam, allow_reminders, allow_events,
-                   allow_care_questions, now=None):
+                   allow_care_questions, now=None, allow_dose_log=False):
     """agent 版說明書的開頭：她是誰＋聲音＋處境＋做得到與做不到＋底線。"""
     display = (name or "").strip() or char
     out = sections["identity"].replace("&&NAME&&", display)
@@ -2157,6 +2176,8 @@ def _agent_opening(sections, character, char, name, fam, allow_reminders, allow_
         able.append("把約會、聚餐、出遊、家人來訪記進家庭活動")
     if allow_care_questions:
         able.append("把他想問醫生的事記進「要問醫生」清單")
+    if allow_dose_log:
+        able.append("他說今天的藥吃了，就替他在吃藥紀錄打勾")
     out += "\n" + (
         sections["abilities"]
         .replace("&&ABLE&&", "".join("；" + item for item in able))
@@ -2166,7 +2187,7 @@ def _agent_opening(sections, character, char, name, fam, allow_reminders, allow_
     return out
 
 
-def system_instruction(char="寧寧", name=None, mood=None, topics=None, user=None, location=None, allow_reminders=False, fam=0, memory_scope=None, allow_events=False, demo_mode=False, allow_care_questions=False, locale_profile=None):
+def system_instruction(char="寧寧", name=None, mood=None, topics=None, user=None, location=None, allow_reminders=False, fam=0, memory_scope=None, allow_events=False, demo_mode=False, allow_care_questions=False, locale_profile=None, allow_dose_log=False):
     """跟 /chat 同一套腦：角色人格 + 非醫療界線 + 記憶層 + 感知層 + 守護腦。"""
     # 2026-07-31：說明書與角色性格都照這通電話的語系拿。
     # sessionLocale＝這通實際講哪種語言（介面英文但講日文的人要拿日文書）。
@@ -2201,6 +2222,7 @@ def system_instruction(char="寧寧", name=None, mood=None, topics=None, user=No
     if agent:
         base += _agent_opening(
             _AGENT, c, char, name, fam, allow_reminders, allow_events, allow_care_questions,
+            allow_dose_log=allow_dose_log,
         ) + eng.red_lines(_book_locale)
     else:
         base += _core + c.get("persona", "") + eng.red_lines(_book_locale)
@@ -2375,6 +2397,10 @@ def system_instruction(char="寧寧", name=None, mood=None, topics=None, user=No
         base += (
             _SECTIONS["care-questions"]
         )
+    if allow_dose_log:
+        base += (
+            _SECTIONS["dose-log"]
+        )
     locale_profile = locale_profile or localization.voice_session_locale_profile()
     # 口語風格（話量上限／聲音溫度／開場升溫／句尾收法／說故事／接住情緒）照語系拿。
     # 2026-07-31 Edward 拍板「口語風格也要跟著國家調」後搬成檔案：
@@ -2515,6 +2541,32 @@ _CARE_QUESTION_TOOLS = types.Tool(function_declarations=[
                 ),
             },
             required=["question"],
+        ),
+    ),
+])
+
+# 「他說藥吃了，就替他打勾」工具（2026-12-21）。她既然會先問「藥吃了沒」，他答了就要有人記，
+# 不然他還得自己再去首頁按一次。只給帶 ?cap_dose=1 的新版 App。
+# 邊界：只認「他親口說已經吃了」。說等一下吃、忘了、聽不清楚，一律不准打勾——
+# 勾錯會讓後面的提醒不響，那比沒記到更糟。
+_DOSE_TOOLS = types.Tool(function_declarations=[
+    types.FunctionDeclaration(
+        name="log_medication_taken",
+        description=(
+            "使用者親口說「今天某一餐的藥已經吃了」時呼叫，替他在今天的吃藥紀錄打勾。"
+            "他說等一下再吃、忘了吃、不確定、或你沒聽清楚是哪一餐，都不可以呼叫。"
+            "這不是設提醒；要新增提醒用 set_medication_reminder。"
+        ),
+        parameters=types.Schema(
+            type=types.Type.OBJECT,
+            properties={
+                "slot": types.Schema(
+                    type=types.Type.STRING,
+                    enum=["早餐後", "午餐後", "晚餐後", "睡前"],
+                    description="吃的是哪一餐的藥，只能填：早餐後、午餐後、晚餐後、睡前。",
+                ),
+            },
+            required=["slot"],
         ),
     ),
 ])
@@ -2923,7 +2975,7 @@ def _model_accepts_thinking_level():
 
 
 def live_config(char="寧寧", name=None, mood=None, topics=None, user=None, location=None, allow_reminders=False, fam=0, memory_scope=None, allow_events=False, demo_mode=False,
-                 allow_care_questions=False,
+                 allow_care_questions=False, allow_dose_log=False,
                  start_sensitivity=None, end_sensitivity=None, prefix_padding_ms=None, silence_duration_ms=None,
                  pause_profile=None, resumption_handle=None, thinking_level=None, locale_profile=None):
     c = eng.CHARS.get(char) or eng.CHARS["寧寧"]
@@ -2961,6 +3013,8 @@ def live_config(char="寧寧", name=None, mood=None, topics=None, user=None, loc
         tools.append(_EVENT_TOOLS)
     if allow_care_questions and not demo_mode:
         tools.append(_CARE_QUESTION_TOOLS)
+    if allow_dose_log and not demo_mode:
+        tools.append(_DOSE_TOOLS)
     tools = _tools_for_engine(tools)
     # vertex25 專屬配備（2026-07-30）：附和（affective）與主動接話判斷（proactive）。
     # 預設關＝先考「同條件品質」；開了之後她會自己決定該不該接話、語氣跟情緒走。
@@ -3000,6 +3054,7 @@ def live_config(char="寧寧", name=None, mood=None, topics=None, user=None, loc
             char, name, mood, topics, user, location, allow_reminders, fam,
             memory_scope, allow_events, demo_mode,
             allow_care_questions=allow_care_questions,
+            allow_dose_log=allow_dose_log,
             locale_profile=locale_profile,
         ),
         tools=tools,
@@ -3672,7 +3727,7 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
     # 主動開口 cue（治「叫兩三次才回、以為當機」· Edward 2026-07-09）：
     # 不在 session 開好就立刻送——改由 App 在「聲音＋會動的臉兩邊都就緒」時送 {"type":"greet"} 才觸發，
     # 這樣她一開口臉就同步在動、不會出現「已在講、臉還沒好」的當機感（Edward 2026-07-09 二次拍板）。
-    async def _do_greet(relay=None):
+    async def _do_greet(relay=None, care=None):
         try:
             # 開場必須比一般回覆更短；熟識度與同日通數只決定內容，不增加句數。
             _len_rule = (
@@ -3691,10 +3746,17 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                     "轉達後只加一句很短的自然關心，把話權留給對方。）"
                 )
                 st["relay_greet_id"] = relay_id
+                care_cue = ""
             else:
                 if relay_id:
                     await ws.send(json.dumps({"type": "relay_rejected", "id": relay_id}, ensure_ascii=False))
                 active_profile = voice_locale_session.current_profile()
+                care_cue = ""
+                if care_opening.enabled() and not st.get("demo_mode"):
+                    care_cue = care_opening.opening_cue(
+                        care, active_profile["sessionLocale"],
+                        has_name=bool((user_name or "").strip()),
+                    )
                 if active_profile["sessionLocale"] == "zh-TW":
                     opening = localization.voice_opening_instruction(
                         fam, topics, location, day_call,
@@ -3708,17 +3770,24 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                     + opening
                     + greet_language_tail(active_profile)
                 )
+                if care_cue:
+                    # 今天有一件事要關心（藥、看醫生）→ 這一通改用那一段；沒有就照原本的招呼輪替。
+                    greet_cue = care_cue
             await session.send_client_content(
                 turns=types.Content(role="user", parts=[types.Part(text=greet_cue)]),
                 turn_complete=True,
             )
             st["await_first"] = True
             st["last_in"] = time.monotonic()
-            _diag(cid, "node.proactive_greet")
+            care_used = care_opening.normalize_hint(care) if (care_cue and not st.get("relay_greet_id")) else None
+            _diag(cid, "node.proactive_greet", care=(care_used or {}).get("kind") or "-")
+            if care_used:
+                # App 收到才記「今天這件事問過了」；被家人的話排掉、或他先開口沒問成，下一通還會問。
+                await ws.send(json.dumps({"type": "care_opening_sent"}))
         except Exception:
             pass
 
-    async def _warm_then_greet(relay=None):
+    async def _warm_then_greet(relay=None, care=None):
         # 留一秒給 iPhone 音訊路徑與 Avatar 共同暖機。這段時間麥克風已開；
         # 如果對方真的已開口，就不再同時塞一段主動問候跟他搶話。
         await asyncio.sleep(1.0)
@@ -3729,7 +3798,7 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                 await ws.send(json.dumps({"type": "relay_interrupted", "id": relay_id}, ensure_ascii=False))
             _diag(cid, "node.proactive_greet_skipped", reason="user_spoke_during_warmup")
             return
-        await _do_greet(relay)
+        await _do_greet(relay, care)
 
     # 省點提醒（Edward 2026-07-10）：通話開著但使用者一直沒講話 → 寧寧兩段式溫柔提醒、避免忘了關一直計費。
     # 語氣＝關心、不催不罵、不提「點數/系統」。level 1=關心還在嗎；level 2=提醒記得關通話。
@@ -4663,7 +4732,7 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                         continue
                     st["greet_requested"] = True
                     await ws.send(json.dumps({"type": "turn_complete", "phase": "greet_input_ready"}))
-                    greet_task = asyncio.create_task(_warm_then_greet(obj.get("relay")))
+                    greet_task = asyncio.create_task(_warm_then_greet(obj.get("relay"), obj.get("care")))
                     st["bg_tasks"].append(greet_task)
                 elif t == "action_result":
                     action_id = str(obj.get("id") or "")
@@ -5608,6 +5677,8 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                                     response = {"status": "error", "error": "app_write_timeout"}
                                 finally:
                                     st["action_results"].pop(action_id, None)
+                                if function_name == "log_medication_taken" and response.get("error") in care_opening.DOSE_RETRY_MESSAGES:
+                                    response.update(message=care_opening.DOSE_RETRY_MESSAGES[response["error"]], retryable=True)
                                 response = tool_response_for_model(relay_error_fact(
                                     function_name, response,
                                     (st.get("voice_locale_profile") or {}).get("sessionLocale"),
@@ -5616,6 +5687,9 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                                     st["turn_reminder_written"] = True
                                 if response.get("status") == "ok":
                                     st["turn_any_write_ok"] = True
+                                    st["last_write_ok_at"] = time.monotonic()
+                                    if function_name == "log_medication_taken":
+                                        st["dose_logged"] = True
                                 else:
                                     st["turn_write_failed"] = function_name or "?"
                             responses.append(types.FunctionResponse(id=getattr(fc, "id", None), name=fc.name, response=response))
@@ -5842,6 +5916,7 @@ async def handle(ws):
     location = None
     allow_reminders = False   # 只有帶 ?cap_rem=1 的新版 App 才開放「幫你設提醒」工具（防舊版假成功）
     allow_events = False
+    allow_dose_log = False         # 只有帶 ?cap_dose=1 的新版 App 才開放「他說吃了就替他打勾」工具（2026-12-21）
     allow_care_questions = False   # 只有帶 ?cap_ask=1 的新版 App 才開放口袋問題工具（M1 PR-3）      # 只有帶 ?cap_evt=1 的新版 App 才開放「幫你記行程」工具（2026-07-16）
     fam = 0                   # 熟識度（聊過幾通）：0=第一次見面；越大開場越簡短（Edward 2026-07-10）
     day_call = None           # 當日第幾通（0-based）：只負責開場路線去重，不改變關係熟識度
@@ -5957,6 +6032,9 @@ async def handle(ws):
         # ?cap_ask=1：這版 App 接得住「AI 幫你記要問醫生的問題」（M1 PR-3）
         if _q.get("cap_ask") == ["1"] and not demo_mode:
             allow_care_questions = True
+        # ?cap_dose=1：這版 App 接得住「他說藥吃了就替他打勾」（2026-12-21）
+        if _q.get("cap_dose") == ["1"] and not demo_mode:
+            allow_dose_log = True
         # ?fam=N：聊過幾通（熟識度）→ 決定開場話量：越熟話越少（Edward 2026-07-10「隨熟識度思考語句量」）
         fvals = _q.get("fam")
         if fvals:
@@ -5984,6 +6062,8 @@ async def handle(ws):
     st["voice_locale_profile"] = voice_locale_session.current_profile()
     # 系統代查：這通要不要由伺服器替她查（訪客體驗不查）。
     st["server_lookup_on"] = server_lookup_enabled() and not demo_mode
+    st["can_log_dose"] = allow_dose_log
+    st["demo_mode"] = demo_mode
     _diag(
         cid,
         "connected",
@@ -6034,6 +6114,7 @@ async def handle(ws):
                 live_config, char, name, mood, topics, user, location, allow_reminders, fam,
                 memory_scope, allow_events, demo_mode,
                 allow_care_questions=allow_care_questions,
+                allow_dose_log=allow_dose_log,
                 pause_profile=pause_profile,
                 resumption_handle=resumption_handle,
                 locale_profile=voice_locale_session.current_profile())
