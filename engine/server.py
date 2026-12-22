@@ -570,6 +570,8 @@ ADMIN_POST_PATHS = {
     "/admin/subscription/extend-days",
     # 測試帳號人工標記（2026-07-21 補）：見 admin_set_test_account_flag_response。
     "/admin/accounts/set-test-flag",
+    # 待處理的「處理好了」記號（2026-12-22）：寫一筆稽核紀錄，不動用戶資料
+    "/admin/inbox/mark",
     # 測試帳號清場（2026-07-29 補）：上線前把演習／審查留下的假資料刪乾淨。
     # 只刪得掉已標記為測試的帳號，見 admin_delete_test_account_response。
     "/admin/accounts/delete",
@@ -5490,16 +5492,49 @@ def safe_number(value, fallback=0):
         return fallback
 
 
+def _event_minutes(props):
+    minutes = safe_number(props.get("durationMinutes") or props.get("duration_minutes"))
+    if not minutes:
+        minutes = safe_number(props.get("durationMs") or props.get("duration_ms")) / 60000
+    return minutes
+
+
+ADMIN_FAMILY_ACTION_EVENT_NAMES = {
+    "family_interaction_sent", "family_message_sent", "family_message_viewed", "family_dashboard_viewed", "activity_created",
+}
+
+
+def _admin_window_start(days, now=None):
+    """後台時間窗的起點：台灣的「今天往前 days-1 天」零點，換回世界標準時間。
+    每日圖以台灣日期分格，起點也要用台灣零點，第一根長條才不會只有半天。"""
+    import health_context
+    local_now = (now or datetime.now(timezone.utc)).astimezone(health_context.TW_TZ)
+    start = local_now.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=max(1, int(days)) - 1)
+    return start.astimezone(timezone.utc)
+
+
+def _new_usage_day():
+    return {
+        "events": 0, "meaningfulEvents": 0, "voiceMinutes": 0, "avatarMinutes": 0,
+        "callsStarted": 0, "callsCompleted": 0, "callsFailed": 0,
+        "activePeople": 0, "reminders": 0, "familyActions": 0,
+    }
+
+
 def admin_usage_summary(data=None):
+    """後台使用量：跨全部真實帳號（2026-12-22 修——以前用 load_product_events 只讀得到示範帳號那一戶，
+    跟 7/30 北極星全 0 是同一個原因）。每日以台灣日期分格；callsFailed＝App 回報「沒接成」的通話數。"""
+    import health_context
     data = data or {}
     days = max(1, min(90, int(data.get("days") or 30)))
-    now = datetime.now(timezone.utc)
-    since = now - timedelta(days=days - 1)
-    since_day = datetime(since.year, since.month, since.day, tzinfo=timezone.utc)
-    all_events = load_product_events(since_iso=since_day.strftime("%Y-%m-%dT%H:%M:%SZ"), limit=2000)
+    since_day = _admin_window_start(days)
+    event_limit = 20000
+    all_events = load_all_accounts_product_events(
+        limit=event_limit, since_iso=since_day.strftime("%Y-%m-%dT%H:%M:%SZ"), fallback_on_error=True)
     events = [event for event in all_events if not is_analytics_excluded_event(event)]
     event_counts = {}
     daily = {}
+    people_by_day = {}
     voice_minutes = 0.0
     avatar_minutes = 0.0
     voice_started = 0
@@ -5508,30 +5543,39 @@ def admin_usage_summary(data=None):
         name = event.get("eventName") or "unknown_event"
         props = event.get("properties") or {}
         event_counts[name] = event_counts.get(name, 0) + 1
-        event_day = parse_iso_datetime(event.get("eventTime")).strftime("%Y-%m-%d")
-        bucket = daily.setdefault(event_day, {"events": 0, "meaningfulEvents": 0, "voiceMinutes": 0, "avatarMinutes": 0})
+        event_day = health_context.local_day_text(event.get("eventTime"))
+        bucket = daily.setdefault(event_day, _new_usage_day())
         bucket["events"] += 1
+        if event.get("personId"):
+            people_by_day.setdefault(event_day, set()).add(event["personId"])
         if is_meaningful_product_event(event):
             bucket["meaningfulEvents"] += 1
         if name == "voice_session_started":
             voice_started += 1
+            bucket["callsStarted"] += 1
         elif name == "voice_session_completed":
             voice_completed += 1
-            minutes = safe_number(props.get("durationMinutes") or props.get("duration_minutes"))
-            if not minutes:
-                minutes = safe_number(props.get("durationMs") or props.get("duration_ms")) / 60000
+            minutes = _event_minutes(props)
             voice_minutes += minutes
+            bucket["callsCompleted"] += 1
             bucket["voiceMinutes"] = round(bucket["voiceMinutes"] + minutes, 2)
         elif name == "avatar_session_completed":
-            minutes = safe_number(props.get("durationMinutes") or props.get("duration_minutes"))
-            if not minutes:
-                minutes = safe_number(props.get("durationMs") or props.get("duration_ms")) / 60000
+            minutes = _event_minutes(props)
             avatar_minutes += minutes
             bucket["avatarMinutes"] = round(bucket["avatarMinutes"] + minutes, 2)
+        elif name == "voice_call_diagnostic" and props.get("outcome") == "failed":
+            bucket["callsFailed"] += 1
+        elif name == "routine_reminder_completed":
+            bucket["reminders"] += 1
+        if name in ADMIN_FAMILY_ACTION_EVENT_NAMES:
+            bucket["familyActions"] += 1
+    for event_day, people in people_by_day.items():
+        daily[event_day]["activePeople"] = len(people)
     return {
         "ok": True,
         "windowDays": days,
         "since": since_day.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "today": health_context.local_day_text(datetime.now(timezone.utc).isoformat()),
         "northStar": north_star_summary({"days": min(days, 30)}),
         "totals": {
             "events": len(events),
@@ -5539,9 +5583,11 @@ def admin_usage_summary(data=None):
             "voiceMinutes": round(voice_minutes, 2),
             "avatarMinutes": round(avatar_minutes, 2),
             "voiceSessionSuccessRate": round(voice_completed / voice_started, 4) if voice_started else None,
+            "callsFailed": sum(bucket["callsFailed"] for bucket in daily.values()),
         },
         "eventCounts": dict(sorted(event_counts.items())),
         "daily": [{"date": date, **daily[date]} for date in sorted(daily.keys())],
+        "truncated": len(all_events) >= event_limit,
         "backend": data_backend_status(),
     }
 
@@ -5724,7 +5770,9 @@ def _account_activity_index(days=30):
     now = datetime.now(timezone.utc)
     since = now - timedelta(days=max(1, min(90, int(days))) - 1)
     since_day = datetime(since.year, since.month, since.day, tzinfo=timezone.utc)
-    all_events = load_product_events(since_iso=since_day.strftime("%Y-%m-%dT%H:%M:%SZ"), limit=5000)
+    # 跨全部帳號讀（2026-12-22）：名冊每一戶都要有自己的活動，不是只有示範那一戶
+    all_events = load_all_accounts_product_events(
+        limit=20000, since_iso=since_day.strftime("%Y-%m-%dT%H:%M:%SZ"), fallback_on_error=True)
     events = [e for e in all_events if not is_analytics_excluded_event(e)]
     index = {}
     unattributed = {"voiceMinutes": 0.0, "avatarMinutes": 0.0, "eventCount": 0,
@@ -6082,7 +6130,8 @@ def admin_subscription_metrics(data=None):
     now = datetime.now(timezone.utc)
     since = now - timedelta(days=days - 1)
     since_day = datetime(since.year, since.month, since.day, tzinfo=timezone.utc)
-    all_events = load_product_events(since_iso=since_day.strftime("%Y-%m-%dT%H:%M:%SZ"), limit=2000)
+    all_events = load_all_accounts_product_events(
+        limit=20000, since_iso=since_day.strftime("%Y-%m-%dT%H:%M:%SZ"), fallback_on_error=True)
     events = [event for event in all_events if not is_analytics_excluded_event(event)]
     new_subs = 0
     subs_by_plan = {}
@@ -6198,13 +6247,82 @@ def admin_conversation_summaries(data=None):
     }
 
 
+# 後台「待處理」的處理好了記號（2026-12-22）：不另開資料表，寫進 audit_events——
+# 誰、什麼時候按的本來就該留紀錄；同一件事以最後一次按的為準，按錯可以復原。
+ADMIN_INBOX_KINDS = ("safety", "feedback", "privacy")
+ADMIN_INBOX_EVENTS = ("admin_inbox_handled", "admin_inbox_reopened")
+
+
+def load_admin_inbox_marks():
+    """{(kind, itemId): handledAt}。讀不到就當作都還沒處理——寧可多看一次，不能把警訊藏起來。"""
+    try:
+        backend = data_backend()
+        if backend.enabled():
+            events = backend.load_audit_events_by_type(ADMIN_INBOX_EVENTS, limit=5000) or []
+        else:
+            store = read_json_file(AUDIT_EVENTS_STORE_PATH, default_audit_events_store())
+            events = [e for e in (store.get("events") or []) if e.get("eventType") in ADMIN_INBOX_EVENTS]
+    except Exception as e:
+        log_fallback_exception("load admin inbox marks", e)
+        return {}
+    marks = {}
+    for event in sorted(events, key=lambda e: e.get("createdAt") or ""):
+        details = event.get("details") or {}
+        key = (details.get("kind"), str(details.get("itemId") or ""))
+        if event.get("eventType") == "admin_inbox_handled":
+            marks[key] = event.get("createdAt")
+        else:
+            marks.pop(key, None)
+    return marks
+
+
+def admin_inbox_mark_response(data, headers=None):
+    data = data or {}
+    kind = str(data.get("kind") or "").strip()
+    item_id = str(data.get("itemId") or "").strip()[:120]
+    if kind not in ADMIN_INBOX_KINDS or not item_id:
+        return {"ok": False, "error": {"code": "invalid_inbox_item"}}
+    handled = truthy(data.get("handled", True))
+    event = normalize_audit_event({
+        "eventType": ADMIN_INBOX_EVENTS[0] if handled else ADMIN_INBOX_EVENTS[1],
+        "targetTable": "admin_inbox",
+        "details": {**privileged_actor_context(headers or {}), "kind": kind, "itemId": item_id},
+    })
+    # 用寫不進就丟錯的那個入口：不能退回本機暫存檔假裝成功，換一台機器記號就不見了
+    try:
+        saved = append_org_audit_event_strict(event)
+    except Exception as e:
+        log_fallback_exception("save admin inbox mark", e)
+        return {"ok": False, "error": {"code": "inbox_mark_not_saved"}}
+    return {"ok": True, "kind": kind, "itemId": item_id, "handled": handled,
+            "handledAt": (saved or event).get("createdAt") if handled else None}
+
+
+def load_admin_privacy_requests():
+    """跨全部帳號的隱私申請（以前只讀得到示範帳號那一戶，真實用戶送的申請在後台看不到）。測試帳號濾掉。"""
+    backend = data_backend()
+    if not backend.enabled():
+        return load_privacy_requests_store()
+    try:
+        rows = backend.load_admin_privacy_requests(limit=2000) or []
+    except Exception as e:
+        log_fallback_exception("load admin privacy requests from Supabase", e)
+        return load_privacy_requests_store()
+    excluded_ids = analytics_excluded_id_set()
+    rows = [row for row in rows if not is_admin_row_excluded(row, excluded_ids)]
+    record_admin_data_source("privacy_requests", "supabase", record_count=len(rows),
+                             data_as_of=latest_record_timestamp(rows))
+    return normalize_privacy_requests_store({"requests": rows})
+
+
 def admin_privacy_requests_summary(data=None):
     data = data or {}
     limit = max(1, min(200, int(data.get("limit") or 50)))
     request_type = data.get("type") or data.get("requestType") or data.get("request_type")
     status_filter = data.get("status")
     account_id = data.get("accountId") or data.get("account_id")
-    store = load_privacy_requests_store()
+    store = load_admin_privacy_requests()
+    marks = load_admin_inbox_marks()
     requests = store.get("requests") or []
     if request_type:
         requests = [req for req in requests if req.get("type") == request_type]
@@ -6237,6 +6355,7 @@ def admin_privacy_requests_summary(data=None):
             "reason": req.get("reason") or "",
             "requiresReauth": req.get("requiresReauth") is True,
             "subscriptionNoticeRequired": req.get("subscriptionNoticeRequired") is True,
+            "handledAt": marks.get(("privacy", str(req.get("id") or ""))),
         }
         for req in requests[:limit]
     ]
@@ -6348,6 +6467,9 @@ def admin_safety_events_summary(data=None):
     if level_filter:
         safety_events = [event for event in safety_events if event.get("riskLevel") == level_filter]
     safety_events = sorted(safety_events, key=lambda event: event.get("eventTime") or "", reverse=True)
+    marks = load_admin_inbox_marks()
+    for event in safety_events:
+        event["handledAt"] = marks.get(("safety", str(event.get("id") or "")))
     level_counts = {}
     category_counts = {}
     escalation_count = 0
@@ -6375,6 +6497,7 @@ def admin_safety_events_summary(data=None):
         "totals": {
             "byRiskLevel": dict(sorted(level_counts.items())),
             "requiresHumanEscalation": escalation_count,
+            "open": sum(1 for event in safety_events if not event.get("handledAt")),
             "summaryReviewRecords": sum(1 for event in safety_events if event.get("source") == "conversation_summary"),
             "rawTranscriptRecords": 0,
         },
@@ -7805,7 +7928,11 @@ def admin_feedback_summary(data=None):
         nps = round((promoters - detractors) / len(nps_scores) * 100)
     limit = max(1, min(200, int(data.get("limit") or 50)))
     ftype = data.get("type")
-    latest = [it for it in reversed(items) if not ftype or it.get("type") == ftype][:limit]
+    # 資料庫那條已經是新到舊、本機備援檔是舊到新：一律照時間排，最新的在前面
+    marks = load_admin_inbox_marks()
+    latest = sorted((it for it in items if not ftype or it.get("type") == ftype),
+                    key=lambda it: it.get("createdAt") or "", reverse=True)[:limit]
+    latest = [{**it, "handledAt": marks.get(("feedback", str(it.get("id") or "")))} for it in latest]
     return {"ok": True, "totals": by_type, "byCategory": by_cat, "nps": nps, "npsCount": len(nps_scores), "latest": latest}
 
 
@@ -7862,10 +7989,14 @@ def safe_diagnostic_endpoint(value):
 def admin_voice_diagnostics_summary(data=None):
     """Summarize call traces without exposing audio, captions, tokens, or SDP."""
     data = data or {}
-    days = max(1, min(30, int(data.get("days") or 7)))
+    days = max(1, min(90, int(data.get("days") or 7)))
     limit = max(1, min(200, int(data.get("limit") or 50)))
-    since = datetime.now(timezone.utc) - timedelta(days=days)
-    events = load_product_events(since_iso=since.strftime("%Y-%m-%dT%H:%M:%SZ"), limit=5000)
+    # 跟 /admin/usage 同一個時間窗、同一套測試帳號排除，「卡在哪一步」加起來才會等於那邊的沒接成通數
+    all_events = load_all_accounts_product_events(
+        limit=20000, since_iso=_admin_window_start(days).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        fallback_on_error=True, event_name="voice_call_diagnostic")
+    events = [event for event in all_events if not is_analytics_excluded_event(event)]
+    failed_by_stage = {}
     traces = []
     by_outcome = {}
     by_failed_stage = {}
@@ -7903,6 +8034,8 @@ def admin_voice_diagnostics_summary(data=None):
         by_outcome[outcome] = by_outcome.get(outcome, 0) + 1
         if failed_stage:
             by_failed_stage[failed_stage] = by_failed_stage.get(failed_stage, 0) + 1
+        if outcome == "failed":
+            failed_by_stage[failed_stage or "unknown"] = failed_by_stage.get(failed_stage or "unknown", 0) + 1
         if last_success:
             by_last_success[last_success] = by_last_success.get(last_success, 0) + 1
         total_ms.append(duration_ms)
@@ -7933,6 +8066,8 @@ def admin_voice_diagnostics_summary(data=None):
         "totals": {
             "byOutcome": dict(sorted(by_outcome.items())),
             "byFailedStage": dict(sorted(by_failed_stage.items(), key=lambda item: (-item[1], item[0]))),
+            # 只數「沒接成」的那些通；byFailedStage 連接通後才出狀況的也算進去
+            "failedCallsByStage": dict(sorted(failed_by_stage.items(), key=lambda item: (-item[1], item[0]))),
             "byLastSuccessfulStage": dict(sorted(by_last_success.items(), key=lambda item: (-item[1], item[0]))),
             "averageTotalMs": round(sum(total_ms) / len(total_ms)) if total_ms else None,
             "bargeIn": {
@@ -12439,6 +12574,8 @@ ADMIN_POST_ROUTES = {
                                                   "plan_change_failed", "Plan change could not be applied"),
     "/admin/subscription/extend-days": _admin_strict(lambda d, hd: admin_extend_subscription_response(d, hd),
                                                      "subscription_extension_failed", "Subscription extension could not be applied"),
+    "/admin/inbox/mark": _admin_strict(lambda d, hd: admin_inbox_mark_response(d, hd),
+                                       "inbox_mark_failed", "could not save the mark"),
     "/admin/accounts/set-test-flag": _admin_strict(lambda d, hd: admin_set_test_account_flag_response(d, hd),
                                                    "test_flag_update_failed", "Test account flag could not be updated"),
     "/admin/accounts/delete": _admin_strict(
