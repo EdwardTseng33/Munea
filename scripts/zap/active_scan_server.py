@@ -171,15 +171,31 @@ def replay(report, out_path):
             def mask(v, code, body):
                 body = re.sub(rb"\d{4}-\d\d-\d\dT[\d:.]+(?:Z|[+-]\d\d:?\d\d)?", b"<time>", body)
                 body = re.sub(rb'"requestId": "req_\d+"', b'"requestId": "<n>"', body)
+                # 每次現生的隨機編號（例如新建帳號的 id），送什麼都不會一樣；只遮編號，筆數與其他內容照比
+                body = re.sub(rb"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}", b"<uuid>", body)
                 for sent in (v, v.strip()):
                     body = body.replace(json.dumps(sent, ensure_ascii=False)[1:-1].encode(), b"<sent>")
                 return code, body
 
-            tried = [(v, send(i["uri"], row["param"], v)) for _ in range(10) for v in (pair[0], pair[1], "zqplainz")]
+            def ask(v):                 # 連線斷掉（沒收到回應）不是主機的答案：同一句最多再問兩次，一直斷才照實記
+                for _ in range(3):
+                    got = send(i["uri"], row["param"], v)
+                    if got[0]:
+                        break
+                return got
+
+            tried = [(v, ask(v)) for _ in range(10) for v in (pair[0], pair[1], "zqplainz")]
             seen = [r for _, r in tried]
             masked = {mask(v, c, b) for v, (c, b) in tried}
             row.update(sent=len(seen), statuses=sorted({c for c, _ in seen}), same=len(masked) == 1,
                        time_masked=len(set(seen)) != 1, responses=sorted(b.decode("utf-8", "replace")[:600] for _, b in masked)[:3])
+            if len(masked) > 1:         # 不一樣就把差在哪一段、各是送什麼時出現的記下來，才判斷得了
+                import difflib
+                kinds = sorted({b for _, b in masked})
+                row["seen_with"] = [sorted({v for v, (c, b) in tried if mask(v, c, b)[1] == k}) for k in kinds]
+                row["differs"] = [
+                    [kinds[0][max(0, a1 - 60):a2 + 30].decode("utf-8", "replace")[:300], k[max(0, b1 - 60):b2 + 30].decode("utf-8", "replace")[:300]]
+                    for k in kinds[1:4] for t, a1, a2, b1, b2 in difflib.SequenceMatcher(None, kinds[0], k, autojunk=False).get_opcodes() if t != "equal"][:12]
         results.append(row)
     with open(out_path, "w", encoding="utf-8") as f:
         json.dump(results, f, ensure_ascii=False, indent=1)
