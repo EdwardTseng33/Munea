@@ -363,6 +363,16 @@ payloads["/admin/enterprise/invoices"] = { ok: true, invoices: [
 ] };
 Object.assign(payloads["/admin/enterprise/clients"].clients[0], { outstandingTwd: 2994, overdueDays: 13, statusLight: "overdue", waitingSeats: 2, graceSeats: 1, taxId: "12345678" });
 
+payloads["/admin/enterprise/client/detail"] = { ok: true,
+  client: { id: "c1", name: "示範長照據點 A", taxId: "12345678", planTier: "plus", unitPriceTwd: 599, contractStart: "2026-11-01", contractEnd: "2027-04-30", seatQuota: 20 },
+  seats: [
+    { id: "s1", status: "active", memberName: "示範長輩一", memberPhone: "0900000001", redeemCode: "12345678", redeemedAt: "2026-07-01T00:00:00Z", activatedAt: "2026-07-01T00:00:00Z", usageMinutes: 42 },
+    { id: "s2", status: "grace", inviteEmail: "demo@example.com", graceUntil: "2026-08-15T00:00:00Z", usageMinutes: 3 },
+    { id: "s3", status: "pending", redeemCode: "87654321" },
+  ],
+  invoices: [{ id: "iv-1", invoiceNo: "MU-202606-001", periodStart: "2026-06-01", periodEnd: "2026-06-30", totalTwd: 2994, status: "sent" }],
+  reports: [{ label: "2026 年 6 月 月報", period: "2026-06", html: "<p>demo</p>" }] };
+
 if (emptyMode) {
   Object.keys(byDays).forEach((k) => delete byDays[k]);
   Object.keys(payloads).forEach((k) => { payloads[k] = { ok: true, windowDays: 30, today: TODAY, daily: [], recent: [], latest: [], accounts: [], clients: [], invoices: [], totals: {} }; });

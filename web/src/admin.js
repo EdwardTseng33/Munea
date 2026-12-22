@@ -328,7 +328,10 @@
     if(!cap.style.width||jump){ cap.style.transition="none"; const from=jump||!old?next:old; cap.style.width=from.w; cap.style.transform=from.x; void cap.offsetWidth; cap.style.transition=""; }
     cap.style.width=next.w; cap.style.transform=next.x; capMemory[bar.id]=next;
   }
-  function placeCaps(jump){ document.querySelectorAll(".pillbar").forEach((b)=>placeCap(b,jump)); }
+  function placeCaps(jump){
+    const all=()=>document.querySelectorAll(".pillbar").forEach((b)=>placeCap(b,jump));
+    all(); requestAnimationFrame(all); // 外語的字是畫完才換上去的，寬度會變，所以下一格再量一次
+  }
   let toastTimer=0;
   function toast(text, action){
     let el=$("toast"); if(!el){ el=document.createElement("div"); el.id="toast"; el.className="toast"; el.setAttribute("role","status"); document.body.appendChild(el); }
@@ -1232,7 +1235,7 @@
     if(ed.clientId!==clientId || ed.status==="loading") return `${back}${card("企業客戶明細","讀取中",skeletonBox("讀取這家公司的資料中…"))}`;
     if(ed.status==="error") return `${back}${card("企業客戶明細","",`<div class="ops-notice error" role="alert"><strong>讀不到這家公司的資料</strong>${esc(explainErr(ed.error))}</div><button type="button" class="btn-sm" style="margin-top:10px" data-ent-retry-detail="${esc(clientId)}">重新整理</button>`)}`;
     const data=ed.data||{}, c=data.client||{}, seats=data.seats||[], invoices=data.invoices||[], reports=data.reports||data.downloads||[];
-    let html=back+head([`${c.name||"–"}`,`用了 ${n(seats.filter((s)=>s.status==="active").length)} 個席次，上限 ${n(c.seatQuota||0)} 個${c.contractEnd?`，合約到 ${fmtDate(c.contractEnd)}`:""}。`]);
+    let html=back+head([`${c.name||"–"}`,c.contractEnd?`用了 ${n(seats.filter((s)=>s.status==="active").length)} 個席次，上限 ${n(c.seatQuota||0)} 個，合約到 ${fmtDate(c.contractEnd)}。`:`用了 ${n(seats.filter((s)=>s.status==="active").length)} 個席次，上限 ${n(c.seatQuota||0)} 個。`]);
     html+=card("基本資料", "可直接修改後儲存", `
       <div class="ent-form-grid">
         <label class="field"><span>公司名稱</span><input type="text" id="efName" value="${esc(c.name||"")}"></label>
@@ -1254,7 +1257,7 @@
     `);
     html+=`<div class="ops-notice info" role="status"><strong>內部限定・不可外流</strong>這一頁列出每個席次綁定的 email／狀態，只有我們自己看；企業客戶只會拿到月報上的彙總數字，永遠看不到這一頁。</div>`;
     const seatRows=seats.map((s)=>[
-      `<input type="checkbox" class="ent-seat-chk" value="${esc(s.id)}" ${["active","waiting","grace"].includes(s.status)?"":"disabled"}>`,
+      `<input type="checkbox" class="ent-seat-chk" aria-label="選這一席" value="${esc(s.id)}" ${["active","waiting","grace"].includes(s.status)?"":"disabled"}>`,
       entSeatWhoHTML(s),
       entSeatCodeHTML(s),
       entSeatStatusPill(s.status),
@@ -1607,7 +1610,7 @@
     const chip=(id,label,cnt)=>{ const danger=(id==="overdue"&&cnt>0&&filt!==id); return `<button type="button" class="chip-filter${filt===id?" on":""}${danger?" chip-filter-danger":""}" data-ent-pay-filter="${id}" aria-pressed="${filt===id?"true":"false"}">${esc(label)} <span class="c">${cnt}</span></button>`; };
     const tools=`<div class="tbl-tools">${chip("all","全部",counts.all)}${chip("draft","草稿・待確認",counts.draft)}${chip("issued","已寄出・待收款",counts.issued)}${chip("paid","已收款",counts.paid)}<span class="chip-sep"></span>${chip("overdue","逾期",counts.overdue)}</div>`;
     const unpaid=invoices.filter((iv)=>["issued","sent"].includes(iv.status)), closeBtn=`<button type="button" class="btn" data-ent-monthly-close>跑月結</button>`;
-    let html=head(!invoices.length?["還沒有請款單。","跑過月結，這裡就會長出來。"]:unpaid.length?[`${n(unpaid.length)} 張請款單還沒收到錢。`,`一共 ${fmtMoney(sumOf(unpaid.map((iv)=>iv.totalTwd)))}${counts.overdue?`，${n(counts.overdue)} 張逾期。`:"，都還沒到期。"}`]:["寄出去的都收到錢了。",counts.draft?`還有 ${n(counts.draft)} 張草稿等你確認。`:"沒有要追的款項。"],closeBtn)+entBillingSettingsWarningHTML();
+    let html=head(!invoices.length?["還沒有請款單。","跑過月結，這裡就會長出來。"]:unpaid.length?[`${n(unpaid.length)} 張請款單還沒收到錢。`,counts.overdue?`一共 ${fmtMoney(sumOf(unpaid.map((iv)=>iv.totalTwd)))}，${n(counts.overdue)} 張逾期。`:`一共 ${fmtMoney(sumOf(unpaid.map((iv)=>iv.totalTwd)))}，都還沒到期。`]:["寄出去的都收到錢了。",counts.draft?`還有 ${n(counts.draft)} 張草稿等你確認。`:"沒有要追的款項。"],closeBtn)+entBillingSettingsWarningHTML();
     if(!invoices.length){
       html+=`<div id="entPayActionNote"></div>`;
       return html;
@@ -1634,7 +1637,7 @@
             <label class="field"><span>實收金額 (NT$)</span><input type="number" id="epPaidAmount-${esc(iv.id)}" value="${esc(iv.totalTwd||0)}"></label>
             <label class="field"><span>匯款備註（末五碼等）</span><input type="text" id="epPaidNote-${esc(iv.id)}" placeholder="對帳用"></label>
           </div>
-          <button type="button" class="btn-danger btn-sm" data-ent-mark-paid="${esc(iv.id)}">已入帳</button>
+          <button type="button" class="btn-sm" data-ent-mark-paid="${esc(iv.id)}">已入帳</button>
           <div id="entPayNote-${esc(iv.id)}"></div>
         </td></tr>`:"";
       return `<tr class="${overdue?"tr-overdue":""}">
@@ -2241,7 +2244,7 @@
     nav.querySelectorAll("a").forEach((a)=>{ if(here&&a.dataset.section===here.id) a.setAttribute("aria-current","page"); else a.removeAttribute("aria-current"); });
     const logs=$("logsBtn"); if(logs){ if(state.page==="records") logs.setAttribute("aria-current","page"); else logs.removeAttribute("aria-current"); }
     const count=state.connected?openInbox().length:0, badge=$("todoCount"); badge.hidden=!count; if(badge.textContent!==String(count)) badge.textContent=String(count);
-    placeCap(nav);
+    placeCaps();
     // 手機上六個入口可能放不下：把現在這一個捲進畫面，不動整頁的捲動位置
     const on=nav.querySelector('[aria-current="page"]'), scroller=nav.parentElement;
     if(on&&scroller.scrollWidth>scroller.clientWidth) scroller.scrollLeft=on.offsetLeft-(scroller.clientWidth-on.offsetWidth)/2;
