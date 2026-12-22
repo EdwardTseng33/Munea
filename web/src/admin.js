@@ -78,7 +78,10 @@
     todo: ["safety", "feedback", "privacy", "accounts"],
     records: ["summaries", "audit", "credits"],
   };
-  const LATER_DATA = { overview: ["growth"] }; // 比較慢的那格晚點再補，不要讓整頁等它
+  // 少了這幾份就下不了結論的頁：讀失敗時整頁說「讀不到」，絕不能把讀不到畫成 0（2026-12-22 卡西法抓到）
+  const MUST_HAVE = { users: ["accounts"], talk: ["usage"], medication: ["medication"], familyHealth: ["familyHealth"], moodTrend: ["moodTrend"], bondDepth: ["bondDepth"],
+    growth: ["growth", "subscriptionMetrics", "usage", "accounts"], subscription: ["subscriptionMetrics", "accounts"] };
+  const LATER_DATA = { overview: ["growth"], subscription: ["growth"] }; // 比較慢的那格晚點再補，不要讓整頁等它
   const TODO_DATA = ["safety", "feedback", "privacy"]; // 「待處理」的數字要的
   function pageDataKeys(id){ return (PAGE_DATA[id]||[]).concat(TODO_DATA); }
   // 跟著「看多久」走的資料；usage 一律抓 90 天，切 7／30／90 天在畫面上切就好，也才比得出前一段
@@ -263,7 +266,7 @@
   }
   function setBoard(rows, defs){
     const dates=windowDates(state.range); board={ dates, series:{} };
-    Object.entries(defs).forEach(([k,d])=>{ board.series[k]=Object.assign({ values:pickDays(d.rows||rows,dates,d.key||k,d.avg?null:0) },d); });
+    Object.entries(defs).forEach(([k,d])=>{ board.series[k]=Object.assign({ values:rows||d.rows?pickDays(d.rows||rows,dates,d.key||k,d.avg?null:0):dates.map(()=>null) },d,rows||d.rows?{}:{ avg:true }); });
   }
   const sumOf=(a)=>a.reduce((s,v)=>s+(Number(v)||0),0);
   function seriesValue(k){
@@ -370,6 +373,8 @@
     enterprisePayments: () => renderEnterprisePayments(), enterpriseBillingSettings: () => renderEnterpriseBillingSettings(),
   };
   let paintedPage = "";
+  const unread=(k)=>!(D()[k])&&!!(state.errors||{})[k];
+  function unreadPage(){ return head(["這一頁暫時讀不到。","不代表沒有資料，按重新整理再試一次。"])+`<div><button type="button" class="btn" data-retry>重新整理</button></div>`; }
   function renderPage(id){
     const root=$("pageRoot"), again=paintedPage===id; // 同一頁重畫（打字搜尋、背景補資料）不重播進場、數字不重跑
     const focusId=again&&document.activeElement&&root.contains(document.activeElement)?document.activeElement.id:"";
@@ -381,7 +386,7 @@
       paintedPage=""; placeCaps(); renderEntImportPanel(); return;
     }
     root.classList.toggle("still",again);
-    root.innerHTML=envBannerHTML()+connectionNoticeHTML()+dataQualityNoticeHTML()+sectionTabs(id)+(VIEWS[id]||VIEWS.overview)();
+    root.innerHTML=envBannerHTML()+connectionNoticeHTML()+dataQualityNoticeHTML()+sectionTabs(id)+((MUST_HAVE[id]||[]).some(unread)?unreadPage():(VIEWS[id]||VIEWS.overview)());
     paintedPage=id;
     placeCaps(); paintDay(again);
     if(!again) growBars();
@@ -407,10 +412,11 @@
       return [`${dayLabel(board.dates[hoverDay],true)}，聊了 ${n(Math.round(talk))} 分鐘。`,
         !placed?"這天沒有人打給寧寧。":fail?`撥了 ${n(placed)} 通，${n(fail)} 通沒接成。`:`撥了 ${n(placed)} 通，沒有失敗的。`];
     }
-    const paid=activeSubs().plus+activeSubs().pro, talkDays=board.series.talk.values.filter((v)=>v>0).length;
-    if(!talkDays) return [`近 ${r} 天還沒有人聊聊。`, paid?`有 ${n(paid)} 戶付月費。`:"還沒有人付月費。"];
+    if(unread("usage")) return ["用量暫時讀不到。","不代表沒有人用，按右上角重新整理。"];
+    const paid=activeSubs().plus+activeSubs().pro, noPay=unread("subscriptionMetrics")?"付費戶數暫時讀不到。":"還沒有人付月費。", talkDays=board.series.talk.values.filter((v)=>v>0).length;
+    if(!talkDays) return [`近 ${r} 天還沒有人聊聊。`, paid?`有 ${n(paid)} 戶付月費。`:noPay];
     // 用的人還少的時候，「有幾天有人聊」比「多了百分之幾」有意義
-    if(talkDays<r/2) return [`近 ${r} 天有 ${talkDays} 天有人聊聊。`, paid?`一共 ${n(calls)} 通、${n(Math.round(talk))} 分鐘，有 ${n(paid)} 戶付月費。`:`一共 ${n(calls)} 通、${n(Math.round(talk))} 分鐘，還沒有人付月費。`];
+    if(talkDays<r/2) return [`近 ${r} 天有 ${talkDays} 天有人聊聊。`, paid?`一共 ${n(calls)} 通、${n(Math.round(talk))} 分鐘，有 ${n(paid)} 戶付月費。`:`一共 ${n(calls)} 通、${n(Math.round(talk))} 分鐘。`];
     const before=r<90?sumOf(pickDays(usage().daily,windowDates(r,1),"voiceMinutes")):0;
     const diff=before?Math.round((talk-before)/before*100):null;
     return [`近 ${r} 天聊了 ${n(Math.round(talk))} 分鐘。`, diff==null?`平均一天 ${n(Math.round(talk/r))} 分鐘。`:diff>0?`比前 ${r} 天多 ${n(diff)}%。`:diff<0?`比前 ${r} 天少 ${n(-diff)}%。`:`跟前 ${r} 天一樣多。`];
@@ -425,24 +431,30 @@
     }).join("")}</div>`;
   }
   function planBar(){
-    const s=activeSubs(); if(!(s.plus+s.pro)) return `<span class="sub push">還沒有人付月費</span>`;
-    return `<span class="push two">${[["Plus",s.plus,""],["Pro",s.pro,"k"]].filter((x)=>x[1]).map(([t,v,c])=>`<span style="flex:${v}"><i class="${c}"></i><span>${t}</span> <span>${n(v)}</span> <span>戶</span></span>`).join("")}</span>`;
+    const s=activeSubs(); if(!(s.plus+s.pro)) return `<span class="sub push">${unread("subscriptionMetrics")?"暫時讀不到":"還沒有人付月費"}</span>`;
+    return `<span class="push two">${[["Plus",s.plus,""],["Pro",s.pro,"pro"]].filter((x)=>x[1]).map(([t,v,c])=>`<span style="flex:${v}"><i class="${c}"></i><span>${t}</span> <span>${n(v)}</span> <span>戶</span></span>`).join("")}</span>`;
   }
   function moneyBig(v){ return `<span class="big"><small class="pre">NT$</small>${v==null?"–":n(Math.round(v))}</span>`; }
   function todoCard(cls){
     const list=openInbox(), kinds=Object.entries(INBOX_KIND).map(([k,x])=>[k,x,list.filter((it)=>it.kind===k).length]).filter((x)=>x[2]);
-    const first=list[0]&&list[0].urgent?list[0]:null, known=TODO_DATA.every((k)=>D()[k]);
-    return `<a class="card dark ${cls}" id="todoCard" href="#todo"><span class="t"><span class="lead"><span>等你處理</span>${icon("arrow")}</span></span><span class="big">${known||list.length?n(list.length):"–"}<small>件</small></span>${first?`<span class="gap12"><span>${esc(first.title)}</span><br><span class="sub">${esc(fmtTime(first.time))}</span></span>`:""}<span class="push kinds">${kinds.length?kinds.map(([,x,c])=>`<span class="${x.cls}"><span>${esc(x.label)}</span> <b>${n(c)}</b></span>`).join(""):`<span class="none">${known?"都處理好了":"暫時讀不到"}</span>`}</span></a>`;
+    const first=list[0]&&list[0].urgent?list[0]:null, known=TODO_DATA.every((k)=>D()[k])&&!inboxUnread().length;
+    return `<a class="card dark ${cls}" id="todoCard"${first?' data-first':""} href="#todo"><span class="t"><span class="lead"><span>等你處理</span>${icon("arrow")}</span></span><span class="big">${known||list.length?n(list.length):"–"}<small>件</small></span>${first?`<span class="gap12"><span>${esc(first.title)}</span><br><span class="sub">${esc(fmtTime(first.time))}</span></span>`:""}<span class="push kinds">${kinds.length?kinds.map(([,x,c])=>`<span class="${x.cls}"><span>${esc(x.label)}</span> <b>${n(c)}</b></span>`).join(""):`<span class="none">${known?"都處理好了":"暫時讀不到"}</span>`}${kinds.length&&!known&&inboxUnread().length?`<span class="none">有一部分讀不到</span>`:""}</span></a>`;
+  }
+  // 一筆都沒有的頁：一張淡色卡講「第一筆什麼時候會出現」，不留一整片空白
+  const firstOne=(tint,t)=>`<div class="grid enter"><section class="card ${tint} c12 first-one"><div class="ghost-bars" aria-hidden="true">${[34,52,40,66,48,78,60,88].map((h)=>`<i style="height:${h}%"></i>`).join("")}</div><p>${t}</p></section></div>`;
+  function overviewHeadline(){
+    const lines=talkHeadline(), first=openInbox().filter((x)=>x.kind==="safety"&&x.urgent).length;
+    return hoverDay==null&&first?[`${n(first)} 件安全的事要先看。`,lines[0]]:lines;
   }
   function renderOverview(){
-    setBoard(usage().daily,talkSeries()); board.headline=talkHeadline;
+    setBoard(unread("usage")?null:usage().daily||[],talkSeries()); board.headline=overviewHeadline;
     const sm=subM();
-    return head(talkHeadline(),rangeSeg())+`<div class="grid enter tint">
+    return head(overviewHeadline(),rangeSeg())+`<div class="grid enter tint">
       ${dayCard("talk","talk c6 tall","聊聊",190,"talk")}
       ${dayCard("remind","med c3","提醒做到",130,"medication")}
       ${dayCard("family","fam c3","家人互動",130,"familyHealth")}
       <a class="card pay c3 mid" href="#subscription"><span class="t"><span class="lead"><span>每月收入</span>${icon("arrow")}</span></span>${moneyBig(sm.mrr)}${planBar()}</a>
-      <section class="card grow c3">${cardTitle("隔幾天還會回來","growth")}${retentionBars(false)}</section>
+      <section class="card grow c3">${cardTitle("隔幾天還會回來","growth")}${retentionBars(true)}</section>
       ${dayCard("fail","risk c3","沒接成的通話",76,"talk")}
       ${todoCard("c3")}</div>`;
   }
@@ -458,18 +470,18 @@
   }
   function failedCard(cls){
     const steps=failedSteps(), last=((D().voiceDiagnostics||{}).recent||[]).find((t)=>t.outcome==="failed");
-    return `<section class="card risk ${cls}">${cardTitle("沒接成，卡在哪一步")}${num("fail")}${steps.length?meters(steps,"通"):`<p class="empty-note">這段時間沒有失敗的通話。</p>`}${last?`<p class="sub small push padtop"><span>${esc(`最近一次：${fmtTime(last.eventTime)}`)}</span>${last.appVersion?` <span data-i18n-skip>App ${esc(last.appVersion)}</span>`:""}</p>`:""}</section>`;
+    return `<section class="card risk ${cls}">${cardTitle("沒接成，卡在哪一步")}${num("fail")}${steps.length?meters(steps,"通"):`<p class="empty-note">${unread("voiceDiagnostics")?"這一格暫時讀不到。":"這段時間沒有失敗的通話。"}</p>`}${last?`<p class="sub small push padtop"><span>${esc(`最近一次：${fmtTime(last.eventTime)}`)}</span>${last.appVersion?` <span data-i18n-skip>App ${esc(last.appVersion)}</span>`:""}</p>`:""}</section>`;
   }
   function renderTalk(){
     const u=usage(), ns=northStar(), dates=windowDates(state.range), all=(k)=>sumOf(pickDays(u.daily,dates,k));
     setBoard(u.daily,talkSeries()); board.headline=()=>{ if(hoverDay!=null) return talkHeadline(); const done=all("callsCompleted"), m=seriesValue("talk");
-      return [`近 ${state.range} 天聊了 ${n(Math.round(m))} 分鐘。`, done?`平均一通 ${(m/done).toFixed(1)} 分鐘。`:"還沒有講完的通話。"]; };
+      const placed=Math.max(seriesValue("calls"),seriesValue("fail")), fail=seriesValue("fail");
+      return [!placed?`近 ${state.range} 天沒有人撥電話。`:fail?`近 ${state.range} 天撥了 ${n(placed)} 通，${n(fail)} 通沒接成。`:`近 ${state.range} 天撥了 ${n(placed)} 通，沒有失敗的。`, done?`平均一通 ${(m/done).toFixed(1)} 分鐘。`:"還沒有講完的通話。"]; };
     const win=ns.windowDays||30;
     return head(board.headline(),rangeSeg())+`<div class="grid enter tint">
       ${dayCard("talk","talk c8 taller","每天聊多久",230)}
       ${failedCard("c4")}
       ${facts([
-        { label:"撥出", value:n(all("callsStarted")), unit:"通", sub:`近 ${state.range} 天` },
         { label:"撥了有講到話", value:ns.voiceSessionSuccessRate==null?"–":pct(ns.voiceSessionSuccessRate), sub:"目標 95% 以上" },
         { label:"真的陪上話", value:n(ns.meaningfulCompanionDays), unit:"人天", sub:`近 ${win} 天，一個人一天算一次` },
         { label:"有互動的人", value:n(ns.activePeople), unit:"人", sub:`近 ${win} 天` },
@@ -609,7 +621,7 @@
     const purge=accts.filter(dueForPurge).length;
     const testToggle=`<label class="test-toggle"><input type="checkbox" id="showTestAccountsChk"${showTest?" checked":""}> <span>顯示測試帳號</span></label>`;
     if(!accts.length){
-      return head(["還沒有真實用戶。",hidden?`有 ${n(hidden)} 個測試帳號先藏起來了。`:"有人註冊後，這裡會列出每一家。"])+`<div class="grid enter"><section class="card c12"><div class="tbl-tools">${testToggle}</div></section></div>`;
+      return head(["還沒有真實用戶。",hidden?`有 ${n(hidden)} 個測試帳號先藏起來了。`:"有人註冊後，這裡會列出每一家。"],testToggle)+firstOne("fam","第一位用戶登入 App 之後，名字、方案和用掉的分鐘會列在這裡。");
     }
     const filt=state.tabs.userFilter||"all", q=(state.tabs.userSearch||"").toLowerCase();
     const pass=(a)=>filt==="purge-due"?dueForPurge(a):["free","plus","pro"].includes(filt)?(a.plan||"free")===filt:true;
@@ -685,10 +697,21 @@
     return out.sort((a,b)=>rank(a)-rank(b)||String(b.time||"").localeCompare(String(a.time||"")));
   }
   const openInbox=()=>inboxItems().filter((x)=>!x.done&&!x.readOnly);
+  // 哪幾種讀失敗了：這幾種不能說「沒有」或「都處理好了」
+  function inboxUnread(){
+    const bad=TODO_DATA.filter(unread);
+    if([state.tabs.entClientsList,state.tabs.entInvoicesList,state.tabs.entBillingSettings].some((c)=>c&&c.status==="error")) bad.push("money");
+    return bad;
+  }
   const inboxKey=(x)=>x.kind+":"+x.id;
   function acctByPerson(personId, familyGroupId){
     const list=(D().accounts||{}).accounts||[];
     return list.findIndex((a)=>(personId&&(a.primaryPerson||{}).id===personId)||(familyGroupId&&(a.familyGroup||{}).id===familyGroupId));
+  }
+  function privacyWhoHTML(r){
+    const list=(D().accounts||{}).accounts||[], i=r.accountId?list.findIndex((a)=>a.accountId===r.accountId):-1, a=list[i];
+    if(!a) return { who:`<p class="gap12"><b>名冊裡找不到這個帳號</b></p><p class="sub small" data-i18n-skip>${esc(r.accountId||"–")}</p>`, go:"" };
+    return { who:`<p class="gap12"><b data-i18n-skip>${esc(acctPersonName(a))}</b></p><p class="sub" data-i18n-skip>${esc((a.owner||{}).email||r.accountId)}</p>`, go:`<button type="button" class="btn-ghost" data-acct="${i}">看這位用戶</button>` };
   }
   function inboxDetailHTML(x){
     const r=x.raw, when=x.time?`<span>${esc(x.invoice?fmtDate(x.time):fmtTime(x.time))}</span>`:""; let body="", go="";
@@ -700,7 +723,8 @@
       body=`<div class="tag-row"><span class="pill mute">${esc(zh(FB_ZH,r.type,"意見"))}</span>${r.category?`<span class="pill mute">${esc(r.category)}</span>`:""}${r.score!=null?`<span class="pill mute"><span>${esc(r.score)}</span> <span>分</span></span>`:""}</div>
         ${typeof r.image==="string"&&r.image.indexOf("data:image/")===0?`<a class="shot" href="${esc(r.image)}" target="_blank" rel="noopener"><img src="${esc(r.image)}" alt="附圖"></a>`:""}<p class="sub small gap12" data-i18n-skip>App ${esc(r.appVersion||"?")}</p>`;
     }else if(x.kind==="privacy"){
-      body=`<div class="tag-row"><span class="pill mute">${esc(zh(ST_ZH,r.status))}</span></div>${r.reason?`<p class="gap12" data-i18n-skip>${esc(r.reason)}</p>`:""}${stepsHTML(["核對是本人送出","刪除後不能復原，先再看一次","標成處理好了"])}`;
+      const w=privacyWhoHTML(r); go=w.go;
+      body=`<div class="tag-row"><span class="pill mute">${esc(zh(ST_ZH,r.status))}</span></div>${w.who}${r.reason?`<p class="gap12" data-i18n-skip>${esc(r.reason)}</p>`:""}${stepsHTML(["核對是本人送出","刪除後不能復原，先再看一次","標成處理好了"])}`;
     }else if(x.invoice){
       body=`<p class="gap12"><span>${fmtMoney(r.totalTwd)}</span> <span>${esc(`逾期 ${n(r.overdueDays)} 天`)}</span></p><p class="sub" data-i18n-skip>${esc(r.invoiceNo||r.id||"")}</p>${stepsHTML(["對銀行帳，看有沒有入帳","收到了就登記收款","還沒收到就提醒對方"])}`;
       go=`<button type="button" class="btn" data-open-invoice="${esc(r.id)}">去登記收款</button>`;
@@ -708,28 +732,29 @@
       body=`<p class="gap12">還有欄位沒填，月結產出的請款單會印不出正確資訊。</p>`; go=`<a class="btn" href="#enterpriseBillingSettings">前往填寫</a>`;
     }
     const canMark=x.kind!=="money"&&x.id&&!x.readOnly;
-    return `<section class="card detail ${INBOX_KIND[x.kind].cls}" id="inboxDetail" aria-label="明細"><p class="sub"><span>${esc(INBOX_KIND[x.kind].label)}</span>${when?' <span aria-hidden="true">·</span> '+when:""}</p><h2${x.quote?" data-i18n-skip":""}>${esc(x.title)}</h2>${body}<div class="push actions">${canMark?(x.done?`<button type="button" class="btn-ghost" data-inbox-reopen="${esc(inboxKey(x))}">改回還沒處理</button><span class="sub">${esc(`${fmtTime(x.done)} 處理好了`)}</span>`:`<button type="button" class="btn" data-inbox-done="${esc(inboxKey(x))}">處理好了</button>`):x.readOnly?'<span class="sub">看過就好，不用處理。</span>':""}${go}</div></section>`;
+    return `<section class="card detail ${INBOX_KIND[x.kind].cls}" id="inboxDetail" aria-label="明細"><p class="sub"><span>${esc(INBOX_KIND[x.kind].label)}</span>${when?' <span aria-hidden="true">·</span> '+when:""}</p><h2${x.quote?" data-i18n-skip":""}>${esc(x.title)}</h2>${body}<div class="push actions">${canMark?(x.done?`${r.handledAt?`<button type="button" class="btn-ghost" data-inbox-reopen="${esc(inboxKey(x))}">改回還沒處理</button>`:""}<span class="sub">${esc(`${fmtTime(x.done)} 處理好了`)}</span>`:`<button type="button" class="btn" data-inbox-done="${esc(inboxKey(x))}">處理好了</button>`):x.readOnly?'<span class="sub">看過就好，不用處理。</span>':""}${go}</div></section>`;
   }
   function renderTodo(){
     const all=inboxItems(), open=all.filter((x)=>!x.done&&!x.readOnly), past=!!state.tabs.todoPast, kind=INBOX_KIND[state.tabs.todoKind]?state.tabs.todoKind:"";
     const pool=past?all:open, list=pool.filter((x)=>!kind||x.kind===kind), cur=list.find((x)=>inboxKey(x)===state.tabs.todoPick)||list[0];
-    const failed=TODO_DATA.filter((k)=>(state.errors||{})[k]), fb=D().feedback||{}, sf=(D().safety||{}).totals||{}, urgent=open.filter((x)=>x.urgent).length;
+    const failed=inboxUnread(), fb=D().feedback||{}, sf=(D().safety||{}).totals||{}, urgent=open.filter((x)=>x.urgent).length;
     let lines;
-    if(kind==="feedback"&&fb.npsCount) lines=[`${n(open.filter((x)=>x.kind==="feedback").length)} 則意見等你看。`,`${n(fb.npsCount)} 個人打過分數，推薦分數 ${fb.nps==null?"–":fb.nps}。`];
-    else if(kind==="safety") lines=[`${n(open.filter((x)=>x.kind==="safety").length)} 件安全的事等你處理。`,`近 30 天一共 ${n(sumOf(Object.values(sf.byRiskLevel||{})))} 件，其中 ${n(sf.requiresHumanEscalation||0)} 件是高風險。`];
-    else lines=open.length?[`${n(open.length)} 件事等你處理。`,urgent?`${n(urgent)} 件要先看，排在最前面。`:"都不急，照順序來。"]:failed.length?["有一部分讀不到。","先按右上角重新整理。"]:["都處理好了。","有新的事會出現在這裡。"];
+    if(kind&&failed.includes(kind)) lines=[`${INBOX_KIND[kind].label}這一類暫時讀不到。`,"不代表沒事，按右上角重新整理。"];
+    else if(kind==="feedback"&&fb.npsCount) lines=[`${n(open.filter((x)=>x.kind==="feedback").length)} 則意見等你看。`,`${n(fb.npsCount)} 個人打過分數，推薦分數 ${fb.nps==null?"–":fb.nps}。`];
+    else if(kind==="safety") lines=[`${n(open.filter((x)=>x.kind==="safety").length)} 件安全的事等你處理。`,`近 90 天一共 ${n(sumOf(Object.values(sf.byRiskLevel||{})))} 件，其中 ${n(sf.requiresHumanEscalation||0)} 件是高風險。`];
+    else lines=open.length?[`${n(open.length)} 件事等你處理。`,failed.length?"還有一部分讀不到，按右上角重新整理。":urgent?`${n(urgent)} 件要先看，排在最前面。`:"都不急，照順序來。"]:failed.length?["有一部分讀不到。","先按右上角重新整理。"]:["都處理好了。","有新的事會出現在這裡。"];
     const kinds=Object.entries(INBOX_KIND).filter(([k])=>k===kind||pool.some((x)=>x.kind===k)).map(([k,x])=>[k,x.label]);
     return head(lines,seg("todoWhen",[["open","還沒處理"],["past","全部"]],past?"past":"open","看哪些"))+(kind==="safety"||!kind?safetyBackupNotice(D().safety):"")
       +(kinds.length>1||kind?`<div class="scrollx subnav2">${seg("todoKind",[["","全部"]].concat(kinds),kind,"看哪一種")}</div>`:"")
       +(list.length?`<div class="inbox enter"><section class="card list" aria-label="待處理清單">${list.map((x)=>`<button type="button" class="item" data-item="${esc(inboxKey(x))}" aria-pressed="${x===cur}"><span class="dot ${INBOX_KIND[x.kind].cls}" aria-hidden="true">${esc(INBOX_KIND[x.kind].label[0])}</span><span class="gr"><b${x.quote?" data-i18n-skip":""}>${esc(x.title)}</b><span class="sub"><span>${esc(INBOX_KIND[x.kind].label)}</span> <span>${esc(x.time?(x.invoice?fmtDate(x.time):fmtTime(x.time)):"")}</span></span></span>${x.urgent&&!x.done?'<span class="pill bad">先看</span>':""}</button>`).join("")}</section>${inboxDetailHTML(cur)}</div>`
-        :`<section class="card enter">${emptyBox(past?"還沒有任何紀錄。":(kind==="safety"&&(D().safety||{}).source&&D().safety.source.degraded)?"備份裡沒有安全警訊——資料庫讀不到，不代表沒事。":"目前沒有待處理的事。")}</section>`)
-      +(kind==="safety"||!kind?principle("寧寧發現不對勁時會協助聯絡指定的家人、引導撥 119／1925，但不做醫療判讀，每一件都要真人確認。紀錄只給授權的人看。"):"");
+        :`<section class="card enter">${emptyBox((kind?failed.includes(kind):failed.length)?"暫時讀不到，不代表沒事。":past?"還沒有任何紀錄。":(kind==="safety"&&(D().safety||{}).source&&D().safety.source.degraded)?"備份裡沒有安全警訊——資料庫讀不到，不代表沒事。":"目前沒有待處理的事。")}</section>`)
+      +((kind==="safety"||!kind)&&!(cur&&cur.kind==="safety"&&isAbuseEvent(cur.raw))?principle("寧寧發現不對勁時會協助聯絡指定的家人、引導撥 119／1925，但不做醫療判讀，每一件都要真人確認。紀錄只給授權的人看。"):"");
   }
   // 有背景資料進來時，只更新「待處理」的數字，不重畫整頁
   function refreshTodo(){
     renderSide();
     if(state.page==="todo") renderPage("todo");
-    else if(state.page==="overview"&&$("todoCard")) $("todoCard").outerHTML=todoCard("c3");
+    else if(state.page==="overview"&&$("todoCard")) { $("todoCard").outerHTML=todoCard("c3"); paintDay(true); }
   }
   function ensureInboxMoney(){ if(!state.connected) return; ensureEnterpriseClientsLoaded(); ensureEnterpriseInvoicesLoaded(); ensureEnterpriseBillingSettingsLoaded(); }
   async function markInbox(key, handled){
@@ -752,28 +777,27 @@
     return (list||[]).map((p)=>{ const a=idx[p.accountId]||{}; return Object.assign({},p,{ familyName:p.familyName||(a.familyGroup||{}).name||"–", displayName:p.displayName||acctPersonName(a,"長輩") }); });
   }
   const strong=(t)=>`<b>${esc(t)}</b>`, dash='<span class="sub">—</span>';
-  const daysPill=(v,bad)=>v?`<span class="pill ${v>=bad?"bad":"warn"}">${esc(`${n(v)} 天`)}</span>`:dash;
+  const daysPill=(v,bad)=>v?`<span class="pill ${v>=bad?"hot":"warn"}">${esc(`${n(v)} 天`)}</span>`:dash;
   const dayHead=()=>`${dayLabel(board.dates[hoverDay],true)}：`;
 
   function renderMedication(){
     const m=medication(), t=m.totals||{}, rate=m.adherenceRate, any=sumOf(Object.values(t))>0;
     const people=withNames(m.people).sort((a,b)=>(b.missedStreak||0)-(a.missedStreak||0)||(a.adherenceRate==null?-1:a.adherenceRate)-(b.adherenceRate==null?-1:b.adherenceRate));
     const care=people.filter((p)=>(p.missedStreak||0)>=2).length;
-    if(!any) return head(["還沒有人用吃藥提醒。","有人開始打卡，這裡就會長出來。"],rangeSeg())+principle(m.principle||"");
+    if(!any) return head(["還沒有人用吃藥提醒。","有人開始打卡，這裡就會長出來。"],rangeSeg())+firstOne("med","長輩在 App 設好吃藥時間，按下第一次「吃了」，這裡就會有第一根長條。")+principle(m.principle||"");
     setBoard(m.daily,{ taken:{ name:"做到", unit:"次做到" }, missed:{ name:"漏掉", unit:"次漏掉" } });
     board.headline=()=>hoverDay!=null?[`${dayHead()}做到 ${n(seriesValue("taken"))} 次。`,`漏掉 ${n(seriesValue("missed"))} 次。`]
-      :[rate==null?"還算不出做到的比例。":`提醒做到 ${pct(rate)}。`,`漏掉 ${n(t.missed||0)} 次。`];
+      :[`提醒做到 ${n(t.taken||0)} 次，漏掉 ${n(t.missed||0)} 次。`,care?`${n(care)} 位長輩連續漏掉 2 天以上。`:"沒有人連續漏掉。"];
     const top=Math.max(1,...board.series.taken.values);
     return head(board.headline(),rangeSeg())+`<div class="grid enter tint">
-      <section class="card med c8 taller"><h2 class="t">往上是做到，往下是漏掉</h2>${num("taken")}<div class="push">${bars("taken",170,{max:top})}<div class="down">${bars("missed",40,{max:Math.max(top*40/170,Math.max(...board.series.missed.values))})}</div>${axis()}</div></section>
-      <section class="card c4"><h2 class="t">做到的比例</h2>${ring(rate,"med","做到的比例")}<p class="sub small">做到 ÷（做到＋跳過＋漏掉）</p></section>
-      ${facts([{ label:"做到", value:n(t.taken||0), unit:"次" },{ label:"跳過", value:n(t.skipped||0), unit:"次" },{ label:"漏掉", value:n(t.missed||0), unit:"次" },{ label:"需要關心", value:n(care), unit:"人", sub:"連續漏掉 2 天以上" }])}
+      <section class="card med c12 taller"><h2 class="t">往上是做到，往下是漏掉</h2>${num("taken")}<div class="push">${bars("taken",170,{max:top})}<div class="down">${bars("missed",40,{max:Math.max(top*40/170,Math.max(...board.series.missed.values))})}</div>${axis()}</div></section>
+      ${facts([{ label:"做到的比例", value:rate==null?"–":pct(rate), sub:"做到 ÷（做到＋跳過＋漏掉）" },{ label:"跳過", value:n(t.skipped||0), unit:"次" },{ label:"需要關心", value:n(care), unit:"人", sub:"連續漏掉 2 天以上" }])}
       <section class="card c12 tbl-card"><div class="card-head"><div><h2>每個人的狀況</h2><div class="card-note">連續漏掉的排前面</div></div></div>${people.length?tableHTML(["長輩","家庭","做到","漏掉","做到的比例","連續漏掉"],people.map((p)=>[strong(p.displayName),esc(p.familyName),n(p.taken||0),n(p.missed||0),p.adherenceRate==null?"–":pct(p.adherenceRate),daysPill(p.missedStreak,2)])):emptyBox("還沒有用藥紀錄。")}</section></div>`+principle(m.principle||"");
   }
 
   function renderFamilyHealth(){
     const fh=familyHealth(), t=fh.totals||{}, inv=fh.invites||{}, homes=t.households||0, kept=t.withActiveGuardian||0, list=fh.unwatchedList||[];
-    if(!homes&&!(fh.daily||[]).length) return head(["還沒有家庭圈。","有家人開始用，這裡就會長出來。"],rangeSeg())+principle(fh.principle||"");
+    if(!homes&&!(fh.daily||[]).length) return head(["還沒有家庭圈。","有家人開始用，這裡就會長出來。"],rangeSeg())+firstOne("fam","家人加入家庭圈，傳第一句話或看一次家庭看板，這裡就會開始記。")+principle(fh.principle||"");
     setBoard(fh.daily,{ msg:{ key:"messages", name:"傳話", unit:"則" }, view:{ key:"views", name:"看家庭看板", unit:"次" } });
     board.headline=()=>hoverDay!=null?[`${dayHead()}傳話 ${n(seriesValue("msg"))} 則。`,`看了 ${n(seriesValue("view"))} 次家庭看板。`]
       :[`${n(kept)} 戶有家人在顧。`,homes-kept?`其他 ${n(homes-kept)} 戶，家人還沒有動作。`:"每一戶都有人在顧。"];
@@ -786,7 +810,7 @@
 
   function renderMoodTrend(){
     const mt=moodTrend(), t=mt.totals||{}, avg=mt.averageLevel, watch=withNames(mt.watchlist).sort((a,b)=>(b.lowStreak||0)-(a.lowStreak||0)||(b.lowCount||0)-(a.lowCount||0));
-    if(!(t.signals||0)&&avg==null) return head(["還沒有心情紀錄。","開始聊天以後，這裡就會長出來。"],rangeSeg())+principle(mt.principle||"");
+    if(!(t.signals||0)&&avg==null) return head(["還沒有心情紀錄。","開始聊天以後，這裡就會長出來。"],rangeSeg())+firstOne("pay","有人跟寧寧聊過一次，聽得出心情的那天就會出現一個圓點。")+principle(mt.principle||"");
     setBoard(mt.daily,{ mood:{ key:"avgLevel", name:"每一天的平均心情", unit:"分", avg:true } });
     board.headline=()=>{ if(hoverDay==null) return [avg==null?"還算不出平均心情。":`心情平均 ${Number(avg).toFixed(1)} 分。`,"滿分 5 分，從聊天推測，不是醫療評分。"];
       const v=seriesValue("mood"); return v==null?[`${dayHead()}沒有心情紀錄。`,"沒有人聊聊的日子就不會有。"]:[`${dayHead()}平均 ${v.toFixed(1)} 分。`,"滿分 5 分，從聊天推測，不是醫療評分。"]; };
@@ -808,7 +832,7 @@
 
   // ══════════ 營收・收入 ══════════
   function renderSubscription(){
-    const sm=subM(), s=activeSubs(), accts=(D().accounts||{}).accounts||[], left=sumOf(accts.map((a)=>a.points)), count=planCounts(accts), win=sm.windowDays||state.range;
+    const sm=subM(), s=activeSubs(), accts=(D().accounts||{}).accounts||[], left=sumOf(accts.map((a)=>a.points)), count=planCounts(accts), win=sm.windowDays||state.range, road=roadCounts(), gifts=sm.unpaidGrants||{};
     const lines=s.plus+s.pro?[`每月收入 ${fmtMoney(sm.mrr)}。`,`${n(s.plus)} 戶 Plus、${n(s.pro)} 戶 Pro，照牌價估。`]:["還沒有月費收入。","有人訂閱，這裡就會出現。"];
     const slider=(id,label,v)=>`<label><span class="t"><span>${label}</span><span class="nowrap"><span id="${id}Out"></span> <span>戶</span></span></span><input type="range" id="${id}" min="0" max="${Math.max(300,v*2)}" value="${v}"></label>`;
     const a=loadAssume(), field=(id,label,v)=>`<label class="field"><span>${label}</span><input type="number" min="0" id="${id}" value="${v}"></label>`;
@@ -820,21 +844,23 @@
         { label:"新增訂閱", value:n(sm.newSubscriptions), unit:"戶", sub:`近 ${win} 天` },
         { label:"加買分鐘", value:n(sm.pointsPurchases), unit:"筆", sub:`共 ${n(sm.pointsTotal)} 分鐘` },
         { label:"新註冊", value:n(sm.registrations), unit:"戶", sub:`近 ${win} 天` },
-        { label:"註冊後付費", value:sm.freeToPaidConversion==null?"–":(sm.freeToPaidConversion*100).toFixed(1)+"%", sub:"目標 8% 以上" },
+        { label:"註冊後付費", value:road[0]?pct(road[3]/road[0]):"–", sub:road[0]?`${n(road[0])} 戶裡有 ${n(road[3])} 戶，目標 8% 以上`:"目標 8% 以上" },
         { label:"退訂", value:"–", sub:"還沒接上退訂紀錄" },
       ])}
       ${[["免費","mute",count.free,"NT$0","註冊送一次 5 分鐘","提醒與心情免費用"],["Plus","pay",count.plus,"NT$599","每月 100 分鐘","家庭圈最多 4 人"],["Pro","talk",count.pro,"NT$1,199","每月 200 分鐘","家庭圈最多 12 人"]].map(([t,c,v,price,x,y])=>`<section class="card ${c} c4 third"><h2 class="t"><span>${t}</span><span class="nowrap"><span>${n(v)}</span> <span>戶</span></span></h2><p class="fact gap12"><span>${price}</span><small>每月</small></p><p class="gap12">${x}<br>${y}</p></section>`).join("")}
       <details class="card c12 more"><summary>算一算，花多少錢找客人划算</summary><p class="sub gap12">這裡是規劃用的試算，不是真的營運數字。</p>
         <div class="assume-grid gap20">${field("aPlusPrice","Plus 月費（NT$）",a.plusPrice)}${field("aProPrice","Pro 月費（NT$）",a.proPrice)}${field("aNewPaid","這個月新增付費（戶）",a.newPaid)}${field("aMarketing","這個月行銷花費（NT$）",a.marketing)}${field("aLifeMonths","平均會訂幾個月",a.lifeMonths)}</div>
         <div id="assumeOut" class="facts gap20" role="status"></div></details>
-    </div>`+principle("月費照牌價算，沒扣蘋果抽成，年繳也照月費算。實際入帳以 App Store Connect 為準。免費、Plus、Pro 的戶數含企業席次。");
+    </div>`+(gifts.enterprise||gifts.admin?`<p class="foot-note">${esc(`每月收入只算本人付的月費。企業席次 ${n(gifts.enterprise)} 戶、後台送的 ${n(gifts.admin)} 戶不算在內。`)}</p>`:"")+principle("月費照牌價算，沒扣蘋果抽成，年繳也照月費算。實際入帳以 App Store Connect 為準。免費、Plus、Pro 的戶數含企業席次。");
   }
 
   // ══════════ 營收・從註冊到付費：一條路 ══════════
   const ROAD = [["registered","註冊"],["firstCall","撥第一通"],["firstChat","真的聊上"],["paid","付費"]];
   const ROAD_TITLE = ["註冊的是誰","第一通打得通嗎","聊上以後會不會回來","誰付了錢"];
   function roadCounts(){ const f=growth().funnel||[]; return ROAD.map(([k])=>Number((f.find((s)=>s.step===k)||{}).count)||0); }
-  function roadStage(){ const v=state.tabs.roadStage; return v==null?2:v; }
+  // 最該看的一步＝走不下去的「比例」最高的那步（看戶數會被第一步的大人數蓋過去）
+  function worstStage(){ const c=roadCounts(), rate=[0,1,2].map((k)=>c[k]?Math.max(0,c[k]-c[k+1])/c[k]:0), top=Math.max(...rate); return top>0?rate.lastIndexOf(top):-1; }
+  function roadStage(){ const v=state.tabs.roadStage; return v==null?Math.max(0,worstStage()):v; }
   function stageBody(){
     const i=roadStage(), g=growth(), sm=subM(), st=g.stickiness||{}, accts=(D().accounts||{}).accounts||[], c=roadCounts();
     if(i===0){
@@ -851,10 +877,10 @@
         <a class="card pay c5" href="#subscription"><span class="t"><span class="lead"><span>每月收入</span>${icon("arrow")}</span></span>${moneyBig(sm.mrr)}${planBar()}<span class="sub gap20">${esc(c[0]?`註冊的人有 ${pct(c[3]/c[0])} 付費`:"還沒有人註冊")}</span></a>`;
   }
   function renderGrowth(){
-    const g=growth(), c=roadCounts(), i=roadStage(), lost=c.slice(0,3).map((v,k)=>Math.max(0,v-c[k+1])), worst=lost.indexOf(Math.max(...lost));
-    if(!c[0]) return head(["還沒有人註冊。","有人註冊，這條路就會長出來。"])+principle(g.principle||"");
+    const g=growth(), c=roadCounts(), i=roadStage(), worst=worstStage(), gone=worst<0?0:c[worst]-c[worst+1];
+    if(!c[0]) return head(["還沒有人註冊。","有人註冊，這條路就會長出來。"])+firstOne("talk","第一戶註冊以後，會從左邊開始往右走：撥電話、聊上、付費。")+principle(g.principle||"");
     setBoard(usage().daily,talkSeries());
-    return head([`${n(c[0])} 戶註冊，${n(c[3])} 戶付費。`,lost[worst]?`最多人停在「${ROAD[worst][1]}」，有 ${n(lost[worst])} 戶還沒往下走。`:"沒有人停在半路。"])+`<div class="grid enter"><section class="card road c12">
+    return head([`${n(c[0])} 戶註冊，${n(c[3])} 戶付費。`,worst===0?`註冊的 ${n(c[0])} 戶裡，${n(gone)} 戶還沒撥第一通。`:worst===1?`撥過的 ${n(c[1])} 戶裡，${n(gone)} 戶還沒真的聊上。`:worst===2?`聊上的 ${n(c[2])} 戶裡，${n(gone)} 戶還沒付費。`:"沒有人停在半路。"])+`<div class="grid enter"><section class="card road c12">
       <div class="steps" role="group" aria-label="走到哪一步">${ROAD.map(([,t],k)=>`<button type="button" data-stage="${k}" aria-pressed="${k===i}"><span class="nm">${t}</span><span class="big"><span>${n(c[k])}</span><small>戶</small></span><span class="sub small">${esc(k?(c[k-1]?`上一步的 ${pct(c[k]/c[k-1])}`:"—"):"從上架到現在")}</span></button>`).join("")}</div>
       <div class="river" id="river"></div><p class="sub small road-note">圓點是示意，不是即時人數</p></section></div>
       <div class="head stage-head"><h2 id="stageTitle">${ROAD_TITLE[i]}</h2><div class="scrollx">${rangeSeg()}</div></div>
@@ -873,7 +899,7 @@
     const c=roadCounts(), W=box.clientWidth, H=box.clientHeight-8, wide=W>700, pw=12, col=(W-(window.innerWidth>760?200:62))/3, top=16, full=H*0.66, h=c.map((v)=>Math.min(1,v/c[0])*full), passes=[], drops=[]; let s="";
     for(let i=0;i<3;i++){
       const x0=i*col+pw, x1=(i+1)*col, a=h[i], b=h[i+1], dx=x0+col*0.52, dh=Math.max(0,a-b), fat=Math.min(dh,60), gone=Math.max(0,c[i]-c[i+1]);
-      if(dh>1) s+=`<path class="drop" d="M${x0},${top+b} C${x0+col*.28},${top+b} ${dx-col*.2},${H-40-fat} ${dx},${H-40-fat} L${dx},${H-40} C${dx-col*.3},${H-40} ${x0+col*.16},${top+a} ${x0},${top+a}Z"/><text x="${wide?dx+12:x0}" y="${wide?H-40-fat/2+6:H-14}">${esc(wide?`停在這裡 ${n(gone)} 戶`:`${n(gone)} 戶`)}</text>`;
+      if(dh>1) s+=`<path class="drop" d="M${x0},${top+b} C${x0+col*.28},${top+b} ${dx-col*.2},${H-40-fat} ${dx},${H-40-fat} L${dx},${H-40} C${dx-col*.3},${H-40} ${x0+col*.16},${top+a} ${x0},${top+a}Z"/><text x="${wide?dx+12:x0}" y="${wide?H-40-fat/2+6:H-14}">${esc(wide?`停在這裡 ${n(gone)} 戶`:`停 ${n(gone)} 戶`)}</text>`;
       if(b>0) s+=`<rect class="flow" x="${x0}" y="${top}" width="${x1-x0}" height="${b}"/>`;
       passes.push([x0,x1,b]); drops.push([x0,dx,b,dh,fat]);
     }
@@ -901,16 +927,21 @@
   }
 
   // ══════════ 系統紀錄（右上角圖示進來） ══════════
+  const EVENT_ZH={ admin_credits_granted:"後台發分鐘", admin_plan_changed:"後台改方案", admin_subscription_extended:"後台延長天數", admin_test_account_deleted:"刪除測試帳號",
+    admin_test_account_flag_changed:"改測試標記", apple_server_notification_applied:"蘋果通知已套用", apple_server_notification_rejected:"蘋果通知沒通過", apple_transaction_rejected:"蘋果付款沒通過",
+    apple_transaction_verified:"蘋果付款確認", credits_consumed_directly:"扣分鐘", credits_granted:"加分鐘", enterprise_billing_settings_updated:"改開票設定", enterprise_client_created:"新增企業客戶",
+    enterprise_seat_code_redeemed:"用了開通碼", entitlements_changed:"權益變動", family_relay:"家人傳話", google_transaction_rejected:"Google 付款沒通過", google_transaction_verified:"Google 付款確認",
+    health_alert:"健康提醒", subscription_event_accepted:"訂閱變動", subscription_expired_access_revoked:"訂閱到期" };
   function renderRecords(){
     const smAll=(D().summaries||{}).recent||[], auAll=(D().audit||{}).recent||[], tx=(creditsSummary().recentTransactions||[]).slice(0,10), ws=creditsSummary().walletSummary||{};
     const smQ=(state.tabs.recordsSummarySearch||"").trim().toLowerCase(), auQ=(state.tabs.recordsAuditSearch||"").trim().toLowerCase();
     const sm=smQ?smAll.filter((s)=>((s.summary||"")+" "+(s.memoryTags||[]).join(" ")).toLowerCase().includes(smQ)):smAll;
-    const au=auQ?auAll.filter((e)=>[e.eventType,e.targetId,e.accountId,e.targetTable].join(" ").toLowerCase().includes(auQ)):auAll;
+    const au=auQ?auAll.filter((e)=>[e.eventType,EVENT_ZH[e.eventType],e.targetId,e.accountId,e.targetTable].join(" ").toLowerCase().includes(auQ)):auAll;
     const search=(id,label,hint)=>`<input class="tbl-search" id="${id}" type="search" aria-label="${label}" placeholder="${hint}">`;
     const none=emptyBox("找不到符合的紀錄。");
     return head(["系統紀錄。","追查事情的時候才需要看。"])+`<div class="grid enter">
-      <section class="card c12 tbl-card"><div class="card-head"><div><h2>系統操作紀錄</h2><div class="card-note">系統跟後台動過什麼</div></div>${auAll.length?search("recordsAuditSearch","搜尋事件類型、對象或資料表","搜尋事件或對象"):""}</div>${!auAll.length?emptyBox("還沒有操作紀錄。"):au.length?tableHTML(["時間","事件","對象"],au.slice(0,25).map((e)=>[`<span class="sub">${esc(fmtTime(e.createdAt))}</span>`,`<b data-i18n-skip>${esc(e.eventType||"–")}</b>`,`<span class="code" data-i18n-skip>${esc(e.targetId||e.accountId||"–")} · ${esc(e.targetTable||"–")}</span>`])):none}</section>
-      <section class="card c7 tbl-card"><div class="card-head"><div><h2>聊天摘要</h2><div class="card-note">只有示範帳號，真實用戶的聊天不放進後台</div></div>${smAll.length?search("recordsSummarySearch","搜尋聊天摘要內容或標籤","搜尋摘要"):""}</div>${!smAll.length?emptyBox("還沒有聊天摘要。"):sm.length?`<div class="rows">${sm.slice(0,15).map((s)=>`<div class="row-item"><div class="ri-body"><div class="sub">${esc(fmtTime(s.createdAt))}</div><div data-i18n-skip>${esc(s.summary||"")}</div><div class="tag-row">${(s.memoryTags||[]).map((t)=>`<span class="pill mute" data-i18n-skip>${esc(t)}</span>`).join("")}${s.safetyRelevant?'<span class="pill bad">涉及安全</span>':""}</div></div></div>`).join("")}</div>`:none}</section>
+      <section class="card c12 tbl-card"><div class="card-head"><div><h2>系統操作紀錄</h2><div class="card-note">系統跟後台動過什麼</div></div>${auAll.length?search("recordsAuditSearch","搜尋事件類型、對象或資料表","搜尋事件或對象"):""}</div>${!auAll.length?emptyBox(unread("audit")?"這一格暫時讀不到。":"還沒有操作紀錄。"):au.length?tableHTML(["時間","事件","對象"],au.slice(0,25).map((e)=>[`<span class="sub">${esc(fmtTime(e.createdAt))}</span>`,EVENT_ZH[e.eventType]?`<b title="${esc(e.eventType)}">${esc(EVENT_ZH[e.eventType])}</b>`:`<b data-i18n-skip>${esc(e.eventType||"–")}</b>`,`<span class="code" data-i18n-skip>${esc(e.targetId||e.accountId||"–")} · ${esc(e.targetTable||"–")}</span>`])):none}</section>
+      <section class="card c7 tbl-card"><div class="card-head"><div><h2>聊天摘要</h2><div class="card-note">只有示範帳號，真實用戶的聊天不放進後台</div></div>${smAll.length?search("recordsSummarySearch","搜尋聊天摘要內容或標籤","搜尋摘要"):""}</div>${!smAll.length?emptyBox(unread("summaries")?"這一格暫時讀不到。":"還沒有聊天摘要。"):sm.length?`<div class="rows">${sm.slice(0,15).map((s)=>`<div class="row-item"><div class="ri-body"><div class="sub">${esc(fmtTime(s.createdAt))}</div><div data-i18n-skip>${esc(s.summary||"")}</div><div class="tag-row">${(s.memoryTags||[]).map((t)=>`<span class="pill mute" data-i18n-skip>${esc(t)}</span>`).join("")}${s.safetyRelevant?'<span class="pill bad">涉及安全</span>':""}</div></div></div>`).join("")}</div>`:none}</section>
       <section class="card c5"><div class="card-head"><div><h2>分鐘進出</h2><div class="card-note">只有示範帳號，給工程核對用</div></div></div>${ws.total!=null?meters([["方案附的",ws.includedMonthly||0],["自己加買的",ws.purchased||0]],"分"):""}${tx.length?`<div class="rows gap20">${tx.map((t)=>`<div class="row-item"><div class="ri-body"><span>${esc(zh(CREDIT_ZH,t.reason||t.transactionType||t.type,"分鐘異動"))}</span><div class="sub">${esc(fmtTime(t.createdAt||t.occurredAt||t.time))}</div></div><b class="nowrap">${Number(t.amount)>0?"+":""}${n(t.amount||0)}</b></div>`).join("")}</div>`:emptyBox("還沒有分鐘進出。")}</section></div>
       <p class="foot-note links"><a href="/" target="_blank" rel="noopener">App 本體</a><a href="/selftest.html" target="_blank" rel="noopener">自動巡檢</a><a href="https://munea.net" target="_blank" rel="noopener">官網</a><a href="/privacy.html" target="_blank" rel="noopener">隱私權</a></p>`;
   }
@@ -1087,7 +1118,7 @@
       const token=state.token||readAdminToken(), base=state.base||initialBaseUrl();
       postAdmin(base, token, "/admin/enterprise/clients", {})
         .then((p)=>{ c.status="ready"; c.data=p; entArrived(["enterpriseClients","enterprisePayments"]); })
-        .catch((e)=>{ c.status="error"; c.error=(e&&e.message)||"fail"; if(state.page==="enterpriseClients") renderPage(state.page); });
+        .catch((e)=>{ c.status="error"; c.error=(e&&e.message)||"fail"; entArrived(["enterpriseClients"]); });
     }
     return c;
   }
@@ -1099,7 +1130,7 @@
       const token=state.token||readAdminToken(), base=state.base||initialBaseUrl();
       postAdmin(base, token, "/admin/enterprise/invoices", {})
         .then((p)=>{ c.status="ready"; c.data=p; entArrived(["enterprisePayments"]); })
-        .catch((e)=>{ c.status="error"; c.error=(e&&e.message)||"fail"; if(state.page==="enterprisePayments") renderPage(state.page); });
+        .catch((e)=>{ c.status="error"; c.error=(e&&e.message)||"fail"; entArrived(["enterprisePayments"]); });
     }
     return c;
   }
@@ -1111,7 +1142,7 @@
       const token=state.token||readAdminToken(), base=state.base||initialBaseUrl();
       postAdmin(base, token, "/admin/enterprise/billing-settings", {})
         .then((p)=>{ c.status="ready"; c.data=p; entArrived(["enterpriseClients","enterprisePayments","enterpriseBillingSettings"]); })
-        .catch((e)=>{ c.status="error"; c.error=(e&&e.message)||"fail"; if(state.page==="enterpriseBillingSettings") renderPage(state.page); });
+        .catch((e)=>{ c.status="error"; c.error=(e&&e.message)||"fail"; entArrived(["enterpriseBillingSettings"]); });
     }
     return c;
   }
@@ -1235,26 +1266,8 @@
     if(ed.clientId!==clientId || ed.status==="loading") return `${back}${card("企業客戶明細","讀取中",skeletonBox("讀取這家公司的資料中…"))}`;
     if(ed.status==="error") return `${back}${card("企業客戶明細","",`<div class="ops-notice error" role="alert"><strong>讀不到這家公司的資料</strong>${esc(explainErr(ed.error))}</div><button type="button" class="btn-sm" style="margin-top:10px" data-ent-retry-detail="${esc(clientId)}">重新整理</button>`)}`;
     const data=ed.data||{}, c=data.client||{}, seats=data.seats||[], invoices=data.invoices||[], reports=data.reports||data.downloads||[];
+    if(!c.id&&!c.name) return `${back}${card("企業客戶明細","",`<div class="ops-notice error" role="alert"><strong>讀不到這家公司的資料</strong></div><button type="button" class="btn-sm" data-ent-retry-detail="${esc(clientId)}">重新整理</button>`)}`;
     let html=back+head([`${c.name||"–"}`,c.contractEnd?`用了 ${n(seats.filter((s)=>s.status==="active").length)} 個席次，上限 ${n(c.seatQuota||0)} 個，合約到 ${fmtDate(c.contractEnd)}。`:`用了 ${n(seats.filter((s)=>s.status==="active").length)} 個席次，上限 ${n(c.seatQuota||0)} 個。`]);
-    html+=card("基本資料", "可直接修改後儲存", `
-      <div class="ent-form-grid">
-        <label class="field"><span>公司名稱</span><input type="text" id="efName" value="${esc(c.name||"")}"></label>
-        <label class="field"><span>統一編號</span><input type="text" id="efTaxId" value="${esc(c.taxId||"")}"></label>
-        <label class="field field-wide"><span>帳單地址</span><input type="text" id="efBillingAddress" value="${esc(c.billingAddress||"")}"></label>
-        <label class="field"><span>窗口姓名</span><input type="text" id="efContactName" value="${esc(c.contactName||"")}"></label>
-        <label class="field"><span>窗口 Email</span><input type="email" id="efContactEmail" value="${esc(c.contactEmail||"")}"></label>
-        <label class="field"><span>窗口電話</span><input type="text" id="efContactPhone" value="${esc(c.contactPhone||"")}"></label>
-        <label class="field"><span>授予等級</span><select id="efPlanTier"><option value="plus"${c.planTier==="plus"?" selected":""}>Plus</option><option value="pro"${c.planTier==="pro"?" selected":""}>Pro</option></select></label>
-        <label class="field"><span>每席月費 (NT$)</span><input type="number" id="efUnitPrice" value="${esc(c.unitPriceTwd||0)}"></label>
-        <label class="field"><span>合約開始</span><input type="date" id="efContractStart" value="${esc(String(c.contractStart||"").slice(0,10))}"></label>
-        <label class="field"><span>合約結束</span><input type="date" id="efContractEnd" value="${esc(String(c.contractEnd||"").slice(0,10))}"></label>
-        <label class="field"><span>席次上限</span><input type="number" id="efSeatQuota" value="${esc(c.seatQuota||0)}"></label>
-        <label class="field field-wide"><span>月報＋請款單收件人（可多位，逗號分隔）</span><input type="text" id="efReportRecipients" value="${esc(Array.isArray(c.reportRecipients)?c.reportRecipients.join(","):(c.reportRecipients||""))}"></label>
-      </div>
-      <label class="field field-wide"><span>備註</span><input type="text" id="efNotes" value="${esc(c.notes||"")}"></label>
-      <button type="button" class="btn-sm" data-ent-save-client="${esc(clientId)}">儲存變更</button>
-      <div id="entSaveNote"></div>
-    `);
     html+=`<div class="ops-notice info" role="status"><strong>內部限定・不可外流</strong>這一頁列出每個席次綁定的 email／狀態，只有我們自己看；企業客戶只會拿到月報上的彙總數字，永遠看不到這一頁。</div>`;
     const seatRows=seats.map((s)=>[
       `<input type="checkbox" class="ent-seat-chk" aria-label="選這一席" value="${esc(s.id)}" ${["active","waiting","grace"].includes(s.status)?"":"disabled"}>`,
@@ -1280,6 +1293,25 @@
     html+=card("收款紀錄", "這家公司歷次請款與收款", invoices.length?tableHTML(["單號","期間","金額","狀態","實際入帳日"], invRows):emptyBox("這家公司還沒有請款紀錄——跑過月結後會出現。"));
     const dlItems=reports.map((r,i)=>`<div class="row-item"><div class="ri-body"><div class="ri-title">${esc(r.label||r.title||("文件 "+(i+1)))}</div><div class="ri-meta">${esc(r.period||"")}</div></div><div class="ri-actions"><button type="button" class="btn-ghost btn-sm" data-ent-download="${i}" data-ent-client="${esc(clientId)}">下載</button></div></div>`).join("");
     html+=card("月報與請款單下載", "自動產出的 ESG 成效月報＋請款單", reports.length?`<div class="rows">${dlItems}</div><div id="entDownloadNote"></div>`:emptyBox("還沒有可下載的月報或請款單——跑過月結後會出現。"));
+    html+=`<details class="card c12 more"><summary>基本資料</summary><p class="sub">可直接修改後儲存</p><div class="gap20">
+      <div class="ent-form-grid">
+        <label class="field"><span>公司名稱</span><input type="text" id="efName" value="${esc(c.name||"")}"></label>
+        <label class="field"><span>統一編號</span><input type="text" id="efTaxId" value="${esc(c.taxId||"")}"></label>
+        <label class="field field-wide"><span>帳單地址</span><input type="text" id="efBillingAddress" value="${esc(c.billingAddress||"")}"></label>
+        <label class="field"><span>窗口姓名</span><input type="text" id="efContactName" value="${esc(c.contactName||"")}"></label>
+        <label class="field"><span>窗口 Email</span><input type="email" id="efContactEmail" value="${esc(c.contactEmail||"")}"></label>
+        <label class="field"><span>窗口電話</span><input type="text" id="efContactPhone" value="${esc(c.contactPhone||"")}"></label>
+        <label class="field"><span>授予等級</span><select id="efPlanTier"><option value="plus"${c.planTier==="plus"?" selected":""}>Plus</option><option value="pro"${c.planTier==="pro"?" selected":""}>Pro</option></select></label>
+        <label class="field"><span>每席月費 (NT$)</span><input type="number" id="efUnitPrice" value="${esc(c.unitPriceTwd||0)}"></label>
+        <label class="field"><span>合約開始</span><input type="date" id="efContractStart" value="${esc(String(c.contractStart||"").slice(0,10))}"></label>
+        <label class="field"><span>合約結束</span><input type="date" id="efContractEnd" value="${esc(String(c.contractEnd||"").slice(0,10))}"></label>
+        <label class="field"><span>席次上限</span><input type="number" id="efSeatQuota" value="${esc(c.seatQuota||0)}"></label>
+        <label class="field field-wide"><span>月報＋請款單收件人（可多位，逗號分隔）</span><input type="text" id="efReportRecipients" value="${esc(Array.isArray(c.reportRecipients)?c.reportRecipients.join(","):(c.reportRecipients||""))}"></label>
+      </div>
+      <label class="field field-wide"><span>備註</span><input type="text" id="efNotes" value="${esc(c.notes||"")}"></label>
+      <button type="button" class="btn-sm" data-ent-save-client="${esc(clientId)}">儲存變更</button>
+      <div id="entSaveNote"></div>
+    </div></details>`;
     return html;
   }
   function entDownloadReport(clientId, idx){
@@ -2046,8 +2078,10 @@
     const r=$("envRole"); if(r) r.textContent=state.connected?envLabelFor(state.base||initialBaseUrl()):(t||"");
     const out=$("logoutBtn"); if(out) out.hidden=!state.connected;
   }
+  let busyCount=0;
   function setBusy(on){
-    state.loading=!!on;
+    // 同時可能有好幾批在路上：全部回來才算讀完，按鈕才不會永遠鎖住或太早打開
+    busyCount=Math.max(0,busyCount+(on?1:-1)); on=busyCount>0; state.loading=on;
     const root=$("pageRoot"); if(root) root.setAttribute("aria-busy",on?"true":"false");
     const refresh=$("refreshBtn"); if(refresh) refresh.disabled=!!on;
   }
@@ -2074,7 +2108,7 @@
   function endpointParams(key,fresh,range){
     const params=Object.assign({},EP_LIST[key][1]||{});
     if(MORE_ROWS[key]) params.limit=MORE_ROWS[key];
-    if(key==="usage") params.days=90;
+    if(key==="usage"||key==="safety") params.days=90; // 安全的事拉長到 90 天：還沒處理的不能因為過了一個月就從清單消失
     else if(RANGED.includes(key)) params.days=range||state.range;
     if(key==="accounts") params.includeTest=!!(state.tabs||{}).showTestAccounts;
     if(fresh) params.fresh=true; // 按「重新整理」＝要伺服器現算，不拿 60 秒內的快取
@@ -2103,7 +2137,7 @@
           payload.meta=normalizeDataMeta(payload,keys[i]);
           if(RANGED.includes(keys[i])){ rangeCache[keys[i]+":"+range]=payload; if(range!==state.range) return; } // 等的時候換了天數：先收著，不蓋掉畫面
           data[keys[i]]=payload; delete errors[keys[i]];
-        }else{ errors[keys[i]]=(r.reason&&r.reason.message)||"fail"; delete data[keys[i]]; }
+        }else if(!RANGED.includes(keys[i])||range===state.range){ errors[keys[i]]=(r.reason&&r.reason.message)||"fail"; delete data[keys[i]]; }
       });
       state.data=data; state.errors=errors; state.connected=Object.keys(data).length>0;
       const errValues=Object.values(errors);
@@ -2128,7 +2162,7 @@
     if(!need.length) return;
     const token=state.token||readAdminToken(),base=state.base||initialBaseUrl();
     if(!token) return;
-    need.forEach((k)=>inflightKeys.add(k));
+    const range=state.range; need.forEach((k)=>inflightKeys.add(k));
     try{ await loadAll(base,token,need); }
     catch(e){
       // 連 fetch 都沒發出去（例如網址不合法）：記成錯誤讓畫面顯示，不要卡在「讀取中」
@@ -2136,12 +2170,14 @@
       renderPage(state.page);
     }
     finally{ need.forEach((k)=>inflightKeys.delete(k)); }
+    if(range!==state.range) await ensurePageData(state.page); // 等的時候換了天數，剛抓的用不上，補抓新天數的
   }
 
   async function refreshData(){
     const token=state.token||readAdminToken(),base=state.base||initialBaseUrl();
     if(!token){ state.connected=false; setStatus("需要重新登入","error"); showLoginGate(); return; }
     setStatus("讀取中…","");
+    ["entClientsList","entInvoicesList","entBillingSettings"].forEach((k)=>{ if((state.tabs[k]||{}).status==="error") state.tabs[k]=null; }); // 上次讀失敗的企業資料也要重抓
     try{
       const r=await loadAll(base,token,null,{fresh:true});
       if(r.failed===0) setStatus("已連線","ok");
@@ -2275,8 +2311,8 @@
       setBusy(true);
       const rs=await Promise.allSettled(need.map((k)=>postAdmin(base,token,EP_LIST[k][0],endpointParams(k,false,r))));
       rs.forEach((x,i)=>{ const k=need[i]; if(x.status==="fulfilled"){ const p=x.value||{}; p.meta=normalizeDataMeta(p,k); rangeCache[k+":"+r]=p; } else errors[k]=(x.reason&&x.reason.message)||"fail"; });
-      if(state.wantRange!==r) return; // 等的時候又按了別的天數
       setBusy(false);
+      if(state.wantRange!==r) return; // 等的時候又按了別的天數
     }
     state.range=r; state.wantRange=0;
     RANGED.forEach((k)=>{ const hit=rangeCache[k+":"+r]; if(hit){ state.data[k]=hit; delete state.errors[k]; } else { delete state.data[k]; if(errors[k]) state.errors[k]=errors[k]; } });
@@ -2361,7 +2397,7 @@
       el.type=showing?"password":"text";
       b.textContent=showing?"顯示":"隱藏";
     }));
-    if(id==="subscription"){
+    if(id==="subscription"&&$("simOut")){
       ["aPlusPrice","aProPrice","aPlusCount","aProCount","aNewPaid","aMarketing","aLifeMonths"].forEach((i)=>$(i)?.addEventListener("input",calcAssume));
       calcAssume();
     }

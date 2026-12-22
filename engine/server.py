@@ -6103,6 +6103,13 @@ def admin_credits_summary(data=None):
 ADMIN_SUBSCRIPTION_MONTHLY_PRICE_NTD = {"plus": 599, "pro": 1199}
 
 
+def is_unpaid_grant_ledger_row(row):
+    """這筆方案不是本人付的錢：企業席次（公司付，算在企業請款）或後台手動送的。
+    2026-12-22：以前全部照個人牌價算進每月收入，會把沒收到的錢講成收入。"""
+    provider = str((row or {}).get("provider") or "").strip().lower()
+    return provider == "enterprise" or provider == "manual-admin-grant"
+
+
 def _latest_admin_ledger_row_per_account(rows):
     """依 accountId 只留『目前最新一筆』（updatedAt 沒有就退 createdAt），跟
     get_latest_subscription_ledger 的『最新一筆』定義一致——避免歷史上任何一筆 active
@@ -6157,10 +6164,14 @@ def admin_subscription_metrics(data=None):
     ledger_rows = [row for row in ledger_rows if not is_admin_row_excluded(row, excluded_ids)]
     latest_ledger_rows = _latest_admin_ledger_row_per_account(ledger_rows)
     active_subscribers_by_plan = {}
+    unpaid_grants = {"enterprise": 0, "admin": 0}
     for row in latest_ledger_rows:
         status = str(row.get("status") or "").strip().lower()
         plan = str(row.get("activePlan") or "").strip().lower()
         if status == "active" and plan in ADMIN_SUBSCRIPTION_MONTHLY_PRICE_NTD:
+            if is_unpaid_grant_ledger_row(row):
+                unpaid_grants["enterprise" if str(row.get("provider")).strip().lower() == "enterprise" else "admin"] += 1
+                continue
             active_subscribers_by_plan[plan] = active_subscribers_by_plan.get(plan, 0) + 1
     mrr = sum(
         count * ADMIN_SUBSCRIPTION_MONTHLY_PRICE_NTD[plan]
@@ -6179,6 +6190,7 @@ def admin_subscription_metrics(data=None):
         "freeToPaidConversion": conversion,
         "mrr": mrr,
         "activeSubscribersByPlan": dict(sorted(active_subscribers_by_plan.items())),
+        "unpaidGrants": unpaid_grants,
         "churnRate": None,
         "pending": {
             "churnRate": "需要 subscription_cancelled / subscription_downgraded 事件（目前只記進、不記出）",
@@ -6248,7 +6260,7 @@ def admin_conversation_summaries(data=None):
 
 
 # 後台「待處理」的處理好了記號（2026-12-22）：不另開資料表，寫進 audit_events——
-# 誰、什麼時候按的本來就該留紀錄；同一件事以最後一次按的為準，按錯可以復原。
+# 什麼時候按的要留紀錄；同一件事以最後一次按的為準，按錯可以復原。後台現在共用一把通行碼，分不出是哪個人按的。
 ADMIN_INBOX_KINDS = ("safety", "feedback", "privacy")
 ADMIN_INBOX_EVENTS = ("admin_inbox_handled", "admin_inbox_reopened")
 
@@ -6331,6 +6343,8 @@ def admin_privacy_requests_summary(data=None):
     if account_id:
         requests = [req for req in requests if req.get("accountId") == account_id]
     requests = sorted(requests, key=lambda req: req.get("requestedAt") or "", reverse=True)
+    # 還沒處理的排前面再截斷，舊申請不會被新的擠掉
+    requests.sort(key=lambda req: bool(marks.get(("privacy", str(req.get("id") or "")))) or req.get("status") in ("completed", "cancelled"))
     type_counts = {}
     status_counts = {}
     reauth_required = 0
@@ -6470,6 +6484,9 @@ def admin_safety_events_summary(data=None):
     marks = load_admin_inbox_marks()
     for event in safety_events:
         event["handledAt"] = marks.get(("safety", str(event.get("id") or "")))
+    # 只送前 limit 筆：還沒處理、而且不是低風險的排前面再截斷，低風險紀錄一多也不會把沒處理的警訊擠出清單
+    shown = sorted(safety_events, key=lambda event: bool(event.get("handledAt")) or (
+        event.get("riskLevel") in ("low", "none") and event.get("handling") != "abuse"))[:limit]
     level_counts = {}
     category_counts = {}
     escalation_count = 0
@@ -6502,7 +6519,7 @@ def admin_safety_events_summary(data=None):
             "rawTranscriptRecords": 0,
         },
         "topCategories": top_categories,
-        "recent": safety_events[:limit],
+        "recent": shown,
         # 資料庫讀不到、改顯示這台主機上的備份檔時要標出來：備份可能少了真實長輩的警訊，「沒有警訊」不代表沒事（#727）
         "source": {"events": "database" if source.get("provider") == "supabase" else "local_backup",
                    "degraded": bool(source.get("degraded", True)), "reason": source.get("reason")},
@@ -7779,7 +7796,7 @@ def admin_growth_metrics(data=None):
             continue
         status = str(row.get("status") or "").strip().lower()
         plan = str(row.get("activePlan") or "").strip().lower()
-        if status == "active" and plan not in ("", "free"):
+        if status == "active" and plan not in ("", "free") and not is_unpaid_grant_ledger_row(row):
             paid_accounts.add(acc)
 
     funnel_steps = [
@@ -7931,7 +7948,8 @@ def admin_feedback_summary(data=None):
     # 資料庫那條已經是新到舊、本機備援檔是舊到新：一律照時間排，最新的在前面
     marks = load_admin_inbox_marks()
     latest = sorted((it for it in items if not ftype or it.get("type") == ftype),
-                    key=lambda it: it.get("createdAt") or "", reverse=True)[:limit]
+                    key=lambda it: it.get("createdAt") or "", reverse=True)
+    latest = sorted(latest, key=lambda it: bool(marks.get(("feedback", str(it.get("id") or "")))))[:limit]  # 還沒看的先
     latest = [{**it, "handledAt": marks.get(("feedback", str(it.get("id") or "")))} for it in latest]
     return {"ok": True, "totals": by_type, "byCategory": by_cat, "nps": nps, "npsCount": len(nps_scores), "latest": latest}
 

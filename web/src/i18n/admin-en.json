@@ -191,7 +191,7 @@
     "沒接成的通話": "Calls that did not connect",
     "這天沒有人打給寧寧。": "Nobody called Ningning that day.",
     "還沒有人付月費。": "Nobody pays monthly yet.",
-    "這一格暫時讀不到。": "This card cannot be loaded right now.",
+    "這一格暫時讀不到。": "This part could not load.",
     "還沒有人付月費": "Nobody pays monthly yet",
     "都處理好了": "All done",
     "等你處理": "Waiting for you",
@@ -413,7 +413,7 @@
     "提醒做到": "Reminders completed",
     "次": "times",
     "還沒到": "Not yet",
-    "暫時讀不到": "Cannot be loaded right now",
+    "暫時讀不到": "Could not load",
     "件": "items",
     "撥了有講到話": "Calls where someone spoke",
     "所有互動": "All interactions",
@@ -547,12 +547,56 @@
     "付款期限天數": "Days to pay",
     "對應需求單「次月 15 日前」——從帳單期間結束日起算天數，預設 15 天，可調": "Counted from the end of the billing period. 15 days by default.",
     "請款單備註": "Invoice note",
-    "儲存變更": "Save changes"
+    "儲存變更": "Save changes",
+    "長輩在 App 設好吃藥時間，按下第一次「吃了」，這裡就會有第一根長條。": "The first bar appears after someone sets a medicine time in the app and taps “Taken” once.",
+    "家人加入家庭圈，傳第一句話或看一次家庭看板，這裡就會開始記。": "This starts once a family member joins, sends a first message or opens the family board.",
+    "有人跟寧寧聊過一次，聽得出心情的那天就會出現一個圓點。": "A dot appears on the first day a conversation shows how someone feels.",
+    "第一戶註冊以後，會從左邊開始往右走：撥電話、聊上、付費。": "After the first sign-up, households move from left to right: call, talk, pay.",
+    "第一位用戶登入 App 之後，名字、方案和用掉的分鐘會列在這裡。": "After the first member signs in, their name, plan and minutes used are listed here.",
+    "沒有人連續漏掉。": "Nobody missed several days in a row.",
+    "後台發分鐘": "Admin gave minutes",
+    "後台改方案": "Admin changed plan",
+    "後台延長天數": "Admin extended days",
+    "刪除測試帳號": "Test account deleted",
+    "改測試標記": "Test mark changed",
+    "蘋果通知已套用": "Apple notice applied",
+    "蘋果通知沒通過": "Apple notice rejected",
+    "蘋果付款沒通過": "Apple payment rejected",
+    "蘋果付款確認": "Apple payment confirmed",
+    "扣分鐘": "Minutes used",
+    "加分鐘": "Minutes added",
+    "改開票設定": "Billing setup changed",
+    "新增企業客戶": "Enterprise client added",
+    "用了開通碼": "Activation code used",
+    "權益變動": "Access changed",
+    "家人傳話": "Family message",
+    "Google 付款沒通過": "Google payment rejected",
+    "Google 付款確認": "Google payment confirmed",
+    "健康提醒": "Health alert",
+    "訂閱變動": "Subscription changed",
+    "訂閱到期": "Subscription ended",
+    "基本資料": "Basic details",
+    "可直接修改後儲存": "Edit and save",
+    "讀不到這家公司的資料": "Could not load this company",
+    "這一頁暫時讀不到。": "This page could not load.",
+    "不代表沒有資料，按重新整理再試一次。": "This does not mean there is no data. Refresh to try again.",
+    "用量暫時讀不到。": "Usage could not load.",
+    "不代表沒有人用，按右上角重新整理。": "This does not mean nobody used it. Refresh at the top right.",
+    "付費戶數暫時讀不到。": "Paying households could not load.",
+    "不代表沒事，按右上角重新整理。": "This does not mean all is well. Refresh at the top right.",
+    "還有一部分讀不到，按右上角重新整理。": "Some items could not load. Refresh at the top right.",
+    "暫時讀不到，不代表沒事。": "Could not load. This does not mean all is well.",
+    "有一部分讀不到": "Some could not load",
+    "名冊裡找不到這個帳號": "This account is not in the user list"
   },
   "patterns": [
     {
       "source": "有 {0} 個區塊還沒回報數字是從哪來、算到哪一刻；可以先看，但別當成已確認的最新值。",
       "target": "{0} sections have not reported where their numbers come from or how recent they are. Fine to read, but not confirmed as the latest."
+    },
+    {
+      "source": "每月收入只算本人付的月費。企業席次 {0} 戶、後台送的 {1} 戶不算在內。",
+      "target": "Monthly revenue counts only plans people pay for themselves. {0} enterprise seats and {1} plans given by admin are left out."
     },
     {
       "source": "有 {0} 個區塊用的是測試／備援資料，顯示 0 不代表真的是 0。{1}",
@@ -577,6 +621,10 @@
     {
       "source": "{0}。畫面保留已成功載入的資料，請稍後重新整理。",
       "target": "{0}. The data already loaded is still shown. Please refresh later."
+    },
+    {
+      "source": "近 90 天一共 {0} 件，其中 {1} 件是高風險。",
+      "target": "{0} in the past 90 days, {1} high risk."
     },
     {
       "source": "{0} 戶有月費方案，全部還有 {1} 分鐘沒用完。",
@@ -611,12 +659,40 @@
       "target": "{0}. Please try again later, or sign in again if it keeps failing."
     },
     {
+      "source": "註冊的 {0} 戶裡，{1} 戶還沒撥第一通。",
+      "target": "Of {0} sign-ups, {1} have not made a first call."
+    },
+    {
+      "source": "撥過的 {0} 戶裡，{1} 戶還沒真的聊上。",
+      "target": "Of {0} who called, {1} have not really talked yet."
+    },
+    {
       "source": "近 {0} 天裡，每個人有幾天真的用到",
       "target": "Days each person really used it in the past {0} days"
     },
     {
+      "source": "近 {0} 天撥了 {1} 通，{2} 通沒接成。",
+      "target": "{1} calls in the past {0} days, {2} did not connect."
+    },
+    {
+      "source": "近 {0} 天撥了 {1} 通，沒有失敗的。",
+      "target": "{1} calls in the past {0} days, none failed."
+    },
+    {
+      "source": "{0} 戶裡有 {1} 戶，目標 8% 以上",
+      "target": "{1} of {0} households, goal 8% or more"
+    },
+    {
       "source": "{0} 家機構，{1} 個席次用了 {2} 個。",
       "target": "{0} organisations use {2} of {1} seats."
+    },
+    {
+      "source": "{0} 位長輩連續漏掉 2 天以上。",
+      "target": "{0} people missed 2 or more days in a row."
+    },
+    {
+      "source": "聊上的 {0} 戶裡，{1} 戶還沒付費。",
+      "target": "Of {0} who talked, {1} have not paid yet."
     },
     {
       "source": "有 {0} 個測試帳號先藏起來了。",
@@ -633,6 +709,10 @@
     {
       "source": "用了 {0} 個席次，上限 {1} 個。",
       "target": "{0} seats used, limit {1}."
+    },
+    {
+      "source": "提醒做到 {0} 次，漏掉 {1} 次。",
+      "target": "{0} reminders completed, {1} missed."
     },
     {
       "source": "近 {0} 天有 {1} 天有人聊聊。",
@@ -695,6 +775,10 @@
       "target": "{0} invoices are still unpaid."
     },
     {
+      "source": "近 {0} 天沒有人撥電話。",
+      "target": "Nobody called in the past {0} days."
+    },
+    {
       "source": "看了 {0} 次家庭看板。",
       "target": "Family board viewed {0} times."
     },
@@ -717,6 +801,14 @@
     {
       "source": "一共 {0}，都還沒到期。",
       "target": "{0} in total, none are due yet."
+    },
+    {
+      "source": "{0} 件安全的事要先看。",
+      "target": "{0} safety items to read first."
+    },
+    {
+      "source": "一共 {0} 通、{1} 分鐘。",
+      "target": "{0} calls, {1} minutes in total."
     },
     {
       "source": "查看 {0} 的用戶明細",
@@ -761,6 +853,10 @@
     {
       "source": "一共 {0}，{1} 張逾期。",
       "target": "{0} in total, {1} overdue."
+    },
+    {
+      "source": "{0}這一類暫時讀不到。",
+      "target": "{0} could not load."
     },
     {
       "source": "{0}，聊了 {1} 分鐘。",
@@ -945,6 +1041,10 @@
     {
       "source": "緩衝期 {0}",
       "target": "Grace period {0}"
+    },
+    {
+      "source": "停 {0} 戶",
+      "target": "{0} stopped"
     },
     {
       "source": "{0} 分鐘",

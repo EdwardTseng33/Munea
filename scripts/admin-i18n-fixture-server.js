@@ -171,6 +171,7 @@ const payloads = {
     freeToPaidConversion: 0.25,
     mrr: 2397,
     activeSubscribersByPlan: { plus: 2, pro: 1 },
+    unpaidGrants: { enterprise: 1, admin: 0 },
     churnRate: null,
     pending: {},
   },
@@ -339,14 +340,14 @@ payloads["/admin/safety-events"].recent.push({ id: "safety-3", riskLevel: "high"
   personId: "person-tw-001", eventTime: "2026-07-26T05:00:00Z", requiresHumanEscalation: true });
 Object.assign(payloads["/admin/safety-events"].totals, { requiresHumanEscalation: 2, byRiskLevel: { high: 2, low: 1 } });
 payloads["/admin/privacy-requests"].recent = [
-  { id: "pv-1", type: "account_deletion", status: "pending", reason: "", requestedAt: "2026-07-25T09:00:00Z", handledAt: null },
+  { id: "pv-1", accountId: "us-001", type: "account_deletion", status: "pending", reason: "", requestedAt: "2026-07-25T09:00:00Z", handledAt: null },
 ];
 payloads["/admin/conversation-summaries"].recent = [
   { id: "sm-1", createdAt: "2026-07-28T03:00:00Z", summary: "聊到週末要去看孫子，心情不錯。", memoryTags: ["家人"], safetyRelevant: false },
 ];
 payloads["/admin/audit-events"].recent = [
-  { id: "au-1", createdAt: "2026-07-28T04:00:00Z", eventType: "credits.grant", targetId: "tw-001", targetTable: "credit_wallets" },
-  { id: "au-2", createdAt: "2026-07-27T04:00:00Z", eventType: "subscription.set_plan", targetId: "us-001", targetTable: "subscriptions" },
+  { id: "au-1", createdAt: "2026-07-28T04:00:00Z", eventType: "admin_credits_granted", targetId: "tw-001", targetTable: "credit_wallets" },
+  { id: "au-2", createdAt: "2026-07-27T04:00:00Z", eventType: "admin_plan_changed", targetId: "us-001", targetTable: "subscriptions" },
 ];
 payloads["/admin/credits"].recentTransactions = [
   { createdAt: "2026-07-27T04:00:00Z", reason: "apple_purchase", amount: 60 },

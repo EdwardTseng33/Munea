@@ -61,6 +61,19 @@ class AdminSubscriptionMetricsMrrTests(unittest.TestCase):
         self.assertEqual(response["activeSubscribersByPlan"], {"plus": 2, "pro": 1})
         self.assertEqual(response["mrr"], 2 * 599 + 1 * 1199)
 
+    def test_enterprise_seats_and_admin_grants_are_not_personal_revenue(self):
+        """企業席次由公司付、後台送的沒人付——都不能照個人牌價算進每月收入，要另外數。"""
+        ledger_rows = [
+            {"accountId": "acct-paid", "status": "active", "activePlan": "plus", "provider": "apple_storekit2", "updatedAt": self._iso(3)},
+            {"accountId": "acct-seat", "status": "active", "activePlan": "pro", "provider": "enterprise", "updatedAt": self._iso(3)},
+            {"accountId": "acct-gift", "status": "active", "activePlan": "pro", "provider": "manual-admin-grant", "updatedAt": self._iso(3)},
+        ]
+        with patch.object(server, "load_admin_growth_subscription_rows", return_value=ledger_rows):
+            response = server.admin_subscription_metrics({"days": 30})
+        self.assertEqual(response["mrr"], 599)
+        self.assertEqual(response["activeSubscribersByPlan"], {"plus": 1})
+        self.assertEqual(response["unpaidGrants"], {"enterprise": 1, "admin": 1})
+
     def test_inactive_and_free_rows_do_not_count_toward_mrr(self):
         ledger_rows = [
             {"accountId": "acct-cancelled", "status": "cancelled", "activePlan": "plus", "createdAt": self._iso(10), "updatedAt": self._iso(1)},

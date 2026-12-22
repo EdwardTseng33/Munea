@@ -105,14 +105,19 @@ main.wrap { padding-bottom: 64px; }
 .foot-note.links { display: flex; flex-wrap: wrap; gap: 0 24px; }
 .foot-note.links a { min-height: 44px; display: inline-flex; align-items: center; }
 .empty-note { color: var(--ink2); padding: 12px 0; }
+.first-one { min-height: 300px; justify-content: space-between; gap: 32px; }
+.first-one p { font-size: 18px; line-height: 28px; max-width: 32em; }
+.ghost-bars { display: flex; align-items: flex-end; gap: 12px; height: 150px; }
+.ghost-bars i { flex: 1; max-width: 56px; border-radius: 12px; background: #fff; opacity: .55; }
 .more summary { cursor: pointer; font-size: 18px; line-height: 26px; font-weight: 500; border-radius: 8px; }
 
 /* ── 每天一根的長條：最後一天或指到的那天是黑的；0 縮成一個點 ── */
 .bars { display: flex; align-items: flex-end; gap: var(--g, 5px); height: var(--h, 120px); touch-action: pan-y; cursor: pointer; border-radius: 8px; }
 .bars i { flex: 1; position: relative; height: 100%; display: flex; align-items: flex-end; }
-.bars i b { display: block; width: 100%; max-width: 30px; margin: 0 auto; min-height: 6px; border-radius: 99px; background: var(--d); transition: height .55s var(--ease), background .15s; }
+.bars i b { display: block; width: 100%; max-width: 30px; margin: 0 auto; min-height: 4px; border-radius: 6px; background: var(--d); transition: height .55s var(--ease), background .15s; }
 .bars i.on b { background: var(--ink); }
 .down { transform: scaleY(-1); margin-top: 6px; --d: var(--risk-d); }
+.down i.on b { background: var(--risk-d); }
 .down i.z b { visibility: hidden; } /* 沒有漏掉就是空的，不能看起來像漏了一點 */
 .axis { display: flex; justify-content: space-between; margin-top: 12px; color: var(--ink2); font-size: 14px; line-height: 20px; }
 .axis b { color: var(--ink); }
@@ -148,7 +153,7 @@ main.wrap { padding-bottom: 64px; }
 .two { display: flex; gap: 6px; }
 .two > span { min-width: 72px; overflow-wrap: break-word; }
 .two i { display: block; height: 12px; margin-bottom: 8px; border-radius: 99px; background: var(--pay-d); }
-.two i.k { background: var(--ink); }
+.two i.pro { background: var(--talk-d); }
 .kinds { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 12px; }
 .kinds span span { white-space: nowrap; }
 .kinds > span:not(.none) { padding: 4px 12px; border-radius: 99px; color: var(--ink); }
@@ -187,7 +192,7 @@ main.wrap { padding-bottom: 64px; }
 
 /* ── 標籤、按鈕、欄位 ── */
 .pill { display: inline-flex; align-items: center; min-height: 28px; padding: 2px 12px; border-radius: 99px; background: var(--mute); font-size: 14px; line-height: 20px; font-weight: 500; white-space: nowrap; }
-.pill.ok { background: var(--med); } .pill.warn { background: var(--pay); } .pill.pro { background: var(--talk); } .pill.bad { background: var(--ink); color: #fff; }
+.pill.ok { background: var(--med); } .pill.warn { background: var(--pay); } .pill.pro { background: var(--talk); } .pill.hot { background: var(--risk); } .pill.bad { background: var(--ink); color: #fff; }
 .risk .pill.mute, .fam .pill.mute, .talk .pill.mute, .pay .pill.mute { background: rgba(255, 255, 255, .65); }
 .sdot { display: none; }
 .tag-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
@@ -398,6 +403,7 @@ input.tbl-search { width: 260px; border-radius: 99px; padding: 9px 20px; }
   .stage-head { margin: 32px 0 20px; }
   .facts { grid-template-columns: 1fr 1fr; gap: 20px; }
   .grid .dots:not(.bars) { min-height: 0; }
+  #todoCard[data-first] { order: -1; }
   .tall, .taller, .mid { min-height: 0; } .card > .push { padding-top: 20px; }
   .pair, .inbox, .ent-form-grid { grid-template-columns: 1fr; }
   .detail { min-height: 0; position: static; } .inbox .list { max-height: none; }
