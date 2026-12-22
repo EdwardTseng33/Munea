@@ -12,11 +12,21 @@
  * 一個新功能面板算「小功能」，走最後一碼；要跳中間碼請先問 Edward。
  */
 window.MuneaVersion = {
-  current: '1.0.76',
+  current: '1.0.77',
   callProtocol: 3,
   voiceProtocol: 'speaker-arbiter-v2',
   channel: '',
   changelog: [
+    {
+      version: '1.0.77',
+      date: '2026-12-22',
+      title: "資料保護再加強，健康連接更好用。",
+      items: [
+        '健康資料解除連接後，再按一次「連接」就能接回來。',
+        '安卓手機拿掉還不能用的健康連接，不再讓人白按。',
+        'iPhone 分享完就診摘要，手機裡的暫存檔會自動刪掉。',
+      ],
+    },
     {
       version: '1.0.76',
       date: '2026-12-20',
