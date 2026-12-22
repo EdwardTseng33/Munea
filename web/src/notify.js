@@ -1117,7 +1117,12 @@ window.MuneaNotify = (function () {
       + '</div>';
     document.body.appendChild(mask);
     try { if (window.__muneaApplyFontScale) window.__muneaApplyFontScale(); } catch (e) {}   // 這個視窗是後來才長出來的，要補套一次使用者選的字級
-    mask.addEventListener('click', function (event) { if (event.target === mask) closeAskInContextModal(); });
+    mask.addEventListener('click', function (event) {
+      if (event.target !== mask) return;
+      // 緊急聯絡人這個理由每次開 App 都會再問：點旁邊關掉也算「先不要」，七天內不再跳
+      if (mask.dataset.reason === 'safetyContact') setAskInContextThrottle('safetyContact');
+      closeAskInContextModal();
+    });
     return mask;
   }
 
@@ -1149,6 +1154,7 @@ window.MuneaNotify = (function () {
     var body = mask.querySelector('#pushAskBody');
     var accept = mask.querySelector('#pushAskAccept');
     var decline = mask.querySelector('#pushAskDecline');
+    mask.dataset.reason = reasonKey;
     if (body) body.textContent = askInContextBody(reasonKey);
     if (accept) accept.textContent = t('notification.askInContext.accept', '好，開通知');
     if (decline) decline.textContent = t('notification.askInContext.decline', '先不要');

@@ -14741,7 +14741,8 @@ function init() {
   }
   // 子女端：被設為緊急聯絡人時，App 開啟要看得到「你是 X 的緊急聯絡人」，順勢在那個時機問要不要
   // 開通知（沿用 #686 準備好的 askInContext('safetyContact') 文案，不在這裡另寫一套同義說明）。
-  // 只在第一次看到這個長輩的指派時提示一次，不每次開 App 都跳（記在 localStorage）。
+  // 「你被設為…」只在第一次看到這個長輩的指派時講一次（記在 localStorage）；要不要開通知則是還沒開就繼續問
+  // （2026-12-23：以前只問一次，那次沒按，之後永遠收不到也沒人再提）。已經開了不會問，按過「先不要」七天內不再問。
   function checkSafetyContactAssignment() {
     if (!isLoggedIn()) return;
     brainPost('/safety-contacts', { action: 'load', familyGroupId: famGroupId(), personId: muneaCloudPersonId() }).then(data => {
@@ -14750,12 +14751,13 @@ function init() {
       try { seen = JSON.parse(localStorage.getItem('munea.safetyContactAssignmentsSeen') || '[]'); } catch (e) {}
       if (!Array.isArray(seen)) seen = [];
       const fresh = data.contactFor.filter(a => a && a.personId && seen.indexOf(a.personId) === -1);
-      if (!fresh.length) return;
-      try { localStorage.setItem('munea.safetyContactAssignmentsSeen', JSON.stringify(seen.concat(fresh.map(a => a.personId)))); } catch (e) {}
-      const names = fresh.map(a => a.label).filter(Boolean).join(muneaListSeparator()) || muneaT('familyCircle.memberFallback', '家人');
-      toast(muneaT('safety.youAreContactToast', '你被設為{names}的緊急聯絡人', { names }));
+      if (fresh.length) {
+        try { localStorage.setItem('munea.safetyContactAssignmentsSeen', JSON.stringify(seen.concat(fresh.map(a => a.personId)))); } catch (e) {}
+        const names = fresh.map(a => a.label).filter(Boolean).join(muneaListSeparator()) || muneaT('familyCircle.memberFallback', '家人');
+        toast(muneaT('safety.youAreContactToast', '你被設為{names}的緊急聯絡人', { names }));
+      }
       if (window.MuneaNotify && typeof window.MuneaNotify.askInContext === 'function') window.MuneaNotify.askInContext('safetyContact');
-      else if (window.MuneaNotify && typeof window.MuneaNotify.openInbox === 'function') window.MuneaNotify.openInbox();
+      else if (fresh.length && window.MuneaNotify && typeof window.MuneaNotify.openInbox === 'function') window.MuneaNotify.openInbox();
     }).catch(() => {});
   }
   function renderSafety() {
@@ -14788,17 +14790,29 @@ function init() {
     $('#safetyModal').classList.remove('show');
     const invite = $('#fcInviteBtn'); if (invite) invite.click();   // 走健康圈同一顆：沒登入、圈滿了都由它處理
   });
-  if ($('#safetySave')) $('#safetySave').addEventListener('click', () => {
-    $('#safetyModal').classList.remove('show');
+  // 2026-12-23：主機真的存好了才說「記好了」。以前先說好再送，沒存到也不會知道——名單只在這支手機上，有事時誰都不會收到通知。
+  if ($('#safetySave')) $('#safetySave').addEventListener('click', async () => {
+    const btn = $('#safetySave');
+    if (btn.disabled) return;
     const sel = loadSafety();
-    const names = sel.map(safetyContactName).filter(Boolean);
-    toast(sel.length ? muneaT('safety.contactsSavedToast', '名單記好了：{names}。', { names: names.join(muneaListSeparator()) }) : muneaT('safety.contactsNoneToast', '還沒選聯絡人，等你想好再設定就好'));
+    const nameList = ids => ids.map(safetyContactName).filter(Boolean).join(muneaListSeparator());
+    let notReady = [];
     if (isLoggedIn()) {
-      brainPost('/safety-contacts', { action: 'save', familyGroupId: famGroupId(), personId: muneaCloudPersonId(), contactPersonIds: sel }).then(data => {
-        if (data && Array.isArray(data.contactPersonIds)) { try { localStorage.setItem('munea.safetyContacts', JSON.stringify(data.contactPersonIds)); } catch (e) {} }
-        if (data && data.readiness) { _safetyReadiness = data.readiness; renderSafetyHints(); }
-      }).catch(() => {});
+      btn.disabled = true;
+      let data = null;
+      try { data = await brainPost('/safety-contacts', { action: 'save', familyGroupId: famGroupId(), personId: muneaCloudPersonId(), contactPersonIds: sel }); } catch (e) {}
+      btn.disabled = false;
+      if (!data || !data.ok) { toast(muneaT('safety.contactsSaveFailed', '名單還沒存好，請確認網路後再按一次')); return; }
+      if (Array.isArray(data.contactPersonIds)) { try { localStorage.setItem('munea.safetyContacts', JSON.stringify(data.contactPersonIds)); } catch (e) {} }
+      if (data.readiness) { _safetyReadiness = data.readiness; renderSafetyHints(); }
+      notReady = loadSafety().filter(pid => _safetyReadiness[pid] === false);
+      updateSafetyCount();
     }
+    $('#safetyModal').classList.remove('show');
+    const saved = loadSafety();
+    if (!saved.length) toast(muneaT('safety.contactsNoneToast', '還沒選聯絡人，等你想好再設定就好'));
+    else if (notReady.length) toast(muneaT('safety.contactsSavedNotReadyToast', '名單記好了。{names}的手機還沒開通知，請他打開沐寧、允許通知才收得到。', { names: nameList(notReady) }));
+    else toast(muneaT('safety.contactsSavedToast', '名單記好了：{names}。', { names: nameList(saved) }));
   });
   if ($('#safetyModal')) $('#safetyModal').addEventListener('click', e => { if (e.target === $('#safetyModal')) $('#safetyModal').classList.remove('show'); });
   updateSafetyCount();

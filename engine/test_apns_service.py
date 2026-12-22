@@ -77,7 +77,42 @@ class APNSServiceTests(unittest.TestCase):
         retry = apns_service.classify_response(429, {"reason": "TooManyRequests"}, {"retry-after": "120"})
         self.assertEqual(retry["status"], "failed")
         self.assertEqual(retry["retryAfterSeconds"], 120)
-        self.assertEqual(apns_service.classify_response(403, {"reason": "InvalidProviderToken"})["status"], "suppressed")
+        # 403＝我們的鑰匙有問題：留著重送，不能當成「不用送了」（2026-12-23）
+        self.assertEqual(apns_service.classify_response(403, {"reason": "InvalidProviderToken"})["status"], "failed")
+        self.assertEqual(apns_service.classify_response(400, {"reason": "BadTopic"})["status"], "suppressed")
+
+    def test_undelivered_safety_push_is_reported_and_others_are_not(self):
+        """給緊急聯絡人的那則送不出去要有人知道；手機那邊的事（移除 App）與別種通知不算故障。"""
+        adapter = FakeAdapter([
+            self.delivery(delivery_id="d1", event_type="health_alert", attempt_count=1),
+            self.delivery(delivery_id="d2", event_type="health_alert", attempt_count=3),
+            self.delivery(delivery_id="d3", event_type="health_alert", attempt_count=1),
+            self.delivery(delivery_id="d4", event_type="health_alert", attempt_count=1),
+            self.delivery(delivery_id="d5", event_type="family_relay", attempt_count=5),
+        ])
+        sender = FakeSender([
+            {"status": "failed", "errorCode": "ServiceUnavailable"},      # 第一次失敗：還會重送，先不吵
+            {"status": "failed", "errorCode": "InvalidProviderToken"},    # 第三次還失敗：報
+            {"status": "suppressed", "errorCode": "BadTopic"},            # 不會再送了：立刻報
+            {"status": "invalid_token", "errorCode": "Unregistered"},     # 他移除了 App
+            {"status": "failed", "errorCode": "ServiceUnavailable"},      # 不是安全通知
+        ])
+        problems = []
+
+        def report(reason):
+            problems.append(reason)
+            raise RuntimeError("alert channel down")                       # 告警送不出去也不能卡住後面的人
+        result = apns_service.drain_outbox(adapter, sender=sender, on_safety_problem=report)
+        self.assertEqual(problems, ["InvalidProviderToken", "BadTopic"])
+        self.assertEqual(result["summary"]["claimed"], 5)
+        self.assertEqual(len(adapter.completed), 5)
+
+    def test_contact_who_turned_safety_off_is_not_a_fault(self):
+        adapter = FakeAdapter([self.delivery(delivery_id="d1", event_type="health_alert", attempt_count=1)])
+        problems = []
+        apns_service.drain_outbox(adapter, sender=FakeSender([]), push_allowed_fn=lambda d: False,
+                                  on_safety_problem=problems.append)
+        self.assertEqual(problems, [])
 
     def test_drain_writes_every_result_back_to_outbox(self):
         adapter = FakeAdapter([

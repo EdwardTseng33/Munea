@@ -3863,16 +3863,39 @@ class SupabaseAdapter:
         )
         return self.push_device_row_to_device(rows[0]) if rows else None
 
-    def family_group_id_for_person(self, person_id):
-        """這個人掛在哪個家庭圈——緊急聯絡人派送（dispatch_safety_alert）只有 person_id，
-        沒帶 family_group_id 時用這支補（唯讀、service role 本來就不受 RLS 限制，查別人帳號底下的
-        family_memberships 沒問題——這支只回一個 UUID，不洩任何個資）。"""
+    def family_group_ids_for_person(self, person_id):
+        """這個人在的每一個家庭圈，新加入的排前面（跟 resolve_auth_identity 同一個順序）。"""
         if not self.enabled() or not self._is_uuid(person_id or ""):
-            return None
-        row = self._first("family_memberships", {
-            "person_id": f"eq.{person_id}", "select": "family_group_id", "limit": "1",
+            return []
+        rows = self._select("family_memberships", {
+            "person_id": f"eq.{person_id}", "select": "family_group_id", "order": "created_at.desc", "limit": "10",
         })
-        return (row or {}).get("family_group_id")
+        return [row["family_group_id"] for row in rows or [] if row.get("family_group_id")]
+
+    def has_overdue_safety_delivery(self, before_iso):
+        """有沒有給緊急聯絡人的通知，在這個時間以前就排進去、到現在還沒送出去（手機已經失效的不算）。"""
+        return bool(self._select("notification_deliveries", {
+            "status": "in.(queued,sending,failed)",
+            "created_at": f"lt.{before_iso}",
+            "select": "id,notification_events!inner(event_type),push_devices!inner(id)",
+            "notification_events.event_type": "eq.health_alert",
+            "push_devices.invalidated_at": "is.null",
+            "push_devices.notifications_enabled": "eq.true",
+            "limit": "1",
+        }))
+
+    def load_safety_notifications(self, since_iso, limit=1000):
+        """後台「安全紀錄」用：給緊急聯絡人的通知有沒有送出去。只回編號、時間、狀態，不回內容。"""
+        if not self.enabled():
+            return []
+        return self._select("notification_events", {
+            "event_type": "eq.health_alert",
+            "created_at": f"gte.{since_iso}",
+            "select": "actor_person_id,recipient_person_id,metadata,created_at,"
+                      "notification_deliveries(status,error_code)",
+            "order": "created_at.desc",
+            "limit": str(limit),
+        }) or []
 
     def person_label(self, person_id):
         """緊急聯絡人通知文案要怎麼稱呼這位長輩——本人填過的稱呼/名稱優先，沒填就退到

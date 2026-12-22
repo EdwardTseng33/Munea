@@ -406,7 +406,6 @@ input.tbl-search { width: 260px; border-radius: 99px; padding: 9px 20px; }
   .stage-head { margin: 32px 0 20px; }
   .facts { grid-template-columns: 1fr 1fr; gap: 20px; }
   .grid .dots:not(.bars) { min-height: 0; }
-  #todoCard[data-first] { order: -1; }
   .tall, .taller, .mid { min-height: 0; } .card > .push { padding-top: 20px; }
   .pair, .inbox, .ent-form-grid { grid-template-columns: 1fr; }
   .detail { min-height: 0; position: static; } .inbox .list { max-height: none; }

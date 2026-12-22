@@ -1233,6 +1233,8 @@
   "safety.maxContactsToast": "You can choose up to 3 emergency contacts",
   "safety.contactsSavedToast": "List saved: {names}.",
   "safety.contactsNoneToast": "No contacts chosen yet — set them up whenever you're ready",
+  "safety.contactsSaveFailed": "Your list isn't saved yet. Check your connection and tap save again.",
+  "safety.contactsSavedNotReadyToast": "List saved. {names} won't get alerts yet. Ask them to open Munea and allow notifications.",
   "safety.contactNotReady": "Their phone hasn't turned on notifications yet — they may only see this inside the app",
   "safety.youAreContactToast": "You've been set as {names}'s emergency contact",
   "companionPicker.title": "Choose a companion",

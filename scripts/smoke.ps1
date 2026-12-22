@@ -3035,9 +3035,9 @@ required_js = [
     "renderOverview",
     "renderUsers",
     "renderSubscription",
-    # 2026-12-22 安全、意見、隱私、收款併進「待處理」一頁；安全的處理步驟照舊各自有
+    # 2026-12-22 安全、意見、隱私、收款併進「待處理」一頁；12-23 起安全只留紀錄、放在系統紀錄頁
     "renderTodo",
-    "safetyDetailHTML",
+    "safetyRecordHTML",
     "inboxDetailHTML",
     "renderRecords",
     # 2026-07-28「最需要關心」頁移除（Edward 拍板：照護訊號歸 App 用戶自覺、後台不主動介入）

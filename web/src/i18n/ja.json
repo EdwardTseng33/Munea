@@ -1233,6 +1233,8 @@
   "safety.maxContactsToast": "緊急連絡先は3人まで選べます",
   "safety.contactsSavedToast": "連絡先を保存しました：{names}",
   "safety.contactsNoneToast": "連絡先はまだ選ばれていません。決まったらいつでも設定できます",
+  "safety.contactsSaveFailed": "まだ保存できていません。通信環境を確認して、もう一度押してください",
+  "safety.contactsSavedNotReadyToast": "連絡先を保存しました。{names}さんのスマートフォンは、まだ通知が有効になっていません。Muneaを開いて通知を許可してもらうと届きます。",
   "safety.contactNotReady": "まだ通知が有効になっていないため、アプリの中でしか見られない場合があります",
   "safety.youAreContactToast": "{names}さんの緊急連絡先に設定されました",
   "companionPicker.title": "会話相手を選ぶ",

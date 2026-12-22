@@ -1233,6 +1233,8 @@
   "safety.maxContactsToast": "最多選 3 位緊急聯絡人",
   "safety.contactsSavedToast": "名單記好了：{names}。",
   "safety.contactsNoneToast": "還沒選聯絡人，等你想好再設定就好",
+  "safety.contactsSaveFailed": "名單還沒存好，請確認網路後再按一次",
+  "safety.contactsSavedNotReadyToast": "名單記好了。{names}的手機還沒開通知，請他打開沐寧、允許通知才收得到。",
   "safety.contactNotReady": "他的手機還沒開通知，可能只會在App裡看到",
   "safety.youAreContactToast": "你被設為{names}的緊急聯絡人",
   "companionPicker.title": "選擇陪伴角色",
