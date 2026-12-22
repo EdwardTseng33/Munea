@@ -11422,6 +11422,11 @@ function init() {
       }
       return;
     }
+    // 下面是網頁預覽的示範切換。App 裡沒有健康外掛時走到這裡，不可以假裝連上（2026-12-22：Android 按一下就顯示「✓ 已連接」）
+    if (window.MuneaHealth && window.MuneaHealth.isNative && window.MuneaHealth.isNative()) {
+      hint(muneaT('health.noDeviceData', '這台裝置沒有健康資料可讀。'));
+      return;
+    }
     const on = b.classList.toggle('done');
     b.textContent = on ? ('✓ ' + muneaT('health.connectedShort', '已連接')) : (b.dataset.label || muneaT('health.connect', '連接'));
     if (on) { hint(muneaT('health.connectedToast', "好，連上了，之後健康資料我會自動留意。")); try { localStorage.setItem('munea.devicesOn', '1'); } catch (e2) {} }
