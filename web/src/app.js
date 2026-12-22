@@ -10408,7 +10408,9 @@ function setupDataConsentControls() {
     try { window.dispatchEvent(new CustomEvent('munea:data-consent-given')); } catch (e) {}   // 同意前點的通知，現在才帶他過去
     try { trackProductEvent('data_consent_given', { consentVersion: DATA_CONSENT_VERSION }); } catch (e) {}
     // 舊使用者（已登入）在同意前被擋掉的讀取要補回來；新使用者還是訪客，沒有東西要補，不重載。
-    if (dataConsentBlockedRequests > 0 && isSignedIn()) window.setTimeout(() => window.location.reload(), 300);
+    // iPhone 原生殼寫入後 0.4 秒才更新「重新載入時交給網頁的那一份」；太早重載會拿到還沒按同意的舊資料、
+    // 同意畫面又跳一次（2026-12-23 模擬器抓到，原本是 300 毫秒）。
+    if (dataConsentBlockedRequests > 0 && isSignedIn()) window.setTimeout(() => window.location.reload(), 1200);
   });
   const decline = $('#dataConsentDecline');
   if (decline) decline.addEventListener('click', () => {
