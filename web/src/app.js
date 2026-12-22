@@ -11422,6 +11422,11 @@ function init() {
       }
       return;
     }
+    // 下面是網頁預覽的示範切換。App 裡沒有健康外掛時走到這裡，不可以假裝連上（2026-12-22：Android 按一下就顯示「✓ 已連接」）
+    if (window.MuneaHealth && window.MuneaHealth.isNative && window.MuneaHealth.isNative()) {
+      hint(muneaT('health.noDeviceData', '這台裝置沒有健康資料可讀。'));
+      return;
+    }
     const on = b.classList.toggle('done');
     b.textContent = on ? ('✓ ' + muneaT('health.connectedShort', '已連接')) : (b.dataset.label || muneaT('health.connect', '連接'));
     if (on) { hint(muneaT('health.connectedToast', "好，連上了，之後健康資料我會自動留意。")); try { localStorage.setItem('munea.devicesOn', '1'); } catch (e2) {} }
@@ -15422,7 +15427,9 @@ function init() {
   if ($('#bookBack')) $('#bookBack').addEventListener('click', () => { $('#viewBook').classList.remove('active'); $('#viewAll').classList.add('active'); $('#family').scrollTop = famTopBeforeBook; });
 
   // 聊聊：日常語音陪聊 · [ENGINE] 正式版換中文（台灣）/英文即時語音 + 反射腦
-  const SR2 = window.SpeechRecognition || window.webkitSpeechRecognition;
+  // 裝在手機上的 App 不用系統的語音辨識（聲音只送我們自己的語音主機），也沒有宣告那項權限——
+  // iPhone 沒宣告就呼叫會直接閃退，所以在這裡就關掉，只留給瀏覽器開發時用。
+  const SR2 = isPackagedApp() ? null : (window.SpeechRecognition || window.webkitSpeechRecognition);
   let chatRec = null, chatOn = false;
   const CHAT_RULES = [
     [/(藥.*(怎麼吃|幾顆|[0-9一二兩三四五]顆|停|加量|減量|可以吃|能不能吃))|劑量|(可以吃.*藥)/, '藥怎麼吃、吃幾顆，我不能幫你決定，這要聽醫生或藥師的喔。要不要我幫你記下來，回診時問醫生？'],

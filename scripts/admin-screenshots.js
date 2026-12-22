@@ -1,6 +1,6 @@
 "use strict";
 /*
- * 營運後台 14 頁無頭截圖（2026-10-28 UI/UX 調整時建立）
+ * 營運後台逐頁無頭截圖（2026-10-28 建立；2026-12-22 跟著改版更新）
  *
  * 用法：
  *   node scripts/admin-i18n-fixture-server.js --port 4175      # 另一個視窗先開假資料伺服器
@@ -9,8 +9,8 @@
  * 做什麼：
  *   1. 用系統 Chrome（playwright-core、不另外下載瀏覽器）開 admin.html
  *   2. 走一次登入門（假資料伺服器任何帳密都放行）→ 截登入頁
- *   3. 依 hash 路由逐頁切到 14 頁，每頁在每個寬度各截一張整頁圖
- *   4. 額外截三個狀態：登入頁、讀取中（aria-busy）、手機抽屜打開
+ *   3. 依 hash 路由逐頁切換，每頁在每個寬度各截一張整頁圖
+ *   4. 額外截兩個狀態：登入頁、用戶明細打開
  *
  * 不碰正式機、不帶任何鑰匙；只讀本機假資料。
  */
@@ -27,8 +27,8 @@ const port = Number(arg("port", "4175"));
 const outDir = path.resolve(arg("out", ".tmp/admin-shots"));
 const widths = arg("widths", "1440,768,390").split(",").map((w) => Number(w.trim())).filter(Boolean);
 const PAGES = [
-  "overview", "users", "safety", "medication", "familyHealth", "moodTrend", "bondDepth", "growth",
-  "subscription", "enterpriseClients", "enterprisePayments", "enterpriseBillingSettings", "feedback", "records",
+  "overview", "users", "talk", "medication", "familyHealth", "moodTrend", "bondDepth", "subscription", "growth",
+  "enterpriseClients", "enterprisePayments", "enterpriseBillingSettings", "todo", "records",
 ];
 const pages = arg("pages", PAGES.join(",")).split(",").map((p) => p.trim()).filter(Boolean);
 const colorScheme = arg("scheme", "light");
@@ -56,7 +56,7 @@ async function waitRendered(page) {
     const root = document.getElementById("pageRoot");
     return root && root.getAttribute("aria-busy") !== "true" && root.children.length > 0;
   }, null, { timeout: 15000 });
-  await page.waitForTimeout(250); // 字型／SVG 圖表最後一拍
+  await page.waitForTimeout(900); // 等進場與長條長好
 }
 
 (async () => {
@@ -77,7 +77,7 @@ async function waitRendered(page) {
     await page.fill("#loginEmail", "ops@example.com");
     await page.fill("#loginPassword", "fixture");
     await page.click("#loginBtn");
-    await page.waitForSelector(".kpi, .card", { timeout: 20000 });
+    await page.waitForSelector(".card", { timeout: 20000 });
     await waitRendered(page);
 
     for (const id of pages) {
@@ -89,23 +89,15 @@ async function waitRendered(page) {
       taken.push(file);
     }
 
-    // 狀態圖：讀取中（手動掛 aria-busy）
-    await page.evaluate(() => { location.hash = "#overview"; });
+    // 狀態圖：用戶明細
+    await page.evaluate(() => { location.hash = "#users"; });
     await waitRendered(page);
-    await page.evaluate(() => { document.getElementById("pageRoot").setAttribute("aria-busy", "true"); });
-    await page.waitForTimeout(100);
-    const busyShot = path.join(outDir, `state-loading-${width}.png`);
-    await page.screenshot({ path: busyShot, fullPage: false });
-    taken.push(busyShot);
-    await page.evaluate(() => { document.getElementById("pageRoot").setAttribute("aria-busy", "false"); });
-
-    // 手機抽屜打開
-    if (width <= 880) {
-      await page.click("#mobileNavBtn");
-      await page.waitForTimeout(350);
-      const drawerShot = path.join(outDir, `state-drawer-${width}.png`);
-      await page.screenshot({ path: drawerShot, fullPage: false });
-      taken.push(drawerShot);
+    if (await page.locator("[data-acct]").count()) { // 沒有用戶（--empty）就沒有明細可開
+      await page.locator("[data-acct]").first().click();
+      await page.waitForTimeout(600);
+      const detailShot = path.join(outDir, `state-account-${width}.png`);
+      await page.screenshot({ path: detailShot, fullPage: false });
+      taken.push(detailShot);
     }
     await context.close();
   }
