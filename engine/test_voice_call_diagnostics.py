@@ -77,7 +77,7 @@ EVENTS = [
 
 
 def main():
-    with mock.patch.object(server, "load_product_events", return_value=EVENTS), \
+    with mock.patch.object(server, "load_all_accounts_product_events", return_value=EVENTS), \
             mock.patch.object(server, "data_backend_status", return_value={"enabled": True}):
         result = server.admin_voice_diagnostics_summary({"days": 7, "limit": 10})
 
