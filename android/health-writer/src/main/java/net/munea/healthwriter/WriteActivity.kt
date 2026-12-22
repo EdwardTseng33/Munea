@@ -57,7 +57,7 @@ class WriteActivity : Activity() {
         val slept = woke.minus(Duration.ofHours(8))
         val awakeFrom = slept.plus(Duration.ofHours(4))
         val awakeTo = awakeFrom.plus(Duration.ofMinutes(30))
-        return listOf(
+        return listOf<Record>(
             steps(maxOf(midnight, now.minus(Duration.ofMinutes(50))), now.minus(Duration.ofMinutes(20)), 3456),
             heart(now.minus(Duration.ofMinutes(40)), 64, 71),
             OxygenSaturationRecord(time = now.minus(Duration.ofMinutes(35)), zoneOffset = null, percentage = Percentage(97.0), metadata = watch),
@@ -78,7 +78,7 @@ class WriteActivity : Activity() {
         )
     }
 
-    private fun second(): List<Record> = listOf(
+    private fun second(): List<Record> = listOf<Record>(
         steps(now.minus(Duration.ofMinutes(5)).coerceAtLeast(midnight), now.minusSeconds(5), 500),
         heart(now.minus(Duration.ofMinutes(4)), 80, 82),
     )
