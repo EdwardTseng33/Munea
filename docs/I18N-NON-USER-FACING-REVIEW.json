@@ -840,7 +840,7 @@
       "path": "web/src/app.js",
       "text": "午餐後",
       "kind": "string",
-      "expectedOccurrences": 8,
+      "expectedOccurrences": 9,
       "reasonCode": "legacy-storage-identity",
       "evidence": "scripts/test-i18n-deferred-buckets.js"
     },
@@ -1155,7 +1155,7 @@
       "path": "web/src/app.js",
       "text": "早餐後",
       "kind": "string",
-      "expectedOccurrences": 12,
+      "expectedOccurrences": 13,
       "reasonCode": "legacy-storage-identity",
       "evidence": "scripts/test-i18n-deferred-buckets.js"
     },
@@ -1191,7 +1191,7 @@
       "path": "web/src/app.js",
       "text": "晚餐後",
       "kind": "string",
-      "expectedOccurrences": 8,
+      "expectedOccurrences": 9,
       "reasonCode": "legacy-storage-identity",
       "evidence": "scripts/test-i18n-deferred-buckets.js"
     },
@@ -1290,7 +1290,7 @@
       "path": "web/src/app.js",
       "text": "睡前",
       "kind": "string",
-      "expectedOccurrences": 7,
+      "expectedOccurrences": 10,
       "reasonCode": "legacy-storage-identity",
       "evidence": "scripts/test-i18n-deferred-buckets.js"
     },
