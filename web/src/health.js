@@ -431,8 +431,17 @@ window.MuneaHealth = (function () {
     return { ok: true, authorizationRetained: true };
   }
 
-  // 去「健康」App，回來自動重讀一次，剛打開的項目直接長出來、不用再按一次
-  async function goHealthAppAndReread() {
+  // 問過授權之後再按「連接」：先直接讀一次，讀得到就接回；讀不到才帶他去「健康」App 開項目，
+  // 切回來時會自動重讀（下面的 visibilitychange）。
+  //
+  // 2026-12-22：以前這裡只會跳去健康 App，而且沒有清掉「他自己解除過」的記號，
+  // 回來後 relinkIfAlreadyAuthorized 看到記號就不讀——按過一次「解除連接」就再也接不回來，要重裝才會好。
+  // 自己按「連接」就是推翻之前的解除。
+  async function reconnect() {
+    try { localStorage.removeItem('munea.health.disconnectedAt'); } catch (e) {}
+    relinkLastAt = 0;
+    await refresh({ force: true });
+    if (uiState() === 'on') { emitConnectionState(); return; }
     await openHealthApp();
   }
 
@@ -465,8 +474,8 @@ window.MuneaHealth = (function () {
       }
       event.preventDefault();
       event.stopImmediatePropagation();
-      // 「連接」但系統視窗不會再跳（問過了）→ 帶去健康 App，回來自動重讀
-      if (action === 'openHealth') { lastReadError = ''; goHealthAppAndReread(); return; }
+      // 「連接」但系統視窗不會再跳（問過了）→ 直接接回，或帶去健康 App
+      if (action === 'openHealth') { lastReadError = ''; reconnect(); return; }
       // 解除連接：兩段式確認，避免長輩誤觸
       if (btn.dataset.disconnectArmed !== '1') {
         btn.dataset.disconnectArmed = '1';
