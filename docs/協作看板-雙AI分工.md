@@ -1,5 +1,19 @@
 # 沐寧 Munea · 雙 AI 協作看板
 
+### 2026-12-23 蘇菲｜🔔 安卓手機也收得到緊急聯絡人的通知（草稿 #888；call-path risk 低：沒動撥號、接通與說話）
+
+- **為什麼**：我們唯一的義務是把通知送到用戶自己選的人。iPhone 在 #885 補好，安卓以前只有手機自己響的提醒。
+- **範圍**：先只送 `health_alert`（緊急聯絡人警訊、你被設為緊急聯絡人）。其他提醒照舊由手機自己響。
+- **做法**：
+  1. App：沿用現有詢問卡，沒有新畫面。開了通知、也同意資料使用之後才向 Google 登記；登出就作廢。App 開著、關著都會跳，不顯示是哪位家人。
+  2. 主機：`engine/fcm_service.py` 只管怎麼送給 Google，排隊、重送、過期、告警、後台顯示都走原本那一套。兩條路互不拖累。用雲端機器自己的身分，沒有新鑰匙。
+  3. 資料庫：`supabase/sql/037_android_push.sql`，**還沒套**。主機先上也不影響 iPhone。
+- **檔**：`android/app/src/main/java/net/munea/app/Push{Plugin,Service}.java`、`MainActivity.java`、`AndroidManifest.xml`、`web/src/notify-android.js`、`web/src/notify.js`、`engine/{fcm_service,apns_service,notification_service,supabase_adapter,server}.py`、`deploy/cloudrun/{prod,canary}-deploy.sh`、`.github/workflows/android-{build,release}.yml`、`scripts/android-push-smoke.sh`。
+- **會撞**：#877、#880 動同幾個 App 檔，試合併過、段落錯開；#822 佔 036，`migration-manifest.json` 誰後合併誰調順序。
+- **上線順序**：資料庫 037 → 主機 → 安卓 App。三步都要 Edward 點頭。
+- **還沒有**：`google-services.json`（要在現有的 Google 專案登記安卓版，等 Edward 點頭）。沒有它，安裝檔收不到推播，正式打包會明寫不能上架；「Google → 手機」那一段也還沒驗。
+- **App E2E pending**：真的安卓手機待驗。
+
 ### 2026-12-23 蘇菲｜🔔 安全警訊只留紀錄；緊急聯絡人的推播要真的送到（call-path risk 低：沒動撥號、接通與說話，只動警訊之後的通知）
 
 - **為什麼**：Edward 12/23「留紀錄就好」「目前沒有承攬緊急呼叫中心的這個能力與責任」「我們的義務就是確認當用戶有設定緊急通知人時，通知有正確的送到緊急通知人的推播上」。

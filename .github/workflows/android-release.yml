@@ -74,7 +74,6 @@ jobs:
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/munea-upload.p12"
           echo "MUNEA_ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/munea-upload.p12" >> "$GITHUB_ENV"
 
-      # 流水號＝1000＋這條流程的編號：只會變大，也跟 debug 流程的編號（三百多）錯開。
       # 2026-12-23：收主機推播要有 Google 的設定檔。不放進公開程式庫，從 GitHub 保險箱還原；
       # 沒有就照樣組得起來，只是收不到主機推過來的通知（App 會回報「沒設定」）。
       - name: Restore Google push config from secrets
@@ -88,6 +87,7 @@ jobs:
           fi
           printf '%s' "$ANDROID_GOOGLE_SERVICES_JSON_BASE64" | base64 -d > android/app/google-services.json
 
+      # 流水號＝1000＋這條流程的編號：只會變大，也跟 debug 流程的編號（三百多）錯開。
       - name: Build signed release APK and AAB
         working-directory: android
         env:

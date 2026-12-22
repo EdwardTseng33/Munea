@@ -327,6 +327,57 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+  # 2026-12-23：緊急聯絡人的通知要到得了安卓手機。走真的會走的路：App 說明卡 → 系統視窗按「允許」→
+  # App 關掉 → 用主機 engine/fcm_service.py 組出來的那一則，照 Google 交件的格式餵進手機 → 看通知跳出來、
+  # 截圖 → 點開。「Google 伺服器 → 手機」那一段要有 google-services.json 才驗得到，腳本會寫清楚這輪有沒有。
+  push-smoke:
+    name: 主機推播（緊急聯絡人通知，App 關著也收得到）
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+
+      - name: Download APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: munea-android-debug-${{ github.run_number }}
+          path: ./apk-download
+
+      - name: Enable KVM group perms
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run server push flow (allow → close App → notification → tap)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          force-avd-creation: false
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: bash scripts/android-push-smoke.sh ./apk-download/app-debug.apk
+
+      - name: Upload server push evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: munea-android-push-${{ github.run_number }}
+          path: push-shots/
+          if-no-files-found: warn
+          retention-days: 30
+
   # 2026-11-20 補助案 B2「提醒」流程：Android 以前沒有系統通知，App 關著提醒不會響。
   # 這關用 build job 那顆正式設定的 debug APK（沒登入、沒有任何鑰匙），走使用者真的會走的路：
   # App 說明卡→系統問通知權限點「允許」→ 排一個約 2 分鐘後的用藥提醒 → 回桌面結束 App 行程 →
@@ -380,54 +431,3 @@ jobs:
           path: reminder-shots/
           if-no-files-found: warn
           retention-days: 14
-
-  # 2026-12-23：緊急聯絡人的通知要到得了安卓手機。走真的會走的路：App 說明卡 → 系統視窗按「允許」→
-  # App 關掉 → 用主機 engine/fcm_service.py 組出來的那一則，照 Google 交件的格式餵進手機 → 看通知跳出來、
-  # 截圖 → 點開。「Google 伺服器 → 手機」那一段要有 google-services.json 才驗得到，腳本會寫清楚這輪有沒有。
-  push-smoke:
-    name: 主機推播（緊急聯絡人通知，App 關著也收得到）
-    needs: build
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v5
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v5
-        with:
-          node-version: "22"
-
-      - name: Download APK artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: munea-android-debug-${{ github.run_number }}
-          path: ./apk-download
-
-      - name: Enable KVM group perms
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-
-      - name: Run server push flow (allow → close App → notification → tap)
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 34
-          target: google_apis
-          arch: x86_64
-          profile: pixel_6
-          force-avd-creation: false
-          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          disable-animations: true
-          script: bash scripts/android-push-smoke.sh ./apk-download/app-debug.apk
-
-      - name: Upload server push evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: munea-android-push-${{ github.run_number }}
-          path: push-shots/
-          if-no-files-found: warn
-          retention-days: 30
