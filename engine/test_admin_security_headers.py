@@ -118,4 +118,31 @@ weakened = response_headers("/chat", "application/json; charset=utf-8",
 require("baseline headers cannot be weakened per response",
         weakened.get("Strict-Transport-Security") == HSTS and weakened.get("X-Content-Type-Options") == "nosniff")
 
+
+
+def open_page(path, host):
+    handler = server.H.__new__(server.H)
+    handler.path = path
+    handler.headers = {"Host": host}
+    handler.client_address = ("127.0.0.1", 0)
+    handler.wfile = io.BytesIO()
+    captured = {}
+    handler.send_response = lambda code: captured.update({":status": code})
+    handler.send_header = lambda name, value: captured.update({name: str(value)})
+    handler.end_headers = lambda: None
+    handler.do_GET()
+    return captured
+
+
+# 2026-12-22：只打 admin.munea.net 以前會開到 App 首頁；現在帶去後台，其他網域的首頁不受影響
+short_address = open_page("/", "admin.munea.net")
+require("admin host root opens the console",
+        short_address.get(":status") == 302 and short_address.get("Location") == "/admin.html")
+for other_host in ("munea-brain-491603544409.asia-east1.run.app", "admin.munea.net.example.com", ""):
+    other = open_page("/", other_host)
+    require(f"root of {other_host or 'no host'} still serves the app",
+            other.get(":status") == 200 and "Location" not in other)
+console = open_page("/admin.html", "admin.munea.net")
+require("console page itself is not redirected", console.get(":status") == 200 and console.get("X-Frame-Options") == "DENY")
+
 print("Admin security header contract PASS")
