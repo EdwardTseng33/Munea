@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self' capacitor:; script-src 'self' capacitor: 'sha256-q6l2YwXVGGpgXD8gc4zdXnBQxyQkA7YruQXEDgykOm4=' 'sha256-UChQErcTRHvMr7/xYP5tNXxLig33tXXLniiv2UsXaaI=' 'sha256-KCECWnzRR6dk+iBS5LOsfD7x6CC8A/AIWxljxQxE5wM=' 'sha256-ljcZENeRRzAnfCNm8zk9/XpyhkIybqAWJMhgCOMLIEI=' 'sha256-p5wk1sCPjRg1173vbS37QVyIgBzUtoSxtpSyG0Ff3es=' 'sha256-le+Bwi6xvldW7XJGzabJXd81NYzNlWJOAKedI99ps5I='; style-src 'self' capacitor: 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' capacitor: data: https://fonts.gstatic.com; img-src 'self' capacitor: data: blob: https:; media-src 'self' capacitor: data: blob: https:; connect-src 'self' capacitor: data: blob: https://*.run.app wss://*.run.app https://*.supabase.co wss://*.supabase.co https://api.open-meteo.com https://geocoding-api.open-meteo.com https://*.glows.ai:* wss://*.glows.ai:* https://*.proxy.runpod.net wss://*.proxy.runpod.net https://*.modal.run wss://*.modal.run http://127.0.0.1:* ws://127.0.0.1:* http://localhost:* ws://localhost:*; worker-src 'self' capacitor: blob:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' capacitor:; script-src 'self' capacitor: 'sha256-q6l2YwXVGGpgXD8gc4zdXnBQxyQkA7YruQXEDgykOm4=' 'sha256-UChQErcTRHvMr7/xYP5tNXxLig33tXXLniiv2UsXaaI=' 'sha256-KCECWnzRR6dk+iBS5LOsfD7x6CC8A/AIWxljxQxE5wM=' 'sha256-ljcZENeRRzAnfCNm8zk9/XpyhkIybqAWJMhgCOMLIEI=' 'sha256-9TevaFZkTnUdRtPooHRnw7Ic/ZRXYqUmlb2t+yINxa8=' 'sha256-le+Bwi6xvldW7XJGzabJXd81NYzNlWJOAKedI99ps5I='; style-src 'self' capacitor: 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' capacitor: data: https://fonts.gstatic.com; img-src 'self' capacitor: data: blob: https:; media-src 'self' capacitor: data: blob: https:; connect-src 'self' capacitor: data: blob: https://*.run.app wss://*.run.app https://*.supabase.co wss://*.supabase.co https://api.open-meteo.com https://geocoding-api.open-meteo.com https://*.glows.ai:* wss://*.glows.ai:* https://*.proxy.runpod.net wss://*.proxy.runpod.net https://*.modal.run wss://*.modal.run http://127.0.0.1:* ws://127.0.0.1:* http://localhost:* ws://localhost:*; worker-src 'self' capacitor: blob:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'" />
   <!-- 手機端本機資料加密儲存（資安檢測 4.1.2.3.6）：一定要是整頁第一支程式，才接得住後面每一次 localStorage 讀寫 -->
   <script src="src/secure-store.js?v=20261220d-v1076"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
@@ -478,7 +478,7 @@ setTimeout(function () {
         <div class="set-row" id="privacyRow" style="cursor:pointer"><span class="sr-ico"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span><span class="sr-main"><span data-i18n="settings.myData">下載或刪除資料</span></span><span class="sr-arrow">›</span></div>
         <!-- 機構照護模式（2026-11-17）：有照護機構名額的人才看得到這一列（src/seat-consent.js 讀到名額才打開）；沒有名額、或名額是企業福利的人，設定頁不多東西。放在「下載或刪除資料」下面：兩列都在管自己的資料。標題與狀態的字由程式決定，不掛 data-i18n。 -->
         <div class="set-row" id="orgConsentRow" role="button" tabindex="0" style="cursor:pointer" hidden><span class="sr-ico"><svg class="ic" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg></span><span class="sr-main"><span id="orgConsentRowTitle"></span><small id="orgConsentRowState"></small></span><span class="sr-on off" id="orgConsentRowDot"><span class="d"></span><span id="orgConsentRowDotLabel"></span></span></div>
-        <div class="set-row" id="setDevices" style="cursor:pointer"><span class="sr-ico"><svg class="ic" viewBox="0 0 24 24"><path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7Z"/></svg></span><span class="sr-main"><span data-i18n="settings.appleHealth">Apple 健康</span></span><span class="sr-on" id="healthSettingsState"><span class="d"></span><span id="healthSettingsStateLabel" data-i18n="health.notConnected">未連接</span></span></div>
+        <div class="set-row" id="setDevices" style="cursor:pointer"><span class="sr-ico"><svg class="ic" viewBox="0 0 24 24"><path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7Z"/></svg></span><span class="sr-main"><span data-i18n="settings.appleHealth">Apple 健康</span></span><span class="sr-on" id="healthSettingsState"><span class="d"></span><span id="healthSettingsStateLabel" data-i18n="health.notConnected" data-i18n-live>未連接</span></span></div>
         <div class="set-row" id="safetyRow" style="cursor:pointer"><span class="sr-ico"><svg class="ic" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg></span><span class="sr-main"><span data-i18n="settings.safetyNotifications">安全通知</span></span><span class="sr-arrow"><b id="safetyCount"></b> ›</span></div>
         <div class="set-row" id="visitSummaryRow" style="cursor:pointer"><span class="sr-ico"><svg class="ic" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg></span><span class="sr-main"><span data-i18n="settings.visitSummary">就診摘要</span></span><span class="sr-arrow"><b id="visitSummaryPeriodLabel"></b> ›</span></div>
         <div class="set-row" id="interestsRow" style="cursor:pointer"><span class="sr-ico"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3l2.5 5.4 5.9.7-4.4 4 1.2 5.8L12 16l-5.2 2.9 1.2-5.8-4.4-4 5.9-.7z"/></svg></span><span class="sr-main"><span data-i18n="settings.interests">想聊的話題</span></span><span class="sr-arrow" id="interestsNow">›</span></div>
@@ -610,8 +610,8 @@ setTimeout(function () {
 
       <div class="cn-row">
         <span class="cn-ico"><svg class="ic" viewBox="0 0 24 24"><path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7Z"/></svg></span>
-        <div class="cn-mid"><div class="cn-name" data-i18n="settings.appleHealth">Apple 健康</div><div class="cn-desc" id="cnHealthDetail" data-i18n="health.detailLine">手錶和其他裝置也算在內</div></div>
-        <button class="cn-btn" id="cnHealthBtn" type="button" aria-pressed="false" data-i18n="health.connect">連接</button>
+        <div class="cn-mid"><div class="cn-name" data-i18n="settings.appleHealth">Apple 健康</div><div class="cn-desc" id="cnHealthDetail" data-i18n="health.detailLine" data-i18n-live>手錶和其他裝置也算在內</div></div>
+        <button class="cn-btn" id="cnHealthBtn" type="button" aria-pressed="false" data-i18n="health.connect" data-i18n-live>連接</button>
       </div>
       <!-- ⚠ 這行不可以掛 data-i18n（Edward 2026-08-01 抓到）：文字由 renderConnectionState()
            依當下狀態換四種說法，掛了翻譯鍵之後，語言每次重新套用就把它蓋回「目前未同步」——
@@ -1785,8 +1785,11 @@ window.MMDEV = function(){
   // 網頁預覽沒有原生外掛，維持原本的示範切換。
   var KEYS = ['bp','hr','spo2','sleep','steps'];
   var st = (H && H.available && H.available() && H.metricStates) ? H.metricStates() : null;
+  // Android 版沒有健康外掛的時候，「接上 Apple 健康」點了也接不上，卡片一律不出現；裝了外掛的版本會自己恢復（2026-12-22）
+  var noSource = !st && !!(window.Capacitor && typeof window.Capacitor.getPlatform === 'function' && window.Capacitor.getPlatform() === 'android');
   if(!st){
-    var flag = !!localStorage.getItem('munea.devicesOn'), demo = flag ? 'ok' : 'off';
+    // 示範切換只給網頁預覽用。手機 App 裡沒有健康外掛＝什麼都讀不到，舊的「已連接」記號不算數（2026-12-22）
+    var flag = !noSource && !!localStorage.getItem('munea.devicesOn'), demo = flag ? 'ok' : 'off';
     st = {}; KEYS.forEach(function(k){ st[k] = demo; });
   }
   var off = st.bp === 'off';                                              // 沒連：五項同時 off
@@ -1795,7 +1798,7 @@ window.MMDEV = function(){
 
   // 連線卡：三種情況講三種話，不可以互相沿用（只讀到一部分卻說「讀不到資料」也是假的）。五項都讀到了就不用出現。
   var card=document.getElementById('stConnectCard');
-  if(card) card.hidden = allOk;
+  if(card) card.hidden = allOk || noSource;
   T('stConnectMsg', off
     ? window.muneaUiT('status.deviceSyncBody','接上 Apple 健康，血壓、心率、血氧、活動、睡眠全部自動同步。')
     : !anyOk
@@ -1811,7 +1814,7 @@ window.MMDEV = function(){
     var bars=document.getElementById(k+'Bars'); if(bars) bars.innerHTML='';
   });
   if(!anyOk){
-    var trendMsg = off
+    var trendMsg = (off && !noSource)
       ? window.muneaUiT('status.healthTrendAfterConnect','接上 Apple 健康後，這裡會長出你的趨勢')
       : window.muneaUiT('status.healthTrendAfterData','讀到資料後，這裡會長出你的趨勢');
     ['sleepTrend','act'].forEach(function(k){ var c=document.getElementById(k+'Chart'); if(c) c.innerHTML='<p class="st-note">'+trendMsg+'</p>'; T(k+'Chip',''); });
