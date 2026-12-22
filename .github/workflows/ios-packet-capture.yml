@@ -1,0 +1,115 @@
+name: iOS Packet Capture (封包實錄)
+
+# 2026-12-22 資安檢測（補助案 D4）：安卓的封包早就錄得到，iPhone 一直沒有做法。這條補上。
+# 雲端 Mac 開 iPhone 模擬器，錄整台的封包，再依「哪個程式發的」留下沐寧自己的連線，
+# 整理成跟安卓同一格式的表：連了哪些主機、TLS 版本、有沒有明文、是不是在調查表裡。
+#   guest＝未登入、正式設定；login＝本機合成的假登入、連測試機（不用任何帳密）
+# 不是真機、也不是商店那顆安裝檔：同一版程式碼編成模擬器版，另外掛一支自動點畫面的小程式。
+
+on:
+  workflow_dispatch:
+  # 流程檔還沒進 main 之前，手動觸發用不了；推到這個名字開頭的分支就會跑，跑完刪掉分支
+  push:
+    branches:
+      - "test/l3-netcap-ios*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-packet-capture-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  record:
+    name: 錄（iPhone 模擬器）
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Select Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: "27"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+
+      - name: npm ci
+        run: npm ci
+
+      - name: Sync iOS assets
+        run: npx cap sync ios
+
+      - name: Build and open the App once
+        env:
+          OUT: ${{ github.workspace }}/ios-netcap/launch
+          ALIVE_SECONDS: "10"
+        run: bash scripts/ios-launch-check.sh
+
+      - name: Record the signed-out walk (production settings)
+        run: bash scripts/netcap/ios-packet-capture.sh guest ios-netcap/guest
+
+      - name: Record the signed-in walk (test servers)
+        run: bash scripts/netcap/ios-packet-capture.sh login ios-netcap/login
+
+      - name: Upload capture
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: munea-ios-netcap-${{ github.run_number }}
+          path: ios-netcap/
+          retention-days: 14
+
+  summarise:
+    name: 整理（連了誰、TLS 版本、有沒有明文）
+    needs: record
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Download capture
+        uses: actions/download-artifact@v4
+        with:
+          name: munea-ios-netcap-${{ github.run_number }}
+          path: ios-netcap
+
+      - name: Install tshark
+        run: |
+          sudo DEBIAN_FRONTEND=noninteractive apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq tshark
+
+      - name: Summarise both walks
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          for part in guest login; do
+            [ "$part" = guest ] && NAME="未登入・正式設定" || NAME="登入後・指向測試機（本機合成的假登入）"
+            python3 scripts/netcap/pcap-host-summary.py \
+              --full "ios-netcap/$part/full.pcapng" --app "ios-netcap/$part/app.pcapng" \
+              --marks "ios-netcap/$part/marks.tsv" --device "ios-netcap/$part/device.txt" \
+              --csp-index web/index.html --declared scripts/netcap/declared-hosts.json \
+              --meta "段落=$NAME" \
+              --meta "錄的版本（存檔編號）=$GITHUB_SHA" \
+              --meta "App 版號=$(sed -n 's/^version=//p' "ios-netcap/$part/device.txt")" \
+              --meta "安裝檔=同一版程式碼編成模擬器版，另外掛一支自動點畫面的小程式；不是真機、不是商店安裝檔" \
+              --meta "分析工具=$(tshark --version | head -1)" \
+              --meta "雲端執行=$RUN_URL" \
+              --out "report/$part" > /dev/null
+            cat "report/$part/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          done
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: munea-ios-netcap-report-${{ github.run_number }}
+          path: report/
+          retention-days: 14
