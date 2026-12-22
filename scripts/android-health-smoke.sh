@@ -55,11 +55,17 @@ front() {
   sleep "${1:-4}"
   connect_webview
 }
-js() {
-  local out
-  out="$(node scripts/android-webview-eval.mjs --port "$PORT" --timeout 40 --expr "$1" ${2:+--shot "$OUT/$2.png"} 2>>"$OUT/js-errors.txt")" && { echo "$out"; return 0; }
-  connect_webview >/dev/null 2>&1 || true
-  node scripts/android-webview-eval.mjs --port "$PORT" --timeout 40 --expr "$1" ${2:+--shot "$OUT/$2.png"} 2>>"$OUT/js-errors.txt"
+js() { # $1 運算式；$2（可省略）順便從網頁殼裡面拍一張，存成這個檔名
+  local out i
+  for i in 1 2; do
+    if out="$(node scripts/android-webview-eval.mjs --port "$PORT" --timeout 40 --expr "$1" ${2:+--shot 1} 2>>"$OUT/js-errors.txt")"; then
+      [ -n "${2:-}" ] && sed -n 's/^SHOT://p' <<<"$out" | base64 -d > "$OUT/$2.png"
+      grep -v '^SHOT:' <<<"$out"
+      return 0
+    fi
+    connect_webview >/dev/null 2>&1 || true   # App 重開過，偵錯連線要重接
+  done
+  return 1
 }
 wait_js() { # $1 運算式變成 true 為止，最多 $2 秒
   local i

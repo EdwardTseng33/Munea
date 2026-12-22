@@ -12,9 +12,9 @@ const fs = require('fs');
 const vm = require('vm');
 const read = (p) => fs.readFileSync(p, 'utf8');
 
-const manifest = read('android/app/src/main/AndroidManifest.xml').replace(/<!--[\s\S]*?-->/g, '');
+const manifest = read('android/app/src/main/AndroidManifest.xml');
 assert.deepStrictEqual(
-  [...manifest.matchAll(/android\.permission\.health\.[A-Z_]+/g)].map((m) => m[0].split('.').pop()).sort(),
+  [...manifest.matchAll(/<uses-permission android:name="android\.permission\.health\.([A-Z_]+)"/g)].map((m) => m[1]).sort(),
   ['READ_BLOOD_PRESSURE', 'READ_HEART_RATE', 'READ_OXYGEN_SATURATION', 'READ_SLEEP', 'READ_STEPS'],
   '健康權限只能是這五項讀取；要增減，商店的健康資料申報與隱私說明要一起改',
 );
