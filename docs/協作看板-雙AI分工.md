@@ -12,6 +12,9 @@
 - **檔**：`web/admin.html`、`web/src/admin.{js,css}`、`web/src/admin-i18n.js`、`web/src/i18n/admin-*.json`、`engine/server.py`、`engine/supabase_adapter.py`、`scripts/admin-*`、`scripts/test-admin-safety-steps.js`、`engine/test_admin_usage_all_accounts.py`。
 - **會撞**：#870、#801、#705 也動 `engine/server.py` 或 `supabase_adapter.py`，段落不同。
 - **還沒做**：企業表單的英日文；西班牙文新字先用英文（Edward 11/20 說先放著）。
+- **✅ 正式上線（12/22 23:23 台灣）**：#875 合併為 `c517905a`；大腦 `munea-brain-00289-zec`（標籤 `prod-1222-231912-c517905`、1.0.76）100%。退回點 `munea-brain-00286-pej`。語音線沒動。
+- **驗過**：正式網址 14 頁×兩種寬度 0 問題、切換後 0 錯誤；後台頁與機構頁仍是 `X-Frame-Options: DENY`，App 頁 `SAMEORIGIN`，接口不帶（#870 的規則沒被蓋掉）。
+- **後台正確網址**：`https://admin.munea.net/admin.html`。只打 `admin.munea.net` 會開到 App 首頁，已改成直接帶去後台，下一次大腦上線才生效。
 ### 2026-12-22 蘇菲｜🔒 送測前收尾：iPhone 不留推播代碼與就診摘要、拿掉兩項沒用到的權限、網頁防嵌框（草稿）
 
 - **推播裝置代碼**：以前明碼存在手機設定檔（UserDefaults），改成只放記憶體；升級後第一次開啟清掉舊的那份。系統每次註冊都會再給一次，不需要存。
