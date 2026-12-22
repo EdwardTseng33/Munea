@@ -179,7 +179,13 @@ jobs:
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon -PmuneaVersionCode=${{ github.run_number }}
+          # 只建 App 本體：整包一起建會連提醒測試模組的 junit 也去抓，2026-12-22 兩次都卡在 Maven 回 429（請求太頻繁）。
+          # 429 是一時的，隔一下再試；程式真的編不過，三次都會失敗、一樣是紅燈。
+          for try in 1 2 3; do
+            ./gradlew :app:assembleDebug --no-daemon -PmuneaVersionCode=${{ github.run_number }} && break
+            [ "$try" = 3 ] && exit 1
+            sleep $((try * 45))
+          done
 
       - name: Record what exactly is being installed
         id: facts
