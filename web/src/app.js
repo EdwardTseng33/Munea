@@ -2811,6 +2811,10 @@ function visitSummaryAsHTML(summary) {
 function muneaExportPlugin() {
   return (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Export) || null;
 }
+/* 安卓的存檔與分享（android/.../SaveFilePlugin.java）。沒有就回 null。 */
+function muneaSaveFilePlugin() {
+  return (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.MuneaSaveFile) || null;
+}
 async function exportVisitSummaryPdf(summary) {
   const plugin = muneaExportPlugin();
   if (!plugin || typeof plugin.sharePdf !== 'function') return { ok: false, error: 'plugin_unavailable' };
@@ -3824,6 +3828,7 @@ function getLiveVoiceUrl() {
 let _connWarmLast = 0;
 function preDialConnWarm(reason) {
   try {
+    if (!hasDataConsent()) return;   // 還沒同意就不對外連線（同意畫面寫的是「不會蒐集」；2026-12-22）
     const now = Date.now();
     if (now - _connWarmLast < 60000) return;
     _connWarmLast = now;
@@ -11383,7 +11388,9 @@ function init() {
   if ($('#invShareBtn')) $('#invShareBtn').addEventListener('click', () => {
     if (!shownInvCode()) { toast(muneaT('familyCircle.inviteCodeNotReady', '邀請碼還沒建立好，先看畫面上寫的原因處理一下。')); return; }
     const text = muneaT('familyCircle.shareText', '我在用「沐寧 Munea」，AI 健康管家陪全家顧健康。我的家庭圈邀請碼是 {code}，打開沐寧的「家人」，點右上角、再點「我有邀請碼」輸入，我們就連上了！', { code: shownInvCode() });
+    const saver = muneaSaveFilePlugin();
     if (navigator.share) { navigator.share({ text }).catch(() => {}); }
+    else if (saver) { saver.shareText({ text }).catch(() => toast(muneaT('visit.exportUnsupported', '這台裝置沒辦法匯出，晚點在手機上試'))); }
     else { location.href = 'sms:?&body=' + encodeURIComponent(text); }
   });
   if ($('#invCopyBtn')) $('#invCopyBtn').addEventListener('click', () => {
@@ -12966,8 +12973,14 @@ function init() {
         if (!r.ok) toast(muneaT('visit.pdfFailed', 'PDF 這次沒做出來，請再試一次'));
         return;
       }
-      // 沒有原生外掛（瀏覽器）：退回系統分享純文字，仍然是「按一下就跳系統視窗」
+      // 沒有 PDF 外掛（安卓、瀏覽器）：退回系統分享純文字，仍然是「按一下就跳系統視窗」
       const text = visitSummaryAsText(_rptLastSummary);
+      const saver = muneaSaveFilePlugin();
+      if (saver) {
+        // 安卓：健康內容不放剪貼簿（別的 App 可能讀得到），一律走系統分享面板
+        await saver.shareText({ text }).catch(() => toast(muneaT('visit.exportUnsupported', '這台裝置沒辦法匯出，晚點在手機上試')));
+        return;
+      }
       if (navigator.share) { await navigator.share({ text }).catch(() => {}); return; }
       if (navigator.clipboard && navigator.clipboard.writeText) {
         await navigator.clipboard.writeText(text);
@@ -15008,12 +15021,20 @@ function init() {
   if ($('#privacyRow')) $('#privacyRow').addEventListener('click', () => $('#dataModal').classList.add('show'));
   if ($('#dataClose')) $('#dataClose').addEventListener('click', () => $('#dataModal').classList.remove('show'));
   if ($('#dataModal')) $('#dataModal').addEventListener('click', e => { if (e.target === $('#dataModal')) $('#dataModal').classList.remove('show'); });
+  // iPhone 只准在「剛按下」的幾秒內開分享視窗；整理資料要等主機，網路慢就會開不起來。
+  // 開不起來時先留著這份（只在記憶體、只給同一個帳號、兩分鐘），再按一次就直接開，不用重頭等。
+  let readyExport = null;
   if ($('#dataExportBtn')) $('#dataExportBtn').addEventListener('click', async () => {
     const b = $('#dataExportBtn');
     if (authState().status !== 'signed-in') { toast(muneaT('profile.exportLoginFirst', "請先登入，才能安全匯出只屬於你的資料")); return; }
-    setBtnBusy(b, muneaT('profile.exportPreparing', '正在整理資料'));
-    const result = await brainPost('/privacy-export', { action: 'request' });
-    clearBtnBusy(b, muneaT('report.exportButton', '下載一份'));
+    const owner = authState().userId;
+    let result = readyExport && readyExport.owner === owner && Date.now() - readyExport.at < 120000 ? readyExport.result : null;
+    readyExport = null;
+    if (!result) {
+      setBtnBusy(b, muneaT('profile.exportPreparing', '正在整理資料'));
+      result = await brainPost('/privacy-export', { action: 'request' });
+      clearBtnBusy(b, muneaT('report.exportButton', '下載一份'));
+    }
     if (!(result && result.ok && result.status === 'completed' && result.exportPackage)) {
       toast(muneaT('profile.exportFailedToast', "資料副本沒有建立，請確認登入與網路後再試一次"));
       return;
@@ -15021,8 +15042,13 @@ function init() {
     const filename = result.filename || 'munea-personal-data.json';
     const json = JSON.stringify(result.exportPackage, null, 2);
     const file = new File([json], filename, { type: 'application/json' });
+    const saver = muneaSaveFilePlugin();
     try {
-      if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+      if (saver) {
+        // 安卓的網頁元件沒有下載：以前這裡會說「整理好了」但檔案沒出來。使用者按返回不選位置＝沒存，就不說好了。
+        const r = await saver.save({ filename, mimeType: 'application/json', text: json });
+        if (!(r && r.saved)) return;
+      } else if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
         await navigator.share({ title: muneaT('profile.exportShareTitle', '沐寧個人資料副本'), files: [file] });
       } else {
         const url = URL.createObjectURL(file);
@@ -15036,7 +15062,9 @@ function init() {
       }
       toast(muneaT('profile.exportReadyToast', '你的資料已經整理好了；健康紀錄和吃藥清單目前不含在內'));
     } catch (e) {
-      if (e && e.name !== 'AbortError') toast(muneaT('profile.exportShareIncomplete', "資料已建立，但分享視窗沒有完成；可以再按一次"));
+      if (e && e.name === 'AbortError') return;
+      readyExport = { owner, at: Date.now(), result };
+      toast(muneaT('profile.exportShareIncomplete', "資料已建立，但分享視窗沒有完成；可以再按一次"));
     }
   });
   if ($('#dataDeleteBtn')) $('#dataDeleteBtn').addEventListener('click', () => {

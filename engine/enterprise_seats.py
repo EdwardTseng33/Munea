@@ -1474,7 +1474,8 @@ def _client_status_light(client, overdue_days):
 
 
 def _client_billing_snapshot(client_id):
-    """唯讀彙總：累計欠款（未 paid/invoiced/void 的請款單金額加總）、最大逾期天數。
+    """唯讀彙總：累計欠款（已寄出、還沒收到錢的請款單金額加總）、最大逾期天數。
+    草稿還沒寄給對方、0 元的單沒有錢要收，都不算欠款（跟 enterprise_billing.compute_outstanding_total 同一個定義）。
     寫入（產出請款單、標已寄出或已入帳）屬 engine/enterprise_billing.py 的責任。
     Supabase 未啟用時退到本地備援檔（同 client_latest_invoice 的理由）。"""
     backend = _backend()
@@ -1493,9 +1494,10 @@ def _client_billing_snapshot(client_id):
     today = datetime.now(timezone.utc).date()
     for inv in invoices:
         status = inv.get("status")
-        if status in ("paid", "invoiced", "void"):
+        amount = _safe_number(inv.get("totalTwd"))
+        if status not in ("issued", "sent") or inv.get("paidAt") or amount <= 0:
             continue
-        outstanding += _safe_number(inv.get("totalTwd"))
+        outstanding += amount
         due_date = inv.get("dueDate")
         if due_date:
             try:

@@ -2636,6 +2636,14 @@ class SupabaseAdapter:
             "updatedAt": rows[-1].get("requested_at") if rows else None,
         }
 
+    def load_admin_privacy_requests(self, limit=2000):
+        """後台隱私申請：不篩 account_id，跟其他後台跨帳號頁同一套模式。"""
+        if not self.enabled():
+            return None
+        rows = self._select_paged("privacy_requests", {"select": "*", "order": "requested_at.desc"},
+                                  max(1, min(5000, int(limit or 2000))))
+        return [self.privacy_row_to_request(row) for row in rows or []]
+
     def append_privacy_request(self, req_type, data=None):
         if not self.enabled():
             return None
@@ -2822,6 +2830,20 @@ class SupabaseAdapter:
                 "limit": str(limit or 100),
             },
         )
+        return [self.audit_row_to_event(row) for row in rows or []]
+
+    def load_audit_events_by_type(self, event_types, limit=2000):
+        """後台專用：不篩帳號，只撈指定幾種事件（待處理的「處理好了」記號掛在空帳號底下）。"""
+        if not self.enabled():
+            return None
+        names = [str(name) for name in event_types or [] if re.fullmatch(r"[a-z_]+", str(name))]
+        if not names:
+            return []
+        rows = self._select_paged("audit_events", {
+            "event_type": f"in.({','.join(names)})",
+            "select": "*",
+            "order": "created_at.desc",
+        }, max(1, min(5000, int(limit or 2000))))
         return [self.audit_row_to_event(row) for row in rows or []]
 
     def append_org_audit_event(self, event, keep_account=False):

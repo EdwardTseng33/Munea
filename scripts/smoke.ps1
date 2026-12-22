@@ -3034,9 +3034,11 @@ required_js = [
     "metadata_missing",
     "renderOverview",
     "renderUsers",
-    "renderSafety",
     "renderSubscription",
-    "renderFeedback",
+    # 2026-12-22 安全、意見、隱私、收款併進「待處理」一頁；安全的處理步驟照舊各自有
+    "renderTodo",
+    "safetyDetailHTML",
+    "inboxDetailHTML",
     "renderRecords",
     # 2026-07-28「最需要關心」頁移除（Edward 拍板：照護訊號歸 App 用戶自覺、後台不主動介入）
     "renderMedication",
@@ -3073,7 +3075,8 @@ for forbidden in [
         raise SystemExit("Admin console must not embed secret token marker: " + forbidden)
 if "localStorage.setItem(\"adminToken\"" in js or "localStorage.setItem('adminToken'" in js:
     raise SystemExit("Admin console must not persist admin token in localStorage")
-for token in ["layout", "side-nav", "kpi-row", "table-wrap", "status-pill", "status-pill.warn", "error-item", "connect-prompt", "login-gate", "@media"]:
+# 2026-12-22 整站改版：上方膠囊選單、便當格、收件匣
+for token in [".wrap", ".pillbar", ".grid", ".facts", ".table-wrap", ".pill.warn", ".ops-notice.error", ".inbox", ".login-card", "@media (max-width: 760px)", "prefers-reduced-motion"]:
     if token not in css:
         raise SystemExit("Admin console CSS missing responsive token: " + token)
 for token in ["UseGcloudIdentityToken", "MUNEA_ADMIN_API_URL", "MUNEA_STAGING_ADMIN_TOKEN", "MUNEA_STAGING_APP_KEY", "X-Munea-Key", ".munea-app-key", "/admin.html", "/admin/accounts", "/admin/feedback"]:
