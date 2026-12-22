@@ -5,6 +5,7 @@
 - **內容**：`android-packet-capture.yml`（在 Android 模擬器錄 App 實際連到哪些主機、用哪一版加密）、`zap-baseline.yml`（只讀不攻擊的網頁掃描，只收自家網域）、`scripts/netcap/`、`scripts/zap/`、兩份報告。
 - **12/22 補**：安裝檔改成只建 App 本體、下載被擋會隔一下再試（當天兩次卡在下載站 429）。
 - 送測版定案後要再跑一次，報告以那一次為準。
+- 12/23 加兩套：**iPhone 封包實錄**（雲端 Mac 模擬器，`ios-packet-capture.yml`＋`scripts/netcap/ios-*`）與**主動掃描**（封閉網路裡另開三種主機來打，不打正式機，`zap-active-closed-room.yml`＋`scripts/zap/active_scan_*`）。兩套都會自己判「有沒有真的走到／打到」，沒走到就算沒過。只加工具，不動 App、不動主機。
 
 ### 2026-12-23 蘇菲｜🔕 通知開關：關掉就真的關著（call-path risk 無）
 

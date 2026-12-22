@@ -39,6 +39,7 @@ PHASE_LABELS = {
     'boot': '開機（基準開始前）', 'baseline': '基準（App 還沒裝）', 'install': '安裝 App',
     'flow': '開 App→聊聊→按通話', 'intro': '開場介紹卡', 'call': '聊聊通話', 'tabs': '其餘分頁', 'signin': '按登入（開 Google 登入頁）',
     'idle_end': '收尾', 'end': '結束後',
+    'launch': '打開 App', 'waiting': '還沒同意、什麼都不按', 'decline': '按了不同意', 'agree': '按下同意',
 }
 PRE_APP_PHASES = ('boot', 'baseline')
 
@@ -502,8 +503,12 @@ def main():
         if '=' in m:
             k, v = m.split('=', 1)
             md.append('- %s：%s' % (k, v))
-    md.append('- 模擬器：Android %s（API %s）；%s' % (device.get('release', '?'), device.get('sdk', '?'), device.get('webview', '').strip() or 'WebView 版本沒查到'))
-    md.append('- App 的系統帳號編號（UID）：%s；分 UID 錄製：%s' % (
+    if device.get('platform') == 'ios':
+        md.append('- 模擬器：%s；%s' % (device.get('release', '?'), device.get('xcode', '')))
+        md.append('- 怎麼分「沐寧的連線」：雲端 Mac 的封包工具會標出每個封包是哪個程式發的，只留 App 本體與它的網頁連線程式')
+    else:
+        md.append('- 模擬器：Android %s（API %s）；%s' % (device.get('release', '?'), device.get('sdk', '?'), device.get('webview', '').strip() or 'WebView 版本沒查到'))
+        md.append('- App 的系統帳號編號（UID）：%s；分 UID 錄製：%s' % (
         device.get('app_uid', '?'),
         {'connmark': '成功（這個 UID 的連線去回封包都另錄一份）', 'owner-out-only': '部分成功（只錄到這個 UID 送出去的封包）',
          'none': '沒錄成——下面無法分辨哪些連線是 App 發的'}.get(uid_mode, uid_mode)))
@@ -524,7 +529,7 @@ def main():
     def conn_row(f, owner, shift):
         t = (f['time'] or 0) + shift
         kind, _ = classify(f)
-        return {'time_utc': datetime.datetime.fromtimestamp(t, datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ') if t else '',
+        return {'time_utc': datetime.datetime.fromtimestamp(t, datetime.timezone.utc).isoformat(timespec='milliseconds').replace('+00:00', 'Z') if t else '',
                 'phase': PHASE_LABELS.get(phase_of(t, marks), phase_of(t, marks)), 'owner': owner,
                 'host': host_label(f, ip_names), 'remote_ip': f['rip'], 'remote_port': f['rport'], 'proto': f['proto'],
                 'kind': kind, 'tls_negotiated': tls_name(f['negotiated']), 'cipher': cipher_name(f['cipher']),
@@ -734,6 +739,14 @@ def main():
         out_json['declared_missing_in_capture'] = [{'row': r, 'host': h} for r, h, _ in missing]
         out_json['undeclared_hosts'] = extra
 
+    if device.get('platform') == 'ios':
+        # 安卓依系統帳號編號（UID）分、iPhone 依程式名分；意思一樣，用字要對
+        swap = (('依 App 的 UID 錄到的', '依程式名留下的'), ('不是 App 的 UID', '不是沐寧的程式'), ('App 的 UID', '沐寧的程式'),
+                ('這個 UID', '沐寧'), ('分 UID', '分程式'), ('依 UID', '依程式名'))
+        for i, line in enumerate(md):
+            for old, new in swap:
+                line = line.replace(old, new)
+            md[i] = line.split('；系統流量統計（dumpsys netstats）')[0]
     with open(os.path.join(args.out, 'summary.md'), 'w', encoding='utf-8') as fh:
         fh.write('\n'.join(md) + '\n')
     with open(os.path.join(args.out, 'summary.json'), 'w', encoding='utf-8') as fh:
