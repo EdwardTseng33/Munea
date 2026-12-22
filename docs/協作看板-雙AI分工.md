@@ -9,6 +9,13 @@
 - **守門**：`scripts/test-health-connection.js`、`scripts/test-l3-app-hardening.js`。
 - **檔**：`web/src/health.js`、`web/src/app.js`、`android/.../SaveFilePlugin.java`、`MainActivity.java`。#877 也動 `health.js`、`MainActivity.java`，段落不同。
 - **App E2E pending**：瀏覽器假裝兩種手機走過；安卓存檔畫面還沒在模擬器上按過，iPhone 分享視窗沒在實機驗過。
+### 2026-12-23 蘇菲｜🔕 通知開關：關掉就真的關著（call-path risk 無）
+
+- **為什麼**：Edward 12/23「補上」。正式庫一直缺 `notification_settings`（SQL 017），主機重開就忘記誰關了通知；App 打開時問到「沒設定過＝開」，會自己把手機重新登記成要收。
+- **改什麼**：① 總開關關掉，這個人名下每一支手機都停（以前只停手上那支）；停不掉就回失敗，App 下次打開再送。② 給緊急聯絡人的通知只看「手機有沒有登記要收」，不看設定表——設定沒同步到時不能擋掉開了通知的人。③ 領件後補查收件人，「家人」分類開關在雲端才有作用；查不到照送。
+- **規則（安卓比照）**：App 開總開關才登記手機、關了就取消登記。「有登記＝他要收」。
+- **檔**：`engine/server.py`、`engine/supabase_adapter.py`、`engine/notification_service.py`、兩支測試、`scripts/sql_sandbox/check_notification_switch.mjs`（10 項）。
+- **資料庫**：017 用原檔、不改內容，只新增一張空表。套用後補證據與台帳。
 
 ### 2026-12-23 蘇菲｜🔔 安全警訊只留紀錄；緊急聯絡人的推播要真的送到（call-path risk 低：沒動撥號、接通與說話，只動警訊之後的通知）
 
