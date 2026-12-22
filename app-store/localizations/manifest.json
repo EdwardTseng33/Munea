@@ -14,7 +14,7 @@
       "publicUrlStatus": "existing-primary-pages",
       "screenshotStatus": "existing-unreviewed",
       "screenshotDirectory": "../../App store pic",
-      "expectedScreenshotCount": 5,
+      "expectedScreenshotCount": 6,
       "promotionAuthorized": false
     },
     "en-US": {
@@ -28,7 +28,7 @@
       "publicUrlStatus": "verified-live-2026-07-31",
       "screenshotStatus": "missing",
       "screenshotDirectory": null,
-      "expectedScreenshotCount": 5,
+      "expectedScreenshotCount": 6,
       "promotionAuthorized": false,
       "publicUrlVerification": {
         "checkedOn": "2026-07-31",
@@ -48,7 +48,7 @@
       "publicUrlStatus": "verified-live-2026-07-31",
       "screenshotStatus": "missing",
       "screenshotDirectory": null,
-      "expectedScreenshotCount": 5,
+      "expectedScreenshotCount": 6,
       "promotionAuthorized": false,
       "publicUrlVerification": {
         "checkedOn": "2026-07-31",
@@ -80,7 +80,7 @@
           "metadataReview": "draft-qualified-review-pending",
           "publicUrlStatus": "pending-regional-review",
           "screenshotStatus": "missing",
-          "expectedScreenshotCount": 5,
+          "expectedScreenshotCount": 6,
           "promotionAuthorized": false
         },
         "es-MX": {
@@ -93,7 +93,7 @@
           "metadataReview": "draft-qualified-review-pending",
           "publicUrlStatus": "pending-regional-review",
           "screenshotStatus": "missing",
-          "expectedScreenshotCount": 5,
+          "expectedScreenshotCount": 6,
           "promotionAuthorized": false
         }
       },
@@ -105,7 +105,7 @@
       "publicUrlStatus": "verified-live-2026-07-31",
       "screenshotStatus": "missing",
       "screenshotDirectory": null,
-      "expectedScreenshotCount": 5,
+      "expectedScreenshotCount": 6,
       "promotionAuthorized": false,
       "publicUrlVerification": {
         "checkedOn": "2026-07-31",

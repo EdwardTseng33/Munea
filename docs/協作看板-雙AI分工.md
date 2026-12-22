@@ -1,5 +1,58 @@
 # 沐寧 Munea · 雙 AI 協作看板
 
+### 2026-12-21 蘇菲｜📞 她接起電話先關心藥和看診＋他說「吃了」就替他打勾（草稿 · call-path risk 中：動到開場那一句與一個新工具，撥號與接通沒動）
+
+- **為什麼**：產品主打是「吃藥和看診有人接手」。首頁卡片會說「早餐的藥，吃了嗎？」，一打電話進來她卻只會打招呼；他說「吃了」也沒有人記，還得自己回首頁按。
+- **做法**：
+  1. App 送 `greet` 時多帶一個 `care`，只有固定代號（哪一餐／今天或明天看診）——藥名、醫院名、備註都不送。順序：家人的話 > 今天還沒到的看診 > 剛過時間還沒打勾的藥（六小時內、只看最近那一餐）> 明天的看診。同一件事同一天只問一次，伺服器回 `care_opening_sent` 才算問過。
+  2. 新檔 `engine/care_opening.py`：代號 → 四語開場提示。只准問「吃了沒」，不准叫他現在吃或補吃、不准說他忘了、不准講藥名。
+  3. 新工具 `log_medication_taken`（能力握手 `cap_dose=1`，舊版 App 拿不到）：他親口說吃了才打勾；早於該吃的時間三小時以上不勾（多半聽錯哪一餐，勾錯會讓晚上的提醒不響）。
+  4. 「到點提醒」那張卡通話中不跳（會蓋住掛斷鍵），掛斷後補跳；電話裡已經打勾的不跳。按「稍後再說」一定會再響（以前到點超過十分鐘才按，就不會再響）。
+  5. 她嘴上說「記好了」卻沒打勾：中英日都抓得到，下一個空檔補上。他說的是「還沒、等一下、忘了」時，那段提示只准老實講、不准打勾。
+- **卡西法審查（12/21）**：六條，修了四條加一個例外（說了沒做抓不到、稍後再說不再響、勾到還沒到時間的別餐、只吃一種卻整餐打勾、睡前設在半夜以後）。沒修兩條，都不會勾錯：剛開 App 那幾秒身分還沒確認時，她會說沒記到、之後其實補記了；她剛要開口就斷線，當天不再問。
+- **開關**：`MUNEA_VOICE_CARE_OPENING=0` 退回只打招呼，不必重上程式。
+- **檔**：`engine/care_opening.py`（新）、`engine/live_voice_server.py`、`engine/persona/voice-sections.{zh-TW,en,ja,es}.txt`（檔尾加一段）、`web/src/app.js`、四語 json、`docs/I18N-NON-USER-FACING-REVIEW.json`、`package.json`、三支測試。
+- **會撞**：EdwardTseng33/Munea#842 也動 `live_voice_server.py` 與 `voice-sections`；12/21 #842 先合併並上線，這張已跟上（四語說明書兩段都留、工具回覆兩邊的處理都留）。
+- **順手修**：`scripts/test-care-questions.js` 從說明書搬家後就一直是紅的、又沒排進整套檢查；修好並掛進 `test:launch`。
+- **上線順序**：語音主機先、App 下一版後。順序反了也不會壞：舊主機會忽略不認得的欄位。
+- **App E2E pending**：合成人聲走過一通完整電話；真 iPhone 沒驗。
+
+### 2026-12-19 蘇菲｜🧠 聊聊模型線整批：五張做好沒上線的改進併成一張＋通話中才抓到的危機不寫進下一通（Draft PR · call-path risk 中：動語音主機收線回報、通話記憶、傳話導引；安全層判定規則與詞表沒動）
+
+- **為什麼**：#815／#816／#820／#810／#821 各自審過、驗過，但 12/15 起一直停在草稿，正式線的人都沒拿到。12/18 主線併了 #838（急症先確認），這五張要對新主線重驗一次才能上。
+- **做法**：`origin/main`（1d8e5cae）依序併入五個分支，五次都沒有衝突。合併這張＝五張一起進主線。
+- **信任關卡（沙利曼）複審「#816 × #838」「#820 × #838」「#815 × #816」：有條件通過，一條建議已併入**——大腦決定寫不寫「上一通重點」時，只要收線的規則層說沒事就直接寫，沒看語音主機回報的危機旗標；通話中第二層 AI 才抓到的危機（拐彎的想不開、被否定句／慣用語濾掉後判成急症）會漏進下一通。主線本來就有這條路，#838 把更多句子移到第二層後變寬。修法：語音主機收線多送 `guardianCrisisReason`，只有 `unjudged_*`／`pending`（不確定）才照舊交給原本四道把關，其餘（`crisis`、`protection`、沒帶原因、認不得的原因）一律照危機通話處理——不然第二層一停擺，每通都被記成安全事件。原因是 `protection` 時補上 `protection_event` 標籤，後台才會顯示受暴的處理步驟。公開路 `/butler/post-turn` 進門一併拿掉這個欄位。沙利曼對修法複核：補上了、沒有必修。
+- **記憶那句說明改寫**（`engine/server.py` `reply_context_instruction`，不是口吻檔）：成對通話「隔天再打、問她還記得我昨天說什麼嗎」，記憶都交到她手上，她卻回「怕我記錯，你再說一次」（改前今天 2 次錯 1 次；12/15 舊紀錄四次裡三次只答對零到一項）。舊標題只說「相關時拿來讓建議貼身」；改成講明「這是他說過、你真的記得的事，被問記不記得就直接答；沒寫的不補；他交代不要再提的不主動提」。改後隔天續聊 4 次全中四項，同一天再打、更正、別再提各 1 次都過。
+- **順手，兩支測試其實沒在跑**：`engine/test_voice_guardian_medical_confirm.py`（#838 的 10 條）沒有執行入口、也沒掛進 `npm run test:launch`——直接 `python` 跑是 0 條卻回 0，補入口並掛上。`engine/test_voice_call_memory.py` 的入口卡在檔案中間，後面 19 條從來沒被執行，搬到檔尾（49 → 68 條，全過）。同樣毛病還有 `test_enterprise_seats.py`、`test_worker_clock_patrol.py`（共 10 條沒跑、完整跑會過），不在這批，另開。
+- **沒改、留給 #838 那條線**（沙利曼列的兩條低風險建議，都是偏保守不是漏）：確認期間說「沒有啦，幫我跟女兒說晚點回來」會因為「幫我」被當成「是」而誤發警報；確認期間只說「跟我女兒說一下」又沒再提症狀，收線時當沒事。
+- **驗證**：`test_voice_call_memory` 實際執行 44 → 68 條（新寫 7 條＋原本沒跑到的 19 條補跑；把危機修正改壞三種寫法，三種都亮紅燈）；守護腦量尺 93.8%／0%／100% 不變；成對通話（同一個人連打幾通、真的連 gemini-4-live、文字送入）結果寫在 PR。真人真機通話沒驗。
+- **上線順序**：大腦先、語音後（語音帶 `4`）。舊語音主機不送旗標，新大腦遇到沒帶旗標的通話行為跟現在一樣。
+- **檔**：`engine/live_voice_server.py`、`engine/server.py`、`engine/perception_engine.py`、`engine/memory_engine.py`、`engine/chat_engine.py`、`engine/localization.py`、`engine/persona/{core,voice-sections}.*.txt`、`engine/eval/*`、`engine/test_{voice_call_memory,family_relays,localization,voice_guardian_medical_confirm}.py`、`deploy/cloudrun/{canary,prod}-deploy.sh`、`scripts/test-voice-launch-policy.js`、`package.json`、本看板。
+
+### 2026-12-20 蘇菲｜🎨 1.0.76：所有內頁換成新設計＋App 介紹圖文（EdwardTseng33/Munea#855 · call-path risk 低：沒動撥號、語音、伺服器）
+
+- **為什麼**：1.0.75 只換了五個主頁；Edward 12/20 13:28「所有內頁的設計也一次更新設計好 記得更新app介紹圖文」。
+- **動到**：`web/index.html`、`web/src/app.js`、`web/src/styles.css`、四語字典、`app-store/localizations/`、`app-site/`、`munea-b2b/` 的畫面圖。規範在 `docs/design-system.md`，還沒做的列在 `docs/設計計畫-2026-12-20.md`。
+- **會撞**：改設定頁清單、用藥／就診視窗、家庭活動視窗、同意視窗的人，等這張進主線再接。
+- **⚠ 新規矩**：App 外框不能被捲動（`overflow: clip`），外框底邊不能有東西伸出去；`scripts/test-ui-contracts.js` 有守門。起因是「捲到表單」會把整個 App 往上推。
+- **版號**：1.0.76／Build 569，還沒打包。1.0.75 仍在蘋果審查。官網與機構網站的圖要跟 App 同一天換，先別單獨上線。
+- **App E2E pending**：真 iPhone、真付款、耳機切換、手機上匯出 PDF 都沒驗。
+
+### 2026-12-04 蘇菲｜💳 文字線巡邏：看門狗每 30 分鐘真的叫一次文字模型＋「額度用完」直接講人話（PR · call-path risk 低：大腦只多一個要鑰匙的唯讀檢查門，不碰通話路徑；語音主機沒改）
+
+- **為什麼**：12/4 中午模型預付額度用完約半小時，文字模型一律被拒（通話後的重點整理靜靜退回備援）。語音線巡邏那段時間剛好兩次都過，所以完全沒有警報；11/12 晚也發生過一次。另外查到：GitHub 上那支「每 5 分鐘」的服務巡邏（會看大腦 `/healthz` 的 ai 那一格）實際一天只跑兩三次，12/4 事發當下一次都沒跑——不能指望它。
+- **做法**：
+  1. 大腦主機多一個自我檢查門 `GET /selftest/text`（新檔 `engine/text_selftest.py`，做法跟語音機的 `/selftest/live` 同一個模子）：只認薄門鑰匙標頭、沒帶或不對一律 404 而且不叫模型；60 秒內只真的叫一次；送一句極短的話、回得出字就算過；主模型不行試備援（模型名都從 `gemini_models` 取），全部不行才回 503 並附原因。
+  2. 看門狗 `deploy/gateway/monitor.py` 新增 `TextSelftestProbe`：每 30 分鐘打一次，失敗下一輪（2 分鐘後）馬上再打，**連兩次都失敗才往 Slack 發**；好了會發一則已恢復。
+  3. 語音線與文字線的失敗原因只要含 402／prepayment／RESOURCE_EXHAUSTED，Slack 第一句直接寫「Google 模型預付額度用完，要到 AI Studio 帳單頁加值」（後面照樣接影響），並多一欄「怎麼處理」；原始錯誤訊息留在「細節」。其他原因照舊的說法。
+- **開關**：`MUNEA_TEXT_SELFTEST_URL` 沒設＝不巡（跟以前一樣）；設了卻沒有薄門鑰匙＝啟動就報設定錯。部署小工具預設帶正式大腦網址，`-NoTextPatrol` 可關。
+- **花費**：一次十幾個字進、一兩個字出，一個月約 1,440 次，照 `gemini_models.py` 記的單價估每月不到 NT$15（正常約 NT$1–3）；被拒的請求不計費。看門狗與大腦都沒有多開機器。
+- **⚠ 上線順序（部署前在這裡喊一聲）**：**大腦先**（測試機 → 正式 canary → 全量），確認正式大腦有這個門之後**才**重新部署看門狗。順序反了，看門狗會打到 404、連兩次後報「進不了大腦的自我檢查門」。
+- **信任關卡（沙利曼）：可以上，沒有一定要改的；三條建議都改了**：① 402 的判斷收嚴（編號或毫秒數裡夾著 402 不算）② 排程每次只等看門狗 60 秒——這一輪前面已經用掉 30 秒以上，文字線就先不打、沿用上次結果，下一輪再打；文字線自己的等待上限 15 秒 ③ 看門狗進不了檢查門（404）時，Slack 照實寫「進不了自我檢查門（這一版還沒有這個門，或鑰匙不對）」，不講成模型壞了。順手：連打時不排隊佔連線（正在跑就回上次結果）；錯誤訊息多遮兩種鑰匙寫法。沒做：逾時後留在背景的那條模型呼叫沒有另外設逾時（60 秒最多多留兩條）。
+- **測試**：新 `engine/test_text_selftest.py` 21 條（已掛進 `npm run test:launch`）；`scripts/test_gateway_monitor.py` 44 → 61 條；故意改壞 29 處全部亮紅燈。都不連網路。合進最新主線（12/17，含 #735、#791–#828）後 `npm run test:launch` 155 項整套全過（先前主線停在 `engine/test_location_not_a_topic.py` 的 2 項已由 #792 修掉）。
+- **沒做**：還沒部署（合併後照上面的順序上）；GitHub 那支服務巡邏跑得很稀的問題沒修（另開一張）；上線關卡（canary-verify）沒有加打這個門。
+- **檔**：`engine/text_selftest.py`（新）、`engine/test_text_selftest.py`（新）、`engine/server.py`（匯入＋do_GET 多一段）、`deploy/gateway/monitor.py`、`scripts/test_gateway_monitor.py`、`scripts/cloud-run-deploy-gateway-monitor.ps1`、`package.json`（test:launch 多一支）、本看板。
+
 ### 2026-11-20 蘇菲｜🔔 Android 提醒：App 關著也會響、點開到對應畫面、重開機後還在（補助案 B2 · Draft PR #735 · call-path risk 低：不碰聊聊／語音，動 App 共用的 notify.js 與 Android 打包設定 · 真機待驗）
 
 - **為什麼**：Android 以前沒有系統通知（原生只有 KeepAwake、manifest 沒通知權限、notify.js 在 Android 上 plugin() 永遠是 null），App 關著吃藥／看診提醒不會響，B2「提醒」流程過不了。

@@ -75,8 +75,9 @@ function unexpectedSourceCopy(locale, text) {
       '今天的狀態',
       '過去 7 天的狀態',
       '過去 30 天的狀態',
-      '情緒監測',
-      '健康數據',
+      '今日步數',
+      '心情紀錄',
+      '沒有紀錄',
       '用藥狀態',
       '還沒設定用藥',
       '管理裝置',
@@ -89,7 +90,7 @@ function unexpectedSourceCopy(locale, text) {
 async function inspectPeriod(page, period) {
   await page.locator(`.st-seg [data-period="${period}"]`).click();
   await page.waitForFunction(
-    (expected) => document.querySelector('.st-seg [data-period="' + expected + '"]').style.color === 'rgb(255, 255, 255)',
+    (expected) => document.querySelector('.st-seg [data-period="' + expected + '"]').getAttribute('aria-pressed') === 'true',
     period,
   );
   return page.evaluate(() => {
@@ -100,8 +101,8 @@ async function inspectPeriod(page, period) {
         Math.ceil(screen.scrollWidth - screen.clientWidth),
       ),
       pageTitle: document.getElementById('pageTitle').textContent.trim(),
-      observationPeriod: document.getElementById('obsPeriod').textContent.trim(),
-      observationText: document.getElementById('obsText').textContent.trim(),
+      connectionMessage: document.getElementById('stConnectMsg').textContent.trim(),
+      medicationLine: document.getElementById('medSub').textContent.trim(),
     };
   });
 }
@@ -185,7 +186,7 @@ async function main() {
       await page.evaluate(() => {
         if (window.MMPLAN) window.MMPLAN.set('pro');
       });
-      await page.locator('[data-view="status"]').click();
+      await page.locator('.tab-btn[data-view="status"]').click();
       await page.locator('#status.active').waitFor();
 
       const periods = {};

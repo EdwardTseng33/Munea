@@ -5,13 +5,13 @@ const styles = fs.readFileSync('web/src/styles.css', 'utf8');
 
 assert.match(
   styles,
-  /html\[lang="en"\] #connect \.cn-row,\s*html\[lang="es"\] #connect \.cn-row\s*\{[^}]*display:\s*grid[^}]*grid-template-columns:\s*44px minmax\(0,\s*1fr\)/s,
-  'English and Spanish health cards must preserve a readable copy column at App XL',
+  /\.cn-row\s*\{[^}]*display:\s*grid;[^}]*grid-template-columns:\s*48px minmax\(0,\s*1fr\)/,
+  'The health card must keep a readable copy column beside the icon in every language at App XL (button on its own row)',
 );
 assert.match(
   styles,
-  /html\[lang="en"\] #connect \.cn-row \.cn-btn,\s*html\[lang="es"\] #connect \.cn-row \.cn-btn\s*\{[^}]*grid-column:\s*2[^}]*justify-self:\s*start/s,
-  'English and Spanish health connect buttons must move below expanded copy',
+  /\.cn-btn\s*\{[^}]*grid-column:\s*1 \/ -1;/,
+  'The health connect button must sit below the copy so long text is never squeezed',
 );
 
 const values = new Map([['munea.health.last', '{"kept":true}']]);

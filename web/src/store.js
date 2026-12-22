@@ -11,9 +11,8 @@
 window.MuneaStore = (function () {
   var TX_KEY = 'munea.store.processedTransactions.v1';
   var BRAIN_URL = 'https://munea-brain-491603544409.asia-east1.run.app';
-  var APP_KEY = 'mnk_03d3a1545a3c5215b924c162c54e83f2ecd059e5';
-  // 給其他一般程式（notify.js）借用，不要再各抄一份通行碼（2026-11-20：鑰匙外洩掃描擋下第三份）。
-  try { if (typeof window !== 'undefined') window.MuneaAppKey = APP_KEY; } catch (e) {}
+  // 2026-12-17（資安檢測 L3）：這裡原本有一把寫死的共用通行碼，已拿掉。
+  // 交易驗證一定是登入後才送（下面 verify 沒有登入憑證就不送），雲端大門認登入憑證。
   var SUB = {
     'plus|month': 'net.munea.app.plus.monthly',
     'plus|year': 'net.munea.app.plus.yearly',
@@ -189,12 +188,14 @@ window.MuneaStore = (function () {
     try { localStorage.setItem(FAIL_KEY, JSON.stringify(all)); } catch (e) {}
   }
   // 上架的 App 不認「本機設定改後端位置」這條開發捷徑（資安檢測 F4，2026-12-02；跟 app.js devShortcutsAllowed 同一條規則）
+  // 瀏覽器也只在本機與區網認：公開網址打開的網頁版，不能被連結上的參數改掉連線主機（2026-12-20）。
+  var DEV_HOST = /^(?:localhost|127(?:\.\d{1,3}){3}|10(?:\.\d{1,3}){3}|192\.168(?:\.\d{1,3}){2}|172\.(?:1[6-9]|2\d|3[01])(?:\.\d{1,3}){2})$/;
   function devOverrideAllowed() {
     try {
       var dev = window.MUNEA_DEV_CONFIG || {};
       if (dev.enabled === true) return true;
       if (window.Capacitor && (window.Capacitor.isNativePlatform ? window.Capacitor.isNativePlatform() : true)) return false;
-      return /^https?:$/.test(location.protocol);
+      return /^https?:$/.test(location.protocol) && DEV_HOST.test(location.hostname);
     } catch (e) { return false; }
   }
   // 開發時改連別台伺服器的位址先驗過：只收 https；http 只給本機與區網（開發機）。
@@ -202,9 +203,7 @@ window.MuneaStore = (function () {
   function checkedBase(candidate) {
     try {
       var url = new URL(String(candidate));
-      var host = url.hostname;
-      var local = host === 'localhost' || host === '127.0.0.1' || /^10\./.test(host) || /^192\.168\./.test(host)
-        || /^172\.(1[6-9]|2\d|3[01])\./.test(host);
+      var local = DEV_HOST.test(url.hostname);
       if (url.username || url.password) return BRAIN_URL;
       if (url.protocol === 'https:' || (url.protocol === 'http:' && local)) {
         return url.origin + url.pathname.replace(/\/$/, '');
@@ -233,8 +232,7 @@ window.MuneaStore = (function () {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': 'Bearer ' + token,
-          'X-Munea-Key': APP_KEY
+          'Authorization': 'Bearer ' + token
         },
         body: JSON.stringify({
           signedTransaction: transaction.signedTransaction,
@@ -258,8 +256,7 @@ window.MuneaStore = (function () {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': 'Bearer ' + token,
-          'X-Munea-Key': APP_KEY
+          'Authorization': 'Bearer ' + token
         },
         body: JSON.stringify({
           platform: 'android',

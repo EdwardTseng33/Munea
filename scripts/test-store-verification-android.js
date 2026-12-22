@@ -110,7 +110,8 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 0));
     assert.ok(request.url.endsWith('/google/transaction'), 'Android 要打 Google 驗證接口');
     assert.deepStrictEqual(request.body, { platform: 'android', purchaseToken: 'token-points-1', productId: POINTS, orderId: 'GPA.0000-0000-0000-00001' });
     assert.strictEqual(request.headers.Authorization, 'Bearer test-access-token');
-    assert.ok(request.headers['X-Munea-Key']);
+    // 2026-12-17（資安檢測 L3）：安裝包不再內建通行碼，交易驗證只帶登入證。
+    assert.ok(!Object.keys(request.headers).some(name => /munea-key/i.test(name)), '交易驗證不該再帶通行碼標頭');
     assert.deepStrictEqual(JSON.parse(JSON.stringify(w.finishes[0])), { transactionId: 'token-points-1', purchaseToken: 'token-points-1', productId: POINTS });
     assert.strictEqual(w.applied.length, 1);
     assert.deepStrictEqual(JSON.parse(JSON.stringify(w.applied[0].purchase.walletSummary)), { purchased: 100 });
@@ -334,15 +335,17 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 0));
   // （登入憑證與購買憑證會送到這個位址，不能被帶去別的地方）。
   {
     const match = source.match(/function checkedBase\(candidate\) \{[\s\S]*?\n  \}\r?\n/);
-    assert.ok(match, 'store.js lost checkedBase()');
+    const devHost = source.match(/var DEV_HOST = .*;/);
+    assert.ok(match && devHost, 'store.js lost checkedBase() or DEV_HOST');
     const sandbox = { BRAIN_URL: 'https://prod.example', URL };
     vm.createContext(sandbox);
-    vm.runInContext(match[0] + ';this.checkedBase = checkedBase;', sandbox);
+    vm.runInContext(devHost[0] + match[0] + ';this.checkedBase = checkedBase;', sandbox);
     const expected = {
       'https://staging.example.run.app/': 'https://staging.example.run.app',
       'http://localhost:8787': 'http://localhost:8787',
       'http://192.168.1.20:8787/': 'http://192.168.1.20:8787',
       'http://evil.example': 'https://prod.example',
+      'http://10.evil.example': 'https://prod.example',   // 開頭長得像區網的外部網域
       'javascript:alert(1)': 'https://prod.example',
       'https://user:pw@evil.example': 'https://prod.example',
       '//evil.example': 'https://prod.example',

@@ -1,0 +1,48 @@
+# 憑證綁定守門（資安檢測 L3 4.1.4.2.2 · 2026-12-18）
+#
+# App 綁了自家主機的根憑證機構公鑰（deploy/cert-pins/pins.json）。只要哪一台主機換了
+# 發證的機構、而 App 沒跟著改，裝新版 App 的人就整個連不上。所以：
+#   - 改到綁定相關檔案：比對 Android／iOS 三處跟 pins.json 一致，並連到每台真主機確認憑證鏈裡有綁定的公鑰
+#   - 每週一再對真主機驗一次，主機那邊換證時提早知道
+name: cert-pins
+
+on:
+  pull_request:
+    paths:
+      - "deploy/cert-pins/**"
+      - "scripts/check-cert-pins.py"
+      - "android/app/src/main/res/xml/network_security_config.xml"
+      - "android/app/src/main/AndroidManifest.xml"
+      - "ios/App/App/Info.plist"
+      - "ios/App/App/MuneaViewController.swift"
+      - ".github/workflows/cert-pins.yml"
+  push:
+    branches: [main]
+    paths:
+      - "deploy/cert-pins/**"
+      - "scripts/check-cert-pins.py"
+      - "android/app/src/main/res/xml/network_security_config.xml"
+      - "android/app/src/main/AndroidManifest.xml"
+      - "ios/App/App/Info.plist"
+      - "ios/App/App/MuneaViewController.swift"
+  schedule:
+    - cron: "0 1 * * 1"   # 每週一 01:00 UTC（台灣 09:00）
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pins:
+    name: 憑證綁定一致＋真主機驗證
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: 三處設定跟 pins.json 一致、真主機憑證鏈有綁定的公鑰
+        run: |
+          set -o pipefail
+          python3 scripts/check-cert-pins.py --live | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
+        env:
+          PYTHONIOENCODING: utf-8

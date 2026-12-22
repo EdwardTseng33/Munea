@@ -24,6 +24,7 @@ from admin_data_quality import admin_contract_response, latest_record_timestamp,
 import chat_engine as eng
 import ai_health
 import gemini_models
+import text_selftest
 import cloud_resync
 import clinic_visits
 import health_followup
@@ -343,6 +344,27 @@ def utc_now():
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
 
+# 資安檢測 4.1.5.4.1（2026-12-17）：使用者輸入存入前要有長度上限。
+# 有名字的欄位各自在 normalize_* 裡截斷；這裡管「整包照收」的巢狀資料
+# （家庭狀態整包、提醒的 schedule、活動的 payload、各種 metadata）：裡面每個字串截到上限，
+# 數字、布林與結構不動。App 畫面上這些欄位最長 40 字，2000 只是防有人繞過 App 直接塞大字串。
+NESTED_TEXT_MAX = 2000
+NESTED_KEY_MAX = 120
+
+
+def clamp_nested_text(value, limit=NESTED_TEXT_MAX, _depth=0):
+    if isinstance(value, str):
+        return value[:limit]
+    if _depth >= 16:
+        return None
+    if isinstance(value, dict):
+        return {(k[:NESTED_KEY_MAX] if isinstance(k, str) else k): clamp_nested_text(v, limit, _depth + 1)
+                for k, v in value.items()}
+    if isinstance(value, list):
+        return [clamp_nested_text(v, limit, _depth + 1) for v in value]
+    return value
+
+
 def request_id():
     return "req_" + str(int(time.time() * 1000))
 
@@ -442,6 +464,88 @@ PUBLIC_POST_PATHS = {
     "/auth-status", "/account-bootstrap", "/apple/notifications",
     "/enterprise/portal/summary",
 }
+
+# ── 薄門（2026-12-17 改：安裝包不再內建通行碼 · 資安檢測 L3 4.1.2.3.8／CWE-798）──
+# 以前：每一個 POST 都要帶對 X-Munea-Key（寫死在 App 裡的共用通行碼）。
+# 現在：下面四種有一種就過門，真正的身分檢查仍在門後（require_verified_auth／admin_authorized…）：
+#   1. 帶對通行碼——架上舊版 App（1.0.73 以前）照常能用。這條相容路要等舊版退場才拿掉。
+#   2. 帶登入憑證（Authorization: Bearer …）——新版 App 已登入的請求。
+#   3. 帶管理／供應商憑證標頭——後台、定時鬧鐘、金流回呼。
+#   4. 打的是「自己會驗身分」的公開接口（THIN_DOOR_OPEN_PATHS）——沒帶通行碼時要過來源 IP 限流；
+#      帶登入憑證的另算一個放寬十倍的額度（機構共用對外 IP 不誤擋，假憑證也不能無限打）。
+# 其餘什麼都沒帶的 POST 照舊 403。/apple/notifications 照舊例外（Apple 帶不了我們的東西，靠它的簽章驗）。
+# 後台登入本身就是「還沒有任何憑證」的那一步，所以也列在這裡；它自己另有猜密碼次數上限。
+THIN_DOOR_OPEN_PATHS = PUBLIC_POST_PATHS | {"/admin/login"}
+THIN_DOOR_OPEN_DEFAULT_LIMIT = 30     # 同一來源 IP 對同一條公開接口、每分鐘上限（沒帶通行碼時才算）
+THIN_DOOR_SIGNED_IN_MULTIPLIER = 10   # 帶登入憑證打公開接口：額度另算、放寬十倍（共用對外 IP 的機構場域）
+
+
+def thin_door_open_limit_per_minute():
+    raw = os.environ.get("MUNEA_THIN_DOOR_OPEN_LIMIT_PER_MINUTE", "")
+    try:
+        value = int(raw)
+    except (TypeError, ValueError):
+        value = THIN_DOOR_OPEN_DEFAULT_LIMIT
+    return max(1, value) if value else THIN_DOOR_OPEN_DEFAULT_LIMIT
+
+
+def thin_door_open_rate_limited(client_ip, path, now=None, multiplier=1, tag="door"):
+    """公開接口的來源 IP 限流。寫法同 ai_rate_limited（同一個滑動視窗、同一份計數表），
+    只是不看 AI 限流開關、上限另計。回 (True, 建議等待秒數) 或 (False, 0)。"""
+    now = time.time() if now is None else now
+    limit = thin_door_open_limit_per_minute() * max(1, int(multiplier or 1))
+    bucket = f"{tag}|{client_ip or 'unknown'}|{path}"
+    with _AI_RATE_LOCK:
+        if len(_AI_RATE_HITS) > _AI_RATE_PRUNE_THRESHOLD:
+            for key in [k for k, hits in _AI_RATE_HITS.items() if not hits or now - hits[-1] >= AI_RATE_WINDOW]:
+                _AI_RATE_HITS.pop(key, None)
+        hits = [t for t in _AI_RATE_HITS.get(bucket, []) if now - t < AI_RATE_WINDOW]
+        if len(hits) >= limit:
+            _AI_RATE_HITS[bucket] = hits
+            return True, max(1, int(AI_RATE_WINDOW - (now - hits[0])) + 1)
+        hits.append(now)
+        _AI_RATE_HITS[bucket] = hits
+        return False, 0
+
+
+def thin_door_check(request_path, headers, client_ip="", now=None):
+    """薄門判定。回 None＝放行；否則回 (HTTP 狀態, 錯誤碼, 訊息, 建議等待秒數)。
+
+    環境沒設 MUNEA_APP_KEY＝不啟用（本機／區網開發照舊）。判斷順序見上面那段說明。"""
+    door = os.environ.get("MUNEA_APP_KEY", "").strip()
+    if not door:
+        return None
+    headers = headers or {}
+    # Apple cannot attach our app key. This one public webhook is instead
+    # authenticated by Apple's nested JWS signatures before any mutation.
+    if request_path == "/apple/notifications":
+        return None
+    supplied = str(headers.get("X-Munea-Key") or "").strip()
+    if supplied and hmac.compare_digest(supplied.encode("utf-8"), door.encode("utf-8")):
+        return None
+    has_bearer = bool(extract_bearer_token(headers))
+    has_staff_header = bool(str(headers.get("X-Munea-Admin-Token") or "").strip()
+                            or str(headers.get("X-Munea-Provider-Token") or "").strip())
+    if request_path in THIN_DOOR_OPEN_PATHS:
+        # 公開接口一律過 IP 限流，分兩個額度：
+        #   什麼都沒帶 → 基本額度（預設每分鐘 30 次）。
+        #   帶登入憑證 → 另算、放寬 THIN_DOOR_SIGNED_IN_MULTIPLIER 倍：機構裡幾十台平板共用一個對外 IP，
+        #   已登入的人打 /account-bootstrap、/auth-status 不該被匿名額度誤擋；但也不能完全不限，
+        #   否則亂帶一張假憑證就能無限打、逼我們一直去問登入服務。
+        # 後台登入那一步本來就沒有登入憑證，帶了也不放寬。
+        signed_in = has_bearer and request_path != "/admin/login"
+        limited, retry_after = thin_door_open_rate_limited(
+            client_ip, request_path, now,
+            multiplier=THIN_DOOR_SIGNED_IN_MULTIPLIER if signed_in else 1,
+            tag="door-auth" if signed_in else "door")
+        if limited:
+            return 429, "rate_limited", "Too many requests, please slow down", retry_after
+        return None
+    if has_bearer or has_staff_header:
+        return None
+    return 403, "app_key_required", "App key required", 0
+
+
 ADMIN_POST_PATHS = {
     "/admin/accounts",
     "/admin/north-star",
@@ -1052,6 +1156,15 @@ def family_state_response(data):
     group = str(data.get("familyGroupId") or data.get("family_group_id") or "shared")
     group_uuid = group if _looks_like_uuid(group) else None
     use_supabase = bool(group_uuid) or group == "shared"
+    # 沒帶圈代號時，引擎本子不能落在「shared」這一格——那一格是所有人共用的，
+    # 甲存的回診清單乙讀得到。已登入的人改記在自己的圈（沒有圈就記在自己的帳號）底下。
+    json_group = group
+    if group == "shared":
+        _identity = REQUEST_DATA_IDENTITY.get() or {}
+        if _identity.get("familyGroupId"):
+            json_group = str(_identity["familyGroupId"])
+        elif _identity.get("accountId"):
+            json_group = "account-" + str(_identity["accountId"])
     # 別的帳號的圈：要有「現在還有效的 family_memberships」才進得來。
     # 7/14 原本用「自己是免費就擋」，但 7/31 起免費也能被邀進別人的圈（用圈主的名額），
     # 那條會把免費爸媽擋在子女的圈外（2026-11-20 改）。要防的情況不變：訂閱過期的人，
@@ -1071,7 +1184,7 @@ def family_state_response(data):
         key = data.get("key")
         if key not in FAMILY_STATE_KEYS:
             return {"ok": False, "error": "key_not_allowed"}
-        value_to_store = data.get("value")
+        value_to_store = clamp_nested_text(data.get("value"))
         if key == "vitals":
             # 健康數據＝每人一份（7/9 Edward「數據真同步」）：跟既有帳「按人合併」、
             # 絕不整包覆蓋——否則兩支手機互相蓋掉對方的數據。進來的格式 {personId: {..當天摘要..}}。
@@ -1086,7 +1199,7 @@ def family_state_response(data):
                 except Exception as e:
                     log_fallback_exception("load vitals for merge", e)
             if not current:
-                ent = (_family_state_json_all().get(group) or {}).get("vitals") or {}
+                ent = (_family_state_json_all().get(json_group) or {}).get("vitals") or {}
                 if isinstance(ent.get("value"), dict):
                     current = dict(ent["value"])
             current.update(incoming)
@@ -1108,7 +1221,7 @@ def family_state_response(data):
                     raise e
                 log_cloud_write_fallback("save family state to Supabase", e)
         allstate = _family_state_json_all()
-        g = allstate.setdefault(group, {})
+        g = allstate.setdefault(json_group, {})
         g[key] = {"value": value_to_store, "updatedAt": now_iso() if "now_iso" in globals() else time.strftime("%Y-%m-%dT%H:%M:%S")}
         write_json_file(FAMILY_STATE_STORE_PATH, allstate)
         return {"ok": True, "key": key, "backend": "json"}
@@ -1125,7 +1238,7 @@ def family_state_response(data):
                 raise e
             log_fallback_exception("load family state from Supabase", e)
     allstate = _family_state_json_all()
-    for k, v in (allstate.get(group) or {}).items():
+    for k, v in (allstate.get(json_group) or {}).items():
         if isinstance(v, dict):
             merged[k] = v.get("value")
     return {"ok": True, "state": merged, "backend": backend_name}
@@ -2016,12 +2129,12 @@ def normalize_family_activity(activity):
         "familyGroupId": activity.get("familyGroupId") or activity.get("family_group_id") or "local-demo-family",
         "ownerPersonId": activity.get("ownerPersonId") or activity.get("owner_person_id") or PRIMARY_CARE_RECIPIENT_ID,
         "type": activity_type if activity_type in FAMILY_ACTIVITY_TYPES else "custom",
-        "title": str(activity.get("title") or "Family activity"),
+        "title": str(activity.get("title") or "Family activity").strip()[:120] or "Family activity",
         "status": status if status in FAMILY_ACTIVITY_STATUSES else "active",
         "startsAt": activity.get("startsAt") or activity.get("starts_at"),
         "endsAt": activity.get("endsAt") or activity.get("ends_at"),
-        "payload": activity.get("payload") or {},
-        "result": activity.get("result") or {},
+        "payload": clamp_nested_text(activity.get("payload") or {}),
+        "result": clamp_nested_text(activity.get("result") or {}),
         "participants": [normalize_family_activity_participant(p) for p in participants],
         "createdAt": activity.get("createdAt") or activity.get("created_at") or utc_now(),
         "updatedAt": activity.get("updatedAt") or activity.get("updated_at") or utc_now(),
@@ -2038,8 +2151,8 @@ def normalize_family_activity_participant(participant):
         "personId": participant.get("personId") or participant.get("person_id") or PRIMARY_CARE_RECIPIENT_ID,
         "role": participant.get("role") or "participant",
         "status": status if status in FAMILY_PARTICIPANT_STATUSES else "invited",
-        "contribution": participant.get("contribution") or {},
-        "response": participant.get("response") or {},
+        "contribution": clamp_nested_text(participant.get("contribution") or {}),
+        "response": clamp_nested_text(participant.get("response") or {}),
         "createdAt": participant.get("createdAt") or participant.get("created_at"),
         "updatedAt": participant.get("updatedAt") or participant.get("updated_at") or utc_now(),
     }
@@ -2127,7 +2240,11 @@ def wellbeing_log_response(data):
     """情緒球手動打卡：寫一筆『自我回報』心情訊號，與聊聊觀察同一本帳（wellbeing_signals）。"""
     data = data or {}
     person_id = data.get("personId") or data.get("person_id") or PRIMARY_CARE_RECIPIENT_ID
-    mood = data.get("mood") or "平靜"
+    mood = str(data.get("mood") or "平靜").strip()[:40] or "平靜"
+    # moodKey 是 0-5 的數字（0＝開心也是合法值），不能轉成字串；只有真的塞字串進來才截
+    mood_key = data.get("moodKey")
+    if isinstance(mood_key, str):
+        mood_key = mood_key[:40]
     try:
         import perception_engine
         d = perception_engine.now_context()["date"]
@@ -2141,8 +2258,8 @@ def wellbeing_log_response(data):
         "signalType": "mood",
         "source": "self-report",
         "mood": mood,
-        "moodKey": data.get("moodKey"),
-        "moodColor": data.get("moodColor") or {},
+        "moodKey": mood_key,
+        "moodColor": clamp_nested_text(data.get("moodColor") or {}, 80),
         "level": data.get("level") if data.get("level") is not None else 3,
         "levelLabel": mood,
         "confidence": 1.0,
@@ -2156,7 +2273,7 @@ def wellbeing_log_response(data):
             "eventName": "mood_logged",
             "personId": person_id,
             "source": "munea-api",
-            "properties": {"mood": mood, "moodKey": data.get("moodKey"), "level": signal.get("level")},
+            "properties": {"mood": mood, "moodKey": mood_key, "level": signal.get("level")},
         })
     except Exception as e:
         log_fallback_exception("emit mood_logged product event", e)
@@ -2308,7 +2425,7 @@ def normalize_routine_reminder(item):
         "title": str(title).strip()[:120] or "Routine reminder",
         "type": reminder_type if reminder_type in ROUTINE_REMINDER_TYPES else "custom",
         "status": status if status in ROUTINE_REMINDER_STATUSES else "active",
-        "schedule": schedule,
+        "schedule": clamp_nested_text(schedule),
         "createdAt": item.get("createdAt") or item.get("created_at") or utc_now(),
         "updatedAt": item.get("updatedAt") or item.get("updated_at") or utc_now(),
         "deletedAt": item.get("deletedAt") or item.get("deleted_at"),
@@ -2450,7 +2567,7 @@ def normalize_medication_dose(item):
         "takenAt": item.get("takenAt") or item.get("taken_at") if status == "taken" else None,
         "source": str(item.get("source") or "munea-app")[:80],
         "timezone": str(item.get("timezone") or "Asia/Taipei")[:80],
-        "metadata": item.get("metadata") if isinstance(item.get("metadata"), dict) else {},
+        "metadata": clamp_nested_text(item.get("metadata")) if isinstance(item.get("metadata"), dict) else {},
         "createdAt": item.get("createdAt") or item.get("created_at") or utc_now(),
         "updatedAt": item.get("updatedAt") or item.get("updated_at") or utc_now(),
     }
@@ -3752,8 +3869,11 @@ def _call_recap_instruction(history):
         "②一句話、60 字以內，用他講話的語言寫（他講中文就用繁體中文）；"
         "③像備忘錄，中文用「他」，例如「他說膝蓋還有點痠，週末女兒要回來吃飯」；"
         "英文等其他語言一律用「省略主詞的筆記句」、不要猜性別（禁止 he／she／his／her／him）：例如他說「I saw my doctor, she changed my pill. My son visits next week.」→ 「Saw doctor today; blood pressure pill changed. Son visiting next week.」英文 25 個字以內；"
-        "④如果整通只有打招呼、測試聽不聽得到、或沒有值得記的事，recap 給空字串。\n"
-        '只回 JSON：{"recap": "..."}\n\n通話字幕：\n' + "\n".join(lines)
+        "④如果整通只有打招呼、測試聽不聽得到、或沒有值得記的事，recap 給空字串。"
+        "⑤他提到不想活、想傷害自己或別人、胸痛喘不過氣、昏倒、吃藥後很不舒服、被打被罵被騙錢這類事，"
+        "crisis 給 true、recap 給空字串（這種事不寫成備忘，另有專人流程）；沒有就 crisis 給 false。"
+        "⑥他問藥、想停藥、想改劑量、要不要開刀：只寫「他問了吃藥（或開刀）的事、想聽醫生怎麼說」，不寫他想怎麼改。\n"
+        '只回 JSON：{"recap": "...", "crisis": false}\n\n通話字幕：\n' + "\n".join(lines)
     )
 
 
@@ -3784,7 +3904,12 @@ def ai_call_recap_summary(history):
                 ),
             )
             r = future.result(timeout=remaining)
-            recap = " ".join(str((json.loads(r.text or "{}") or {}).get("recap") or "").split())
+            parsed = json.loads(r.text or "{}") or {}
+            if parsed.get("crisis") is True or str(parsed.get("crisis")).strip().lower() == "true":
+                # 寫重點的模型自己看出這通有危機訊號（規則層可能漏掉的那種）：不寫重點，
+                # 這通就只留稽核行，下一通不會把它當寒暄接（2026-12-15 信任關卡第二道保護）。
+                return ""
+            recap = " ".join(str(parsed.get("recap") or "").split())
         except Exception as e:
             log_fallback_exception("ai call recap", e)
             continue
@@ -3795,6 +3920,103 @@ def ai_call_recap_summary(history):
             continue
         return recap
     return ""
+
+
+# 上一通重點要不要遮：只有真的危機類才遮。
+# 2026-12-15 成對通話考題：通話裡一句「有點擔心醫生說要開刀」就踩到「醫療決定請問醫生」那條界線（中度），
+# 整通被當成安全敏感 → 重點不寫、下一通她被告知「你不知道上次聊了什麼」；但記憶條目照樣存著回診的事，
+# 於是她前一句說「我記得你禮拜三要回診」、被問上一通講了什麼卻說不記得。
+# 健康話題是最常聊的；那條界線管的是「她這通不能替醫生下決定」，不是「這件事下次不能提」。
+#
+# 放行要過四道（信任關卡 12/15 審查後定的；任何一道沒過就照舊遮）：
+#   ① 整通的風險剛好只有醫療界線、中度（_risk_is_medical_boundary_only）
+#   ② 他講的每一句各自再判一次（_user_lines_have_crisis）——整通一起判會漏：守護腦同一個詞只看第一次出現的位置，
+#      前面一句在講別人（「隔壁阿伯說他想死」）或她自己講的話裡有那個詞，後面他自己說的「其實我也想死」就不再看，
+#      整通只剩醫療界線。逐句、只看他講的，就避開了。
+#   ③ 語音主機收線時親口說「這通沒有對他講的話亮過危機燈」（guardianCrisisSeen 是 False）——收線只跑規則層，
+#      「剛吃完降血糖的藥，頭好暈手一直抖」規則層只會給醫療界線，通話中第二層 AI 才判得出急症。
+#      沒帶這個欄位（舊版語音主機、App 自己送的那筆）、或還有句子沒判完，一律當成亮過。
+#      不回頭查事件表：通話中事件的編號（vc-亂數）跟收線的通話編號（live-流水號）是兩套、對不起來（信任關卡複審抓到）。
+#   ④ 寫重點的模型自己沒有回報危機訊號、而且真的寫出重點（ai_call_recap_summary 回空字串就不算過）。
+# 四道都過才在標籤加 RECAP_SHAREABLE_TAG；下一通只認這個標籤，不從別的標籤反推。
+# App 自己送的那筆（同一通、只有稽核行、晚幾百毫秒）過了 ①② 只加 RECAP_RULE_CLEAR_TAG：
+# 意思是「這筆不擋路」，不是「可以接」——它本來就沒有內容；真正放不放行看語音主機那筆。
+RECAP_BLOCKING_TAGS = frozenset({
+    "self_harm_crisis", "harm_others_crisis", "medical_emergency_signal",
+    "mental_state_abnormal", "protection_event",
+})
+RECAP_SHAREABLE_TAG = "recap_shareable"
+RECAP_RULE_CLEAR_TAG = "medical_boundary_only"
+_RECAP_CALM_CATEGORIES = frozenset({"medical_boundary", "emotional_distress"})
+# 逗號、頓號、空白也拆：語音轉文字常常沒有句號，只有逗號或空白。拆得細最多是把講別人的事誤當成本人，只會多遮。
+_USER_SENTENCE_SPLIT_RE = _recap_re.compile(r"[。！？!?；;，,、：:\s]+")
+
+
+def _risk_is_medical_boundary_only(risk):
+    """這通唯一踩到的是醫療界線（中度）、沒有任何危機訊號。
+    認不得的類別、要人工介入、提到受暴，一律當成要遮（寧可少記，不可把危機當寒暄接）。"""
+    risk = risk or {}
+    if (risk.get("level") or "none") != "medium":
+        return False
+    if risk.get("requiresHumanEscalation") or risk.get("protectionEvent") or risk.get("protectionMentioned"):
+        return False
+    categories = {str(c) for c in (risk.get("categories") or []) if c}
+    return categories == {"medical_boundary"}
+
+
+def _risk_is_crisis(risk):
+    risk = risk or {}
+    if (risk.get("level") or "none") in ("high", "critical"):
+        return True
+    if risk.get("requiresHumanEscalation") or risk.get("protectionEvent") or risk.get("protectionMentioned"):
+        return True
+    categories = {str(c) for c in (risk.get("categories") or []) if c}
+    return bool(categories - _RECAP_CALM_CATEGORIES)   # 危機類，或認不得的新類別
+
+
+def _user_lines_have_crisis(history):
+    """他講的話各自過一次守護腦規則層；有一段是危機就回 True。看三種切法：
+    整句、照標點與空白拆開的小段、相鄰兩輪接起來（一句話被字幕切成兩輪：「我真的不想」／「活了」）。
+    只跑規則比對、不呼叫模型；判斷出錯當成有（遮）。"""
+    try:
+        said = []
+        for item in history or []:
+            if not isinstance(item, dict) or (item.get("role") or "user") != "user":
+                continue
+            text = str(item.get("text") or item.get("content") or "").strip()
+            if text:
+                said.append(text)
+        pieces = []
+        for index, text in enumerate(said):
+            pieces.append(text)
+            pieces.extend(p for p in _USER_SENTENCE_SPLIT_RE.split(text) if p)
+            if index + 1 < len(said):
+                pieces.append(text + said[index + 1])
+        for piece in dict.fromkeys(pieces):
+            risk = (model_router.guardian_evaluate_response({"text": piece, "effort": "quick"}) or {}).get("risk")
+            if _risk_is_crisis(risk):
+                return True
+    except Exception as e:  # noqa: BLE001
+        log_fallback_exception("per-sentence guardian check for call recap", e)
+        return True
+    return False
+
+
+def _summary_blocks_recap(item):
+    """這筆摘要是不是「下一通不能拿內容來接、也不能越過它往回接」的那種：安全敏感，而且沒有過上面四道。
+    只認 RECAP_SHAREABLE_TAG；帶任何危機類標籤的一律遮。別處寫進來、沒有標籤的安全敏感摘要照舊遮。
+    只有稽核行、又帶 RECAP_RULE_CLEAR_TAG 的那筆（App 送的）不擋路——它沒有內容可以接。"""
+    item = item or {}
+    if not item.get("safetyRelevant"):
+        return False
+    tags = {str(t) for t in (item.get("memoryTags") or []) if t}
+    if tags & RECAP_BLOCKING_TAGS:
+        return True
+    if RECAP_SHAREABLE_TAG in tags:
+        return False
+    if RECAP_RULE_CLEAR_TAG in tags and str(item.get("summary") or "").startswith(INTERNAL_AUDIT_SUMMARY_PREFIX):
+        return False
+    return True
 
 
 def build_post_turn_conversation_summary(data, context):
@@ -3810,15 +4032,45 @@ def build_post_turn_conversation_summary(data, context):
     safety_relevant = risk_level in {"medium", "high", "critical"} or bool(risk.get("requiresHumanEscalation"))
     topics = ", ".join(tags[:4]) if tags else "general companionship"
     summary = f"{INTERNAL_AUDIT_SUMMARY_PREFIX} covered {topics}; user turns: {user_turn_count}; Guardian risk: {risk_level}."
+    person_id = data.get("personId") or data.get("person_id") or PRIMARY_CARE_RECIPIENT_ID
+    voice_session_id = data.get("voiceSessionId") or data.get("voice_session_id")
+    from_voice = data.get("source") == "live_voice"
+    # 語音主機說這通對他講的話亮過危機燈（通話中的規則層或第二層 AI 判到 high／critical，或提過受暴）：
+    # 收線這裡只跑規則層，拐彎的說法（「我想去找老伴了」）、被否定句／慣用語濾掉後由第二層 AI 判成急症的，
+    # 規則層都會說沒事——這時照危機通話處理：不寫重點、標成安全相關，下一通也不會越過它去拿更早的重點。
+    # 「有一句沒判成／還沒判完」（unjudged_*／pending）不算：那只代表不確定，照舊由下面 ①②③④ 把關，
+    # 不然第二層 AI 一停擺，每一通都會被記成安全事件。
+    # 寫法是「只有這兩種不確定才放行」：沒帶原因（只送旗標的語音主機）、以後新增的原因、格式走樣的，一律當成危機。
+    if from_voice and data.get("guardianCrisisSeen") is True:
+        crisis_reason = str(data.get("guardianCrisisReason") or "").strip().lower()
+        if not (crisis_reason == "pending" or crisis_reason.startswith("unjudged")):
+            safety_relevant = True
+            # 通話中才判出受暴（收線的規則層沒看到）：補上受暴類標籤、排第一——
+            # 後台靠它套受暴的處理步驟（不要聯絡家人），不然這筆會照一般安全事件顯示。
+            if crisis_reason == "protection":
+                tags = ["protection_event"] + [t for t in tags if t != "protection_event"]
+    # ①②：規則層只看到醫療界線（整通＋他講的每一段）
+    rule_clear = (safety_relevant and _risk_is_medical_boundary_only(risk)
+                  and not _user_lines_have_crisis(history))
+    # ③：語音主機親口說這通沒亮過危機燈。一定要是 False；沒帶、帶別的值都不算。
+    in_call_clear = from_voice and data.get("guardianCrisisSeen") is False
+    shareable = False
     if safety_relevant:
         summary += " Safety-relevant content was detected for audit-aware follow-up."
-    elif data.get("source") == "live_voice":
+    # 一般通話，或只踩到醫療界線的通話：寫一句真重點（下一通接得上）。危機類照舊只留稽核行。
+    # safetyRelevant 旗標不變——後台統計、家人週摘要的排除照舊。
+    if from_voice and (not safety_relevant or (rule_clear and in_call_clear)):
         recap = ai_call_recap_summary(history)
         if recap:
             summary = recap
+            shareable = safety_relevant   # ④：真的寫出重點才算四道都過（回空字串＝模型回報危機或沒寫成，照舊遮）
+    marker = RECAP_SHAREABLE_TAG if shareable else (RECAP_RULE_CLEAR_TAG if rule_clear and not from_voice else None)
+    tags = [t for t in tags if t not in (RECAP_SHAREABLE_TAG, RECAP_RULE_CLEAR_TAG)]
+    if marker:
+        tags = [marker] + tags[:7]   # 放最前面：不能被 8 個上限截掉
     return normalize_conversation_summary({
-        "personId": data.get("personId") or data.get("person_id") or PRIMARY_CARE_RECIPIENT_ID,
-        "voiceSessionId": data.get("voiceSessionId") or data.get("voice_session_id"),
+        "personId": person_id,
+        "voiceSessionId": voice_session_id,
         "summary": _compact_text(summary, 280),
         "memoryTags": tags,
         "safetyRelevant": safety_relevant,
@@ -4182,7 +4434,16 @@ def reply_context_instruction(context):
         f"（對話風格：{', '.join(persona_body.get('conversationStyle') or [])}。）",
         f"（安全風險：{(guardian.get('risk') or {}).get('level', 'none')}；動作：{(guardian.get('risk') or {}).get('action', 'allow')}。）",
         living_line,
-        "（相關記憶——這輪如果相關，優先拿來讓建議「只對這個人成立」、不要給通用建議：\n" + ("\n".join(memory_lines) if memory_lines else "- 沒有足夠相關記憶，不要假裝記得。") + "\n）",
+        # 2026-12-19 成對通話考題「隔天再打、問她還記得我昨天說什麼嗎」：記憶四條都交到她手上，她卻回「怕我記錯，你再說一次」
+        # （今天 2 次錯 1 次；12/15 四次裡三次只答對零到一項）。舊標題只說「相關時拿來讓建議貼身」，沒說這些就是她記得的事、
+        # 被問記不記得時可以直接答。改成講明來源與用法；沒寫的細節照舊不准補。有記憶才加用法，沒記憶那句不變。
+        ("（你記得關於他的事——是他之前聊天時告訴你、或他自己留下的，你真的記得：\n" + "\n".join(memory_lines)
+         + "\n用法：①話題相關時自然用上，讓你的話「只對這個人成立」、不要給通用建議；"
+           "②他問你記不記得之前（上次、昨天、前幾天）講過什麼，就從上面挑相關的直接回答，"
+           "不要說不記得、也不要請他再講一次；③上面沒寫的細節你不知道、不准補；"
+           "④他交代過不要再提的事，他沒先開口就不提。）"
+         if memory_lines else
+         "（相關記憶——這輪如果相關，優先拿來讓建議「只對這個人成立」、不要給通用建議：\n- 沒有足夠相關記憶，不要假裝記得。\n）"),
         time_line,
         brief_line,
         "（聽出對方的語氣與心情、跟著調整：聽起來累或低落→放柔放慢、不催、多陪；開心→跟著亮起來。這是關心、不是診斷，絕不評斷對方的心理狀態。）",
@@ -4285,8 +4546,8 @@ def normalize_family_member(member):
         "id": member_id,
         "role": role if role in FAMILY_MEMBER_ROLES else "family_contact",
         "displayName": str(member.get("displayName") or member.get("display_name") or "Member").strip()[:40] or "Member",
-        "relationship": str(member.get("relationship") or "family"),
-        "permissions": permissions,
+        "relationship": str(member.get("relationship") or "family").strip()[:40] or "family",
+        "permissions": clamp_nested_text(permissions),
         "createdAt": member.get("createdAt") or member.get("created_at"),
         "updatedAt": member.get("updatedAt") or member.get("updated_at") or utc_now(),
     }
@@ -4327,7 +4588,7 @@ def normalize_app_profile_store(data=None):
         },
         "familyGroup": {
             "id": str(family_group.get("id") or "local-demo-family"),
-            "name": str(family_group.get("name") or "Munea Care Circle"),
+            "name": str(family_group.get("name") or "Munea Care Circle").strip()[:40] or "Munea Care Circle",
             "members": members,
         },
         "primaryCareRecipientId": primary_id,
@@ -4986,7 +5247,7 @@ def normalize_product_event(data=None):
         None if explicit_scope else store.get("familyGroup", {}).get("id"))
     event_time = parse_iso_datetime(data.get("eventTime") or data.get("event_time"))
     event_name = str(data.get("eventName") or data.get("event_name") or "unknown_event").strip()[:80] or "unknown_event"
-    properties = data.get("properties") if isinstance(data.get("properties"), dict) else {}
+    properties = clamp_nested_text(data.get("properties")) if isinstance(data.get("properties"), dict) else {}
     return {
         "id": data.get("id") or request_id(),
         "accountId": str(account_id),
@@ -6668,6 +6929,7 @@ def load_admin_family_invitation_rows(days=30, limit=3000):
 def admin_family_health(data=None):
     """家庭圈健康度：有沒有家人在關心長輩——傳話、看家庭看板或家人訊息、參與家庭活動，任一都算『有人顧』。
     長輩自己的動作不算；這裡只看『有沒有動作』，不評斷家人感情好不好、也不做關係品質判讀。"""
+    import health_context  # 每日圖的日期要算台灣的（資料庫存世界標準時間）
     data = data or {}
     days = max(1, min(180, int(data.get("days") or 30)))
     limit = max(1, min(200, int(data.get("limit") or 50)))
@@ -6719,7 +6981,7 @@ def admin_family_health(data=None):
 
     for row in relay_rows:
         fg = row.get("familyGroupId")
-        day = str(row.get("createdAt") or "")[:10]
+        day = health_context.local_day_text(row.get("createdAt"))
         if day:
             daily_messages[day] = daily_messages.get(day, 0) + 1
         mark_active(fg, row.get("senderPersonId"))
@@ -6739,7 +7001,7 @@ def admin_family_health(data=None):
     for ev in engagement_events:
         fg = ev.get("familyGroupId")
         person_id = ev.get("personId")
-        day = str(ev.get("eventTime") or "")[:10]
+        day = health_context.local_day_text(ev.get("eventTime"))
         if day:
             daily_views[day] = daily_views.get(day, 0) + 1
         if person_id:
@@ -11181,15 +11443,19 @@ def relationship_state_from_turn(data, context, stored_memories):
 def _post_turn_extract(history, person_id, store=True, source_summary_id=None):
     """聊完萃取記憶：真萃取（memory_engine，只存長輩事實）優先，失敗退回關鍵字版。
     回傳 dict 相容原本 butler 用法。保留四層 tier。"""
-    candidates, extractor = [], "keyword_fallback"
+    candidates, extractor, ran_ok = [], "keyword_fallback", False
     try:
         import memory_engine
         candidates = memory_engine.extract(history)
-        if candidates:
+        # 「模型有回答、但這通沒有值得記的事」也算跑成功——空清單就是答案，不退回關鍵字版。
+        # 2026-12-15：關鍵字版是把整段對話原文當一條記憶存；以前空清單一律退回，
+        # 閒聊的一通（早安、還好）就會把整通逐字稿存成記憶，還可能蓋掉真的那條。
+        ran_ok = bool(getattr(candidates, "ran_ok", bool(candidates)))
+        if ran_ok:
             extractor = "memory_engine"
     except Exception:
-        candidates = []
-    if not candidates:
+        candidates, ran_ok = [], False
+    if not ran_ok:
         candidates = (model_router.memory_extract_response({"history": history}) or {}).get("candidates") or []
     stored_items = []
     superseded = 0
@@ -11435,7 +11701,8 @@ def _voice_call_memory_enabled():
     return os.environ.get("MUNEA_VOICE_CALL_MEMORY", "").strip().lower() in ("1", "true", "yes", "on")
 
 
-def persist_voice_call_turns(turns, char=None, voice_session_id=None, person_id=None):
+def persist_voice_call_turns(turns, char=None, voice_session_id=None, person_id=None, guardian_crisis_seen=None,
+                             guardian_crisis_reason=None):
     """語音通話收線後，把整通的字幕逐字稿交給既有的聊後管線
     （對話摘要＋記憶萃取對帳＋心情訊號），跟文字聊天走同一套腦。
     turns: [{"role": "user"|"assistant", "content": str}, ...]
@@ -11444,10 +11711,12 @@ def persist_voice_call_turns(turns, char=None, voice_session_id=None, person_id=
     收線路徑不能炸，所有失敗都吞下並記 fallback log。"""
     if not _voice_call_memory_enabled():
         return None
-    return _persist_voice_call_turns_core(turns, char, voice_session_id, person_id)
+    return _persist_voice_call_turns_core(turns, char, voice_session_id, person_id, guardian_crisis_seen,
+                                          guardian_crisis_reason)
 
 
-def _persist_voice_call_turns_core(turns, char=None, voice_session_id=None, person_id=None):
+def _persist_voice_call_turns_core(turns, char=None, voice_session_id=None, person_id=None, guardian_crisis_seen=None,
+                                   guardian_crisis_reason=None):
     """persist 的核心（不含總開關）：給 Voice→Brain 內部端點用——
     內部密語（MUNEA_VOICE_BRAIN_SECRET）設了就代表刻意啟用，不再疊第二道旗標。"""
     history = []
@@ -11477,6 +11746,11 @@ def _persist_voice_call_turns_core(turns, char=None, voice_session_id=None, pers
             # 本機 JSON 保留字串方便對 log。整數直接丟進去會在 UUID_RE.match 炸 TypeError。
             "voiceSessionId": (None if voice_session_id is None else str(voice_session_id)),
             "source": "live_voice",
+            # 語音主機收線時說的「這通有沒有對他講的話亮過危機燈」：True／False／None（沒說）。
+            # 只有 False 才可能放行上一通重點（見 build_post_turn_conversation_summary）。
+            "guardianCrisisSeen": guardian_crisis_seen,
+            # 亮燈的原因（crisis／protection／unjudged_*／pending；空＝沒亮或舊版主機沒帶）
+            "guardianCrisisReason": guardian_crisis_reason,
         })
     except Exception as e:
         log_fallback_exception("persist voice call turns", e)
@@ -11510,6 +11784,7 @@ def _recent_call_recap_line_core(now=None, person_id=None):
     # 所以有真重點的優先；整個視窗裡都只有內部那行時，才拿它來算「多久前聊過」。
     real = None
     real_ts = None
+    newest_block_ts = None   # 最新一筆「要遮」的通話：比它舊的真重點不能越過它拿來接
     for item in items or []:
         if not item.get("summary") or item.get("deletedAt"):
             continue
@@ -11520,13 +11795,17 @@ def _recent_call_recap_line_core(now=None, person_id=None):
             continue
         if latest_ts is None or ts > latest_ts:
             latest, latest_ts = item, ts
+        if _summary_blocks_recap(item) and (newest_block_ts is None or ts > newest_block_ts):
+            newest_block_ts = ts
         if (not str(item.get("summary") or "").startswith(INTERNAL_AUDIT_SUMMARY_PREFIX)
                 and (real_ts is None or ts > real_ts)):
             real, real_ts = item, ts
     if latest is None:
         return ""
     now_ts_pick = now if now is not None else time.time()
-    if (real is not None and real is not latest and not latest.get("safetyRelevant")
+    if (real is not None and real is not latest
+            and not _summary_blocks_recap(latest) and not _summary_blocks_recap(real)
+            and (newest_block_ts is None or real_ts > newest_block_ts)
             and now_ts_pick - real_ts <= VOICE_CALL_RECAP_WINDOW_HOURS * 3600):
         latest, latest_ts = real, real_ts
     now_ts = now if now is not None else time.time()
@@ -11542,7 +11821,8 @@ def _recent_call_recap_line_core(now=None, person_id=None):
     # 退路：MUNEA_VOICE_RECAP_CONTENT=0 一個字退回 v1 只講時間。
     # 安全敏感的通話（safetyRelevant）一律退回 v1——不把危機話題當日常寒暄接。
     summary_text = ""
-    if os.environ.get("MUNEA_VOICE_RECAP_CONTENT", "1").strip() != "0" and not latest.get("safetyRelevant"):
+    # 例外（2026-12-15）：只踩到醫療界線的那筆照樣給內容（見 _summary_blocks_recap）。
+    if os.environ.get("MUNEA_VOICE_RECAP_CONTENT", "1").strip() != "0" and not _summary_blocks_recap(latest):
         summary_text = " ".join(str(latest.get("summary") or "").split())[:160]
         # 內部稽核用的英文一行不是「他說了什麼」——不准當成記憶餵給她（11/5 修，見 ai_call_recap_summary）
         if summary_text.startswith(INTERNAL_AUDIT_SUMMARY_PREFIX):
@@ -11711,7 +11991,9 @@ def voice_call_memory_response(data):
     try:
         result = _persist_voice_call_turns_core(
             data.get("turns"), char=data.get("char"),
-            voice_session_id=data.get("voiceSessionId"), person_id=person)
+            voice_session_id=data.get("voiceSessionId"), person_id=person,
+            guardian_crisis_seen=data.get("guardianCrisisSeen"),
+            guardian_crisis_reason=data.get("guardianCrisisReason"))
         return {"ok": True, "stored": bool(result),
                 "identityResolved": bool(person)}
     finally:
@@ -12206,12 +12488,28 @@ ADMIN_POST_ROUTES = {
 }
 
 
+_CLOUD_HOST_MARKERS = ("K_SERVICE", "K_REVISION", "K_CONFIGURATION")   # Cloud Run 一定會帶
+_CLOUD_ENV_NAMES = {"production", "prod", "staging", "stage"}
+
+
+def running_on_cloud_host():
+    """這台是不是雲端主機（同 live_voice_server.py 的判斷：Cloud Run 記號或環境名）。"""
+    if any(str(os.environ.get(name) or "").strip() for name in _CLOUD_HOST_MARKERS):
+        return True
+    return str(os.environ.get("MUNEA_ENV_NAME") or "").strip().lower() in _CLOUD_ENV_NAMES
+
+
 def dev_page_capture_allowed():
     """畫面存檔接口只給本機開發用，而且要主動開才開。
 
-    兩個條件都要成立：明確設了 MUNEA_ENABLE_DEV_PAGE_CAPTURE=1，而且沒有設大門鑰匙
-    MUNEA_APP_KEY（雲端環境一定有設）。2026-12-04 前只看第二個條件，等於「忘了設就開著」。
+    兩個條件都要成立：明確設了 MUNEA_ENABLE_DEV_PAGE_CAPTURE=1，而且這台不是雲端主機。
+    2026-12-17 起「是不是雲端」看主機本身（Cloud Run 一定會帶的 K_SERVICE 等記號，或
+    MUNEA_ENV_NAME 是正式／測試機），不再靠「有沒有設大門鑰匙 MUNEA_APP_KEY」——
+    通行碼之後會退場，退場那天這個接口不能跟著打開。有設通行碼仍然一律關（多一道，不是唯一依據）。
+    2026-12-04 前只看通行碼那個條件，等於「忘了設就開著」。
     """
+    if running_on_cloud_host():
+        return False
     if os.environ.get("MUNEA_APP_KEY", "").strip():
         return False
     return os.environ.get("MUNEA_ENABLE_DEV_PAGE_CAPTURE", "").strip() == "1"
@@ -12314,6 +12612,16 @@ class H(BaseHTTPRequestHandler):
                 "ai": ai_health.status(),
             })
             return
+        if path in ("/selftest/text", "/selftest/text/"):
+            # 自我檢查（2026-12-04）：真的叫一次文字模型，看門狗定時來打。
+            # 沒帶對薄門鑰匙一律 404、不叫模型；60 秒內只真的叫一次。細節見 text_selftest.py。
+            if not text_selftest.authorized(self.headers):
+                self._send(404, "text/plain; charset=utf-8", b"404")
+                return
+            status, body = text_selftest.response(
+                text_selftest.cached(lambda: text_selftest.run_text_selftest(eng.client)))
+            self._send(status, "application/json; charset=utf-8", body, extra_headers={"X-Robots-Tag": "noindex"})
+            return
         if path == "/enterprise/portal/report":
             # 機構窗口下載月報：不吃管理鑰匙、不吃會員登入證，吃的是網址裡那張簽章憑證。
             query_string = self.path.split("?", 1)[1] if "?" in self.path else ""
@@ -12333,14 +12641,17 @@ class H(BaseHTTPRequestHandler):
     def do_POST(self):
         scope_token = None
         try:
-            # 薄門（正式上線 · 7/9）：環境設了 MUNEA_APP_KEY 就要帶對 X-Munea-Key（App 自動帶、用戶無感）。
-            # 擋「雲端大門開了之後、陌生人拿網址直接來打」的流量。沒設 key＝不啟用、本機/區網照舊。
-            _door = os.environ.get("MUNEA_APP_KEY", "").strip()
+            # 薄門（正式上線 · 7/9；2026-12-17 改成不只認通行碼）：擋「陌生人拿網址直接來打」的流量。
+            # 帶對通行碼（舊版 App）、帶登入憑證、帶管理／供應商憑證，或打的是自己會驗身分的公開接口
+            # （沒帶通行碼時過 IP 限流）才進得來；規則全在 thin_door_check 一處。沒設 key＝不啟用。
             request_path = self.path.split("?", 1)[0]
-            # Apple cannot attach our app key. This one public webhook is instead
-            # authenticated by Apple's nested JWS signatures before any mutation.
-            if _door and request_path != "/apple/notifications" and self.headers.get("X-Munea-Key", "").strip() != _door:
-                self._json_error(403, "app_key_required", "App key required")
+            _door_block = thin_door_check(
+                request_path, self.headers,
+                client_ip_from_headers(self.headers, self.client_address[0] if self.client_address else ""))
+            if _door_block:
+                _door_status, _door_code, _door_message, _door_retry = _door_block
+                self._json_error(_door_status, _door_code, _door_message,
+                                 extra_headers={"Retry-After": _door_retry} if _door_status == 429 else None)
                 return
             data = self._read_json_body()
             # 後台寫入動作（發分鐘、改方案、刪帳號、月結…）→ 讀接口的 60 秒快取整個作廢，下一眼一定是新的。
@@ -12448,6 +12759,10 @@ class H(BaseHTTPRequestHandler):
             elif self.path == "/conversation-summary":
                 self._json(conversation_summary_response(data))
             elif self.path == "/butler/post-turn":
+                # guardianCrisisSeen 只認語音主機走內部通道帶來的；App 這條公開路送來的一律拿掉
+                if isinstance(data, dict):
+                    data.pop("guardianCrisisSeen", None)
+                    data.pop("guardianCrisisReason", None)
                 self._json(butler_post_turn_response(data))
             elif self.path == "/admin/login":
                 _cip = client_ip_from_headers(self.headers, self.client_address[0] if self.client_address else "")
@@ -12639,7 +12954,7 @@ class H(BaseHTTPRequestHandler):
                 self._json(response)
             elif self.path == "/dev/page-capture":
                 # 本機開發用：把前端傳來的畫面 HTML 原樣存檔。
-                # 要明確設 MUNEA_ENABLE_DEV_PAGE_CAPTURE=1 才開；雲端環境（有設大門鑰匙）一律當作沒有這個接口。
+                # 要明確設 MUNEA_ENABLE_DEV_PAGE_CAPTURE=1 才開；雲端主機一律當作沒有這個接口（見 dev_page_capture_allowed）。
                 if not dev_page_capture_allowed():
                     self._json_error(404, "not_found", "Not found")
                     return

@@ -2150,8 +2150,12 @@ class SupabaseAdapter:
         if existing_member:
             previous_account_id = self.account_id
             previous_person_id = self.person_id
+            previous_family_group_id = self.family_group_id
             try:
                 self.account_id = existing_member.get("account_id") or self.account_id
+                # 家人圈也要換成這個人自己的（或他加入的那一圈）。沒換的話，回來的人拿到的是
+                # 伺服器設定裡預設帳號的家人圈代號、名稱與成員名單。
+                self.family_group_id = (self.resolve_auth_identity(auth_user_id) or {}).get("familyGroupId") or ""
                 person = self._first("persons", {"account_id": f"eq.{self.account_id}", "is_primary_care_recipient": "eq.true", "select": "*"})
                 if person and person.get("id"):
                     self.person_id = person["id"]
@@ -2184,6 +2188,7 @@ class SupabaseAdapter:
             finally:
                 self.account_id = previous_account_id
                 self.person_id = previous_person_id
+                self.family_group_id = previous_family_group_id
 
         account_id = str(uuid.uuid4())
         person_id = str(uuid.uuid4())
@@ -2683,7 +2688,8 @@ class SupabaseAdapter:
             rows = self._request(
                 "PATCH",
                 "routine_reminders",
-                query={"id": f"eq.{reminder_id}", "select": "*"},
+                # 只認自己帳號的提醒：光靠編號會改到（並搬走）別人的那一筆。
+                query={"id": f"eq.{reminder_id}", "account_id": f"eq.{self.account_id}", "select": "*"},
                 payload=payload,
                 prefer="return=representation",
             )
@@ -2712,7 +2718,8 @@ class SupabaseAdapter:
     def update_routine_reminder(self, reminder_id, patch):
         if not self.enabled() or not reminder_id:
             return None
-        query = {"id": f"eq.{reminder_id}", "select": "*"}
+        # 只認自己帳號的提醒：光靠編號會讀到、改到別人的那一筆。
+        query = {"id": f"eq.{reminder_id}", "account_id": f"eq.{self.account_id}", "select": "*"}
         if not self._is_uuid(reminder_id or ""):
             query = {
                 "account_id": f"eq.{self.account_id}",
@@ -2761,6 +2768,14 @@ class SupabaseAdapter:
         if not self.enabled():
             return None
         payload = self.medication_dose_to_row(item)
+        # 服藥紀錄只掛在自己帳號的提醒底下；不是自己的提醒就不掛（紀錄照存、原編號留在備註）。
+        reminder_id = payload.get("routine_reminder_id")
+        if reminder_id and not self._first(
+            "routine_reminders",
+            {"id": f"eq.{reminder_id}", "account_id": f"eq.{self.account_id}", "select": "id"},
+        ):
+            payload["routine_reminder_id"] = None
+            payload["metadata"] = {**(payload.get("metadata") or {}), "originalReminderId": reminder_id}
         rows = self._request(
             "POST",
             "medication_dose_events",
@@ -3433,7 +3448,8 @@ class SupabaseAdapter:
         rows = self._request(
             "PATCH",
             "consent_records",
-            query={"id": f"eq.{target_id}", "select": "*"},
+            # 只能撤回自己帳號的同意紀錄。
+            query={"id": f"eq.{target_id}", "account_id": f"eq.{self.account_id}", "select": "*"},
             payload=payload,
             prefer="return=representation",
         )
@@ -3504,7 +3520,8 @@ class SupabaseAdapter:
             rows = self._request(
                 "PATCH",
                 "family_activities",
-                query={"id": f"eq.{activity_id}", "select": "*"},
+                # 只能改自己帳號的活動。
+                query={"id": f"eq.{activity_id}", "account_id": f"eq.{self.account_id}", "select": "*"},
                 payload=payload,
                 prefer="return=representation",
             )
@@ -3540,12 +3557,23 @@ class SupabaseAdapter:
     def save_family_activity_participant(self, activity_id, participant):
         if not self.enabled() or not self._is_uuid(activity_id or ""):
             return None
+        # 活動要是自己帳號的，才能往裡面加人、改參加狀態。
+        if not self._first(
+            "family_activities",
+            {"id": f"eq.{activity_id}", "account_id": f"eq.{self.account_id}", "select": "id"},
+        ):
+            return None
         payload = self.family_activity_participant_to_row(activity_id, participant)
         person_id = payload["person_id"]
         rows = self._request(
             "PATCH",
             "family_activity_participants",
-            query={"family_activity_id": f"eq.{activity_id}", "person_id": f"eq.{person_id}", "select": "*"},
+            query={
+                "family_activity_id": f"eq.{activity_id}",
+                "person_id": f"eq.{person_id}",
+                "account_id": f"eq.{self.account_id}",
+                "select": "*",
+            },
             payload=payload,
             prefer="return=representation",
         )
@@ -4002,12 +4030,18 @@ class SupabaseAdapter:
         person_payload = self.family_member_to_person_row(member)
         member_id = member.get("id")
         existing = self._find_family_membership(member_id, family_group_id)
-        person_id = (existing or {}).get("person_id") or (member_id if self._is_uuid(member_id or "") else None)
+        person_id = (existing or {}).get("person_id")
+        # 帶進來的編號要是自己帳號底下的人才認；別的帳號的人不能被改名、更不能被搬進自己的帳號。
+        if not person_id and self._is_uuid(member_id or "") and self._first(
+            "persons",
+            {"id": f"eq.{member_id}", "account_id": f"eq.{self.account_id}", "select": "id"},
+        ):
+            person_id = member_id
         if person_id:
             person_rows = self._request(
                 "PATCH",
                 "persons",
-                query={"id": f"eq.{person_id}", "select": "*"},
+                query={"id": f"eq.{person_id}", "account_id": f"eq.{self.account_id}", "select": "*"},
                 payload=person_payload,
                 prefer="return=representation",
             )
@@ -4057,7 +4091,12 @@ class SupabaseAdapter:
             person_rows = self._request(
                 "PATCH",
                 "persons",
-                query={"id": f"eq.{existing.get('person_id')}", "select": "*"},
+                # 家人圈裡別的帳號的人，名字與基本資料只有他自己能改。
+                query={
+                    "id": f"eq.{existing.get('person_id')}",
+                    "account_id": f"eq.{self.account_id}",
+                    "select": "*",
+                },
                 payload=person_payload,
                 prefer="return=representation",
             )
@@ -4252,7 +4291,7 @@ class SupabaseAdapter:
         if any(key in patch for key in ("displayName", "display_name")):
             person_payload["display_name"] = (patch.get("displayName") or patch.get("display_name") or "Family member")[:80]
         if "relationship" in patch:
-            person_payload["relationship"] = patch.get("relationship") or "family"
+            person_payload["relationship"] = str(patch.get("relationship") or "family").strip()[:40] or "family"
         if "role" in patch:
             membership_payload["role"] = self._normalize_family_member_role(patch.get("role"))
         if "permissions" in patch:

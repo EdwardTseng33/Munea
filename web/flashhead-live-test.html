@@ -99,7 +99,9 @@
 <script>
 /* ===== 設定 ===== */
 const AVATAR_HTTP = 'https://edwardt0303--munea-flashhead-avatar-dev-flashhead-web.modal.run';
-const AVATAR_KEY  = 'mnk_03d3a1545a3c5215b924c162c54e83f2ecd059e5';
+// 2026-12-17（資安檢測 L3）：鑰匙不寫死在頁面裡。要測就先在這台瀏覽器的本機設定放
+// localStorage['munea.devAvatarKey']（跟 App 內部測舊臉用的是同一格），沒放就是空字串。
+const AVATAR_KEY  = (() => { try { return String(localStorage.getItem('munea.devAvatarKey') || '').trim(); } catch (e) { return ''; } })();
 const VOICE_WS_BASE = 'wss://munea-voice-staging-491603544409.asia-east1.run.app/';
 const TEST_LINE = '嗨,你在嗎?我在測試連線。';
 

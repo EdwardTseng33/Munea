@@ -18,8 +18,100 @@ class MuneaViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(ExportPlugin())
         bridge?.registerPluginInstance(KeepAwakePlugin())
         bridge?.registerPluginInstance(AudioSessionPlugin())
+        // 憑證綁定（資安檢測 L3 4.1.4.2.2）：App 內網頁連自家主機時檢查憑證鏈，要在網頁開始連線前掛上
+        bridge?.registerPluginInstance(CertPinningPlugin())
         // capacitorDidLoad 在網頁開始載入之前（loadView 裡叫的，載入在 viewDidLoad），這時掛上去趕得上第一支程式
         vault.attach(to: webView, serverURL: bridge?.config.serverURL)
+    }
+}
+
+/// 憑證綁定（資安檢測 L3 4.1.4.2.2 · 2026-12-18）。
+///
+/// 鑒真 12/18 回覆：可以綁根憑證機構（CA）的公鑰，但 App 內網頁連自家網域也要涵蓋；Google 登入不建議綁。
+/// 原生連線（URLSession）由 Info.plist 的 NSPinnedDomains 管；App 內網頁（WKWebView）的 fetch、WebSocket
+/// 不保證吃 NSPinnedDomains，所以這裡接 Capacitor 的連線驗證入口自己檢查一次：
+///  1. 先照系統規則驗（憑證過期、網域不符、不受信任 → 直接擋）
+///  2. 再看整條憑證鏈裡有沒有一把是我們綁定的根憑證機構公鑰，沒有就中斷連線
+/// 只管清單裡的自家主機；其他網域（Google 登入、字型等）回傳 false，照系統預設處理。
+/// 主機與公鑰清單由 scripts/check-cert-pins.py 從 deploy/cert-pins/pins.json 產生。
+@objc(CertPinningPlugin)
+public class CertPinningPlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "CertPinningPlugin"
+    public let jsName = "CertPinning"
+    public let pluginMethods: [CAPPluginMethod] = []
+
+    override public func handleWKWebViewURLAuthenticationChallenge(_ challenge: URLAuthenticationChallenge,
+                                                                  completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) -> Bool {
+        let space = challenge.protectionSpace
+        guard space.authenticationMethod == NSURLAuthenticationMethodServerTrust,
+              let trust = space.serverTrust,
+              CertPins.covers(space.host) else { return false }
+        if CertPins.evaluate(trust) {
+            completionHandler(.useCredential, URLCredential(trust: trust))
+        } else {
+            completionHandler(.cancelAuthenticationChallenge, nil)
+        }
+        return true
+    }
+}
+
+enum CertPins {
+    // <cert-pins:begin> 這一段由 scripts/check-cert-pins.py --write 產生，改 deploy/cert-pins/pins.json 不要手改
+    static let exactHosts: Set<String> = ["munea-brain-491603544409.asia-east1.run.app", "munea-voice-491603544409.asia-east1.run.app", "munea-call-control-fiu65jd4da-de.a.run.app", "fespbkdwafueyonppzwq.supabase.co"]
+    static let subdomainHosts: [String] = ["munea.net"]
+    static let pinnedKeys: Set<String> = [
+        "hxqRlPTu1bMS/0DITB1SSu0vd4u/8l8TjPgfaAp63Gc=", // GTS Root R1
+        "QXnt2YHvdHR3tJYmQIr0Paosp6t/nggsEGD4QJZ3Q0g=", // GTS Root R3
+        "mEflZT5enoR1FuXLgYYGqnVEoZvmf9c2bVBpiOjYQ0c=", // GTS Root R4
+        "CLOmM1/OXvSPjw5UOYbAf9GKOxImEp9hhku9W90fHMk=", // GlobalSign ECC Root CA - R4
+        "C5+lpZ7tcVwmwQIMcRtPbsQtWLABXhQzejna0wHFr8M=", // ISRG Root X1
+        "diGVwiVYbubAI3RW4hB9xU8e/CH2GnkuvVFZE8zmgzI=", // ISRG Root X2
+    ]
+    // <cert-pins:end>
+
+    static func covers(_ host: String) -> Bool {
+        let h = host.lowercased()
+        if exactHosts.contains(h) { return true }
+        return subdomainHosts.contains { h == $0 || h.hasSuffix("." + $0) }
+    }
+
+    /// 系統驗證通過、而且憑證鏈（含根憑證）裡至少一把公鑰在綁定清單裡，才算過。
+    static func evaluate(_ trust: SecTrust) -> Bool {
+        var error: CFError?
+        guard SecTrustEvaluateWithError(trust, &error),
+              let chain = SecTrustCopyCertificateChain(trust) as? [SecCertificate] else { return false }
+        return chain.contains { cert in
+            guard let key = spkiSHA256(cert) else { return false }
+            return pinnedKeys.contains(key)
+        }
+    }
+
+    // 系統給的是「裸公鑰」，要補上 SubjectPublicKeyInfo 的開頭，才會跟 openssl／Android 算出來的雜湊一樣。
+    // 這四種開頭在 2026-12-18 用系統根憑證庫逐一比對過（RSA 2048／4096、EC P-256／P-384）。
+    private static let rsa2048: [UInt8] = [0x30, 0x82, 0x01, 0x22, 0x30, 0x0d, 0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01, 0x05, 0x00, 0x03, 0x82, 0x01, 0x0f, 0x00]
+    private static let rsa4096: [UInt8] = [0x30, 0x82, 0x02, 0x22, 0x30, 0x0d, 0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01, 0x05, 0x00, 0x03, 0x82, 0x02, 0x0f, 0x00]
+    private static let ec256: [UInt8] = [0x30, 0x59, 0x30, 0x13, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01, 0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07, 0x03, 0x42, 0x00]
+    private static let ec384: [UInt8] = [0x30, 0x76, 0x30, 0x10, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01, 0x06, 0x05, 0x2b, 0x81, 0x04, 0x00, 0x22, 0x03, 0x62, 0x00]
+
+    private static func spkiSHA256(_ cert: SecCertificate) -> String? {
+        guard let key = SecCertificateCopyKey(cert),
+              let attrs = SecKeyCopyAttributes(key) as? [CFString: Any],
+              let type = attrs[kSecAttrKeyType] as? String,
+              let bits = attrs[kSecAttrKeySizeInBits] as? Int,
+              let raw = SecKeyCopyExternalRepresentation(key, nil) as Data? else { return nil }
+        let isRSA = type == (kSecAttrKeyTypeRSA as String)
+        let isEC = type == (kSecAttrKeyTypeECSECPrimeRandom as String)
+        let header: [UInt8]
+        switch (isRSA, isEC, bits) {
+        case (true, _, 2048): header = rsa2048
+        case (true, _, 4096): header = rsa4096
+        case (_, true, 256): header = ec256
+        case (_, true, 384): header = ec384
+        default: return nil
+        }
+        var spki = Data(header)
+        spki.append(raw)
+        return Data(SHA256.hash(data: spki)).base64EncodedString()
     }
 }
 
