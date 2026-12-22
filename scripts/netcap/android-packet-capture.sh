@@ -180,20 +180,36 @@ else
   step "開場介紹卡" "沒有出現（測試包預設略過）" "shots/20-after-intro.png"
 fi
 
+# 資料使用同意卡：第一次開 App、看完介紹卡之後才出現，蓋住分頁列。不按掉的話後面每一下都點在卡上
+# （2026-12-22 錄到：點「聊聊」卻進了隱私說明，整段只錄到同意之前的連線）。
+mark consent "資料使用同意卡按「同意，開始使用」（有就按；沒有就略過）"
+if tap "20-data-consent" "同意，開始使用,Agree and start" 8; then
+  sleep 6
+  shot "20-after-data-consent"
+  step "資料使用同意卡" "出現了，按「同意，開始使用」" "shots/20-after-data-consent.png"
+else
+  step "資料使用同意卡" "沒有出現（既有流程已按過）" "-"
+fi
+
 mark call "聊聊 → 按通話 → 說明卡按「我知道了，開始聊」→ 停 ${CALL_HOLD_SECONDS} 秒"
 visit "21-tab-talk" "聊聊,Talk" 3 "點「聊聊」分頁" || true
-if tap "22-call-button" "開始或結束通話,Start or end call" 15; then
+# 說明卡可能在既有流程那一段就跳出來了。它蓋住通話鈕，這時照通話鈕的位置點，會點到卡上的
+# 「先看完整隱私說明」而跑進隱私頁（2026-12-22 錄到）。所以先看卡在不在；按完它就會直接開始通話，不能再按通話鈕。
+CONSENT_AGREE="我知道了，開始聊,I understand. Start talking"
+if tap "23-consent-agree" "$CONSENT_AGREE" 5; then
+  step "聊聊前說明卡" "已經在畫面上，按「我知道了，開始聊」就開始通話" "-"
+elif tap "22-call-button" "開始或結束通話,Start or end call" 15; then
   sleep 3
   shot "22-after-call-tap"
   step "按通話鈕" "按到了" "shots/22-after-call-tap.png"
+  if tap "23-consent-agree-after" "$CONSENT_AGREE" 8; then
+    step "聊聊前說明卡" "出現了，按「我知道了，開始聊」" "-"
+  else
+    step "聊聊前說明卡" "沒有出現（或已同意過）" "-"
+  fi
 else
   shot "22-call-NOTFOUND"
   step "按通話鈕" "畫面上找不到通話鈕" "shots/22-call-NOTFOUND.png"
-fi
-if tap "23-consent-agree" "我知道了，開始聊,I understand. Start talking" 8; then
-  step "聊聊前說明卡" "出現了，按「我知道了，開始聊」" "-"
-else
-  step "聊聊前說明卡" "沒有出現（或已同意過）" "-"
 fi
 sleep "$CALL_HOLD_SECONDS"
 shot "24-call-hold"
