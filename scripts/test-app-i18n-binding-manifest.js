@@ -119,7 +119,8 @@ assert.equal(
 );
 assert.equal(
   manifest.staticBindings.filter(({ applyMode }) => applyMode === 'state-owned').length,
-  14,   // 2026-12-20：狀態頁「○○的觀察」卡退場（真話改由連線卡與每一格自己講），標題／內文／心情卡標籤三個舊節點跟著拿掉
+  13,   // 2026-12-20：狀態頁「○○的觀察」卡退場（真話改由連線卡與每一格自己講），標題／內文／心情卡標籤三個舊節點跟著拿掉
+        // 2026-12-21：用藥改成方塊，右邊那顆「尚未服用／都完成了」標籤（medChip）照畫布拿掉
   'State-owned binding inventory drifted',
 );
 

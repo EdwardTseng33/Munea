@@ -802,7 +802,9 @@ assert(/\.credit-rules\s*\{[^}]*font-size/s.test(css) || css.includes('.cr-row {
 // 資料匯出說明（2026-12-20 改寫）：Edward 要這一頁的字變少、變白話，「JSON」「登入後」這種說法拿掉；
 // 守的重點不變：一定要說得出「可以帶走一份」和「可以刪掉」，刪除那顆旁邊一定要寫「找不回來」。
 assert(/data-i18n="data\.description"/.test(html), '資料匯出說明必須由文案表餵，才會跟著 App 語言換');
-assertCatalogSays('data.description', { 'zh-TW': [/帶走/, /刪/], en: [/take/i, /delete/i] }, '資料說明必須講清楚可以帶走一份、也可以刪掉');
+// 同時必須老實講：下載的那一份目前不含健康紀錄和吃藥清單
+// （匯出清單沒有 family_state_entries；功能補上以後再把這句和這條守門一起拿掉）。
+assertCatalogSays('data.description', { 'zh-TW': [/帶走/, /刪/, /不含健康紀錄/], en: [/take/i, /delete/i, /doesn['’]t yet include health records/i] }, '資料說明必須講清楚可以帶走一份、也可以刪掉，以及下載的那一份目前不含健康紀錄');
 assertCatalogSays('data.deleteHint', { 'zh-TW': [/找不回來/], en: [/can.t be undone/i] }, '刪除帳號旁邊必須先講清楚刪掉就找不回來');
 assert(app.includes('result.exportPackage') && app.includes('navigator.canShare') && app.includes('a.download = filename'), 'Data export must share or download the generated JSON package');
 
@@ -1125,6 +1127,16 @@ assert(/function openBook\(\) \{[\s\S]{0,700}?sc\.scrollTop = 0/.test(app), 'Fam
 assert(/!parent\.hasAttribute\('data-i18n'\)/.test(app), 'legacy copy translation must skip elements that already carry data-i18n');
 // iPhone 不在標點後換行：補記號的小工具要接在開機與翻譯之間（2026-12-20 模擬器抓到）
 assert(/startLineBreakMarks\(\)/.test(app) && /withoutLineBreakMarks\(localizeLegacyStaticCopy\)/.test(app), 'iPhone line-break marks must start at boot and be lifted while legacy copy is translated');
+{
+  const lineBreaks = fs.readFileSync('web/src/i18n/line-breaks.js', 'utf8');
+  const pick = name => { const line = lineBreaks.split(/\r?\n/).find(row => row.startsWith(`const ${name} = `)); assert(line, `line-breaks.js must keep ${name}`); return line; };
+  const split = new Function('text', `${['PUNCTUATION', 'AFTER_PUNCTUATION', 'OPENING', 'BEFORE_OPENING'].map(pick).join('\n')}
+    return text.replace(AFTER_PUNCTUATION, '$1\\u0000').replace(BEFORE_OPENING, '$1\\u0000$2').split('\\u0000').join('|');`);
+  // 上引號要跟著後面的字走，不可以自己掛在行尾（2026-12-21）
+  assert(split('可隨時在 iPhone「設定」取消，詳見') === '可隨時在 iPhone|「設定」|取消，|詳見', 'iPhone line-break marks must keep an opening bracket with the words that follow it');
+  assert(split('說：「好。」') === '說：|「好。」', 'iPhone line-break marks must not double up around adjacent punctuation');
+  assert(!/\(\?<[=!]/.test(lineBreaks), 'line-breaks.js must not use regex lookbehind: older iPhones cannot parse it');
+}
 require('./test-i18n-layout-risk-worklist.js');
 require('./test-i18n-platform-variants.js');
 require('./test-l3-purchase-confirm.js');

@@ -1860,11 +1860,33 @@ html:lang(ja) body { word-break: auto-phrase; }   /* 日文照文節換行；不
 .st-goal { display: inline-flex; align-items: center; gap: 8px; }
 .st-goal i { width: 16px; border-top: 1px dashed var(--ink-2); }
 .st-note { text-wrap: pretty; font-size: var(--t4); line-height: var(--t4-lh); color: var(--ink-2); }
-/* 用藥：白底一列，點一下＝記下一次吃了（沒設藥時＝去設定） */
-.st-med { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-in); margin: 8px 0; padding: var(--sp-block); border-radius: var(--r-card); background: var(--card); cursor: pointer; }
+/* 用藥：跟其他項同樣的方塊（2026-12-21 照畫布），點一下＝記下一次吃了（沒設藥時＝去設定） */
+.st-med { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.st-med:active { transform: scale(.98); }
+.st-med:focus-visible { outline: 3px solid var(--ink-1); outline-offset: 2px; }
+.st-med[data-state="unset"] { --st-bg: var(--card); }
+.st-med .st-n:has(> b:empty) { display: none; }   /* 還沒設藥：沒有數字可講，只留下面那句 */
+/* 連接卡左邊的小圓圖示 */
 .st-ci { flex: 0 0 46px; width: 46px; height: 46px; display: grid; place-items: center; border-radius: 50%; background: var(--tint-med); color: var(--ink-1); }
 .st-ci .ic { width: 22px; height: 22px; }
-.st-mt { flex: 1 1 130px; min-width: 0; }
+/* 喝水：白底一列（畫布 12/18），點整列＝記一杯，右邊「－」＝少記一杯 */
+.st-water { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--sp-in); margin: 8px 0; padding: var(--sp-block); border-radius: var(--r-card); background: var(--card); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.st-water:active { transform: scale(.99); }
+.st-water:focus-visible { outline: 3px solid var(--ink-1); outline-offset: 2px; }
+.st-wi { background: var(--tint-you); }
+.st-wt { flex: 1 1 auto; min-width: 0; }
+.st-wt > * { display: block; }
+.st-wt b { font-size: var(--t3); line-height: var(--t3-lh); font-weight: 500; color: var(--ink-1); }
+.st-wt span { margin-top: 2px; font-size: var(--t4); line-height: var(--t4-lh); color: var(--ink-2); overflow-wrap: anywhere; }
+.st-wminus { flex: 0 0 46px; width: 46px; height: 46px; display: grid; place-items: center; border: none; border-radius: 50%; background: var(--ground); color: var(--ink-1); cursor: pointer; }
+.st-wminus .ic { width: 20px; height: 20px; }
+#status.st-none .st-water { margin: 0; }
+/* 血壓那條線：近 7 天的收縮壓，最後一個點塗黑 */
+#bpLine { position: relative; height: 28px; margin-top: auto; padding-top: 0; }
+.st-tile[data-k="bp"] .st-n { margin-bottom: var(--sp-in); }
+.st-line { display: block; width: 100%; height: 28px; overflow: visible; }
+.st-line path { fill: none; stroke: var(--ink-1); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.st-dot { position: absolute; width: 14px; height: 14px; border-radius: 50%; background: var(--ink-1); transform: translate(-50%, -50%); }
 /* 五項都還沒有數字：連接卡排第一，五格收成一行小的（看得到接上之後會有什麼，不列一排「—」） */
 #status.st-none > .pad { display: flex; flex-direction: column; }
 #status.st-none :is(.st-title, .st-seg) { order: -2; flex-shrink: 0; }
@@ -1874,14 +1896,7 @@ html:lang(ja) body { word-break: auto-phrase; }   /* 日文照文節換行；不
 #status.st-none .st-ct { flex: 1 1 100%; font-size: var(--t3); line-height: var(--t3-lh); color: var(--ink-1); }
 #status.st-none .st-tile { min-height: 0; padding: 16px var(--sp-block); }
 #status.st-none .st-tile .st-n, #status.st-none .st-go { display: none; }
-#status.st-none .st-med { margin: 0; order: 1; }
-.st-mt > span { display: block; }
-.st-mh { font-size: var(--t3); line-height: var(--t3-lh); font-weight: 500; color: var(--ink-1); }
-.st-ms { margin-top: 2px; font-size: var(--t4); line-height: var(--t4-lh); color: var(--ink-2); overflow-wrap: anywhere; white-space: pre-line; }
-/* 狀態籤只是狀態、不是要人按的東西：不能做得跟按鈕一樣大（Edward 2026-08-01） */
-.st-tag { flex: 0 0 auto; padding: 4px 12px; border-radius: var(--r-pill); background: var(--tint-bp); font-size: var(--t4); line-height: var(--t4-lh); font-weight: 500; color: var(--ink-1); white-space: nowrap; }
-.st-med[data-state="done"] .st-tag { background: var(--tint-med); }
-.st-med[data-state="unset"] .st-tag { background: var(--ground); }
+#status.st-none .st-med .st-n:not(:empty) { display: flex; }   /* 用藥是自己記的，不靠健康裝置：沒連也照樣看得到今天記了幾次 */
 /* 心情回顧 */
 .st-card { padding: var(--sp-pad); border-radius: var(--r-card); background: var(--card); }
 .st-avg { margin-top: var(--sp-in); }
@@ -1914,7 +1929,7 @@ html:lang(ja) body { word-break: auto-phrase; }   /* 日文照文節換行；不
 html[data-font-scale="lg"] #bpNum, html[data-font-scale="lg"] #avgBp { font-size: var(--t1); }
 html[data-font-scale="lg"] .st-tile:not(.wide) { padding: 16px; }
 /* 英文的「Blood pressure」要兩行、隔壁只要一行：數字改成貼著底排，兩格才會對齊 */
-html:lang(en) .st-avg .st-n, html:lang(en) #status [data-k="bp"] .st-n, html:lang(en) #status [data-k="spo2"] .st-n { margin-top: auto; padding-top: 8px; }
+html:lang(en) .st-avg .st-n, html:lang(en) #status [data-k="bp"] .st-n, html:lang(en) #status [data-k="med"] .st-n { margin-top: auto; padding-top: 8px; }
 /* 特大字與很窄的手機：小方塊放不下就一排一個 */
 html[data-font-scale="xl"] .st-grid { grid-template-columns: minmax(0, 1fr); }
 html[data-font-scale="xl"] .st-tile { min-height: 0; }
@@ -2013,6 +2028,13 @@ html[data-font-scale="xl"] .st-chart .st-n b { font-size: var(--t1); }
 .hr-status.ok::before { background: #4FA374; }
 .hr-status.watch::before { background: #E5584A; }
 .hr-status.watch { font-weight: 500; color: var(--ink-1); }
+.hr-status.med { align-items: center; color: var(--ink-1); }
+.hr-status.med::before { content: none; }
+.hr-status.med .ic { flex: 0 0 20px; width: 20px; height: 20px; color: var(--ink-1); }
+/* 2026-12-21：日文「お薬はぜんぶ飲みました」照詞斷行時「ぜんぶ飲みました」一整塊比格子寬，凸出格子 13px。
+   字可以縮、放不下就在詞中間換行；「2／3」那一塊不拆。 */
+.hr-status .hr-slabel { min-width: 0; overflow-wrap: anywhere; }
+.hr-slabel .hr-frac { white-space: nowrap; }
 
 /* 一位家人：心情 → 數值方塊 → 走勢。方塊與柱圖跟狀態頁同一套。 */
 .person-top { display: flex; align-items: center; gap: var(--sp-in); margin-bottom: var(--sp-block); }
