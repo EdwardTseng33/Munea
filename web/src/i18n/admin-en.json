@@ -220,7 +220,7 @@
     "沒有符合的人。": "No matching members.",
     "標成處理好了": "Mark as done",
     "加害人可能就是家人，不要照一般的步驟聯絡家庭圈。": "The person causing harm may be family. Do not follow the usual steps to contact the family circle.",
-    "聊天摘要標了「涉及安全」": "Conversation summary is tagged as safety-related",
+    "聊天摘要標了「涉及安全」": "Chat summary marked safety-related",
     "隱私處理": "Privacy",
     "看這位用戶": "View this member",
     "核對是本人送出": "Check that the person sent this themselves",
@@ -598,7 +598,24 @@
     "通話紀錄": "Call records",
     "操作紀錄": "Activity log",
     "問到醫療判斷": "Asked for a medical opinion",
-    "心情很難受": "Emotional distress"
+    "心情很難受": "Emotional distress",
+    "安全紀錄": "Safety records",
+    "寧寧當下會引導撥 119／1925，必要時通知用戶自己選的聯絡人。沐寧不是緊急服務，這裡只留紀錄。": "In the moment, Ningning points people to 119 or 1925 and, when needed, notifies the contacts they chose. Munea is not an emergency service. This is a record only.",
+    "加害人可能就是家人，不要轉告家人。": "The abuser may be a family member. Do not tell the family.",
+    "備份裡沒有紀錄，不代表沒有。": "No records in the backup. That does not mean there were none.",
+    "這一格暫時讀不到，不代表沒有。": "This card can't be read right now. That does not mean there were none.",
+    "近 90 天沒有安全紀錄。": "No safety records in the last 90 days.",
+    "通知聯絡人": "Contacts notified",
+    "已打開": "Opened",
+    "已送出": "Sent",
+    "正在送": "Sending",
+    "沒送出去": "Not sent",
+    "手機收不到": "Phone can't receive",
+    "沒有發": "None sent",
+    "程度": "Level",
+    "類型": "Type",
+    "讀不到": "Can't be read",
+    "下面是這台主機上的備份，可能少了幾筆。": "Below is this server's backup. A few entries may be missing."
   },
   "patterns": [
     {
@@ -1112,6 +1129,10 @@
     {
       "source": "欠 {0}",
       "target": "{0} owed"
+    },
+    {
+      "source": "{0} 位",
+      "target": "{0}"
     },
     {
       "source": "{0}人",

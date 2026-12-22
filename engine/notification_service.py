@@ -60,6 +60,11 @@ def normalize_notification_settings(item=None):
 def push_allowed(settings, event_type):
     """這則事件可不可以推到「本人手機」。只管本人裝置——家人告警是發給
     家人那個收件人、走家人自己的設定，所以長輩關掉安全通知不會關掉家人端的守護告警。"""
+    if event_type == "health_alert":
+        # 給緊急聯絡人的不看這份設定，只看「那支手機有沒有登記要收」（2026-12-23）：App 開了總開關才登記、關了就取消登記，
+        # 資料庫只發給有登記的手機，選人的那一方也是照登記顯示「還沒開通知」。設定可能沒同步到（登記成功、設定沒存到），
+        # 拿它來擋會讓開了通知的人漏收。分類也不看：那個分類寫的是「通知你選定的家人」，不是「不想收到家人的警訊」。
+        return True
     settings = normalize_notification_settings(settings)
     if not settings["pushEnabled"]:
         return False
@@ -125,6 +130,13 @@ HEALTH_ALERT_TITLES = {
         "ja": "Muneaからのお知らせ：{name}さんの健康データに変化があります",
         "es": "Aviso de Munea: los datos de salud de {name} se ven distintos a lo habitual",
     },
+    # 剛被設為緊急聯絡人：當場送一則，讓他知道、也證明這支手機收得到（2026-12-23）
+    "contact_set": {
+        "zh-TW": "你是{name}的緊急聯絡人",
+        "en": "You are {name}'s emergency contact",
+        "ja": "{name}さんの緊急連絡先に設定されました",
+        "es": "Eres el contacto de emergencia de {name}",
+    },
 }
 
 HEALTH_ALERT_BODIES = {
@@ -140,6 +152,19 @@ HEALTH_ALERT_BODIES = {
         "ja": "最近の健康データが、いつもと違う値になっています。都合がよければ電話で様子を聞いてみてください。アプリでも近況が見られます。データには遅れが出ることがあるので、本人に直接聞くのが一番確実です。",
         "es": "Una lectura reciente de salud de {name} estuvo fuera de su rango habitual. Cuando puedas, llámalo o revisa la app para más detalles. Las lecturas pueden tener retraso, así que llamarlo directamente es la forma más segura de saber cómo está.",
     },
+    "contact_set": {
+        "zh-TW": "需要留意{name}的時候，沐寧會通知這支手機。沐寧不是緊急服務，真的危急請直接撥打當地的緊急電話。",
+        "en": "If {name} may need a check-in, Munea will notify this phone. Munea is not an emergency service. In a real emergency, call your local emergency number.",
+        "ja": "{name}さんの様子が気になるときは、Muneaがこのスマートフォンにお知らせします。Muneaは緊急サービスではありません。本当に危険なときは、地域の緊急番号に電話してください。",
+        "es": "Si {name} puede necesitar que lo contactes, Munea avisará a este teléfono. Munea no es un servicio de emergencias. En una emergencia real, llama al número de emergencias local.",
+    },
+}
+
+CONTACT_SET_PUBLIC_BODY = {
+    "zh-TW": "家人把你設為緊急聯絡人，解鎖後查看。",
+    "en": "A family member set you as an emergency contact. Unlock to view.",
+    "ja": "ご家族があなたを緊急連絡先に設定しました。ロックを解除して確認してください。",
+    "es": "Un familiar te puso como contacto de emergencia. Desbloquea para verlo.",
 }
 
 
@@ -178,8 +203,8 @@ def family_relay_copy(sender_label=None, locale=None):
 
 
 def health_alert_copy(category=None, elder_label=None, locale=None):
-    """緊急聯絡人通知文案——category 只收 'guardian'（通話守護腦 high/critical）或
-    'vitals'（健康數據超出留意範圍），帶不進來的值一律退回 'guardian'。
+    """緊急聯絡人通知文案——category 只收 'guardian'（通話守護腦 high/critical）、
+    'vitals'（健康數據超出留意範圍）或 'contact_set'（剛被設為緊急聯絡人），帶不進來的值一律退回 'guardian'。
     title/body 不放健康數值、不放通話逐字稿；public_* 進一步收斂成完全通用的句子（鎖定畫面用）。"""
     locale = notification_locale(locale)
     category = category if category in HEALTH_ALERT_TITLES else "guardian"
@@ -191,7 +216,7 @@ def health_alert_copy(category=None, elder_label=None, locale=None):
         "title": title,
         "body": body,
         "publicTitle": copy["title"],
-        "publicBody": HEALTH_ALERT_PUBLIC_BODY[locale],
+        "publicBody": (CONTACT_SET_PUBLIC_BODY if category == "contact_set" else HEALTH_ALERT_PUBLIC_BODY)[locale],
     }
 
 
