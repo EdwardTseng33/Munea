@@ -33,6 +33,9 @@ class WriteActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val set = intent.getStringExtra("set") ?: return finish()
+        // 系統設定一變（剛開機時常有），Android 會把這個畫面重建一次、onCreate 再跑一遍。
+        // 2026-12-23 就這樣寫了兩份、時間差 1.3 秒，去重後步數多出 2 步。同一組只寫一次。
+        if (!written.add(set)) return finish()
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 HealthConnectClient.getOrCreate(this@WriteActivity)
@@ -99,5 +102,6 @@ class WriteActivity : Activity() {
 
     private companion object {
         const val TAG = "HealthWriter"
+        val written = mutableSetOf<String>()
     }
 }
