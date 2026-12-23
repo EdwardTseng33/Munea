@@ -53,6 +53,27 @@
                 android:resource="@xml/file_paths"></meta-data>
         </provider>
 
+        <!-- 2026-12-23：收沐寧主機推過來的通知（緊急聯絡人警訊、你被設為緊急聯絡人）。
+             App 沒開時由系統直接跳，用下面指定的頻道、圖示、顏色；頻道由 PushPlugin 在登記時建好。
+             auto_init 關掉＝裝好、打開 App 都不會自己去跟 Google 登記，等使用者開了通知才登記。 -->
+        <service
+            android:name=".PushService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+        <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="munea-safety" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_stat_munea_reminder" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_color"
+            android:resource="@color/munea_teal" />
+
         <!-- 2026-12-20：appcompat 帶的 EmojiCompat 一開 App 就向 Google Play 服務要表情字型；
              App 畫面全是網頁、用不到它，所以關掉自動啟動。
              注意：這沒有解決「Play 服務更新重啟時 Android 連帶收掉 App」——手機內建的網頁元件
