@@ -152,8 +152,8 @@ for (const item of locales) {
   );
   assert.equal(
     appStoreLinks.length,
-    3,
-    `${item.output} must expose the verified App Store URL in all three download CTAs`,
+    2,
+    `${item.output} must expose the verified App Store URL in the header and the closing section`,
   );
   for (const [anchor] of appStoreLinks) {
     assert.match(anchor, /\btarget=["']_blank["']/i, `${item.output} App Store CTA opens safely`);

@@ -13,6 +13,24 @@ shot() { adb exec-out screencap -p > "$OUT/$1.png" 2>/dev/null; }
 tap_text() { python3 scripts/android-ui-tap-by-text.py --text "$1" --dump-path "$OUT/$2.xml" --timeout "${3:-20}"; }
 app_pid() { adb shell pidof "$PKG" 2>/dev/null | tr -d '\r' | awk '{print $1}'; }
 open_app() { adb shell am start -n "$PKG/.MainActivity" >/dev/null 2>&1; }
+in_front() { adb shell dumpsys window | grep mCurrentFocus | grep -q "$PKG"; }
+
+# 模擬器的 Google Play 服務自己重啟時，Android 會把正在用它字型的 App 一起收掉（連開在前面的也收），跟沐寧無關。
+# 只認紀錄裡這一種寫法；閃退、別的原因被收掉、單純沒打開，都不算。
+SYSTEM_KILL="ActivityManager.*Killing [0-9]+:${PKG//./\\.}/.*depends on provider com\.google\.android\.gms/.* in dying proc com\.google\.android\.gms"
+step_with_retry() {   # $1 做這一步的函式、$2 事件編號。被上面那種事打斷才用新編號整步重做，最多一次。最後用的編號放在 STEP_ID
+  local log_from row_from killed
+  log_from="$(( $(wc -l < "$OUT/logcat.txt") + 1 ))"; row_from="$(( $(wc -l < "$ROWS") + 1 ))"
+  STEP_ID="$2"; "$1" "$STEP_ID"
+  tail -n "+$row_from" "$ROWS" | grep -q "❌" || return 0
+  killed="$(tail -n "+$log_from" "$OUT/logcat.txt" | grep -E "$SYSTEM_KILL" | head -1)"
+  [ -n "$killed" ] || return 0
+  { echo "== $2 第一次 =="; tail -n "+$row_from" "$ROWS"; echo "$killed"; } >> "$OUT/retry-notes.txt"
+  head -n "$(( row_from - 1 ))" "$ROWS" > "$ROWS.keep"; mv "$ROWS.keep" "$ROWS"
+  STEP_ID="$2-again"
+  record "重做一次（$2 → $STEP_ID）" "➖ 第一次做到一半，手機的 Google Play 服務重啟，把 App 一起收掉" "retry-notes.txt"
+  "$1" "$STEP_ID"
+}
 
 connect() {   # App 每次重開 pid 都不同，偵錯線的名字跟著變
   local i pid

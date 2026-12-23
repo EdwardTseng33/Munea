@@ -27,7 +27,6 @@ wait_google() {
   done
   return 1
 }
-in_front() { adb shell dumpsys window | grep mCurrentFocus | grep -q "$PKG"; }
 
 case "$1" in
   prepare)
