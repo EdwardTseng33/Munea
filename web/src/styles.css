@@ -2215,6 +2215,7 @@ html:lang(ja) {
    把啟動頁墊高一階，淡出時露出的才是已經鋪在下面的開場頁。 */
 .boot-splash { background: var(--ground); z-index: 91; }
 .boot-splash.is-leaving { animation: bootLeave .5s ease-in both; }
+.boot-splash.is-waiting * { animation-play-state: paused !important; }   /* 原生啟動畫面還蓋著：先停在第一格（index.html） */
 @keyframes bootLeave { to { opacity: 0; visibility: hidden; } }
 
 .boot-inner {

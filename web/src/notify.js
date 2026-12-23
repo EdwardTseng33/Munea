@@ -1051,7 +1051,7 @@ window.MuneaNotify = (function () {
       if (badge) badge.textContent = '';
     }
   });
-  // 按了同意：同意前點的那則通知現在帶他過去，通知設定也補讀一次（已登入的人 app.js 會整頁重新載入）。
+  // 按了同意：同意前點的那則通知現在帶他過去，通知設定也補讀一次。
   window.addEventListener('munea:data-consent-given', function () {
     if (_pendingOpen) void handleOpen(_pendingOpen);
     else void boot();

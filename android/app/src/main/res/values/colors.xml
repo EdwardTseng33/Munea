@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 原生啟動畫面底色：跟 App 網頁殼的 cream 變數（web/src/styles.css）同一個值，
-         原生畫面淡出、網頁 #bootSplash 接手時才不會跳色。
-         ⚠ 不是官網的 #FAF7F2——App 自己的奶油色是 #F4F0E8（docs/產品設計期待-對齊憲章.md 定色表）。 -->
-    <color name="munea_cream">#F4F0E8</color>
+    <!-- 原生啟動畫面底色：跟 App 網頁殼的 ground 變數（web/src/styles.css，docs/design-system.md 頁面底）同一個值，
+         原生畫面淡出、網頁 #bootSplash 接手時才不會跳色。2026-12-19 新設計頁面底改成米白，
+         這裡到 12-23 才跟上，中間那幾版每次開 App 都會跳一下色；scripts/test-splash-to-onboarding.js 會比對。 -->
+    <color name="munea_cream">#F7F7F3</color>
 </resources>
