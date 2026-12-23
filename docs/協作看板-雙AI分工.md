@@ -1,12 +1,19 @@
 # 沐寧 Munea · 雙 AI 協作看板
 
-### 2026-12-22 蘇菲｜📞 她說「幫你改好時間了」其實沒改，會自己更正（草稿 · 只動語音主機）
+### 2026-12-23 蘇菲｜🔔 安卓手機也收得到緊急聯絡人的通知（#888 已併、主機已上線；收尾 #892；call-path risk 低：沒動撥號、接通與說話）
 
-- **為什麼**：通話裡只有新增提醒的工具，改不了也刪不掉。合成通話錄到她說「我幫你更新時間」，舊的時間到了還是會響。原本的防線只認「設好了／記好了」，沒認「改好了／取消了」。
-- **做法**：`engine/live_voice_server.py` 多認這一類說法；沒有真的寫入時，下一句老實講改不了，請他到 App 的提醒裡按「編輯」移除舊的、再加一筆新的。問句、提議、老實說改不了的都不算。
-- **還沒修**：她改用「新增」來改時間時，App 會留下新舊兩筆（提醒編號含時間）。這是下一張。
-- **會撞**：EdwardTseng33/Munea#839 是口吻檔，這張沒動口吻檔與說明書。
-- **App E2E pending**：只有單元測試（17 條），沒有真的打一通。
+- **為什麼**：我們唯一的義務是把通知送到用戶自己選的人。iPhone 在 #885 補好，安卓以前只有手機自己響的提醒。
+- **範圍**：先只送 `health_alert`（緊急聯絡人警訊、你被設為緊急聯絡人）。其他提醒照舊由手機自己響。
+- **做法**：
+  1. App：沿用現有詢問卡，沒有新畫面。開了通知、也同意資料使用之後才向 Google 登記；登出就作廢。App 開著、關著都會跳，不顯示是哪位家人。
+  2. 主機：`engine/fcm_service.py` 只管怎麼送給 Google，排隊、重送、過期、告警、後台顯示都走原本那一套。兩條路互不拖累。用雲端機器自己的身分，沒有新鑰匙。
+  3. 資料庫：`supabase/sql/037_android_push.sql`，12/23 09:58 已套進正式資料庫，iPhone 照常。
+- **檔**：`android/app/src/main/java/net/munea/app/Push{Plugin,Service}.java`、`MainActivity.java`、`AndroidManifest.xml`、`web/src/notify-android.js`、`web/src/notify.js`、`engine/{fcm_service,apns_service,notification_service,supabase_adapter,server}.py`、`deploy/cloudrun/{prod,canary}-deploy.sh`、`.github/workflows/android-{build,release}.yml`、`scripts/android-push-smoke.sh`。
+- **會撞**：#877、#880 動同幾個 App 檔，試合併過、段落錯開；#822 佔 036，`migration-manifest.json` 誰後合併誰調順序。
+- **上線**（Edward 12/23 09:42「四件都做」）：資料庫 037 → 正式大腦 `munea-brain-00298-jix`（`890b14ab`，10:17，退回點 `munea-brain-00295-sel`；語音沒動）→ 隱私頁一句與 1.0.78（#892）→ 安卓正式簽章檔。上傳 Google Play 另外問 Edward。
+- **Google 設定**：安卓版已登記在現有的 Google 專案，`google-services.json` 只放 GitHub 保險箱（`ANDROID_GOOGLE_SERVICES_JSON_BASE64`），不進程式庫。
+- **真的從 Google 送過**：App 關著、開著各一則都收到，[這一輪](https://github.com/EdwardTseng33/Munea/actions/runs/51222208348)。以後要再驗：`python scripts/android-push-real-send.py main <放結果的資料夾>`。
+- **App E2E pending**：真的安卓手機待驗。
 
 ### 2026-12-23 蘇菲｜🎬 開 App：同意只問一次、開場動畫只播一次、底色不再跳（草稿 · call-path risk 低：撥號程式沒動，但共用的「拿登入憑證」多一步「還沒同意就先等」）
 
@@ -27,6 +34,7 @@
 - **守門**：`scripts/test-health-connection.js`、`scripts/test-l3-app-hardening.js`。
 - **檔**：`web/src/health.js`、`web/src/app.js`、`android/.../SaveFilePlugin.java`、`MainActivity.java`。#877 也動 `health.js`、`MainActivity.java`，段落不同。
 - **App E2E pending**：瀏覽器假裝兩種手機走過；安卓存檔畫面還沒在模擬器上按過，iPhone 分享視窗沒在實機驗過。
+
 ### 2026-12-23 蘇菲｜🔕 通知開關：關掉就真的關著（call-path risk 無）
 
 - **為什麼**：Edward 12/23「補上」。正式庫一直缺 `notification_settings`（SQL 017），主機重開就忘記誰關了通知；App 打開時問到「沒設定過＝開」，會自己把手機重新登記成要收。
@@ -134,6 +142,14 @@
 - **測試**：新 `engine/test_text_selftest.py` 21 條（已掛進 `npm run test:launch`）；`scripts/test_gateway_monitor.py` 44 → 61 條；故意改壞 29 處全部亮紅燈。都不連網路。合進最新主線（12/17，含 #735、#791–#828）後 `npm run test:launch` 155 項整套全過（先前主線停在 `engine/test_location_not_a_topic.py` 的 2 項已由 #792 修掉）。
 - **沒做**：還沒部署（合併後照上面的順序上）；GitHub 那支服務巡邏跑得很稀的問題沒修（另開一張）；上線關卡（canary-verify）沒有加打這個門。
 - **檔**：`engine/text_selftest.py`（新）、`engine/test_text_selftest.py`（新）、`engine/server.py`（匯入＋do_GET 多一段）、`deploy/gateway/monitor.py`、`scripts/test_gateway_monitor.py`、`scripts/cloud-run-deploy-gateway-monitor.ps1`、`package.json`（test:launch 多一支）、本看板。
+
+### 2026-12-22 蘇菲｜📞 她說「幫你改好時間了」其實沒改，會自己更正（草稿 · 只動語音主機）
+
+- **為什麼**：通話裡只有新增提醒的工具，改不了也刪不掉。合成通話錄到她說「我幫你更新時間」，舊的時間到了還是會響。原本的防線只認「設好了／記好了」，沒認「改好了／取消了」。
+- **做法**：`engine/live_voice_server.py` 多認這一類說法；沒有真的寫入時，下一句老實講改不了，請他到 App 的提醒裡按「編輯」移除舊的、再加一筆新的。問句、提議、老實說改不了的都不算。
+- **還沒修**：她改用「新增」來改時間時，App 會留下新舊兩筆（提醒編號含時間）。這是下一張。
+- **會撞**：EdwardTseng33/Munea#839 是口吻檔，這張沒動口吻檔與說明書。
+- **App E2E pending**：只有單元測試（17 條），沒有真的打一通。
 
 ### 2026-11-20 蘇菲｜🔔 Android 提醒：App 關著也會響、點開到對應畫面、重開機後還在（補助案 B2 · Draft PR #735 · call-path risk 低：不碰聊聊／語音，動 App 共用的 notify.js 與 Android 打包設定 · 真機待驗）
 

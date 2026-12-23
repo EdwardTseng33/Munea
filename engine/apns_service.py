@@ -20,7 +20,8 @@ RETRYABLE_STATUS_CODES = {403, 429, 500, 503}
 SAFETY_ALERT_AFTER_ATTEMPTS = 3
 RETRY_CAP_SECONDS = 7200
 # 這兩種多半是我們送錯地方（測試／正式弄混、App 代號不對），不是他換手機：給緊急聯絡人的要告警
-MISROUTED_TOKEN_REASONS = {"BadDeviceToken", "DeviceTokenNotForTopic"}
+MISROUTED_TOKEN_REASONS = {"BadDeviceToken", "DeviceTokenNotForTopic",   # Apple
+                           "SENDER_ID_MISMATCH", "INVALID_TOKEN"}         # Google（fcm_service）
 
 
 def _b64url(value):
@@ -103,25 +104,12 @@ class APNSTokenProvider:
 
 def build_payload(delivery):
     delivery = delivery or {}
-    metadata = delivery.get("metadata") if isinstance(delivery.get("metadata"), dict) else {}
-    copy = notification_service.generic_copy(
-        delivery.get("locale") or metadata.get("locale")
-    )
-    # 鎖屏隱私內建（2026-07-15 Edward 拍板拿掉「鎖定畫面內容」開關）：
-    # 推播一律用不含藥名／健康數值／訊息內文的 public 文案，細節只在 App 內看；
-    # 不再理會裝置的 showSensitiveContent 旗標。
-    sensitivity = delivery.get("sensitivity") or "private"
-    if sensitivity == "public":
-        title = delivery.get("title") or copy["title"]
-        body = delivery.get("body") or copy["body"]
-    else:
-        title = delivery.get("public_title") or delivery.get("publicTitle") or copy["title"]
-        body = delivery.get("public_body") or delivery.get("publicBody") or copy["body"]
+    title, body = notification_service.public_push_copy(delivery)
     event_type = delivery.get("event_type") or delivery.get("eventType") or "notification"
     event_id = str(delivery.get("event_id") or delivery.get("eventId") or "")
     payload = {
         "aps": {
-            "alert": {"title": str(title)[:160], "body": str(body)[:500]},
+            "alert": {"title": title, "body": body},
             "sound": "default",
             "thread-id": str(event_type)[:64],
         },
@@ -213,7 +201,7 @@ class APNSSender:
 
 def safety_delivery_problem(delivery, result):
     """給緊急聯絡人的那則是不是「我們送不出去」。回原因或 None。
-    手機那邊的事（移除 App、換手機＝Unregistered）不算故障，名單上會顯示他的手機收不到。"""
+    手機那邊的事（移除 App、換手機＝Apple 的 Unregistered、Google 的 UNREGISTERED）不算故障，名單上會顯示他的手機收不到。"""
     if (delivery.get("event_type") or delivery.get("eventType")) != "health_alert":
         return None
     status = result.get("status")
@@ -234,9 +222,11 @@ def retry_after_seconds(delivery, result):
     return max(base, min(RETRY_CAP_SECONDS, base * 2 ** (attempts - 1)))
 
 
-def drain_outbox(adapter, sender=None, limit=50, push_allowed_fn=None, on_safety_problem=None):
+def drain_outbox(adapter, sender=None, limit=50, push_allowed_fn=None, on_safety_problem=None, channels=None):
+    """channels：這台主機現在會送哪幾條路（apns＝iPhone、fcm＝安卓），只領這幾條的。沒給＝只有 iPhone。"""
     sender = sender or APNSSender()
-    deliveries = adapter.claim_notification_deliveries(limit=limit) or []
+    claim = {"channels": channels} if channels else {}
+    deliveries = adapter.claim_notification_deliveries(limit=limit, **claim) or []
     summary = {"claimed": len(deliveries), "accepted": 0, "failed": 0, "invalidToken": 0, "suppressed": 0}
     results = []
     for delivery in deliveries:
