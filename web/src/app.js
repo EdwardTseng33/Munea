@@ -277,7 +277,7 @@ function localizeCanonicalLegacyPanels() {
     summary.className = 'modal-sub';
     summary.textContent = muneaT(
       'version.localizedSummary',
-      'The pages inside each tab have a new design too, with fewer words.',
+      'Emergency contacts with Android phones now get notifications too.',
     );
     changelog.appendChild(summary);
   }
