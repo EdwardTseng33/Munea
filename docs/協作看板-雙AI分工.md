@@ -10,9 +10,9 @@
   3. 資料庫：`supabase/sql/037_android_push.sql`，12/23 09:58 已套進正式資料庫，iPhone 照常。
 - **檔**：`android/app/src/main/java/net/munea/app/Push{Plugin,Service}.java`、`MainActivity.java`、`AndroidManifest.xml`、`web/src/notify-android.js`、`web/src/notify.js`、`engine/{fcm_service,apns_service,notification_service,supabase_adapter,server}.py`、`deploy/cloudrun/{prod,canary}-deploy.sh`、`.github/workflows/android-{build,release}.yml`、`scripts/android-push-smoke.sh`。
 - **會撞**：#877、#880 動同幾個 App 檔，試合併過、段落錯開；#822 佔 036，`migration-manifest.json` 誰後合併誰調順序。
-- **上線**（Edward 12/23 09:42「四件都做」）：資料庫 037 → 正式大腦 `munea-brain-00298-jix`（`890b14ab`，10:17，退回點 `munea-brain-00295-sel`；語音沒動）→ 隱私頁一句與 1.0.78（#892）→ 安卓正式簽章檔。上傳 Google Play 另外問 Edward。
+- **上線**（Edward 12/23 09:42「四件都做」）：資料庫 037 → 正式大腦 `munea-brain-00298-jix`（`890b14ab`，10:17，退回點 `munea-brain-00295-sel`；語音沒動）→ 隱私頁一句與 1.0.78（#892，10:38 已公開）→ 安卓正式簽章檔 1.0.78（1017，10:39）。上傳 Google Play 另外問 Edward。
 - **Google 設定**：安卓版已登記在現有的 Google 專案，`google-services.json` 只放 GitHub 保險箱（`ANDROID_GOOGLE_SERVICES_JSON_BASE64`），不進程式庫。
-- **真的從 Google 送過**：App 關著、開著各一則都收到，[這一輪](https://github.com/EdwardTseng33/Munea/actions/runs/51222208348)。以後要再驗：`python scripts/android-push-real-send.py main <放結果的資料夾>`。
+- **真的從 Google 送過**：App 關著、開著各一則都收到，[這一輪](https://github.com/EdwardTseng33/Munea/actions/runs/51222208348)。正式主機自己送的那一則也收到（10:27，[這一輪](https://github.com/EdwardTseng33/Munea/actions/runs/51227251126)）。以後要再驗：`python scripts/android-push-real-send.py main <放結果的資料夾>`。
 - **App E2E pending**：真的安卓手機待驗。
 
 ### 2026-12-23 蘇菲｜🎬 開 App：同意只問一次、開場動畫只播一次、底色不再跳（草稿 · call-path risk 低：撥號程式沒動，但共用的「拿登入憑證」多一步「還沒同意就先等」）
