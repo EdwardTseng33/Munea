@@ -123,7 +123,7 @@ html:lang(ja) :is(h1,h2,.lead p,.both .txt p,.ai,.end p,.fine p,.dawn p){word-br
 .how{font-size:18px;text-align:left}
 .page .how h2{margin-bottom:28px;font-size:32px}
 .how ol{display:grid;gap:16px;padding-left:1.4em}
-.how p{margin-top:28px;font-size:16px}
+.page .how p{margin-top:28px;font-size:16px;text-wrap:wrap;word-break:normal}
 
 /* ── 收尾：太陽從底下升上來 ── */
 .end{position:relative;margin-top:120px;padding:0 24px calc(min(420px,80vw)/2 + 56px);text-align:center;overflow:hidden}
