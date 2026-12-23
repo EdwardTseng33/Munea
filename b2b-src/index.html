@@ -108,6 +108,7 @@
     </select></label>
     <label class="full"><span>{{form.msg}}</span><textarea name="msg" rows="3" placeholder="{{form.msgPh}}"></textarea></label>
     <p class="err full" id="bmErr" role="alert"></p>
+    <p class="tell full">{{form.privacy}} <a href="mailto:{{meta.mail}}">{{meta.mail}}</a></p>
     <button class="btn full" type="submit">{{form.submit}}</button>
     <p class="mail full">{{form.altMail}} <button type="button" id="copyMail" data-mail="{{meta.mail}}">{{form.copyMail}}</button></p>
   </form>

@@ -69,6 +69,8 @@ html:lang(ja) :is(.w p,.book-sub,.door h3,.faq-item summary,.fa p){word-break:au
 .err{color:#B4452F;font-weight:500}
 .err:empty{display:none}
 .mail{font-size:16px;text-align:center}
+.tell{font-size:16px;line-height:1.7}
+.tell a{text-decoration:underline;text-underline-offset:4px;overflow-wrap:anywhere}
 .mail button,.try a{text-decoration:underline;text-underline-offset:4px;min-height:44px}
 .try{margin-top:32px;text-align:center}
 .try a{display:inline-block;line-height:44px;font-weight:700}
