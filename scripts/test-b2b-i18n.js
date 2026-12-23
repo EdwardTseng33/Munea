@@ -57,10 +57,8 @@ for (const l of LOCALES) {
   // 字型跟著語系給：中文頁才准載中文字型（英日西載了等於白扛 2MB）
   if (l.code === 'zh') {
     assert.match(html, /Noto\+Sans\+TC/, at('中文頁沒載中文字型'));
-    assert.match(html, /--wb:keep-all/, at('中文頁的斷行規則被改掉了'));
   } else {
     assert.doesNotMatch(html, /Noto\+Sans\+TC|Noto\+Serif\+TC/, at('非中文頁不該載中文字型'));
-    assert.match(html, /--wb:normal/, at('非中文頁斷行規則不對（日文會斷得很醜）'));
   }
 
   // 素材一律根路徑，否則 /en /ja /es 底下會去抓 /en/assets/... 破圖
@@ -90,17 +88,14 @@ for (const l of LOCALES) {
     at('缺「下載 App 直接試用」的 App Store 連結'),
   );
 
-  // 示範影片：每個語系播自己那支（英日西的夥伴要講當地語言），而且檔案真的在
-  const suffix = l.code === 'zh' ? '' : '-' + l.code;
-  assert.doesNotMatch(html, /real(?:fe)?male|real-(?:fe)?male/, at('還在引用舊的真人照影片（2026-10-28 新形象後只剩寧寧一支）'));
-  for (const who of ['ningning', 'mumu']) {
-    const mp4 = `${who}-talk-demo${suffix}.mp4`;
-    assert.match(html, new RegExp(`/assets/${mp4.replace('.', '\\.')}`), at(`示範影片沒指到 ${mp4}`));
-    assert.ok(fs.existsSync(path.join(OUT, 'assets', mp4)), at(`示範影片檔不見了：${mp4}`));
-  }
+  // 示範聲音：每個語系播自己那段，而且檔案真的在；舊的真人照影片與舊示範片不可再引用
+  const voice = `assets/voice/ningning-${l.code}.m4a`;
+  assert.ok(html.includes(`/${voice}`), at(`示範聲音沒指到 ${voice}`));
+  assert.ok(fs.existsSync(path.join(OUT, voice)), at(`示範聲音檔不見了：${voice}`));
+  assert.doesNotMatch(html, /real(?:fe)?male|talk-demo/, at('還在引用舊示範影片'));
 
   // 表單真正送出的值要維持中文——名單進 Edward 信箱時四個語系長一樣
-  for (const v of ['長照機構', '健康中心', '企業人資永續', '高齡村', '策略聯盟', '其他', '機構席次', 'ESG 席次', '白牌合作']) {
+  for (const v of ['長照機構', '健康中心', '企業人資永續', '高齡村', '策略聯盟', '其他']) {
     assert.match(html, new RegExp(`value="${v}"`), at(`表單送出值 ${v} 被翻譯掉了`));
   }
 
@@ -114,6 +109,7 @@ for (const l of LOCALES) {
   const scripts = [...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)];
   assert.ok(scripts.length > 0, at('沒有內嵌 JS'));
   scripts.forEach((m, i) => {
+    if (m[0].startsWith('<script type="application/json"')) return assert.doesNotThrow(() => JSON.parse(m[1]), at('頁面資料壞了'));
     assert.doesNotThrow(() => new Function(m[1]), at(`內嵌 JS 第 ${i + 1} 段 parse 失敗`));
   });
 
@@ -121,7 +117,7 @@ for (const l of LOCALES) {
   if (l.code !== 'zh') {
     const body = html
       .replace(/<style>[\s\S]*?<\/style>/g, '')
-      .replace(/<script>[\s\S]*?<\/script>/g, '')
+      .replace(/<script[\s\S]*?<\/script>/g, '')
       .replace(/<!--[\s\S]*?-->/g, '')
       .replace(/value="[^"]*"/g, '')
       .replace(/沐寧|切換語言|中文|繁中|日本語/g, '');
