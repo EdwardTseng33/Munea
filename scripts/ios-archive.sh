@@ -92,6 +92,10 @@ for relative_path in \
 done
 echo "PASS cloud admin, FlashHead test page and legacy real-person face assets (flashhead/) excluded from the iOS bundle."
 
+# 2026-12-23：開發註解、內部紀錄不跟著安裝檔出門。只刪註解，程式逐字比對過、行號不變。
+echo "== Strip developer comments and internal records from the bundled web assets =="
+node "$ROOT/scripts/clean-app-bundle.js" "$ROOT/ios/App/App/public"
+
 # Finder and cloud-provider metadata can invalidate Apple code signatures.
 xattr -cr "$ROOT/ios/App/App"
 rm -rf "$ARCHIVE_PATH"
