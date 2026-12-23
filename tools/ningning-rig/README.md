@@ -17,4 +17,7 @@
 3. 畫面：把上面兩份跟 `face-only.html` 擺成 `src/`、`avatars/`、`_r/` 開本機網址，跑 `face-video.js "<網址>/_r/face-only.html?shift=14.84" <資料夾> --w 576 --h 768 --levels <語言>-<次數>.levels.json`。
 4. 合成：聲音延後 400 毫秒對上畫面，音量對齊同語言的沐沐示範片，再同時放進 `app-site/assets/` 與 `munea-b2b/assets/`（兩站同一份）。轉檔一定要帶 `-vf "scale=in_range=full:out_range=tv,format=yuv420p" -color_range tv`：截圖是 JPEG，不帶的話網頁上會偏亮、膚色變淡；轉完在瀏覽器裡跟封面圖比一次顏色。
 
+沐沐同一套做法：第 1 步最後多帶「沐沐」，臉用 `mumu-rig`、底色 `#F6EBD7`、`shift=14.58`。
+**放進網站前，每一支都要從成品抽出聲音聽寫一次，確認語言對**：2026-10-29 重配音時，中文版的沐沐放成了英文，線上講了近兩個月英文才發現。
+
 現況：中、英、日是 Laomedeia；西文片還是舊聲音（西文暫停更新）。`ningning-hello`、`ningning-idle` 沒有聲音，換聲音不用重做。
