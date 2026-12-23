@@ -277,7 +277,7 @@ function localizeCanonicalLegacyPanels() {
     summary.className = 'modal-sub';
     summary.textContent = muneaT(
       'version.localizedSummary',
-      'The pages inside each tab have a new design too, with fewer words.',
+      'Emergency contacts with Android phones now get notifications too.',
     );
     changelog.appendChild(summary);
   }
@@ -1049,6 +1049,7 @@ async function waitForAccountBootstrap(forceIfIdle) {
 // 通知模組（notify.js）不是模組檔、看不到這裡的函式，掛一份給它用。
 try { window.__muneaWaitForAccount = waitForAccountBootstrap; } catch (e) {}
 async function muneaAuthHeaders(base = {}, options = {}) {
+  if (!hasDataConsent()) await waitForDataConsent();   // 還沒按同意就停在這裡等，按了才往下拿憑證、送出（2026-12-23）
   const headers = { ...base };
   const auth = window.MuneaAuth;
   if (auth && typeof auth.getAccessToken === 'function') {
@@ -1077,15 +1078,33 @@ function hasDataConsent() {
 }
 // 給 notify.js 這種獨立小程式問：現在是不是還在等他按同意（是的話不換頁、不送請求；2026-12-20）
 window.__muneaDataConsentPending = () => !isStaticPreview() && !hasDataConsent();
-let dataConsentBlockedRequests = 0;
+// 已登入的人更新後第一次打開：同意畫面底下，開機該問主機的事都已經排好隊。
+// 這些先「等」、不當成失敗；按了同意就從停下來的地方接著送，畫面不用整頁重新載入。
+// 以前是擋掉，再靠整頁重新載入補回來——開場動畫會重播，而且 iPhone 重載時拿到的是還沒按同意的
+// 舊資料，同意畫面又跳一次（2026-12-23 上架版 1.0.76）。
+// 等的時候換了人（按不同意後登出、換帳號）：前一個人的請求作廢，不帶著別人的身分送出去。
+const dataConsentHeld = new Set();   // 正在等同意的請求（路徑＋內容）：同一件事只留一份，放著不管也不會越積越多
+let dataConsentWait = null;
+let dataConsentDropped = 0;          // 在同意畫面按了「登出並清除」：在那之前排的隊全部作廢
+async function waitForDataConsent() {
+  const before = currentAuthUserId();
+  const round = dataConsentDropped;
+  if (!dataConsentWait) {
+    dataConsentWait = new Promise(resolve => {
+      window.addEventListener('munea:data-consent-given', () => { dataConsentWait = null; resolve(); }, { once: true });
+    });
+  }
+  await dataConsentWait;
+  if (round !== dataConsentDropped || (before && currentAuthUserId() !== before)) throw new Error('account_changed_before_consent');
+}
 // 雲端語音腦（正式／測試機）除了 /auth-status、/account-bootstrap 一律要登入（engine/server.py PUBLIC_POST_PATHS）。
 // 沒有登入憑證還照送＝一定被擋：2026-11-28 正式線一位還沒登入的用戶 13 分鐘被擋 40 多次（心情、家人、提醒、事件…）。
 // 拿完憑證才判斷（getAccessToken 會自己等登入狀態還原），已登入的人不會被誤擋；本機開發（相對路徑）不擋。
 const BRAIN_GUEST_PATHS = new Set(['/auth-status', '/account-bootstrap']);
 function brainRequestWouldBeRejected(path, headers) {
   // 還沒按過資料使用同意：任何請求都不送（含已登入的舊使用者）（4.1.2.1.2 拒絕後真的沒蒐集）。
-  // 記下「有東西被擋過」，同意後已登入的人重新載入一次，把剛才沒拿到的資料補回來。
-  if (!hasDataConsent()) { dataConsentBlockedRequests += 1; return true; }
+  // 正常走不到這裡（前面的 waitForDataConsent 會先停住），這是最後一道。
+  if (!hasDataConsent()) return true;
   if (headers && headers.Authorization) return false;
   if (BRAIN_GUEST_PATHS.has(path)) return false;
   return /^https:\/\//.test(brainURL(path));
@@ -1093,10 +1112,11 @@ function brainRequestWouldBeRejected(path, headers) {
 async function companionProfileApi(action, profile) {
   if (isStaticPreview()) return null;
   const ctrl = new AbortController();
-  const to = setTimeout(() => ctrl.abort(), 2500);
+  let to = null;
   try {
     const headers = await muneaAuthHeaders({ 'Content-Type': 'application/json' });
     if (brainRequestWouldBeRejected('/companion-profile', headers)) return null;
+    to = setTimeout(() => ctrl.abort(), 2500);   // 從真的要送出才計時：前面可能在等他按同意
     const r = await fetch(brainURL('/companion-profile'), {
       method: 'POST',
       headers,
@@ -1410,6 +1430,11 @@ async function brainPost(url, body, retried = false) {
   if (isStaticPreview()) return null;
   // 加超時護欄：語音腦連不上時，不卡死畫面（§6.5 降級鐵律：對話不斷、老實退回）
   // 等待分級：聊天回話給足 30 秒（畫面有「我想一下」思考態撐場）、記憶整理背景 45 秒、其餘 6 秒
+  const held = hasDataConsent() ? '' : url + JSON.stringify(body || null);
+  if (held) {
+    if (dataConsentHeld.has(held)) return null;
+    dataConsentHeld.add(held);
+  }
   const ctrl = new AbortController();
   let to = null;
   try {
@@ -1427,7 +1452,7 @@ async function brainPost(url, body, retried = false) {
     }
     return await r.json();
   } catch (e) { return null; }
-  finally { if (to) clearTimeout(to); }
+  finally { if (to) clearTimeout(to); if (held) dataConsentHeld.delete(held); }
 }
 
 // ── 方案身分：向伺服器問「這個人現在是什麼方案」（伺服器說了算，App 關著時到期也靠這裡收回）──
@@ -1545,10 +1570,11 @@ function subscriptionSuccessMessage(plan, subscription) {
 async function routineRemindersPost(body) {
   if (isStaticPreview()) return null;
   const ctrl = new AbortController();
-  const to = setTimeout(() => ctrl.abort(), 6000);
+  let to = null;
   try {
     const headers = await muneaAuthHeaders({ 'Content-Type': 'application/json' });
     if (brainRequestWouldBeRejected('/routine-reminders', headers)) return null;
+    to = setTimeout(() => ctrl.abort(), 6000);   // 從真的要送出才計時：前面可能在等他按同意
     const r = await fetch(brainURL('/routine-reminders'), {
       method: 'POST',
       headers,
@@ -2811,6 +2837,10 @@ function visitSummaryAsHTML(summary) {
 function muneaExportPlugin() {
   return (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Export) || null;
 }
+/* 安卓的存檔與分享（android/.../SaveFilePlugin.java）。沒有就回 null。 */
+function muneaSaveFilePlugin() {
+  return (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.MuneaSaveFile) || null;
+}
 async function exportVisitSummaryPdf(summary) {
   const plugin = muneaExportPlugin();
   if (!plugin || typeof plugin.sharePdf !== 'function') return { ok: false, error: 'plugin_unavailable' };
@@ -3824,6 +3854,7 @@ function getLiveVoiceUrl() {
 let _connWarmLast = 0;
 function preDialConnWarm(reason) {
   try {
+    if (!hasDataConsent()) return;   // 還沒同意就不對外連線（同意畫面寫的是「不會蒐集」；2026-12-22）
     const now = Date.now();
     if (now - _connWarmLast < 60000) return;
     _connWarmLast = now;
@@ -10401,8 +10432,8 @@ function setupDataConsentControls() {
     sheet.classList.remove('show');
     try { window.dispatchEvent(new CustomEvent('munea:data-consent-given')); } catch (e) {}   // 同意前點的通知，現在才帶他過去
     try { trackProductEvent('data_consent_given', { consentVersion: DATA_CONSENT_VERSION }); } catch (e) {}
-    // 舊使用者（已登入）在同意前被擋掉的讀取要補回來；新使用者還是訪客，沒有東西要補，不重載。
-    if (dataConsentBlockedRequests > 0 && isSignedIn()) window.setTimeout(() => window.location.reload(), 300);
+    // 同意前排隊等著的請求聽到上面那個通知就自己接著送，這裡不重新載入（重載會把開場動畫再播一次）。
+    preDialConnWarm('consent');
   });
   const decline = $('#dataConsentDecline');
   if (decline) decline.addEventListener('click', () => {
@@ -10419,6 +10450,7 @@ function setupDataConsentControls() {
   });
   if (signOutBtn) signOutBtn.addEventListener('click', async () => {
     signOutBtn.disabled = true;
+    dataConsentDropped += 1;
     try { await signOutAuth(); } catch (e) {}
     try { clearAccountScopedLocalData(); } catch (e) {}
     signOutBtn.disabled = false;
@@ -11382,7 +11414,9 @@ function init() {
   if ($('#invShareBtn')) $('#invShareBtn').addEventListener('click', () => {
     if (!shownInvCode()) { toast(muneaT('familyCircle.inviteCodeNotReady', '邀請碼還沒建立好，先看畫面上寫的原因處理一下。')); return; }
     const text = muneaT('familyCircle.shareText', '我在用「沐寧 Munea」，AI 健康管家陪全家顧健康。我的家庭圈邀請碼是 {code}，打開沐寧的「家人」，點右上角、再點「我有邀請碼」輸入，我們就連上了！', { code: shownInvCode() });
+    const saver = muneaSaveFilePlugin();
     if (navigator.share) { navigator.share({ text }).catch(() => {}); }
+    else if (saver) { saver.shareText({ text }).catch(() => toast(muneaT('visit.exportUnsupported', '這台裝置沒辦法匯出，晚點在手機上試'))); }
     else { location.href = 'sms:?&body=' + encodeURIComponent(text); }
   });
   if ($('#invCopyBtn')) $('#invCopyBtn').addEventListener('click', () => {
@@ -12965,8 +12999,14 @@ function init() {
         if (!r.ok) toast(muneaT('visit.pdfFailed', 'PDF 這次沒做出來，請再試一次'));
         return;
       }
-      // 沒有原生外掛（瀏覽器）：退回系統分享純文字，仍然是「按一下就跳系統視窗」
+      // 沒有 PDF 外掛（安卓、瀏覽器）：退回系統分享純文字，仍然是「按一下就跳系統視窗」
       const text = visitSummaryAsText(_rptLastSummary);
+      const saver = muneaSaveFilePlugin();
+      if (saver) {
+        // 安卓：健康內容不放剪貼簿（別的 App 可能讀得到），一律走系統分享面板
+        await saver.shareText({ text }).catch(() => toast(muneaT('visit.exportUnsupported', '這台裝置沒辦法匯出，晚點在手機上試')));
+        return;
+      }
       if (navigator.share) { await navigator.share({ text }).catch(() => {}); return; }
       if (navigator.clipboard && navigator.clipboard.writeText) {
         await navigator.clipboard.writeText(text);
@@ -15046,12 +15086,20 @@ function init() {
   if ($('#privacyRow')) $('#privacyRow').addEventListener('click', () => $('#dataModal').classList.add('show'));
   if ($('#dataClose')) $('#dataClose').addEventListener('click', () => $('#dataModal').classList.remove('show'));
   if ($('#dataModal')) $('#dataModal').addEventListener('click', e => { if (e.target === $('#dataModal')) $('#dataModal').classList.remove('show'); });
+  // iPhone 只准在「剛按下」的幾秒內開分享視窗；整理資料要等主機，網路慢就會開不起來。
+  // 開不起來時先留著這份（只在記憶體、只給同一個帳號、兩分鐘），再按一次就直接開，不用重頭等。
+  let readyExport = null;
   if ($('#dataExportBtn')) $('#dataExportBtn').addEventListener('click', async () => {
     const b = $('#dataExportBtn');
     if (authState().status !== 'signed-in') { toast(muneaT('profile.exportLoginFirst', "請先登入，才能安全匯出只屬於你的資料")); return; }
-    setBtnBusy(b, muneaT('profile.exportPreparing', '正在整理資料'));
-    const result = await brainPost('/privacy-export', { action: 'request' });
-    clearBtnBusy(b, muneaT('report.exportButton', '下載一份'));
+    const owner = authState().userId;
+    let result = readyExport && readyExport.owner === owner && Date.now() - readyExport.at < 120000 ? readyExport.result : null;
+    readyExport = null;
+    if (!result) {
+      setBtnBusy(b, muneaT('profile.exportPreparing', '正在整理資料'));
+      result = await brainPost('/privacy-export', { action: 'request' });
+      clearBtnBusy(b, muneaT('report.exportButton', '下載一份'));
+    }
     if (!(result && result.ok && result.status === 'completed' && result.exportPackage)) {
       toast(muneaT('profile.exportFailedToast', "資料副本沒有建立，請確認登入與網路後再試一次"));
       return;
@@ -15059,8 +15107,13 @@ function init() {
     const filename = result.filename || 'munea-personal-data.json';
     const json = JSON.stringify(result.exportPackage, null, 2);
     const file = new File([json], filename, { type: 'application/json' });
+    const saver = muneaSaveFilePlugin();
     try {
-      if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+      if (saver) {
+        // 安卓的網頁元件沒有下載：以前這裡會說「整理好了」但檔案沒出來。使用者按返回不選位置＝沒存，就不說好了。
+        const r = await saver.save({ filename, mimeType: 'application/json', text: json });
+        if (!(r && r.saved)) return;
+      } else if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
         await navigator.share({ title: muneaT('profile.exportShareTitle', '沐寧個人資料副本'), files: [file] });
       } else {
         const url = URL.createObjectURL(file);
@@ -15074,7 +15127,9 @@ function init() {
       }
       toast(muneaT('profile.exportReadyToast', '你的資料已經整理好了；健康紀錄和吃藥清單目前不含在內'));
     } catch (e) {
-      if (e && e.name !== 'AbortError') toast(muneaT('profile.exportShareIncomplete', "資料已建立，但分享視窗沒有完成；可以再按一次"));
+      if (e && e.name === 'AbortError') return;
+      readyExport = { owner, at: Date.now(), result };
+      toast(muneaT('profile.exportShareIncomplete', "資料已建立，但分享視窗沒有完成；可以再按一次"));
     }
   });
   if ($('#dataDeleteBtn')) $('#dataDeleteBtn').addEventListener('click', () => {

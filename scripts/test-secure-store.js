@@ -215,6 +215,14 @@ function makeAndroidNative(files, calls) {
   assert.ok(!/\bNSLog\(|\bprint\(|os_log|CAPLog/.test(ios), 'iOS vault must not log');
   assert.ok(/case "purgeLegacy":[\s\S]{0,400}ofTypes: \[WKWebsiteDataTypeLocalStorage\]/.test(ios),
     'iOS purge must remove only the WebView local-storage data type');
+  // iPhone 寫入後要等這麼久，重新載入才拿得到新資料；App 自己重載的地方都要留兩倍以上的時間，
+  // 不然剛存的東西像沒存過（2026-12-23：按了同意、重載後同意畫面又跳一次）
+  const settle = /private func scheduleBootRefresh\(\)[\s\S]*?asyncAfter\(deadline: \.now\(\) \+ ([\d.]+)\)/.exec(ios);
+  assert.ok(settle, 'iOS vault lost its delayed boot refresh');
+  const appSource = read('web/src/app.js');
+  const reloads = [...appSource.matchAll(/setTimeout\(\(\) => (?:\{ )?(?:window\.)?location\.reload\(\);?(?: \})?, (\d+)\)/g)].map(m => Number(m[1]));
+  assert.strictEqual(reloads.length, (appSource.match(/location\.reload\(/g) || []).length, 'every location.reload() in app.js must wait for the iOS vault');
+  assert.ok(reloads.length >= 1 && reloads.every(ms => ms >= Number(settle[1]) * 1000 * 2), `reload too early for the iOS vault: ${reloads}`);
 }
 
 console.log('Secure store PASS: browser untouched, Android/iOS routing, plaintext migration, degraded mode stays in memory, native AES-256-GCM wiring');

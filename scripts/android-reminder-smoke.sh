@@ -155,9 +155,20 @@ else
 fi
 sleep 1
 shot "00-consent"
-tap_text "同意，開始使用,Agree and start" "00-consent" 30 || true
-sleep 2
-if js "return !!localStorage.getItem('munea.consent.data.v1')" | grep -q true; then
+# 2026-12-23：Play 服務自己更新時，Android 會把 App 一起收掉（見下面字型服務那段）；剛好收在按下去之前，
+# 那一下就按在空氣上。只有「App 換了一個行程」才重按；行程沒換卻沒記下來＝真的壞了，照樣算失敗。
+CONSENT_OK=0
+for i in 1 2 3; do
+  ensure_front
+  PID_BEFORE="$(adb shell pidof "$PKG" | tr -d '\r')"
+  tap_text "同意，開始使用,Agree and start" "00-consent" 30 || true
+  sleep 2
+  if js "return !!localStorage.getItem('munea.consent.data.v1')" | grep -q true; then CONSENT_OK=1; break; fi
+  PID_AFTER="$(adb shell pidof "$PKG" | tr -d '\r')"
+  if [ -n "$PID_AFTER" ] && [ "$PID_BEFORE" = "$PID_AFTER" ]; then break; fi
+  echo "App 在按同意前後被系統收掉（行程 ${PID_BEFORE:-無} → ${PID_AFTER:-無}），叫回來重按"
+done
+if [ "$CONSENT_OK" -eq 1 ]; then
   record "資料使用同意畫面" "按「同意，開始使用」後有記下來" "成功" "00-consent.png"
 else
   OVERALL_OK=0

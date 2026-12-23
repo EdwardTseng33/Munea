@@ -3842,8 +3842,10 @@ class SupabaseAdapter:
             )
         if not rows:
             rows = self._request(
-                "POST", "push_devices", query={"select": "*"}, payload=payload,
-                prefer="return=representation",
+                # 同一支手機的登記可能同時到兩次（開 App 與登入完成各送一次）：晚到的那次改成更新，不要撞成錯誤。
+                "POST", "push_devices",
+                query={"select": "*", "on_conflict": "token_hash,environment,bundle_id"}, payload=payload,
+                prefer="resolution=merge-duplicates,return=representation",
             )
         return self.push_device_row_to_device(rows[0]) if rows else None
 
@@ -3870,6 +3872,20 @@ class SupabaseAdapter:
             prefer="return=representation",
         )
         return self.push_device_row_to_device(rows[0]) if rows else None
+
+    def disable_push_devices_for_person(self):
+        """這個人關掉通知總開關：名下每一支還在收的手機都停。回停了幾支。"""
+        if not self.enabled() or not self.request_scoped:
+            return 0
+        rows = self._request(
+            "PATCH", "push_devices",
+            query={"account_id": f"eq.{self.account_id}", "person_id": f"eq.{self.person_id}",
+                   "invalidated_at": "is.null", "select": "id"},
+            payload={"notifications_enabled": False,
+                     "invalidated_at": time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())},
+            prefer="return=representation",
+        )
+        return len(rows or [])
 
     def family_group_ids_for_person(self, person_id):
         """這個人在的每一個家庭圈，新加入的排前面（跟 resolve_auth_identity 同一個順序）。"""
@@ -4049,15 +4065,40 @@ class SupabaseAdapter:
             )
         return self.notification_event_row_to_event(rows[0]) if rows else None
 
-    def claim_notification_deliveries(self, limit=50):
+    def claim_notification_deliveries(self, limit=50, channels=("apns",)):
         if not self.enabled():
             return None
-        rows = self._request(
-            "POST", "rpc/claim_notification_deliveries",
-            payload={"p_limit": max(1, min(int(limit or 50), 200))},
-            prefer="return=representation",
-        )
-        return rows or []
+        payload = {"p_limit": max(1, min(int(limit or 50), 200))}
+        try:
+            rows = self._request(
+                "POST", "rpc/claim_notification_deliveries",
+                payload={**payload, "p_channels": list(channels)},
+                prefer="return=representation",
+            )
+        except SupabaseRequestError as error:
+            # 資料庫還沒套 037（不認得 p_channels）：裡面只會有 iPhone 的，照舊領，不能讓 iPhone 的推播跟著停。
+            if error.error_code != "PGRST202":
+                raise
+            if "apns" not in channels:
+                return []
+            rows = self._request(
+                "POST", "rpc/claim_notification_deliveries", payload=payload,
+                prefer="return=representation",
+            )
+        rows = rows or []
+        # 領件函式沒帶收件人，分類開關就查不到是誰的設定（2026-12-23 補查一次）。給緊急聯絡人的不看設定，不用查。
+        # 查不到就不補，呼叫端一律放行。
+        ids = {r.get("event_id") for r in rows if r.get("event_type") != "health_alert" and self._is_uuid(r.get("event_id") or "")}
+        if ids:
+            try:
+                owners = {e.get("id"): e.get("recipient_person_id") for e in self._select("notification_events", {
+                    "id": "in.(%s)" % ",".join(sorted(ids)), "select": "id,recipient_person_id"}) or []}
+            except Exception:
+                owners = {}
+            for row in rows:
+                if owners.get(row.get("event_id")):
+                    row["recipient_person_id"] = owners[row["event_id"]]
+        return rows
 
     def complete_notification_delivery(self, delivery_id, status, apns_id=None,
                                        error_code=None, error_detail=None, retry_after_seconds=None):
@@ -4425,7 +4466,7 @@ class SupabaseAdapter:
             "account_id": self.account_id,
             "person_id": self.person_id,
             "auth_user_id": self.auth_user_id,
-            "platform": "ios",
+            "platform": "android" if device.get("platform") == "android" else "ios",
             "environment": environment,
             "bundle_id": str(device.get("bundleId") or device.get("bundle_id") or "net.munea.app")[:160],
             "token": token,

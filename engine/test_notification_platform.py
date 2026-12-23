@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 
 import notification_service  # noqa: E402
 import server  # noqa: E402
-from supabase_adapter import SupabaseAdapter  # noqa: E402
+from supabase_adapter import SupabaseAdapter, SupabaseRequestError  # noqa: E402
 
 
 ACCOUNT = "11111111-1111-4111-8111-111111111111"
@@ -117,6 +117,86 @@ class NotificationPlatformTests(unittest.TestCase):
         self.assertTrue(marked["ok"])
         self.assertIsNotNone(marked["notification"]["readAt"])
         self.assertEqual(server.notification_events_response({"unreadOnly": True})["unreadCount"], 0)
+
+    def test_android_phone_gets_emergency_contact_notices_only(self):
+        """安卓（2026-12-23）：緊急聯絡人的通知走 Google 那條；其他提醒由手機自己響，先不從主機推。"""
+        self.bind(RECIPIENT)
+        droid = "cAbC_123-x:" + "APA91b" + "Z" * 150
+        device = {"token": droid, "platform": "android", "environment": "sandbox",
+                  "permissionStatus": "authorized", "notificationsEnabled": True}
+        result = server.push_devices_response({"action": "register", "device": device})
+        self.assertTrue(result["ok"], result)
+        self.assertEqual((result["device"]["platform"], result["device"]["environment"]), ("android", "production"))
+        server.push_devices_response({"action": "register", "device": {**device, "platform": "ios", "token": "e" * 64}})
+        # Google 的代碼交成 iPhone、或亂寫的平台，都不能混進來
+        self.assertFalse(server.push_devices_response({"action": "register", "device": {**device, "platform": "ios"}})["ok"])
+        self.assertFalse(server.push_devices_response({"action": "register", "device": {**device, "platform": "web"}})["ok"])
+        self.assertFalse(server.push_devices_response({"action": "register", "device": {**device, "token": "a" * 5000}})["ok"])
+        for event_type in ("health_alert", "family_relay"):
+            server.enqueue_notification_event({"eventType": event_type, "recipientPersonId": RECIPIENT,
+                                               "deepLink": "munea://notifications"})
+        deliveries = json.loads(self.files["NOTIFICATION_DELIVERIES_PATH"].read_text(encoding="utf-8"))
+        self.assertEqual(sorted(item["channel"] for item in deliveries), ["apns", "apns", "fcm"])
+
+    def drain(self, env, apns_configured=True, rows=()):
+        """跑一次每分鐘那一批，回（結果、領了哪幾條路、告警）。"""
+        claimed, alerts = [], []
+
+        class Backend:
+            def enabled(self):
+                return True
+
+            def claim_notification_deliveries(self, limit=50, channels=("apns",)):
+                claimed.append(list(channels))
+                return [dict(row) for row in rows]
+
+            def complete_notification_delivery(self, *_args, **_kwargs):
+                return None
+        apns_env = {"MUNEA_APNS_KEY_ID": "k", "MUNEA_APNS_TEAM_ID": "t", "MUNEA_APNS_PRIVATE_KEY": "p"} if apns_configured else {}
+        clean = {k: v for k, v in os.environ.items() if not k.startswith(("MUNEA_APNS_", "MUNEA_FCM_"))}
+        with patch.dict(os.environ, {**clean, **apns_env, **env}, clear=True), \
+                patch.object(server, "data_backend", lambda: Backend()), \
+                patch.object(server.notify, "alert", lambda *a, **k: alerts.append(a)):
+            return server.drain_notification_outbox_response(), claimed, alerts
+
+    def test_one_broken_road_does_not_stop_the_other(self):
+        google = {"MUNEA_FCM_PROJECT_ID": "munea-test"}
+        result, claimed, alerts = self.drain(google)
+        self.assertEqual((result["ok"], claimed, alerts), (True, [["apns", "fcm"]], []))
+        # 還沒設定安卓：不去領安卓的，留在資料庫等；iPhone 照常
+        result, claimed, alerts = self.drain({})
+        self.assertEqual((result["ok"], claimed, alerts), (True, [["apns"]], []))
+        # Apple 的鑰匙不見了：照樣告警、照樣回報失敗，但安卓的要繼續送
+        result, claimed, alerts = self.drain(google, apns_configured=False)
+        self.assertEqual((result["ok"], result["error"], claimed, len(alerts)), (False, "apns_not_configured", [["fcm"]], 1))
+        result, claimed, alerts = self.drain({}, apns_configured=False)
+        self.assertEqual((result["ok"], claimed, len(alerts)), (False, [], 1))
+
+    def test_iphone_push_survives_a_database_without_the_android_change(self):
+        """主機比資料庫先上：資料庫不認得「要領哪幾條路」，iPhone 的照舊領得到；別種錯誤照樣丟出來。"""
+        adapter = SupabaseAdapter(env={
+            "MUNEA_DATABASE_PROVIDER": "supabase", "SUPABASE_URL": "https://example.supabase.co",
+            "SUPABASE_SERVICE_ROLE_KEY": "sb_secret_test"},
+            identity={"accountId": ACCOUNT, "personId": RECIPIENT, "authUserId": AUTH_USER})
+        payloads, code = [], "PGRST202"
+
+        def request(_method, _path, payload=None, **_kwargs):
+            payloads.append(payload)
+            if "p_channels" in payload:
+                raise SupabaseRequestError("nope", status_code=404, error_code=code)
+            return [{"delivery_id": "iphone"}]
+        adapter._request = request
+        self.assertEqual(adapter.claim_notification_deliveries(channels=["apns", "fcm"]), [{"delivery_id": "iphone"}])
+        self.assertEqual(payloads[-1], {"p_limit": 50})
+        self.assertEqual(adapter.claim_notification_deliveries(channels=["fcm"]), [])
+        code = "57014"
+        with self.assertRaises(SupabaseRequestError):
+            adapter.claim_notification_deliveries(channels=["apns", "fcm"])
+
+    def test_adapter_stores_the_platform(self):
+        adapter = SupabaseAdapter(env={}, identity={"accountId": ACCOUNT, "personId": RECIPIENT, "authUserId": AUTH_USER})
+        self.assertEqual(adapter.push_device_to_row({"platform": "android", "token": "x"})["platform"], "android")
+        self.assertEqual(adapter.push_device_to_row({"platform": "'; drop", "token": "x"})["platform"], "ios")
 
     def test_event_dedupe_prevents_duplicate_push(self):
         self.bind(RECIPIENT)

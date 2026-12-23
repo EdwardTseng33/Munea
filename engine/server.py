@@ -47,6 +47,7 @@ import purchase_records
 import credit_allowance
 import notification_service
 import apns_service
+import fcm_service
 from google.genai import types
 
 if not os.environ.get("GEMINI_API_KEY"):
@@ -2948,6 +2949,25 @@ def load_notification_settings(person_id=None):
     return settings
 
 
+def disable_all_push_devices():
+    """總開關是跟著人的：在一支手機關掉，名下其他手機也要停，不然另一支會繼續跳（2026-12-23）。
+    停不掉就丟例外，App 會記成「還沒同步」、下次打開再送一次。"""
+    backend = data_backend()
+    if backend.enabled():
+        return backend.disable_push_devices_for_person()
+    identity = _notification_identity()
+    if not identity.get("personId"):
+        return 0
+    items, count, now = read_json_file(PUSH_DEVICES_PATH, []), 0, notification_service.utc_now()
+    for item in items if isinstance(items, list) else []:
+        if item.get("personId") == identity["personId"] and not item.get("invalidatedAt"):
+            item.update(notificationsEnabled=False, invalidatedAt=now, updatedAt=now)
+            count += 1
+    if count:
+        write_json_file(PUSH_DEVICES_PATH, items)
+    return count
+
+
 def save_notification_settings(patch, person_id=None):
     """只收 pushEnabled 與四個分類；其他欄位一律忽略。冪等。"""
     current = load_notification_settings(person_id)
@@ -2985,6 +3005,8 @@ def notification_settings_response(data):
     data = data or {}
     if str(data.get("action") or "get") == "set":
         settings = save_notification_settings(data)
+        if data.get("pushEnabled") is False:
+            disable_all_push_devices()
     else:
         settings = load_notification_settings()
     return {"ok": True, "settings": settings}
@@ -3161,7 +3183,10 @@ def enqueue_notification_event(item, recipient_person_id=None, actor_person_id=N
                 and device.get("notificationsEnabled")
                 and not device.get("invalidatedAt")
                 and device.get("permissionStatus") in ("authorized", "provisional")):
-            delivery_key = f"{event['id']}:{device['id']}:apns"
+            channel = notification_service.push_channel(device, event.get("eventType"))
+            if not channel:
+                continue
+            delivery_key = f"{event['id']}:{device['id']}:{channel}"
             if any(candidate.get("deliveryKey") == delivery_key for candidate in deliveries):
                 continue
             deliveries.append({
@@ -3169,7 +3194,7 @@ def enqueue_notification_event(item, recipient_person_id=None, actor_person_id=N
                 "deliveryKey": delivery_key,
                 "eventId": event["id"],
                 "deviceId": device["id"],
-                "channel": "apns",
+                "channel": channel,
                 "status": "queued",
                 "attemptCount": 0,
                 "nextAttemptAt": notification_service.utc_now(),
@@ -3266,20 +3291,31 @@ def apns_status():
 
 def drain_notification_outbox_response(data=None):
     data = data or {}
+    # iPhone 走 Apple、安卓走 Google：一條壞了，另一條照送。壞掉那條的先不領，留在資料庫等修好；
+    # 給緊急聯絡人的卡住超過 5 分鐘，alert_if_safety_push_stuck 會告警。
+    senders, apns_problem = {}, None
     try:
         config = apns_service.APNSConfig.from_env()
+        if config.configured():
+            senders["apns"] = apns_service.APNSSender(config=config)
+        else:
+            apns_problem = "apns_not_configured"
     except OSError:
-        notify.alert("push", "outbox", "reason=apns_private_key_unreadable", critical=True, wait=True)
-        return {"ok": False, "error": "apns_private_key_unreadable", "apns": apns_status()}
-    if not config.configured():
-        notify.alert("push", "outbox", "reason=apns_not_configured", critical=True, wait=True)
-        return {"ok": False, "error": "apns_not_configured", "apns": config.status()}
+        apns_problem = "apns_private_key_unreadable"
+    if apns_problem:
+        notify.alert("push", "outbox", "reason=%s" % apns_problem, critical=True, wait=True)
+    if fcm_service.project_id():
+        senders["fcm"] = fcm_service.FCMSender(fcm_service.project_id())
+    apns_error = {"ok": False, "error": apns_problem, "apns": apns_status()} if apns_problem else {}
+    if not senders:
+        return apns_error
     backend = data_backend()
     if not backend.enabled():
         return {"ok": False, "error": "notification_backend_not_configured"}
-    return apns_service.drain_outbox(
+    result = apns_service.drain_outbox(
         backend,
-        sender=apns_service.APNSSender(config=config),
+        sender=fcm_service.ChannelSender(senders),
+        channels=list(senders),
         limit=max(1, min(int(data.get("limit") or 50), 200)),
         # 發送前照收件人的通知中心設定過濾；查不到收件人 fail-open（見 drain_outbox）
         push_allowed_fn=lambda d: notification_service.push_allowed(
@@ -3291,6 +3327,7 @@ def drain_notification_outbox_response(data=None):
         on_safety_problem=lambda reason: notify.alert(
             "push", "safety:not_delivered", "reason=%s" % reason, critical=True, wait=True),
     )
+    return {**result, **apns_error}
 
 
 SAFETY_PUSH_OVERDUE_MINUTES = 5
@@ -3504,7 +3541,8 @@ def _worker_clock_skew(url, app_key, timeout=8.0):
 def worker_clock_patrol_response(data=None):
     """巡一次所有工作卡的時鐘，歪太多就叫。給 Cloud Scheduler 定時打。"""
     data = data or {}
-    gateway_url = str(data.get("gatewayUrl") or os.environ.get("MUNEA_CALL_CONTROL_URL") or "").strip()
+    # 要連哪裡只看環境設定，不看請求內容
+    gateway_url = str(os.environ.get("MUNEA_CALL_CONTROL_URL") or "").strip()
     app_key = str(os.environ.get("MUNEA_APP_KEY") or "").strip()
     # 兩把鑰匙不一樣、拿錯會被擋在門外（2026-08-01 首掛踩過）：
     #   MUNEA_GATEWAY_ADMIN_KEY = 問總機要工作卡清單用的（Authorization: Bearer）
@@ -6526,7 +6564,7 @@ SAFETY_PHONE_SIDE_CODES = {"push_disabled_by_settings", "device_changed_owner"}
 
 
 def _safety_delivery_state(deliveries, expired=False):
-    """一位聯絡人的那則通知走到哪：opened 已打開｜sent Apple 收下、送往他手機｜sending 還在送｜failed 沒送出去｜
+    """一位聯絡人的那則通知走到哪：opened 已打開｜sent Apple／Google 收下、送往他手機｜sending 還在送｜failed 沒送出去｜
     unreachable 他沒有收得到推播的手機（沒開通知、移除了 App、或自己關掉）。有好幾支手機時取最好的那個結果。"""
     states = {str(d.get("status") or "") for d in deliveries or []}
     if states & {"opened", "actioned"}:
@@ -12911,6 +12949,8 @@ class H(BaseHTTPRequestHandler):
         只用在這幾支排程端點，刻意不改全域 _json（其餘幾十支 /admin/* 讀取接口
         前端靠 body.ok 自己判斷，不能跟著改 HTTP 狀態碼）。"""
         status = 500 if isinstance(obj, dict) and obj.get("ok") is False else 200
+        if status == 500 and obj.get("error") == "client_not_found":
+            status = 404   # 呼叫的人給了不存在的機構，不是主機壞掉；排程器一樣記成失敗
         self._send(status, "application/json; charset=utf-8", json.dumps(obj, ensure_ascii=False).encode())
 
     def _json_error(self, code, err_code, message="Request could not be processed", detail=None, extra_headers=None):
@@ -12942,6 +12982,7 @@ class H(BaseHTTPRequestHandler):
                 "contracts": ["auth-status", "account-bootstrap", "app-profile", "companion-profile", "person-profile", "persona-context", "entitlements", "credits-balance", "credits-grant", "credits-consume", "apple-transaction", "apple-notifications-v2", "voice-session", "avatar-session", "ai-brain-status", "memory-extract", "memory-retrieve", "conversation-summary", "butler-post-turn", "guardian-evaluate", "perception-topic-plan", "perception-snapshot", "product-event", "visit-summary", "feedback", "family-invitations", "family-members", "family-relays", "safety-contacts", "safety-alert", "consent-records", "routine-reminders", "medication-doses", "push-devices", "notification-inbox", "admin-accounts", "admin-north-star", "admin-usage", "admin-credits", "admin-conversation-summaries", "admin-privacy-requests", "admin-feedback", "admin-safety-events", "admin-audit-events", "admin-voice-diagnostics", "privacy-export", "account-deletion"],
                 "backend": data_backend_status(),
                 "notificationPush": apns_status(),
+                "notificationPushAndroid": fcm_service.status(),
                 # 2026-07-29：機器活著不等於她講得出話。今晚額度用完、兩台都啞了，
                 # 巡邏燈卻全綠——因為誰都沒在問這一句。
                 "ai": ai_health.status(),
