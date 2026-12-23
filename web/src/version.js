@@ -12,11 +12,21 @@
  * 一個新功能面板算「小功能」，走最後一碼；要跳中間碼請先問 Edward。
  */
 window.MuneaVersion = {
-  current: '1.0.76',
+  current: '1.0.78',
   callProtocol: 3,
   voiceProtocol: 'speaker-arbiter-v2',
   channel: '',
   changelog: [
+    {
+      version: '1.0.78',
+      date: '2026-12-23',
+      title: "緊急聯絡人用安卓手機，也收得到通知。",
+      items: [
+        '家人把你設為緊急聯絡人，安卓手機也收得到通知，App 關著也會跳。',
+        '資料使用的同意只會問一次，開 App 的畫面不再閃。',
+        '健康資料解除連接後，再按一次「連接」就能接回來。',
+      ],
+    },
     {
       version: '1.0.76',
       date: '2026-12-20',

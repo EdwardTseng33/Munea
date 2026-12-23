@@ -1,11 +1,19 @@
 # 沐寧 Munea · 雙 AI 協作看板
 
-### 2026-12-22 蘇菲｜🔎 送測前自測工具：封包實錄＋網頁弱點掃描（草稿 · 不動 App 與主機）
+### 2026-12-23 蘇菲｜🔔 安卓手機也收得到緊急聯絡人的通知（#888 已併、主機已上線；收尾 #892；call-path risk 低：沒動撥號、接通與說話）
 
-- **內容**：`android-packet-capture.yml`（在 Android 模擬器錄 App 實際連到哪些主機、用哪一版加密）、`zap-baseline.yml`（只讀不攻擊的網頁掃描，只收自家網域）、`scripts/netcap/`、`scripts/zap/`、兩份報告。
-- **12/22 補**：安裝檔改成只建 App 本體、下載被擋會隔一下再試（當天兩次卡在下載站 429）。
-- 送測版定案後要再跑一次，報告以那一次為準。
-- 12/23 加兩套：**iPhone 封包實錄**（雲端 Mac 模擬器，`ios-packet-capture.yml`＋`scripts/netcap/ios-*`）與**主動掃描**（封閉網路裡另開三種主機來打，不打正式機，`zap-active-closed-room.yml`＋`scripts/zap/active_scan_*`）。兩套都會自己判「有沒有真的走到／打到」，沒走到就算沒過。只加工具，不動 App、不動主機。
+- **為什麼**：我們唯一的義務是把通知送到用戶自己選的人。iPhone 在 #885 補好，安卓以前只有手機自己響的提醒。
+- **範圍**：先只送 `health_alert`（緊急聯絡人警訊、你被設為緊急聯絡人）。其他提醒照舊由手機自己響。
+- **做法**：
+  1. App：沿用現有詢問卡，沒有新畫面。開了通知、也同意資料使用之後才向 Google 登記；登出就作廢。App 開著、關著都會跳，不顯示是哪位家人。
+  2. 主機：`engine/fcm_service.py` 只管怎麼送給 Google，排隊、重送、過期、告警、後台顯示都走原本那一套。兩條路互不拖累。用雲端機器自己的身分，沒有新鑰匙。
+  3. 資料庫：`supabase/sql/037_android_push.sql`，12/23 09:58 已套進正式資料庫，iPhone 照常。
+- **檔**：`android/app/src/main/java/net/munea/app/Push{Plugin,Service}.java`、`MainActivity.java`、`AndroidManifest.xml`、`web/src/notify-android.js`、`web/src/notify.js`、`engine/{fcm_service,apns_service,notification_service,supabase_adapter,server}.py`、`deploy/cloudrun/{prod,canary}-deploy.sh`、`.github/workflows/android-{build,release}.yml`、`scripts/android-push-smoke.sh`。
+- **會撞**：#877、#880 動同幾個 App 檔，試合併過、段落錯開；#822 佔 036，`migration-manifest.json` 誰後合併誰調順序。
+- **上線**（Edward 12/23 09:42「四件都做」）：資料庫 037 → 正式大腦 `munea-brain-00298-jix`（`890b14ab`，10:17，退回點 `munea-brain-00295-sel`；語音沒動）→ 隱私頁一句與 1.0.78（#892）→ 安卓正式簽章檔。上傳 Google Play 另外問 Edward。
+- **Google 設定**：安卓版已登記在現有的 Google 專案，`google-services.json` 只放 GitHub 保險箱（`ANDROID_GOOGLE_SERVICES_JSON_BASE64`），不進程式庫。
+- **真的從 Google 送過**：App 關著、開著各一則都收到，[這一輪](https://github.com/EdwardTseng33/Munea/actions/runs/51222208348)。以後要再驗：`python scripts/android-push-real-send.py main <放結果的資料夾>`。
+- **App E2E pending**：真的安卓手機待驗。
 
 ### 2026-12-23 蘇菲｜🎬 開 App：同意只問一次、開場動畫只播一次、底色不再跳（草稿 · call-path risk 低：撥號程式沒動，但共用的「拿登入憑證」多一步「還沒同意就先等」）
 
@@ -26,6 +34,7 @@
 - **守門**：`scripts/test-health-connection.js`、`scripts/test-l3-app-hardening.js`。
 - **檔**：`web/src/health.js`、`web/src/app.js`、`android/.../SaveFilePlugin.java`、`MainActivity.java`。#877 也動 `health.js`、`MainActivity.java`，段落不同。
 - **App E2E pending**：瀏覽器假裝兩種手機走過；安卓存檔畫面還沒在模擬器上按過，iPhone 分享視窗沒在實機驗過。
+
 ### 2026-12-23 蘇菲｜🔕 通知開關：關掉就真的關著（call-path risk 無）
 
 - **為什麼**：Edward 12/23「補上」。正式庫一直缺 `notification_settings`（SQL 017），主機重開就忘記誰關了通知；App 打開時問到「沒設定過＝開」，會自己把手機重新登記成要收。
@@ -118,6 +127,13 @@
 - **⚠ 新規矩**：App 外框不能被捲動（`overflow: clip`），外框底邊不能有東西伸出去；`scripts/test-ui-contracts.js` 有守門。起因是「捲到表單」會把整個 App 往上推。
 - **版號**：1.0.76／Build 569，還沒打包。1.0.75 仍在蘋果審查。官網與機構網站的圖要跟 App 同一天換，先別單獨上線。
 - **App E2E pending**：真 iPhone、真付款、耳機切換、手機上匯出 PDF 都沒驗。
+
+### 2026-12-22 蘇菲｜🔎 送測前自測工具：封包實錄＋網頁弱點掃描（草稿 · 不動 App 與主機）
+
+- **內容**：`android-packet-capture.yml`（在 Android 模擬器錄 App 實際連到哪些主機、用哪一版加密）、`zap-baseline.yml`（只讀不攻擊的網頁掃描，只收自家網域）、`scripts/netcap/`、`scripts/zap/`、兩份報告。
+- **12/22 補**：安裝檔改成只建 App 本體、下載被擋會隔一下再試（當天兩次卡在下載站 429）。
+- 送測版定案後要再跑一次，報告以那一次為準。
+- 12/23 加兩套：**iPhone 封包實錄**（雲端 Mac 模擬器，`ios-packet-capture.yml`＋`scripts/netcap/ios-*`）與**主動掃描**（封閉網路裡另開三種主機來打，不打正式機，`zap-active-closed-room.yml`＋`scripts/zap/active_scan_*`）。兩套都會自己判「有沒有真的走到／打到」，沒走到就算沒過。只加工具，不動 App、不動主機。
 
 ### 2026-12-04 蘇菲｜💳 文字線巡邏：看門狗每 30 分鐘真的叫一次文字模型＋「額度用完」直接講人話（PR · call-path risk 低：大腦只多一個要鑰匙的唯讀檢查門，不碰通話路徑；語音主機沒改）
 
