@@ -15,6 +15,6 @@
 1. 配音：`python -X utf8 live_demo_lines.py <資料夾> zh,en,ja 6`——用 App 通話的同一個模型與人設錄，聽寫核對後挑一段（寧寧音高中位約 190–200Hz）。
 2. 臉：用 `e17d72b6^` 那版的 `web/src/companion-face.js`＋`web/avatars/ningning-rig/`。12/20 之後的版本多了聊聊頁的拱門遮罩，直接拿來錄人會缺一塊。
 3. 畫面：把上面兩份跟 `face-only.html` 擺成 `src/`、`avatars/`、`_r/` 開本機網址，跑 `face-video.js "<網址>/_r/face-only.html?shift=14.84" <資料夾> --w 576 --h 768 --levels <語言>-<次數>.levels.json`。
-4. 合成：聲音延後 400 毫秒對上畫面，音量對齊同語言的沐沐示範片，再同時放進 `app-site/assets/` 與 `munea-b2b/assets/`（兩站同一份）。
+4. 合成：聲音延後 400 毫秒對上畫面，音量對齊同語言的沐沐示範片，再同時放進 `app-site/assets/` 與 `munea-b2b/assets/`（兩站同一份）。轉檔一定要帶 `-vf "scale=in_range=full:out_range=tv,format=yuv420p" -color_range tv`：截圖是 JPEG，不帶的話網頁上會偏亮、膚色變淡；轉完在瀏覽器裡跟封面圖比一次顏色。
 
 現況：中、英、日是 Laomedeia；西文片還是舊聲音（西文暫停更新）。`ningning-hello`、`ningning-idle` 沒有聲音，換聲音不用重做。
