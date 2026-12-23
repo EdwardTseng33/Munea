@@ -1,18 +1,18 @@
 <!DOCTYPE html>
-<!-- ⚠ 這是「給照護機構」頁的版型，不是網站本體。改這裡或 i18n/*.json 的 org.* 之後要跑 `npm run site:build`。
-     2026-11-05 Edward 拍板：官網與 B2B 網站分開；官網只放一頁短介紹，完整方案、費用、預約都導去 B2B 網站。
-     內文只用 b2b-src 已經寫過的事實；機構後台（/org、社工登入）還在開發，不寫成已上線。 -->
+<!-- ⚠ 這是「版型」，不是網站本體。改這裡或 i18n/*.json 之後要跑 `npm run site:build`。 -->
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>For care providers | Munea partnerships</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" onload="this.onload=null;this.rel='stylesheet'">
-<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Noto+Serif:wght@500;600&display=optional" onload="this.onload=null;this.rel='stylesheet'">
-<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif:wght@500;600&display=optional"></noscript>
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Poppins:wght@700&text=Munea&display=swap" onload="this.onload=null;this.rel='stylesheet'">
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;700&display=swap" onload="this.onload=null;this.rel='stylesheet'">
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@700&text=Munea&display=swap"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;700&display=swap"></noscript>
+<link rel="icon" href="/favicon.ico" sizes="32x32">
 <link rel="icon" href="/assets/paining-logo.png" type="image/png">
+<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
 <meta name="description" content="Bring Munea to your care home or day center: residents talk with an AI companion that remembers them, get medication reminders, and families see updates.">
 <link rel="canonical" href="https://munea.net/en/for-organizations">
 <link rel="alternate" hreflang="zh-Hant" href="https://munea.net/for-organizations">
@@ -20,7 +20,9 @@
 <link rel="alternate" hreflang="ja" href="https://munea.net/ja/for-organizations">
 <link rel="alternate" hreflang="es" href="https://munea.net/es/for-organizations">
 <link rel="alternate" hreflang="x-default" href="https://munea.net/for-organizations">
-<meta name="theme-color" content="#3AA8A0">
+<meta name="theme-color" content="#D9E7F2">
+<!-- iPhone Safari 智慧橫幅：App 編號＝沐寧正式上架那一個 -->
+<meta name="apple-itunes-app" content="app-id=6788658125">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Munea 沐寧">
 <meta property="og:title" content="Munea for care providers: voice companionship families can see">
@@ -37,209 +39,57 @@
 <meta name="twitter:title" content="Munea for care providers: voice companionship families can see">
 <meta name="twitter:description" content="Residents just talk, get medication and appointment reminders on time, families see updates, and your organization gets a monthly operations report. Start small, scale once it works.">
 <meta name="twitter:image" content="https://munea.net/assets/og-image.jpg">
-<link rel="stylesheet" href="/warm.css?v=11">
-<style>
-  /* ── Edward 拍板：扁平化，不要陰影與漸層（跟首頁同一套覆寫）── */
-  :root{--shadow:none;--shadow-sm:none;--shadow-lg:none}
-  *{box-shadow:none!important}
-  .blob{display:none!important}
-  .cta-box .glow,.cta-box .glow2{display:none!important}
-  .cta-box{background:var(--teal-btn)!important}
-  .progress{background:var(--teal)!important}
-  h2,h3{text-wrap:balance}
-  p,li{text-wrap:pretty}
-
-  .navlinks a.nav-cta{height:42px;padding:0 22px;display:inline-flex;align-items:center;font-size:15px}
-  .lang-trigger{height:42px;padding:0 15px}
-  .lang-opt{text-decoration:none}
-  .lang-menu{min-width:172px}
-
-  /* ── 主視覺 ── */
-  .org-hero{padding:72px 0 64px}
-  .org-hero .hero-grid{grid-template-columns:1.15fr .85fr}
-  .org-hero h1{font-size:clamp(30px,4.4vw,50px)}
-  .org-hero .btn-teal{background:var(--teal-btn);color:#fff}
-  .org-hero .btn-teal:hover{background:var(--teal-dd);transform:translateY(-3px)}
-  .org-hero .btn svg{width:18px;height:18px}
-  .org-shot{display:grid;place-items:center;background:#e9f2ed;border-radius:30px;padding:30px}
-  .org-shot .dev{width:min(240px,70%);aspect-ratio:780/1688;border-radius:28px;overflow:hidden;box-shadow:0 0 0 8px #2b2b27!important}
-  .org-shot .dev img{width:100%;height:100%;object-fit:cover;display:block}
-  @media(max-width:900px){
-    .org-hero{padding:44px 0 48px}
-    .org-hero .hero-grid{grid-template-columns:1fr;gap:34px}
-    .org-shot{padding:22px}
-    .org-shot .dev{width:min(200px,60%)}
-  }
-
-  /* ── 機構能用沐寧做什麼 ── */
-  .org-uses{background:var(--cream-2);padding:80px 0}
-  .org-uses .sec-head{margin-bottom:40px}
-  .org-cards{display:grid;grid-template-columns:repeat(2,1fr);gap:18px;max-width:960px;margin:0 auto}
-  .org-card{background:#fff;border:1px solid var(--line);border-radius:20px;padding:26px 26px 24px}
-  .org-card .ic{width:46px;height:46px;border-radius:14px;background:var(--mint);color:var(--teal-d);display:grid;place-items:center;margin-bottom:14px}
-  .org-card .ic svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-  .org-card h3{font-size:19px;font-weight:700;color:var(--ink);margin-bottom:8px}
-  .org-card p{font-size:15.5px;color:var(--muted);line-height:1.8}
-  @media(max-width:700px){.org-uses{padding:60px 0}.org-cards{grid-template-columns:1fr}.org-card{padding:22px 20px}}
-
-  /* ── 怎麼開始 ── */
-  .org-how{padding:72px 0 20px}
-  .org-how .sec-head{margin-bottom:28px}
-  .org-steps{list-style:none;max-width:760px;margin:0 auto;display:grid;gap:12px;counter-reset:s}
-  .org-steps li{counter-increment:s;display:flex;gap:14px;align-items:flex-start;background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px 20px;font-size:16px;color:var(--ink);line-height:1.75}
-  .org-steps li::before{content:counter(s);flex:0 0 30px;height:30px;border-radius:50%;background:var(--teal-btn);color:#fff;font-family:"Poppins";font-weight:700;font-size:14px;display:grid;place-items:center;margin-top:1px}
-
-  /* ── 收尾：去 B2B 網站 ── */
-  .org-final .btn-b2b{background:#fff;color:var(--teal-dd);position:relative}
-  .org-final .btn-b2b:hover{background:#f4f0e8;transform:translateY(-3px)}
-  .org-note{max-width:720px;margin:16px auto 0;text-align:center;font-size:13.5px;color:var(--muted);line-height:1.8;padding:0 8px}
-
-  /* 頁尾 */
-  .foot-disc{max-width:720px;margin:26px auto 0;font-size:12.5px;color:#8a9893;line-height:1.85}
-  .foot-col a.ext::after{content:"↗";font-size:.75em;margin-left:4px;opacity:.6}
-  .skip{position:absolute;left:12px;top:-60px;z-index:200;background:var(--ink);color:#fff;padding:10px 16px;border-radius:10px;font-weight:700}
-  .skip:focus{top:12px}
-</style>
+<link rel="stylesheet" href="/site.css?v=20">
 </head>
-<body>
+<body class="page org">
 <a class="skip" href="#main">Skip to main content</a>
-<div class="progress"></div>
-
-<header>
-  <nav class="wrap">
-    <a class="logo" href="https://munea.net/en" aria-label="Munea">
-      <span class="logo-mark" aria-hidden="true"><img src="/assets/paining-logo.png" alt="Munea" width="30" height="30"></span>
-      <span class="logo-word">Mu<b>nea</b><span class="logo-zh">沐寧</span></span>
-    </a>
-    <div class="nav-cluster">
-      <div class="navlinks">
-        <a class="nav-cta" href="https://munea-b2b.vercel.app/en" target="_blank" rel="noopener">Partnership site</a>
+<header class="top" data-menu="closed">
+  <a class="logo" href="https://munea.net/en" aria-label="Munea"><img src="/assets/paining-logo.png" alt="" width="36" height="36"><span class="logo-word">Mu<b>nea</b><span class="logo-zh">沐寧</span></span></a>
+  <nav class="links" id="menu" aria-label="Menu">
+    <a href="https://munea.net/en/features">Features</a>
+    <a href="https://munea.net/en/pricing">Pricing</a>
+    <a href="https://munea.net/en/faq">FAQ</a>
+    <div class="lang-switch" data-open="false">
+      <button class="lang-trigger" type="button" aria-expanded="false" aria-label="切換語言 / Switch language">EN<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+      <div class="lang-menu">
+          <a class="lang-opt" hreflang="zh-Hant" lang="zh-Hant-TW" href="https://munea.net/for-organizations">中文</a>
+          <a class="lang-opt is-active" aria-current="true" hreflang="en" lang="en" href="https://munea.net/en/for-organizations">English</a>
+          <a class="lang-opt" hreflang="ja" lang="ja" href="https://munea.net/ja/for-organizations">日本語</a>
+          <a class="lang-opt" hreflang="es" lang="es" href="https://munea.net/es/for-organizations">Español</a>
       </div>
-      <div class="lang-switch" data-open="false">
-        <button class="lang-trigger" type="button" aria-haspopup="listbox" aria-expanded="false" aria-label="切換語言 / Switch language">
-          <svg class="globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.7 2.6 15.3 0 18M12 3c-2.6 2.7-2.6 15.3 0 18"/></svg>
-          <span class="lang-current">EN</span>
-          <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M6 9l6 6 6-6"/></svg>
-        </button>
-        <div class="lang-menu" role="listbox" aria-label="切換語言 / Switch language">
-          <a class="lang-opt" role="option" aria-selected="false" hreflang="zh-Hant" href="https://munea.net/for-organizations"><span class="tick"></span>中文<span class="sub">繁中</span></a>
-          <a class="lang-opt is-active" role="option" aria-selected="true" hreflang="en" href="https://munea.net/en/for-organizations"><span class="tick"></span>English<span class="sub">EN</span></a>
-          <a class="lang-opt" role="option" aria-selected="false" hreflang="ja" href="https://munea.net/ja/for-organizations"><span class="tick"></span>日本語<span class="sub">日本語</span></a>
-          <a class="lang-opt" role="option" aria-selected="false" hreflang="es" href="https://munea.net/es/for-organizations"><span class="tick"></span>Español<span class="sub">ES</span></a>
-        </div>
-      </div>
-      <button class="menu-btn" type="button" aria-label="Menu" aria-expanded="false"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#33403D" stroke-width="2"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
     </div>
   </nav>
+  <a class="btn small" href="https://apps.apple.com/app/id6788658125" target="_blank" rel="noopener">Free download</a>
+  <button class="menu-btn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="menu"><i></i><i></i></button>
 </header>
 
 <main id="main">
-<!-- ═══ 主視覺 ═══ -->
-<section class="hero org-hero">
-  <div class="wrap hero-grid">
-    <div>
-      <div class="eyebrow">For long-term care homes, day centers and senior living</div>
-      <h1>Every resident in your care, <br><span class="hl">remembered every day</span></h1>
-      <p class="sub">Munea can be provided to care organizations in bulk: residents talk with an AI companion just by speaking, families see updates on their own phones, and your organization receives a monthly report on use and care. It is software only and runs on facility tablets or residents' own phones.</p>
-      <div class="hero-actions">
-        <a class="btn btn-teal" href="https://munea-b2b.vercel.app/en" target="_blank" rel="noopener">See partnership options<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
-        <a class="btn btn-ghost" href="https://apps.apple.com/app/id6788658125" target="_blank" rel="noopener">Try the app first</a>
-      </div>
-    </div>
-    <div class="org-shot">
-      <div class="dev"><img src="/assets/app-family-en.jpg" alt="Munea app family health circle screen" width="780" height="1688"></div>
-    </div>
-  </div>
+<!-- 2026-11-05 Edward 拍板：官網與機構網站分開；這裡只放一頁短介紹，方案、費用、預約都導去機構網站。
+     內文只用 b2b-src 已經寫過的事實；機構後台還在開發，不寫成已上線。 -->
+<section class="lead"><h1><span><i>Every resident,</i></span><span><i>remembered every day</i></span></h1><p>Munea can be provided to care organizations in bulk: residents talk with an AI companion just by speaking, families see updates on their own phones, and your organization receives a monthly report on use and care. It is software only and currently runs on iPhone (iOS 15 or later); there is no Android or tablet version.</p><a class="btn" href="https://munea-b2b.vercel.app/en" target="_blank" rel="noopener">See partnership options</a></section>
+<section class="tiles">
+  <div class="tile"><h2>Voice companionship that remembers</h2><p>Residents just talk, with no typing, and each conversation picks up where the last one left off. At night and in quiet hours, there is an AI companion to talk to.</p></div>
+  <div class="tile"><h2>Medication and appointment reminders</h2><p>Residents get phone reminders right on time, with no scolding if one is missed. Munea only reminds — it never assesses or adjusts medication — and it does not replace your facility’s medication rounds or handovers.</p></div>
+  <div class="tile"><h2>Families can see updates</h2><p>Families join the resident’s family health circle on their own phones and see updates, mood and reminder status. With the resident’s consent, care staff can see attention flags and a weekly care summary, but not chat content.</p></div>
+  <div class="tile"><h2>Monthly operations report</h2><p>Organization plans with 10 or more seats include a monthly usage and wellbeing report: counts and categories only, no conversation content, and only for residents who agree. Details are set out on the partnership site and in the contract.</p></div>
 </section>
-
-<!-- ═══ 機構能用沐寧做什麼 ═══ -->
-<section class="org-uses">
-  <div class="wrap">
-    <div class="sec-head">
-      <div class="eyebrow center">What your organization gets</div>
-      <h2>Covering the moments staff cannot reach</h2>
-      <p>Care staff go off shift; caring does not have to. Here is what residents, families and your organization each get.</p>
-    </div>
-    <div class="org-cards">
-      <div class="org-card">
-        <span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 00-3 3v5a3 3 0 006 0V6a3 3 0 00-3-3z"/><path d="M18 11a6 6 0 01-12 0M12 17v4"/></svg></span>
-        <h3>Voice companionship that remembers</h3>
-        <p>Residents just talk, with no typing. Long-term memory lets each conversation pick up where the last one left off, and at night or in quiet hours there is an AI companion to talk to.</p>
-      </div>
-      <div class="org-card">
-        <span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6"/></svg></span>
-        <h3>Medication and appointment reminders</h3>
-        <p>Residents get phone reminders right on time, with no scolding if one is missed. Munea only reminds — it never assesses or adjusts medication — and it does not replace your facility’s medication rounds or handovers.</p>
-      </div>
-      <div class="org-card">
-        <span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/></svg></span>
-        <h3>Families can see updates</h3>
-        <p>Families join the resident’s family health circle on their own phones and see updates, mood and reminder status. Only members of that circle can see them.</p>
-      </div>
-      <div class="org-card">
-        <span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg></span>
-        <h3>Monthly operations report</h3>
-        <p>Organization plans with 10 or more seats include a monthly usage and wellbeing report: counts and categories only, no conversation content, and only for residents who agree. Details are set out on the partnership site and in the contract.</p>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- ═══ 怎麼開始 ═══ -->
-<section class="org-how">
-  <div class="wrap">
-    <div class="sec-head">
-      <h2>How to get started</h2>
-    </div>
-    <ol class="org-steps">
-      <li>Pick 10–20 residents for a 2–4 week pilot, and review together how smoothly it runs, what families say and when staff need to step in; pilot terms are as agreed by both sides.</li>
-      <li>Billed by active seats: from NT$499 per seat per month in Taiwan, each with a fixed monthly allowance of call credits (Plus 100, Pro 200; 1 credit is about 1 minute), with top-ups available. Organization seats are priced separately from personal subscriptions.</li>
-      <li>Decide to expand, adjust or stop against goals agreed up front; final pricing and responsibilities are set in the contract.</li>
-    </ol>
-  </div>
-</section>
-
-<!-- ═══ 收尾：完整方案在 B2B 網站 ═══ -->
-<section class="cta-band org-final">
-  <div class="wrap">
-    <div class="cta-box">
-      <h2>Partnership options, reference pricing and the pilot process</h2>
-      <p>Everything is on the Munea partnership site, where you can also book a 30-minute consultation. Family-care plans for employers are on the same site.</p>
-      <a class="btn btn-b2b" href="https://munea-b2b.vercel.app/en" target="_blank" rel="noopener">Go to the partnership site<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
-    </div>
-    <p class="org-note">Munea is a supportive care and reminder tool. It does not replace human care, medical diagnosis or emergency services. Formal quotes are governed by the contract agreed between both parties.</p>
-  </div>
-</section>
+<section class="fine how"><h2>How to get started</h2><ol><li>Pick 10–20 residents for a 2–4 week pilot, and review together how smoothly it runs, what families say and when staff need to step in; pilot terms are as agreed by both sides.</li><li>Billed by active seats: from NT$499 per seat per month in Taiwan, each with fixed monthly call minutes (Plus 100, Pro 200) and top-ups available. Organization seats are priced separately from personal subscriptions.</li><li>Decide to expand, adjust or stop against goals agreed up front; final pricing and responsibilities are set in the contract.</li></ol><p>Munea is a supportive care and reminder tool. It does not replace human care, medical diagnosis or emergency services. Formal quotes are governed by the contract agreed between both parties.</p></section>
+<section class="end"><h2><span><i>Plans, pricing</i></span><span><i>and pilots</i></span></h2><a class="btn" href="https://munea-b2b.vercel.app/en" target="_blank" rel="noopener">Go to the partnership site</a></section>
 </main>
-
 <footer>
-  <div class="wrap">
-    <div class="foot-grid">
-      <div>
-        <div class="logo"><span class="logo-mark" aria-hidden="true"><img src="/assets/paining-logo.png" alt="Munea" width="30" height="30" loading="lazy"></span><span class="logo-word">Mu<b>nea</b><span class="logo-zh">沐寧</span></span></div>
-        <p class="desc">Munea — the AI health companion that remembers. A face that moves and a voice that remembers, keeping you and your family close. Not a long-term care system: everyday companionship and family care.</p>
-      </div>
-      <div class="foot-col">
-        <h4>Meet Munea</h4>
-        <a href="https://munea.net/en#personas">Who it's for</a>
-        <a href="https://munea.net/en#features">Features</a>
-        <a href="https://munea.net/en#pricing">Pricing</a>
-        <a href="https://munea.net/en#faq">FAQ</a>
-      </div>
-      <div class="foot-col">
-        <h4>Terms &amp; contact</h4>
-        <a href="/legal/en/support.html">Support</a>
-        <a href="/legal/en/terms.html">Terms of Service</a>
-        <a href="/legal/en/privacy.html">Privacy Policy</a>
-        <a href="https://munea.net/en/for-organizations">For businesses &amp; care providers</a>
-        <a href="mailto:edwardt0303@gmail.com">edwardt0303@gmail.com</a>
-      </div>
-    </div>
-    <p class="disc">Munea is a companion for company and daily reminders. It is not a medical device and does not provide diagnosis, treatment, or emergency medical services. For health concerns, consult a doctor. In an emergency, contact your local emergency services.</p>
-    <div class="foot-bottom"><span>© 2026 Munea 沐寧 · Cared for, always.</span></div>
-  </div>
+  <nav>
+    <a href="https://munea.net/en/features">Features</a>
+    <a href="https://munea.net/en/pricing">Pricing</a>
+    <a href="https://munea.net/en/faq">FAQ</a>
+    <a href="https://munea.net/en/guide">Guides</a>
+    <a href="/legal/en/support.html">Support</a>
+    <a href="/legal/en/terms.html">Terms of Service</a>
+    <a href="/legal/en/privacy.html">Privacy Policy</a>
+    <a href="https://munea.net/en/for-organizations">For businesses &amp; care providers</a>
+  </nav>
+  <p>Munea is a companion for company and daily reminders. It is not a medical device and does not provide medical diagnosis, treatment, advice, or emergency medical services. For health concerns, consult a doctor. In an emergency, contact your local emergency services.</p>
+  <p>Screens on this site show sample data. © 2026 Munea 沐寧</p>
 </footer>
-
-<script src="/warm.js?v=11"></script>
+<script src="/site.js?v=20"></script>
 </body>
 </html>
