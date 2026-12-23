@@ -39,6 +39,20 @@ for (const l of LOCALES.slice(1)) {
   assert.equal(extra.length, 0, `${l.code}.json 多了中文沒有的 key：${extra.join(', ')}`);
 }
 
+/** 整段拿掉（不分大小寫；沒有結尾就拿到檔案最後），用來只留看得到的字 */
+function cut(s, open, close) {
+  const low = s.toLowerCase();
+  let out = '';
+  for (let i = 0; ;) {
+    const a = low.indexOf(open, i);
+    if (a < 0) return out + s.slice(i);
+    out += s.slice(i, a);
+    const b = low.indexOf(close, a);
+    if (b < 0) return out;
+    i = b + close.length;
+  }
+}
+
 /* ── 2. 每個語系的頁面本身 ── */
 for (const l of LOCALES) {
   const file = path.join(l.dir ? path.join(OUT, l.dir) : OUT, 'index.html');
@@ -66,7 +80,7 @@ for (const l of LOCALES) {
   assert.doesNotMatch(html, /url\('assets\//, at('CSS 裡有相對路徑的素材'));
   // 2026-11-05 宣稱對齊現況：守護腦高風險訊號目前只進內部告警、沒有自動通知家人；
   // 聲音不是自研引擎；App 有四語；角色名跟 App 一致（寧寧＝Nina／あかり／Lucía）。
-  const visibleCopy = html.replace(/<!--[\s\S]*?-->/g, '');
+  const visibleCopy = cut(html, '<!--', '-->');
   assert.doesNotMatch(
     visibleCopy,
     /即時通知家人|出事會叫人|notified right away|calls for help|すぐ通知|人を呼ぶ|人を呼びます|Aviso inmediato|avisa al momento|llama a alguien/i,
@@ -115,10 +129,7 @@ for (const l of LOCALES) {
 
   // 非中文頁不該殘留成段的中文（品牌字、公司名、語言選單、表單送出值除外）
   if (l.code !== 'zh') {
-    const body = html
-      .replace(/<style>[\s\S]*?<\/style>/g, '')
-      .replace(/<script[\s\S]*?<\/script>/g, '')
-      .replace(/<!--[\s\S]*?-->/g, '')
+    const body = cut(cut(cut(html, '<!--', '-->'), '<style', '</style>'), '<script', '</script>')
       .replace(/value="[^"]*"/g, '')
       .replace(/沐寧|切換語言|中文|繁中|日本語/g, '');
     const leftover = body.match(/[\u4e00-\u9fff]{2,}/g);

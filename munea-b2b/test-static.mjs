@@ -17,7 +17,8 @@ function parseInlineScripts(html, label) {
 parseInlineScripts(index, 'index.html');
 
 // 2026-12-23 新版：試辦條件、報告範圍、價格起點都要在頁面上，跟合約前的說法一致
-const text = index.replace(/<[^>]+>/g, '');
+// 標題拆成好幾行標籤，先把標籤之間的字接起來再比對
+const text = index.split('<').map((s) => s.slice(s.indexOf('>') + 1)).join('');
 assert.match(text, /先找 10 到 20 位，試 2 到 4 週/);
 assert.match(text, /10 個帳號以上附。只有次數與類別，不含聊天內容/);
 assert.match(text, /正式價格以合約為準/);
