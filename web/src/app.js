@@ -1049,7 +1049,7 @@ async function waitForAccountBootstrap(forceIfIdle) {
 // 通知模組（notify.js）不是模組檔、看不到這裡的函式，掛一份給它用。
 try { window.__muneaWaitForAccount = waitForAccountBootstrap; } catch (e) {}
 async function muneaAuthHeaders(base = {}, options = {}) {
-  await waitForDataConsent();   // 還沒按同意就停在這裡等，按了才往下拿憑證、送出（2026-12-23）
+  if (!hasDataConsent()) await waitForDataConsent();   // 還沒按同意就停在這裡等，按了才往下拿憑證、送出（2026-12-23）
   const headers = { ...base };
   const auth = window.MuneaAuth;
   if (auth && typeof auth.getAccessToken === 'function') {
@@ -1086,7 +1086,6 @@ window.__muneaDataConsentPending = () => !isStaticPreview() && !hasDataConsent()
 const dataConsentHeld = new Set();   // 正在等同意的請求（路徑＋內容）：同一件事只留一份，放著不管也不會越積越多
 let dataConsentWait = null;
 async function waitForDataConsent() {
-  if (hasDataConsent()) return;
   const before = currentAuthUserId();
   if (!dataConsentWait) {
     dataConsentWait = new Promise(resolve => {
