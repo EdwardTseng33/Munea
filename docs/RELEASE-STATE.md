@@ -175,7 +175,7 @@ Maintenance role: `Release / Platform` (`unassigned`)
 
 | Environment | Service | Serving identity observed from public endpoint | Interpretation | Evidence time |
 |---|---|---|---|---|
-| production | Brain | `1.0.53@2d5afa7d`, `munea-brain-00164-yuw` | `/healthz` 200、`ai.state=ok`。落後 main 的 11 筆全是語音／臉機／測試／App 端檔案，**管家腦自己的程式已是最新**，不需重新部署 | 2026-08-06 02:5X |
+| production | Brain | `1.0.76@890b14ab`, `munea-brain-00298-jix` | 100% traffic；`/healthz` 200、`ai.state=ok`、iPhone 與安卓推播都 `enabled`；退回點 `munea-brain-00295-sel@83c15d7c` | 2026-12-23 10:17 |
 | production | Voice | `munea-voice-00103-suy@52a21fb7` | 100% traffic；`MUNEA_CALL_PROTOCOL_REQUIRED=3`；正式預設入口假手機第一聲 `890ms`，underrun／重複／意外斷線皆 `0` | 2026-08-11 00:4X |
 | production | Call Control / Gateway | `munea-call-control-00016-jeh@52a21fb7` | 100% traffic；簽發 `call_protocol=3`；component release 不再終止 paired lease | 2026-08-11 00:4X |
 | production | Avatar (Glows) | worker `glows-tw06-resident`，runtime `23fe64ca` | 2 slots；`call_protocol=3`；音訊為 master clock，嘴型追到 audible PCM，跨停頓不重設 timeline | 2026-08-11 00:4X |
