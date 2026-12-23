@@ -1049,6 +1049,7 @@ async function waitForAccountBootstrap(forceIfIdle) {
 // 通知模組（notify.js）不是模組檔、看不到這裡的函式，掛一份給它用。
 try { window.__muneaWaitForAccount = waitForAccountBootstrap; } catch (e) {}
 async function muneaAuthHeaders(base = {}, options = {}) {
+  await waitForDataConsent();   // 還沒按同意就停在這裡等，按了才往下拿憑證、送出（2026-12-23）
   const headers = { ...base };
   const auth = window.MuneaAuth;
   if (auth && typeof auth.getAccessToken === 'function') {
@@ -1077,15 +1078,32 @@ function hasDataConsent() {
 }
 // 給 notify.js 這種獨立小程式問：現在是不是還在等他按同意（是的話不換頁、不送請求；2026-12-20）
 window.__muneaDataConsentPending = () => !isStaticPreview() && !hasDataConsent();
-let dataConsentBlockedRequests = 0;
+// 已登入的人更新後第一次打開：同意畫面底下，開機該問主機的事都已經排好隊。
+// 這些先「等」、不當成失敗；按了同意就從停下來的地方接著送，畫面不用整頁重新載入。
+// 以前是擋掉，再靠整頁重新載入補回來——開場動畫會重播，而且 iPhone 重載時拿到的是還沒按同意的
+// 舊資料，同意畫面又跳一次（2026-12-23 上架版 1.0.76）。
+// 等的時候換了人（按不同意後登出、換帳號）：前一個人的請求作廢，不帶著別人的身分送出去。
+const dataConsentHeld = new Set();   // 正在等同意的請求（路徑＋內容）：同一件事只留一份，放著不管也不會越積越多
+let dataConsentWait = null;
+async function waitForDataConsent() {
+  if (hasDataConsent()) return;
+  const before = currentAuthUserId();
+  if (!dataConsentWait) {
+    dataConsentWait = new Promise(resolve => {
+      window.addEventListener('munea:data-consent-given', () => { dataConsentWait = null; resolve(); }, { once: true });
+    });
+  }
+  await dataConsentWait;
+  if (before && currentAuthUserId() !== before) throw new Error('account_changed_before_consent');
+}
 // 雲端語音腦（正式／測試機）除了 /auth-status、/account-bootstrap 一律要登入（engine/server.py PUBLIC_POST_PATHS）。
 // 沒有登入憑證還照送＝一定被擋：2026-11-28 正式線一位還沒登入的用戶 13 分鐘被擋 40 多次（心情、家人、提醒、事件…）。
 // 拿完憑證才判斷（getAccessToken 會自己等登入狀態還原），已登入的人不會被誤擋；本機開發（相對路徑）不擋。
 const BRAIN_GUEST_PATHS = new Set(['/auth-status', '/account-bootstrap']);
 function brainRequestWouldBeRejected(path, headers) {
   // 還沒按過資料使用同意：任何請求都不送（含已登入的舊使用者）（4.1.2.1.2 拒絕後真的沒蒐集）。
-  // 記下「有東西被擋過」，同意後已登入的人重新載入一次，把剛才沒拿到的資料補回來。
-  if (!hasDataConsent()) { dataConsentBlockedRequests += 1; return true; }
+  // 正常走不到這裡（前面的 waitForDataConsent 會先停住），這是最後一道。
+  if (!hasDataConsent()) return true;
   if (headers && headers.Authorization) return false;
   if (BRAIN_GUEST_PATHS.has(path)) return false;
   return /^https:\/\//.test(brainURL(path));
@@ -1093,10 +1111,11 @@ function brainRequestWouldBeRejected(path, headers) {
 async function companionProfileApi(action, profile) {
   if (isStaticPreview()) return null;
   const ctrl = new AbortController();
-  const to = setTimeout(() => ctrl.abort(), 2500);
+  let to = null;
   try {
     const headers = await muneaAuthHeaders({ 'Content-Type': 'application/json' });
     if (brainRequestWouldBeRejected('/companion-profile', headers)) return null;
+    to = setTimeout(() => ctrl.abort(), 2500);   // 從真的要送出才計時：前面可能在等他按同意
     const r = await fetch(brainURL('/companion-profile'), {
       method: 'POST',
       headers,
@@ -1410,6 +1429,11 @@ async function brainPost(url, body, retried = false) {
   if (isStaticPreview()) return null;
   // 加超時護欄：語音腦連不上時，不卡死畫面（§6.5 降級鐵律：對話不斷、老實退回）
   // 等待分級：聊天回話給足 30 秒（畫面有「我想一下」思考態撐場）、記憶整理背景 45 秒、其餘 6 秒
+  const held = hasDataConsent() ? '' : url + JSON.stringify(body || null);
+  if (held) {
+    if (dataConsentHeld.has(held)) return null;
+    dataConsentHeld.add(held);
+  }
   const ctrl = new AbortController();
   let to = null;
   try {
@@ -1427,7 +1451,7 @@ async function brainPost(url, body, retried = false) {
     }
     return await r.json();
   } catch (e) { return null; }
-  finally { if (to) clearTimeout(to); }
+  finally { if (to) clearTimeout(to); if (held) dataConsentHeld.delete(held); }
 }
 
 // ── 方案身分：向伺服器問「這個人現在是什麼方案」（伺服器說了算，App 關著時到期也靠這裡收回）──
@@ -1545,10 +1569,11 @@ function subscriptionSuccessMessage(plan, subscription) {
 async function routineRemindersPost(body) {
   if (isStaticPreview()) return null;
   const ctrl = new AbortController();
-  const to = setTimeout(() => ctrl.abort(), 6000);
+  let to = null;
   try {
     const headers = await muneaAuthHeaders({ 'Content-Type': 'application/json' });
     if (brainRequestWouldBeRejected('/routine-reminders', headers)) return null;
+    to = setTimeout(() => ctrl.abort(), 6000);   // 從真的要送出才計時：前面可能在等他按同意
     const r = await fetch(brainURL('/routine-reminders'), {
       method: 'POST',
       headers,
@@ -10406,10 +10431,8 @@ function setupDataConsentControls() {
     sheet.classList.remove('show');
     try { window.dispatchEvent(new CustomEvent('munea:data-consent-given')); } catch (e) {}   // 同意前點的通知，現在才帶他過去
     try { trackProductEvent('data_consent_given', { consentVersion: DATA_CONSENT_VERSION }); } catch (e) {}
-    // 舊使用者（已登入）在同意前被擋掉的讀取要補回來；新使用者還是訪客，沒有東西要補，不重載。
-    // iPhone 原生殼寫入後 0.4 秒才更新「重新載入時交給網頁的那一份」；太早重載會拿到還沒按同意的舊資料、
-    // 同意畫面又跳一次（2026-12-23 模擬器抓到，原本是 300 毫秒）。
-    if (dataConsentBlockedRequests > 0 && isSignedIn()) window.setTimeout(() => window.location.reload(), 1200);
+    // 同意前排隊等著的請求聽到上面那個通知就自己接著送，這裡不重新載入（重載會把開場動畫再播一次）。
+    preDialConnWarm('consent');
   });
   const decline = $('#dataConsentDecline');
   if (decline) decline.addEventListener('click', () => {

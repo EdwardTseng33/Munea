@@ -98,5 +98,33 @@ check('載入花了 4.5 秒：少播一點，趕在保險絲之前接上，不�
 check('畫面檔的保險絲有留記號',
   /s\.hidden = true; s\.dataset\.fused = '1';/.test(HTML));
 
+// ── ⑥ 原生啟動畫面、網頁元件底色、網頁啟動頁要同一個底色（2026-12-23）────────────────
+// 12/19 新設計把頁面底從奶油 #F4F0E8 換成米白 #F7F7F3，原生那幾層沒跟上：
+// 每次開 App 都會先奶油、再跳成米白，看起來就是開場閃一下（上架版 1.0.76）。
+const ground = (/--ground:\s*(#[0-9A-Fa-f]{6})/.exec(CSS) || [])[1].toUpperCase();
+const read = p => fs.readFileSync(path.join(ROOT, p), 'utf8');
+const cap = JSON.parse(read('capacitor.config.json'));
+const board = /key="backgroundColor" red="([\d.]+)" green="([\d.]+)" blue="([\d.]+)"/.exec(read('ios/App/App/Base.lproj/LaunchScreen.storyboard'));
+const boardHex = '#' + board.slice(1, 4).map(v => Math.round(Number(v) * 255).toString(16).padStart(2, '0')).join('').toUpperCase();
+check('開 App 那幾層底色都跟網頁啟動頁一樣（' + ground + '）',
+  cap.plugins.SplashScreen.backgroundColor.toUpperCase() === ground &&
+  (cap.ios.backgroundColor || '').toUpperCase() === ground &&
+  boardHex === ground &&
+  /name="munea_cream">(#\w{6})</.exec(read('android/app/src/main/res/values/colors.xml'))[1].toUpperCase() === ground,
+  '改了 --ground 就要一起改：capacitor.config.json 兩處、iPhone LaunchScreen 與 Splash.imageset 九張底圖、Android colors.xml');
+// 底圖是單色 PNG：解開第一個像素來比（八位元 RGB、每列一個濾波位元組）
+const splashDir = 'ios/App/App/Assets.xcassets/Splash.imageset';
+const pixels = fs.readdirSync(path.join(ROOT, splashDir)).filter(f => f.endsWith('.png')).map(f => {
+  const png = fs.readFileSync(path.join(ROOT, splashDir, f));
+  const idat = [];
+  for (let at = 8; at < png.length;) {
+    const size = png.readUInt32BE(at);
+    if (png.toString('ascii', at + 4, at + 8) === 'IDAT') idat.push(png.subarray(at + 8, at + 8 + size));
+    at += size + 12;
+  }
+  return '#' + require('zlib').inflateSync(Buffer.concat(idat)).subarray(1, 4).toString('hex').toUpperCase();
+});
+check('iPhone 啟動底圖九張也是同一個底色', pixels.length === 9 && pixels.every(p => p === ground), pixels.join(' '));
+
 console.log(failed ? `\n${failed} 項沒過` : '\n啟動頁 → 開場頁 · 守門全過');
 process.exit(failed ? 1 : 0);

@@ -222,7 +222,7 @@ function makeAndroidNative(files, calls) {
   const appSource = read('web/src/app.js');
   const reloads = [...appSource.matchAll(/setTimeout\(\(\) => (?:\{ )?(?:window\.)?location\.reload\(\);?(?: \})?, (\d+)\)/g)].map(m => Number(m[1]));
   assert.strictEqual(reloads.length, (appSource.match(/location\.reload\(/g) || []).length, 'every location.reload() in app.js must wait for the iOS vault');
-  assert.ok(reloads.length >= 2 && reloads.every(ms => ms >= Number(settle[1]) * 1000 * 2), `reload too early for the iOS vault: ${reloads}`);
+  assert.ok(reloads.length >= 1 && reloads.every(ms => ms >= Number(settle[1]) * 1000 * 2), `reload too early for the iOS vault: ${reloads}`);
 }
 
 console.log('Secure store PASS: browser untouched, Android/iOS routing, plaintext migration, degraded mode stays in memory, native AES-256-GCM wiring');
