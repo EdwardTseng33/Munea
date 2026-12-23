@@ -76,8 +76,13 @@ function Invoke-PythonBlock {
     [string]$Code
   )
 
-  $tempPath = Join-Path ([System.IO.Path]::GetTempPath()) ("munea-smoke-" + [System.Guid]::NewGuid().ToString("N") + ".py")
+  # 2026-12-23: Python looks for modules next to the script first. Writing blocks straight into the
+  # shared TEMP root let another job's leftover copy.py shadow the standard library. Use a fresh,
+  # empty folder per block and remove it afterwards.
+  $tempDir = Join-Path ([System.IO.Path]::GetTempPath()) ("munea-smoke-" + [System.Guid]::NewGuid().ToString("N"))
+  $tempPath = Join-Path $tempDir "block.py"
   try {
+    New-Item -ItemType Directory -Path $tempDir | Out-Null
     $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
     [System.IO.File]::WriteAllText($tempPath, $Code, $utf8NoBom)
     & $Python $tempPath
@@ -85,7 +90,7 @@ function Invoke-PythonBlock {
       throw "Python smoke block failed with exit code $LASTEXITCODE"
     }
   } finally {
-    Remove-Item -LiteralPath $tempPath -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $tempDir -Recurse -ErrorAction SilentlyContinue
   }
 }
 

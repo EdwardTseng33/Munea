@@ -1,5 +1,14 @@
 # 沐寧 Munea · 雙 AI 協作看板
 
+### 2026-12-23 蘇菲｜🧹 安裝檔不再帶著開發註解與內部紀錄（草稿；call-path risk 低：程式逐字比對過、只少了註解）
+
+- **為什麼**：App 的畫面是網頁檔，安裝檔拆開就讀得到原始檔。送檢前拆開 1.0.77 看，兩個平台都帶著 700 多處日期註記、300 多處內部用語，還有四份 App 用不到的內部資料檔。
+- **做法**：`scripts/clean-app-bundle.js`，在 `cap sync` 之後、組安裝檔之前跑。只刪註解，不改程式：清理前後拆成字詞逐一比對，換行留著，所以錯誤行號跟程式庫一致。`web/` 正本不動。
+- **兩道關**：打包時清一次；成品拆開再查一次（`--check`），有註解、內部用字或頁內程式指紋對不上就不出貨。模擬器測的那一份也清過同一道。
+- **順手修**：`scripts/smoke.ps1` 把暫存程式放在系統暫存區的根目錄，會誤抓別人留的 `copy.py` 來跑；改成每次用自己的空資料夾。
+- **檔**：`scripts/{clean-app-bundle,test-clean-app-bundle,test-release-settings,test-development-profile}.js`、`scripts/{ios-archive,ios-export-app-store}.sh`、`scripts/smoke.ps1`、`.github/workflows/android-{build,release}.yml`、`package.json`、`web/src/app.js`（一個示範名字）。
+- **驗過**：真瀏覽器並排開清理前後兩份，36 個畫面的內容、尺寸、顏色全部相同、零錯誤。**還沒驗**：iPhone 打包線要下一次出版才會真的跑到。
+
 ### 2026-12-23 蘇菲｜🔔 安卓手機也收得到緊急聯絡人的通知（#888 已併、主機已上線；收尾 #892；call-path risk 低：沒動撥號、接通與說話）
 
 - **為什麼**：我們唯一的義務是把通知送到用戶自己選的人。iPhone 在 #885 補好，安卓以前只有手機自己響的提醒。
