@@ -29,7 +29,7 @@ PERSONA_TEMPLATES = {
         "wisdomStyle": "simple life reflection when invited",
         "topicBiases": ["daily care", "family connection", "health routines", "gentle interests"],
         "boundaryStyle": "softly redirects medical or crisis requests to safe help",
-        "voiceProfile": "Despina",
+        "voiceProfile": "Laomedeia",
         "avatarAsset": "avatars/ningning-rig/body.webp",  # 2026-10-28 新形象（純色塊向量）
     },
     "mumu-flat-male": {

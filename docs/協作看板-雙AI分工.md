@@ -10,9 +10,9 @@
   3. 資料庫：`supabase/sql/037_android_push.sql`，12/23 09:58 已套進正式資料庫，iPhone 照常。
 - **檔**：`android/app/src/main/java/net/munea/app/Push{Plugin,Service}.java`、`MainActivity.java`、`AndroidManifest.xml`、`web/src/notify-android.js`、`web/src/notify.js`、`engine/{fcm_service,apns_service,notification_service,supabase_adapter,server}.py`、`deploy/cloudrun/{prod,canary}-deploy.sh`、`.github/workflows/android-{build,release}.yml`、`scripts/android-push-smoke.sh`。
 - **會撞**：#877、#880 動同幾個 App 檔，試合併過、段落錯開；#822 佔 036，`migration-manifest.json` 誰後合併誰調順序。
-- **上線**（Edward 12/23 09:42「四件都做」）：資料庫 037 → 正式大腦 `munea-brain-00298-jix`（`890b14ab`，10:17，退回點 `munea-brain-00295-sel`；語音沒動）→ 隱私頁一句與 1.0.78（#892）→ 安卓正式簽章檔。上傳 Google Play 另外問 Edward。
+- **上線**（Edward 12/23 09:42「四件都做」）：資料庫 037 → 正式大腦 `munea-brain-00298-jix`（`890b14ab`，10:17，退回點 `munea-brain-00295-sel`；語音沒動）→ 隱私頁一句與 1.0.78（#892，10:38 已公開）→ 安卓正式簽章檔 1.0.78（1017，10:39）。上傳 Google Play 另外問 Edward。
 - **Google 設定**：安卓版已登記在現有的 Google 專案，`google-services.json` 只放 GitHub 保險箱（`ANDROID_GOOGLE_SERVICES_JSON_BASE64`），不進程式庫。
-- **真的從 Google 送過**：App 關著、開著各一則都收到，[這一輪](https://github.com/EdwardTseng33/Munea/actions/runs/51222208348)。以後要再驗：`python scripts/android-push-real-send.py main <放結果的資料夾>`。
+- **真的從 Google 送過**：App 關著、開著各一則都收到，[這一輪](https://github.com/EdwardTseng33/Munea/actions/runs/51222208348)。正式主機自己送的那一則也收到（10:27，[這一輪](https://github.com/EdwardTseng33/Munea/actions/runs/51227251126)）。以後要再驗：`python scripts/android-push-real-send.py main <放結果的資料夾>`。
 - **App E2E pending**：真的安卓手機待驗。
 
 ### 2026-12-23 蘇菲｜🎬 開 App：同意只問一次、開場動畫只播一次、底色不再跳（草稿 · call-path risk 低：撥號程式沒動，但共用的「拿登入憑證」多一步「還沒同意就先等」）
@@ -24,6 +24,17 @@
 - **守門**：`scripts/test-l3-data-consent.js`（同意只問一次、請求接著送、換人作廢）、`scripts/test-splash-to-onboarding.js`（六層底色要一樣）。
 - **檔**：`web/index.html`（行內程式）、`web/src/styles.css`、`web/src/app.js`、`web/src/notify.js`、`capacitor.config.json`、`ios/App/App/Base.lproj/LaunchScreen.storyboard`、`Splash.imageset`、`android/.../colors.xml`。疊在 #880 上面。
 - **App E2E pending**：實體 iPhone 還沒看過、也還沒打過完整一通。
+
+### 2026-12-23 蘇菲｜🖥️ 官網全站換新樣子（草稿 · 含 #897 · call-path risk 無）
+
+- **為什麼**：Edward 12/23「官網我希望是豐富設計感與動態」「減法設計仍然是需要的設計品味」「內容雜訊太多」；首頁草稿他看過後說「推進完成」。
+- **做法**：首頁一幕只有寧寧＋一個會變的圓＋一句話；功能、價格、常見問題各自一頁；機構、指南、客服、條款、隱私換成同一套樣子。原稿在 `site-src/`，成品由 `node site-src/build.mjs` 產生到 `app-site/`，別直接改成品。
+- **法律頁**：12 頁內文與 main 逐字相同，只換樣式、頁首、頁尾。
+- **說法改準**（信任審查）：到點提醒寫明要先允許通知；機構照護人員經同意看得到什麼，跟隱私權政策一致；英文機構頁不再寫有平板版。
+- **示範語音**：官網停在「今天有好一點嗎？」，因為通話中她還不會主動提醒吃藥。`munea-b2b` 的示範片後半句還在，換片時一起處理。
+- **驗過**：四語各頁電腦與手機版沒有破版、沒有載不到的檔；每個按鈕按過；八支聲音聽寫過；慢速手機第一眼 1.3 秒（舊版 3.2 秒）。**沒驗**：真 iPhone。
+- **會撞**：#775（客服頁、`firebase.json`）、#886（隱私頁兩行），誰後合併誰重跑 `build.mjs`。
+- **上線**：合併到 main 會自動發佈 munea.net，要等 Edward 親口說上線。
 
 ### 2026-12-22 蘇菲｜🔒 送測前把檢測人員會走的流程整輪走過，抓到三件（草稿 · call-path risk 低：只有「同意前不暖身連線」碰到撥號前段）
 
@@ -134,6 +145,15 @@
 - **12/22 補**：安裝檔改成只建 App 本體、下載被擋會隔一下再試（當天兩次卡在下載站 429）。
 - 送測版定案後要再跑一次，報告以那一次為準。
 - 12/23 加兩套：**iPhone 封包實錄**（雲端 Mac 模擬器，`ios-packet-capture.yml`＋`scripts/netcap/ios-*`）與**主動掃描**（封閉網路裡另開三種主機來打，不打正式機，`zap-active-closed-room.yml`＋`scripts/zap/active_scan_*`）。兩套都會自己判「有沒有真的走到／打到」，沒走到就算沒過。只加工具，不動 App、不動主機。
+
+### 2026-12-23 蘇菲｜🎬 官網與企業版的寧寧示範片換成新聲音（草稿 · call-path risk 無）
+
+- 為什麼：App 的寧寧換成 Laomedeia（#895），網站示範片還是舊聲音，聽起來會像兩個人。
+- 做了什麼：中、英、日三支示範片重錄，兩站同一份；用 App 通話的同一個模型與人設錄，不是念稿工具。嘴型照新聲音重算，音量對齊沐沐那支。錄法留成 `tools/ningning-rig/live_demo_lines.py`。
+- 驗了什麼：三支聽寫一字不差；音高中位 中 198／英 194／日 171Hz；安靜時嘴巴閉著 0% 張開；兩站本機網頁按「開聲音」都播得出來；網站檢查全過。
+- 順手修：中文版的沐沐示範片從 10/29 起講的是英文（兩站都是），用沐沐現在的聲音 Enceladus 重錄成中文；錄音小工具可以指定角色。
+- 沒動：西文片（西文暫停更新，仍是舊聲音）、無聲的開場與待機片、任何文案。
+- 併進主線會自動發佈個人版官網；企業版要另外跑 `scripts/deploy-b2b.sh`。
 
 ### 2026-12-04 蘇菲｜💳 文字線巡邏：看門狗每 30 分鐘真的叫一次文字模型＋「額度用完」直接講人話（PR · call-path risk 低：大腦只多一個要鑰匙的唯讀檢查門，不碰通話路徑；語音主機沒改）
 
