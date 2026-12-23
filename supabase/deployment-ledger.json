@@ -283,6 +283,15 @@
           "verifiedAt": "2026-11-27T03:45:00+08:00",
           "captureMethod": "read-only-probe",
           "sourceCommit": "afed406e958d0f9b58cb2dfda7f47ad42819e54f"
+        },
+        {
+          "filename": "037_android_push.sql",
+          "sha256": "4d5fed13634cfb7c5f0b538e20632ef4e297873b082d51ab9701ba269dc82b4d",
+          "status": "verified",
+          "evidenceRef": "docs/supabase/evidence/2026-12-23-tokyo-037.json",
+          "verifiedAt": "2026-12-23T09:58:26+08:00",
+          "captureMethod": "read-only-probe",
+          "sourceCommit": "6117c51ff381ceba6d7ca966d230f430e1c8a88a"
         }
       ],
       "rollback": {

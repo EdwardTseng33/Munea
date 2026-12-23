@@ -1,5 +1,20 @@
 # 沐寧 Munea · 雙 AI 協作看板
 
+### 2026-12-23 蘇菲｜🔔 安卓手機也收得到緊急聯絡人的通知（#888 已併、主機已上線；收尾 #892；call-path risk 低：沒動撥號、接通與說話）
+
+- **為什麼**：我們唯一的義務是把通知送到用戶自己選的人。iPhone 在 #885 補好，安卓以前只有手機自己響的提醒。
+- **範圍**：先只送 `health_alert`（緊急聯絡人警訊、你被設為緊急聯絡人）。其他提醒照舊由手機自己響。
+- **做法**：
+  1. App：沿用現有詢問卡，沒有新畫面。開了通知、也同意資料使用之後才向 Google 登記；登出就作廢。App 開著、關著都會跳，不顯示是哪位家人。
+  2. 主機：`engine/fcm_service.py` 只管怎麼送給 Google，排隊、重送、過期、告警、後台顯示都走原本那一套。兩條路互不拖累。用雲端機器自己的身分，沒有新鑰匙。
+  3. 資料庫：`supabase/sql/037_android_push.sql`，12/23 09:58 已套進正式資料庫，iPhone 照常。
+- **檔**：`android/app/src/main/java/net/munea/app/Push{Plugin,Service}.java`、`MainActivity.java`、`AndroidManifest.xml`、`web/src/notify-android.js`、`web/src/notify.js`、`engine/{fcm_service,apns_service,notification_service,supabase_adapter,server}.py`、`deploy/cloudrun/{prod,canary}-deploy.sh`、`.github/workflows/android-{build,release}.yml`、`scripts/android-push-smoke.sh`。
+- **會撞**：#877、#880 動同幾個 App 檔，試合併過、段落錯開；#822 佔 036，`migration-manifest.json` 誰後合併誰調順序。
+- **上線**（Edward 12/23 09:42「四件都做」）：資料庫 037 → 正式大腦 `munea-brain-00298-jix`（`890b14ab`，10:17，退回點 `munea-brain-00295-sel`；語音沒動）→ 隱私頁一句與 1.0.78（#892）→ 安卓正式簽章檔。上傳 Google Play 另外問 Edward。
+- **Google 設定**：安卓版已登記在現有的 Google 專案，`google-services.json` 只放 GitHub 保險箱（`ANDROID_GOOGLE_SERVICES_JSON_BASE64`），不進程式庫。
+- **真的從 Google 送過**：App 關著、開著各一則都收到，[這一輪](https://github.com/EdwardTseng33/Munea/actions/runs/51222208348)。以後要再驗：`python scripts/android-push-real-send.py main <放結果的資料夾>`。
+- **App E2E pending**：真的安卓手機待驗。
+
 ### 2026-12-23 蘇菲｜🎬 開 App：同意只問一次、開場動畫只播一次、底色不再跳（草稿 · call-path risk 低：撥號程式沒動，但共用的「拿登入憑證」多一步「還沒同意就先等」）
 
 - **為什麼**：Edward 12/23 從 App Store 更新（1.0.76）後，同意視窗來回重複跳、開場動畫會閃。
@@ -19,6 +34,7 @@
 - **守門**：`scripts/test-health-connection.js`、`scripts/test-l3-app-hardening.js`。
 - **檔**：`web/src/health.js`、`web/src/app.js`、`android/.../SaveFilePlugin.java`、`MainActivity.java`。#877 也動 `health.js`、`MainActivity.java`，段落不同。
 - **App E2E pending**：瀏覽器假裝兩種手機走過；安卓存檔畫面還沒在模擬器上按過，iPhone 分享視窗沒在實機驗過。
+
 ### 2026-12-23 蘇菲｜🔕 通知開關：關掉就真的關著（call-path risk 無）
 
 - **為什麼**：Edward 12/23「補上」。正式庫一直缺 `notification_settings`（SQL 017），主機重開就忘記誰關了通知；App 打開時問到「沒設定過＝開」，會自己把手機重新登記成要收。
