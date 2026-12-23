@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: [{name: store-1.0.76, ref: e1de119f85007d2e5e8cadbd9541131997763ae4}, {name: draft-880, ref: 3ca60003fa38855a2cced135bf58920c624b3ea3}]
+        include: [{name: fix, ref: b9310a09fa733d61876356d556d791ae6bad63fd}]
     name: record ${{ matrix.name }}
     runs-on: xcode-27
     timeout-minutes: 45
@@ -38,7 +38,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: [{name: store-1.0.76, ref: e1de119f85007d2e5e8cadbd9541131997763ae4}, {name: draft-880, ref: 3ca60003fa38855a2cced135bf58920c624b3ea3}]
+        include: [{name: fix, ref: b9310a09fa733d61876356d556d791ae6bad63fd}]
     name: analyse ${{ matrix.name }}
     runs-on: ubuntu-latest
     steps:
