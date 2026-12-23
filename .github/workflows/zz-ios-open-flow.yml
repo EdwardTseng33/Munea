@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: [{name: fix, ref: b9310a09fa733d61876356d556d791ae6bad63fd}]
+        include: [{name: fix, ref: 0d500a924f97a4dd859157e0007ad9e5e0b5c842}]
     name: record ${{ matrix.name }}
     runs-on: xcode-27
     timeout-minutes: 45
@@ -38,7 +38,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: [{name: fix, ref: b9310a09fa733d61876356d556d791ae6bad63fd}]
+        include: [{name: fix, ref: 0d500a924f97a4dd859157e0007ad9e5e0b5c842}]
     name: analyse ${{ matrix.name }}
     runs-on: ubuntu-latest
     steps:
