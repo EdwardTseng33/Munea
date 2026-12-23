@@ -157,9 +157,12 @@ class ClaimKnowsTheRecipientTest(unittest.TestCase):
         return adapter
 
     def test_recipient_is_filled_in_for_switchable_types_only(self):
-        rows = self._adapter([{"id": self.EVENT, "recipient_person_id": "p1"}]).claim_notification_deliveries()
-        self.assertEqual([r.get("recipient_person_id") for r in rows], ["p1", None])
-        self.assertEqual(self.asked, [("notification_events", "in.(%s)" % self.EVENT)])
+        for channels in (["apns"], ["fcm"], ["apns", "fcm"]):   # iPhone、安卓、兩條一起領，都要補得到
+            with self.subTest(channels=channels):
+                adapter = self._adapter([{"id": self.EVENT, "recipient_person_id": "p1"}])
+                rows = adapter.claim_notification_deliveries(channels=channels)
+                self.assertEqual([r.get("recipient_person_id") for r in rows], ["p1", None])
+                self.assertEqual(self.asked, [("notification_events", "in.(%s)" % self.EVENT)])
 
     def test_lookup_failure_still_returns_the_deliveries(self):
         rows = self._adapter(RuntimeError("down")).claim_notification_deliveries()

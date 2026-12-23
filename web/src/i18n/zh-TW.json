@@ -1514,6 +1514,8 @@
   "notification.askInContext.deniedHint@android": "通知目前是關閉的，可以到手機設定裡打開",
   "notification.android.channelName": "健康提醒",
   "notification.android.channelDescription": "吃藥、看診與家庭活動的提醒",
+  "notification.android.safetyChannelName": "緊急聯絡人通知",
+  "notification.android.safetyChannelDescription": "家人需要留意時，通知這支手機",
   "notification.android.denied": "這支手機的設定關掉了沐寧的通知，提醒不會跳出來。可以到手機設定打開。",
   "notification.android.permissionPrompt": "開啟時，手機會問你要不要允許沐寧通知",
   "notification.android.allowInSettings": "請在手機設定裡允許沐寧通知；回到沐寧會自動開啟",

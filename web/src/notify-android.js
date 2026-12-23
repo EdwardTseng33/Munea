@@ -1,4 +1,4 @@
-/* 沐寧 Android 本機提醒橋（2026-11-20，補助案 B2「提醒」流程）
+/* 沐寧 Android 通知橋：手機自己響的提醒（2026-11-20，補助案 B2「提醒」流程）＋主機推過來的通知（2026-12-23，檔尾）
  *
  * 為什麼有這支：iOS 的本機提醒走 App 自己寫的原生外掛 Notify（ios/App/App/NotifyPlugin.swift），
  * Android 一直沒有對應的東西——App 關著，吃藥／看診提醒不會響。
@@ -46,6 +46,12 @@ window.MuneaAndroidNotify = (function () {
   function settingsPlugin() {
     var cap = capacitor();
     return (cap && cap.Plugins && cap.Plugins.MuneaNotificationSettings) || null;
+  }
+
+  // 主機推過來的通知（緊急聯絡人警訊、你被設為緊急聯絡人）：App 自己的原生外掛 PushPlugin.java
+  function remote() {
+    var cap = capacitor();
+    return (cap && cap.Plugins && cap.Plugins.MuneaPush) || null;
   }
 
   function available() { return platform() === 'android' && !!local(); }
@@ -215,10 +221,48 @@ window.MuneaAndroidNotify = (function () {
     return payload;
   }
 
-  // iOS Notify 的事件名 → 官方外掛的事件名。點通知打開 App（含 App 原本關著）用的是
-  // localNotificationActionPerformed；外掛會把它留到有人來聽（App 冷啟動時也收得到）。
-  // 遠端推播（remoteToken／registrationError）Android 這版還沒有，給一個什麼都不做的把手。
+  // 還沒按「資料使用同意」之前，不去跟 Google 登記這支手機（問不到也當成還沒同意）；按了同意 notify.js 會再跑一次。
+  function consentPending() {
+    try { return typeof window.__muneaDataConsentPending !== 'function' || window.__muneaDataConsentPending() === true; }
+    catch (e) { return true; }
+  }
+
+  // 登出作廢代碼要連 Google，可能慢：下一個人馬上登入時先等它做完（最多 5 秒），不然會拿到上一個人那個快作廢的代碼。
+  var forgetting = Promise.resolve();
+
+  // 跟 iOS 的 registerRemoteNotifications 同一個約定：拿得到代碼就回 { token, ... }，notify.js 會送回沐寧主機。
+  async function registerRemoteNotifications() {
+    var plugin = remote();
+    if (!plugin) return { registered: false, reason: 'no_plugin' };
+    if (consentPending()) return { registered: false, reason: 'consent_pending' };
+    await forgetting;
+    return plugin.register({
+      channelName: t('notification.android.safetyChannelName', '緊急聯絡人通知'),
+      channelDescription: t('notification.android.safetyChannelDescription', '家人需要留意時，通知這支手機')
+    });
+  }
+
+  function unregisterRemoteNotifications() {
+    var plugin = remote();
+    if (!plugin) return Promise.resolve();
+    forgetting = Promise.race([
+      Promise.resolve(plugin.unregister()).catch(function () {}),
+      new Promise(function (resolve) { setTimeout(resolve, 5000); })
+    ]);
+    return forgetting;
+  }
+
+  // 同一個事件，手機自己響的提醒和主機推過來的通知各聽一份。點通知打開 App（含 App 原本關著）時，
+  // 兩邊的外掛都會把它留到有人來聽（App 冷啟動時也收得到）。
   async function addListener(eventName, callback) {
+    var handles = [await addLocalListener(eventName, callback)];
+    var push = remote();
+    if (push && typeof push.addListener === 'function') handles.push(await push.addListener(eventName, callback));
+    return { remove: function () { return Promise.all(handles.map(function (handle) { return handle.remove(); })); } };
+  }
+
+  // iOS Notify 的事件名 → 官方外掛的事件名（點提醒是 localNotificationActionPerformed）。
+  async function addLocalListener(eventName, callback) {
     var plugin = local();
     var noop = { remove: function () { return Promise.resolve(); } };
     if (!plugin || typeof plugin.addListener !== 'function') return noop;
@@ -239,6 +283,8 @@ window.MuneaAndroidNotify = (function () {
     getPermissionStatus: getPermissionStatus,
     requestPermission: requestPermission,
     openSettings: openSettings,
+    registerRemoteNotifications: registerRemoteNotifications,
+    unregisterRemoteNotifications: unregisterRemoteNotifications,
     sync: sync,
     addListener: addListener,
     getPendingLaunchNotification: function () { return Promise.resolve({ notification: null }); },
