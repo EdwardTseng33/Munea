@@ -3541,7 +3541,8 @@ def _worker_clock_skew(url, app_key, timeout=8.0):
 def worker_clock_patrol_response(data=None):
     """巡一次所有工作卡的時鐘，歪太多就叫。給 Cloud Scheduler 定時打。"""
     data = data or {}
-    gateway_url = str(data.get("gatewayUrl") or os.environ.get("MUNEA_CALL_CONTROL_URL") or "").strip()
+    # 要連哪裡只看環境設定，不看請求內容
+    gateway_url = str(os.environ.get("MUNEA_CALL_CONTROL_URL") or "").strip()
     app_key = str(os.environ.get("MUNEA_APP_KEY") or "").strip()
     # 兩把鑰匙不一樣、拿錯會被擋在門外（2026-08-01 首掛踩過）：
     #   MUNEA_GATEWAY_ADMIN_KEY = 問總機要工作卡清單用的（Authorization: Bearer）
@@ -12948,6 +12949,8 @@ class H(BaseHTTPRequestHandler):
         只用在這幾支排程端點，刻意不改全域 _json（其餘幾十支 /admin/* 讀取接口
         前端靠 body.ok 自己判斷，不能跟著改 HTTP 狀態碼）。"""
         status = 500 if isinstance(obj, dict) and obj.get("ok") is False else 200
+        if status == 500 and obj.get("error") == "client_not_found":
+            status = 404   # 呼叫的人給了不存在的機構，不是主機壞掉；排程器一樣記成失敗
         self._send(status, "application/json; charset=utf-8", json.dumps(obj, ensure_ascii=False).encode())
 
     def _json_error(self, code, err_code, message="Request could not be processed", detail=None, extra_headers=None):
