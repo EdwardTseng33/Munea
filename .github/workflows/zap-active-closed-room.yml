@@ -1,0 +1,136 @@
+name: ZAP Active (密室主動掃描)
+
+# 2026-12-22：資安檢測（補助案 D4）4.2.2.1.2 要「注入類（含跨站指令碼）檢項通過」。
+# zap-baseline.yml 是被動掃描，不送攻擊字串，不能當注入類的證據；這條流程才會真的送。
+#
+# 為什麼不直接打測試機：主動掃描會塞垃圾資料、會叫到 AI 燒額度。所以在雲端檢查機裡開一個**封閉網路**
+# （docker --internal，出不了外網），放一份同版本的管家腦，資料只在這台檢查機裡，跑完就沒了。
+#   brain0／brain1＝管家腦（同一版開兩台，接口各掃一半）；gateway＝通話總機；voice＝語音主機；canary＝故意有洞的對照站。對照站的洞抓不到＝工具沒在工作，流程會紅。
+#
+# 管家腦接的是照正式查詢寫法回答的替身資料庫（engine/l3_fake_supabase.py），會員登入一律放行，攻擊才進得到登入後的程式。
+#
+# 測不到的（報告要照寫）：正式資料庫本身、Google／Supabase 登入、蘋果／Google 的購買簽章、通話中 WebSocket 裡的內容。
+
+on:
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: "主動掃描最多幾分鐘（到時間沒掃完會寫在摘要）"
+        required: false
+        default: "45"
+  # 流程檔還沒進 main 之前，手動觸發用不了；把要測的版本推到這個名字開頭的分支就會跑，跑完刪掉分支
+  push:
+    branches:
+      - "test/l3-netcap-active*"
+
+concurrency:
+  group: zap-active-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  ZAP_IMAGE: ghcr.io/zaproxy/zaproxy:stable
+  MINUTES: ${{ inputs.minutes || '45' }}
+
+jobs:
+  active:
+    name: 主動掃描（封閉網路、同版本主機）
+    runs-on: ubuntu-latest
+    timeout-minutes: 80
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Build the server image and pull ZAP
+        run: |
+          set -euo pipefail
+          docker build -q -f deploy/cloudrun/Dockerfile -t brain-under-test . &
+          docker build -q -f deploy/gateway/Dockerfile -t gateway-under-test deploy/gateway &
+          docker pull -q "$ZAP_IMAGE" &
+          wait -n; wait -n; wait -n
+          mkdir -p out/{brain0,brain1,gateway,voice,control} && chmod -R a+rwX out
+          {
+            echo "commit=$(git rev-parse HEAD)"
+            echo "zap=$(docker image inspect --format '{{index .RepoDigests 0}}' "$ZAP_IMAGE")"
+            echo "date_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          } | tee out/tool.txt
+
+      - name: Start the closed room
+        run: |
+          set -euo pipefail
+          docker network create --internal room
+          ADMIN="$(openssl rand -hex 24)"; echo "::add-mask::$ADMIN"; echo "ROOM_ADMIN=$ADMIN" >> "$GITHUB_ENV"
+          # 接口分兩份，各開一台一樣的主機平行掃
+          for n in 0 1; do
+            docker run -d --name "brain$n" --network room -e GEMINI_API_KEY=dummy -e MUNEA_ADMIN_API_TOKEN="$ADMIN" \
+              -e SCAN_SRC=/src -v "$PWD:/src:ro" -e PYTHONUTF8=1 -v "$PWD/scripts/zap:/scan:ro" -v "$PWD/out/brain$n:/scan-out" \
+              brain-under-test python /scan/active_scan_server.py serve
+            SCAN_PART="$n/2" SCAN_BASE_URL="http://brain$n:8200" \
+              python3 scripts/zap/active_scan_server.py openapi "out/brain$n/openapi.json" | tee "out/brain$n/openapi-summary.txt"
+          done
+          docker run -d --name voice --network room -e GEMINI_API_KEY=dummy -e PYTHONUTF8=1 -v "$PWD/scripts/zap:/scan:ro" \
+            -v "$PWD/out/voice:/scan-out" brain-under-test python /scan/active_scan_server.py serve-voice
+          SCAN_BASE_URL=http://voice:8200 python3 scripts/zap/active_scan_server.py voice-openapi out/voice/openapi.json
+          docker run -d --name gateway --network room -e PYTHONUTF8=1 -v "$PWD/scripts/zap:/scan:ro" \
+            -v "$PWD/out/gateway:/scan-out" gateway-under-test python /scan/active_scan_server.py serve-gateway
+          docker run --rm --network none -e PYTHONUTF8=1 -e SCAN_BASE_URL=http://gateway:8200 -v "$PWD/scripts/zap:/scan:ro" \
+            -v "$PWD/out/gateway:/scan-out" gateway-under-test python /scan/active_scan_server.py gateway-openapi /scan-out/openapi.json
+          docker run -d --name canary --network room -v "$PWD/scripts/zap:/scan:ro" \
+            brain-under-test python /scan/active_scan_server.py canary
+          python3 scripts/zap/active_scan_server.py canary-openapi out/control/openapi.json
+          sleep 8
+          docker run --rm --network room brain-under-test python - <<'PY'
+          import socket, urllib.request
+          for u in ("brain0:8200/version", "brain1:8200/version", "gateway:8200/health", "voice:8200/healthz"):
+              print("主機", u, urllib.request.urlopen("http://" + u, timeout=10).status)
+          urllib.request.urlopen(urllib.request.Request("http://canary:8200/echo", data=b'{"name":"a"}'), timeout=10)
+          try:
+              socket.create_connection(("1.1.1.1", 443), timeout=5)
+          except OSError:
+              print("PASS 密室連不到外網")
+          else:
+              raise SystemExit("FAIL 密室連得到外網，不掃")
+          PY
+
+      - name: The replay step must not clear a real hole
+        run: python3 scripts/zap/active_scan_server.py replay-selftest
+
+      - name: Active scan (server and control at the same time)
+        run: |
+          set -uo pipefail
+          scan() {
+            docker run --rm --network room -v "$PWD/out/$1:/zap/wrk:rw" -v "$PWD/scripts/zap:/scan:ro" "$ZAP_IMAGE" zap-api-scan.py \
+              --hook=/scan/active_scan_hooks.py -t /zap/wrk/openapi.json -f openapi -I -T "$2" -J report.json -w report.md -r report.html \
+              -z "-silent -config scanner.injectable=${3:-3} -config scanner.maxScanDurationInMins=$2 -config scanner.threadPerHost=6 -config replacer.full_list(0).description=admin -config replacer.full_list(0).enabled=true -config replacer.full_list(0).matchtype=REQ_HEADER -config replacer.full_list(0).matchstr=X-Munea-Admin-Token -config replacer.full_list(0).regex=false -config replacer.full_list(0).replacement=$ROOM_ADMIN" \
+              > "out/$1/console.txt" 2>&1
+            echo "exit_code=$?" > "out/$1/exit.txt"
+          }
+          S=$SECONDS
+          # 19＝網址參數＋內容＋網址路徑（總機的通話編號、語音主機的檔名都在路徑裡）；3＝預設的前兩種
+          scan control 10 & scan brain0 "$MINUTES" & scan brain1 "$MINUTES" & scan gateway "$MINUTES" 19 & scan voice "$MINUTES" 19 & wait
+          echo "minutes=$(( (SECONDS - S) / 60 ))" >> out/tool.txt
+          sleep 6
+          for n in brain0 brain1 gateway voice; do
+            docker inspect -f "主機 $n 還活著={{.State.Running}}" "$n" | tee -a out/tool.txt
+            # 沒有別人在打的時候重放「SQL 注入」警示，分辨真的還是誤報
+            docker run --rm --network room -e ROOM_ADMIN -v "$PWD/scripts/zap:/scan:ro" -v "$PWD/out/$n:/work" \
+              brain-under-test python /scan/active_scan_server.py replay /work/report.json /work/replay.json /work/openapi.json
+            docker logs "$n" > "out/$n/server.log" 2>&1 || true
+            grep -E '^(FAIL|WARN)' "out/$n/console.txt" || true
+          done
+          tail -5 out/control/console.txt
+
+      - name: Summarise and judge
+        if: always()
+        run: python3 scripts/zap/active_scan_summary.py out | tee out/summary.md >> "$GITHUB_STEP_SUMMARY"; exit "${PIPESTATUS[0]}"
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: munea-zap-active-${{ github.run_number }}
+          path: out/
+          if-no-files-found: warn
+          retention-days: 14
