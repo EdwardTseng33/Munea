@@ -1590,7 +1590,7 @@
   "legacyUi.inviteTitle": "家族を招待",
   "legacyUi.joinTitle": "家族サークルに参加",
   "version.webBuild": "Web v{version}",
-  "version.localizedSummary": "中のページも新しいデザインになり、文字を減らして見やすくしました。",
+  "version.localizedSummary": "緊急連絡先の方がAndroidスマートフォンでも、通知を受け取れるようになりました。",
   "health.openHealthApp": "ヘルスケアへ",
   "notification.centerStateOn": "オン",
   "notification.centerStateOff": "オフ",
