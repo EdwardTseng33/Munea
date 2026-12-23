@@ -5,9 +5,9 @@
 - **為什麼**：Edward 12/23 從 App Store 更新（1.0.76）後，同意視窗來回重複跳、開場動畫會閃。
 - **原因一（只有已登入的人、更新後第一次）**：按「同意」後 App 0.3 秒就整頁重新載入，iPhone 外殼 0.4 秒才換好重載要用的資料，所以又問一次。重現結果：同意畫面 2 次、開場動畫 3 次。
 - **原因二（每次開 App）**：12/19 新設計頁面底改成米白 `#F7F7F3`，原生啟動畫面還是舊奶油 `#F4F0E8`，接手時會跳色。
-- **改什麼**：① 按同意不再重新載入；同意前的請求排隊等，按了就接著送；按「登出並清除」或換人就作廢。取代 #880 的「改等 1.2 秒再重載」（那樣同意只問一次，但動畫還會重播）。② iPhone 啟動畫面、網頁元件底色、Android 啟動畫面全部對齊 `--ground`。
+- **改什麼**：① 按同意不再重新載入；同意前的請求排隊等，按了就接著送；按「登出並清除」或換人就作廢。取代 #880 的「改等 1.2 秒再重載」（那樣同意只問一次，但動畫還會重播）。② iPhone 啟動畫面、網頁元件底色、Android 啟動畫面全部對齊 `--ground`。③ 開場動畫等原生啟動畫面收掉才開始播（以前在底下先播完，標誌會突然冒出來）。
 - **守門**：`scripts/test-l3-data-consent.js`（同意只問一次、請求接著送、換人作廢）、`scripts/test-splash-to-onboarding.js`（六層底色要一樣）。
-- **檔**：`web/src/app.js`、`web/src/notify.js`、`capacitor.config.json`、`ios/App/App/Base.lproj/LaunchScreen.storyboard`、`Splash.imageset`、`android/.../colors.xml`。疊在 #880 上面。
+- **檔**：`web/index.html`（行內程式）、`web/src/styles.css`、`web/src/app.js`、`web/src/notify.js`、`capacitor.config.json`、`ios/App/App/Base.lproj/LaunchScreen.storyboard`、`Splash.imageset`、`android/.../colors.xml`。疊在 #880 上面。
 - **App E2E pending**：實體 iPhone 還沒看過、也還沒打過完整一通。
 
 ### 2026-12-22 蘇菲｜🔒 送測前把檢測人員會走的流程整輪走過，抓到三件（草稿 · call-path risk 低：只有「同意前不暖身連線」碰到撥號前段）

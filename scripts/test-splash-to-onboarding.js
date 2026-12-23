@@ -126,5 +126,20 @@ const pixels = fs.readdirSync(path.join(ROOT, splashDir)).filter(f => f.endsWith
 });
 check('iPhone 啟動底圖九張也是同一個底色', pixels.length === 9 && pixels.every(p => p === ground), pixels.join(' '));
 
+// ── ⑦ 原生啟動畫面還蓋著時，水滴先不落；收掉的那一刻才開始（2026-12-23）──────────────
+const splashScript = HTML.slice(HTML.indexOf('window.muneaHideNativeSplash = function'), HTML.indexOf('/* 保險絲：啟動頁預設就是顯示的'));
+function nativeCover(cap) {
+  const marks = new Set();
+  const win = { Capacitor: cap };
+  new Function('window', 'document', splashScript)(win, { getElementById: () => ({ classList: { add: c => marks.add(c), remove: c => marks.delete(c) } }) });
+  const before = marks.has('is-waiting');
+  win.muneaHideNativeSplash();
+  return [before, marks.has('is-waiting')].join();
+}
+check('安裝版：先停住，收掉原生畫面才播',
+  nativeCover({ isNativePlatform: () => true, isPluginAvailable: () => true, Plugins: { SplashScreen: { hide() {} } } }) === 'true,false');
+check('瀏覽器：沒有原生畫面，直接播', nativeCover(undefined) === 'false,false');
+check('樣式檔真的會停住動畫', /\.boot-splash\.is-waiting \* \{ animation-play-state: paused/.test(CSS));
+
 console.log(failed ? `\n${failed} 項沒過` : '\n啟動頁 → 開場頁 · 守門全過');
 process.exit(failed ? 1 : 0);
