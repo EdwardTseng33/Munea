@@ -68,8 +68,8 @@ html:lang(ja) :is(h1,h2,.lead p,.both .txt p,.ai,.end p,.fine p,.dawn p){word-br
 .feat{position:relative;display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:40px;max-width:1240px;margin:0 auto 20px;width:calc(100% - 40px);padding:0 80px;border-radius:48px;background:var(--tint);overflow:hidden}
 .t-steps{--tint:#E7F0B9}.t-mint{--tint:#BADDD6}.t-butter{--tint:#F8E9A8}
 .feat .txt p{max-width:440px;margin-top:20px;font-size:19px}
-.shot{height:640px;padding-top:72px;overflow:hidden}
-.shot img{width:350px;height:auto;margin:0 auto;border-radius:44px;will-change:transform}
+.shot{padding:56px 0}
+.shot img{width:300px;height:auto;margin:0 auto;border-radius:40px;will-change:transform}
 .t-butter .shot{order:-1}
 .both{grid-template-columns:1fr;justify-items:center;gap:0;padding-top:88px;text-align:center}
 .both .txt p{max-width:600px}
@@ -80,7 +80,7 @@ html:lang(ja) :is(h1,h2,.lead p,.both .txt p,.ai,.end p,.fine p,.dawn p){word-br
 .who:hover .talk{transform:translateX(-50%) scale(1.05)}
 .ai{width:100%;padding:20px;font-size:16px}
 
-/* ── 價格：圓的大小就是分鐘數（面積照比例） ── */
+/* ── 價格：分鐘越多圓越大（100 與 200 的面積照比例；5 放大過，數字才放得進去） ── */
 .bill{display:inline-flex;gap:4px;margin-top:36px;padding:6px;border-radius:99px;background:#fff}
 .bill button{min-height:48px;padding:0 28px;border-radius:99px;font-weight:700}
 .bill [aria-pressed=true]{background:var(--ink);color:#fff}
@@ -92,8 +92,9 @@ html:lang(ja) :is(h1,h2,.lead p,.both .txt p,.ai,.end p,.fine p,.dawn p){word-br
 @keyframes grow{from{transform:translateX(-50%) scale(0)}}
 .dot p{position:absolute;left:0;right:0;bottom:calc(var(--s)/2);transform:translateY(50%);font-size:19px;line-height:1.3}
 .dot b{display:block;font-size:clamp(44px,5vw,72px);line-height:1.1;font-weight:700}
-.p-free{--s:calc(var(--d)*.158);--c:#F3A398}.p-plus{--s:calc(var(--d)*.707);--c:#F6C945}.p-pro{--s:var(--d);--c:#F8C593}
-.p-free .dot p{bottom:calc(var(--s) + 16px);transform:none}
+.p-free{--s:calc(var(--d)*.36);--c:#F3A398}.p-plus{--s:calc(var(--d)*.707);--c:#F6C945}.p-pro{--s:var(--d);--c:#F8C593}
+.p-free .dot b{font-size:44px}
+.p-free .dot p{font-size:16px}
 .page .plan h2{font-size:24px;line-height:1.4}
 .cost{overflow:hidden;font-size:19px;line-height:1.5}
 .cost b{display:inline-block;font-size:clamp(30px,3.2vw,40px);line-height:1.4}
@@ -115,8 +116,9 @@ html:lang(ja) :is(h1,h2,.lead p,.both .txt p,.ai,.end p,.fine p,.dawn p){word-br
 
 /* ── 給照護機構 ── */
 .tiles{display:grid;grid-template-columns:1fr 1fr;gap:20px;max-width:1200px;margin:0 auto;padding:0 24px}
-.tile{min-height:260px;display:flex;flex-direction:column;justify-content:space-between;gap:32px;padding:36px;border-radius:40px;background:#fff}
+.tile{padding:40px;border-radius:40px;background:#fff}
 .tile:nth-child(1){background:#F8E9A8}.tile:nth-child(2){background:#BADDD6}.tile:nth-child(3){background:#DDD5F5}.tile:nth-child(4){background:#F8C593}
+.tile p{margin-top:16px}
 .page .tile h2{font-size:clamp(24px,2.4vw,32px);line-height:1.4}
 .how{font-size:18px;text-align:left}
 .page .how h2{margin-bottom:28px;font-size:32px}
@@ -158,14 +160,14 @@ footer p+p{margin-top:12px}
   .lead{padding:128px 20px 48px}
   .lead h1{font-size:36px}
   .feat{grid-template-columns:1fr;gap:0;width:calc(100% - 24px);margin-bottom:12px;padding:56px 24px 0;border-radius:36px}
-  .shot{height:460px;padding-top:40px}
-  .shot img{width:280px;border-radius:36px}
+  .shot{padding:36px 0 40px}
+  .shot img{width:264px;border-radius:36px}
   .t-butter .shot{order:0}
   .both{padding-top:56px}
   .whos{--aw:min(300px,72vw);flex-direction:column;align-items:center;gap:40px;margin-top:32px}
   .plans{--d:min(260px,66vw);grid-template-columns:1fr;gap:56px}
-  .p-free .dot{height:calc(var(--s) + 110px)}.p-plus .dot{height:var(--s)}
-  .dot b{font-size:56px}
+  .p-free{--s:calc(var(--d)*.46)}.p-free .dot,.p-plus .dot{height:var(--s)}
+  .p-plus .dot b,.p-pro .dot b{font-size:56px}
   .dot{margin-bottom:20px}
   .cost b{font-size:34px}
   .faqs,.tiles{padding:0 12px}
@@ -173,7 +175,7 @@ footer p+p{margin-top:12px}
   .faq-item summary{padding:18px 16px 18px 24px;font-size:18px;gap:16px}
   .faq-item .fa{padding:0 24px 28px}
   .tiles{grid-template-columns:1fr;gap:12px}
-  .tile{min-height:200px;padding:28px;border-radius:36px}
+  .tile{padding:28px;border-radius:36px}
   .end{margin-top:88px}
   footer{padding:48px 20px 56px}
 }

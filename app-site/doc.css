@@ -3,10 +3,8 @@
  * 只管外觀；文字一個字都不在這裡決定。 */
 :root{--cream:#F7F7F3;--ink-2:#17171A;--muted:#4F4B57;--line:#EDECE6;--teal:#17171A;--teal-d:#17171A;--coral-soft:#F7E2DA;--display:inherit}
 .kicker,.privacy-kicker{display:none}
-header .wrap{display:flex;align-items:center;justify-content:space-between;height:84px;padding:0 var(--edge)}
-.logo-mark img{width:36px;height:36px}
-.back{min-height:44px;display:flex;align-items:center;font-size:17px;font-weight:500}
 body>main{max-width:800px;margin:0 auto;padding:72px 24px 120px}
+.top~main{padding-top:148px}
 body>main h1{font-family:inherit;font-size:clamp(32px,4.6vw,50px);line-height:1.34;letter-spacing:-.01em;text-wrap:balance}
 .updated,.privacy-updated{margin:16px 0 0;font-size:16px;color:var(--muted)}
 .lead{padding:0;margin:24px 0 0;font-size:19px;text-align:left}
@@ -22,11 +20,9 @@ body>main h1{font-family:inherit;font-size:clamp(32px,4.6vw,50px);line-height:1.
 .sec .sup-mail,.privacy-section .sup-mail{display:inline-flex;align-items:center;min-height:56px;margin-top:16px;padding:0 28px;border-radius:99px;background:var(--ink);color:#fff;font-weight:700;text-decoration:none}
 .sup-crisis{margin-top:16px;padding:24px 28px;border:0;border-radius:28px;background:#F7E2DA}
 .privacy-back{min-height:44px;font-weight:500;text-decoration:underline;text-underline-offset:4px}
-footer .links{display:flex;flex-wrap:wrap;gap:4px 32px;margin:20px 0;font-size:17px;font-weight:500}
-footer .links a{display:flex;align-items:center;min-height:44px}
 @media(max-width:860px){
-  header .wrap{height:68px;padding:0 20px}
   body>main{padding:40px 12px 88px}
+  .top~main{padding-top:104px}
   body>main>:not(.sec,.privacy-section){margin-left:8px;margin-right:8px}
   .sec,.privacy-section{margin-top:12px;padding:28px 24px;border-radius:28px}
 }

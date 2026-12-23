@@ -43,7 +43,7 @@ html:lang(en) .g-body,html:lang(es) .g-body{line-height:1.8}
 .g-card:nth-child(6n+1){--c:#F8E9A8}.g-card:nth-child(6n+2){--c:#BADDD6}.g-card:nth-child(6n+3){--c:#DDD5F5}.g-card:nth-child(6n+4){--c:#E7F0B9}.g-card:nth-child(6n+5){--c:#F7E2DA}.g-card:nth-child(6n+6){--c:#D9E7F2}
 .g-card b{font-size:21px;line-height:1.5;text-wrap:balance}
 .g-card:hover b{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:5px}
-.g-card span{font-size:16px}
+.g-card span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:16px}
 .g-card small{margin-top:auto;font-size:16px;font-weight:500}
 .g-index .g-disc{max-width:760px;margin-top:32px}
 @media(max-width:860px){

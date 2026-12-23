@@ -7,7 +7,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var M = window.MuneaFace, data = M.data;
   var still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  var phone = matchMedia('(max-width: 860px) and (orientation: portrait)');
+  var phone = matchMedia('(max-width: 860px)');
   var root = document.body.style;
 
   /* x,y＝位置（畫面的幾分之幾；m 開頭是手機）　w,h＝形狀　r＝轉角　half＝白色半邊　hole＝中間挖空　cut＝月亮缺角 */
@@ -34,6 +34,13 @@
     H = $('pin').clientHeight;
     small = phone.matches;
     U = small ? Math.min(W * .31, H * .16) : Math.min(W * .235, H * .40);
+    $('orb').style.setProperty('--u', U + 'px');
+    // 手機：圓一定待在那一幕的文字下面，矮螢幕也不壓到字
+    var head = words[0].parentNode.offsetTop;
+    S.forEach(function (s, i) {
+      var tall = (s.r ? .82 : s.h) * U;
+      s.py = small ? Math.max(s.my * H, head + words[i].offsetHeight + tall / 2 + 8) : s.y * H;
+    });
   }
 
   function day(now) {
@@ -52,7 +59,7 @@
     root.setProperty('--fg', f > (night ? .62 : .5) ? Z.fg : A.fg);
 
     var x = m(small ? 'mx' : 'x') * W, w = m('w') * U, h = m('h') * U, p = 1 + lv * .07;
-    var y = m(small ? 'my' : 'y') * H - Math.sin(f * Math.PI) * H * (small ? .012 : .05) + (1 - back(intro)) * H * .45;
+    var y = m('py') - Math.sin(f * Math.PI) * H * (small ? .012 : .05) + (1 - back(intro)) * H * .45;
     $('orb').style.transform = 'translate(' + x + 'px,' + y + 'px)';
     var o = $('o').style;
     o.width = w + 'px';
@@ -155,11 +162,14 @@
   function dawn() {
     var r = $('dawn').getBoundingClientRect();
     if (r.top > innerHeight) return;
-    $('dsun').style.transform = 'translateY(' + r.height * (1.05 - (small ? .66 : .60) * out((innerHeight - r.top) / r.height)) + 'px)';
+    // 太陽升到那行小字底下就停，不壓到字
+    var stop = document.querySelector('.dawn-in').offsetHeight + 28, p = out((innerHeight - r.top) / r.height);
+    $('dsun').style.transform = 'translateY(' + (r.height * 1.05 * (1 - p) + stop * p) + 'px)';
   }
 
   size();
   addEventListener('resize', size);
+  if (document.fonts) document.fonts.ready.then(size);
   var top = document.querySelector('.top');
   (function loop(now) {
     now = now || performance.now();

@@ -247,6 +247,27 @@ function emit(file, raw) {
   if (!existsSync(file) || norm(readFileSync(file, 'utf8')) !== norm(text)) stale.push(file);
 }
 
+/** 中文的隱私、條款、客服是手寫頁：內文不碰，只把頁首、頁尾換成跟全站同一組 */
+const DOC_PAGES = ['privacy', 'terms', 'support'];
+function docChrome(vars, code) {
+  for (const name of DOC_PAGES) {
+    const file = join(OUT, `${name}.html`);
+    const part = (p) => render(`{{>${p}}}`, { ...vars, 'meta.langMenu': '' }, code).trimEnd();
+    // 語言選單在這三頁改連到同一份文件的其他語言版
+    const menu = LOCALES.map((l) => {
+      const cur = l.code === 'zh' ? ' aria-current="true"' : '';
+      return `<a class="lang-opt"${cur} hreflang="${l.hreflang}" lang="${l.htmlLang}" href="${l.code === 'zh' ? `/${name}` : `/legal/${l.code}/${name}.html`}">${config.langLabels[l.code].native}</a>`;
+    }).join('\n          ');
+    const head = part('header').replace(/(<div class="lang-menu">\s*)[\s\S]*?(\s*<\/div>)/, (_, a, z) => a + menu + z);
+    const src = norm(readFileSync(file, 'utf8'));
+    const text = src
+      .replace(/(<body>\n)[\s\S]*?(\n+<main)/, (_, a, z) => `${a}${head}${z}`)
+      .replace(/<footer>[\s\S]*?(?=\n?<\/body>)/, () => part('footer'));
+    if (text === src) continue;
+    if (CHECK) stale.push(file); else writeFileSync(file, text, 'utf8');
+  }
+}
+
 let built = 0;
 for (const l of LOCALES) {
   const dict = JSON.parse(readFileSync(join(SRC, 'i18n', `${l.code}.json`), 'utf8'));
@@ -290,6 +311,7 @@ for (const l of LOCALES) {
     'meta.orgUrl': urlFor(l.dir, 'for-organizations'),
     'meta.b2bLocaleUrl': b2bUrlFor(l.dir),
   };
+  if (l.code === 'zh') docChrome(vars, l.code);
 
   for (const page of PAGES) {
     const template = readFileSync(join(SRC, page.template), 'utf8');
