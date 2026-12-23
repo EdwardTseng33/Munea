@@ -15,6 +15,11 @@ name: Android Build
 
 on:
   workflow_dispatch:
+    inputs:
+      push_public_key:
+        description: "只給 scripts/android-push-real-send.py 用：真的從 Google 送推播到模擬器。平常手動跑請留空"
+        required: false
+        default: ""
   push:
     branches:
       - "feat/b1-android-*"
@@ -26,7 +31,8 @@ on:
       - "scripts/android-launcher-icon-check.py"
       - "scripts/android-flow-smoke.sh"
       - "scripts/android-reminder-smoke.sh"
-      - "scripts/android-push-smoke.sh"
+      - "scripts/android-push-*"
+      - "scripts/android-scrub-push-token.sh"
       - "engine/fcm_service.py"
       - "scripts/android-webview-eval.mjs"
       - "scripts/android-vault-smoke.sh"
@@ -151,6 +157,7 @@ jobs:
   emulator-smoke:
     name: 模擬器開機截圖（證明 APK 裝得上、首頁畫得出來）
     needs: build
+    if: ${{ !inputs.push_public_key }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
@@ -236,6 +243,7 @@ jobs:
   flows-smoke:
     name: 登入與聊聊通話流程自動化（B1 查核點）
     needs: build
+    if: ${{ !inputs.push_public_key }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
 
@@ -337,6 +345,7 @@ jobs:
   push-smoke:
     name: 主機推播（緊急聯絡人通知，App 關著也收得到）
     needs: build
+    if: ${{ !inputs.push_public_key }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
 
@@ -377,12 +386,109 @@ jobs:
           disable-animations: true
           script: bash scripts/android-push-smoke.sh ./apk-download/app-debug.apk
 
-      - name: Upload server push evidence
+      # 附件是公開的：手機的推播代碼遮掉才上傳，遮不乾淨就不傳
+      - name: Remove the phone's push token from the evidence
+        id: scrub
         if: always()
+        run: bash scripts/android-scrub-push-token.sh push-shots
+
+      - name: Upload server push evidence
+        if: always() && steps.scrub.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: munea-android-push-${{ github.run_number }}
           path: push-shots/
+          if-no-files-found: warn
+          retention-days: 30
+
+  # 2026-12-23：真的從 Google 送到模擬器。只有電腦那邊的 scripts/android-push-real-send.py 叫得起來，平常不跑。
+  # 雲端的自動測試身分刻意沒有送推播的權限，所以由電腦送；手機代碼用電腦給的一次性公鑰加密後才交出去。
+  # 模擬器自己開（不用 emulator-runner）：它要一直開著跨好幾步，中間才能把加密過的代碼交出去、電腦也看得到走到哪一步。
+  push-real:
+    name: 主機推播（真的從 Google 送到模擬器）
+    needs: build
+    if: ${{ inputs.push_public_key }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+
+      - name: Download APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: munea-android-debug-${{ github.run_number }}
+          path: ./apk-download
+
+      - name: Enable KVM group perms
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Start emulator and keep it running
+        timeout-minutes: 12
+        run: |
+          BIN="$ANDROID_HOME/cmdline-tools/latest/bin"
+          IMAGE="system-images;android-34;google_apis;x86_64"
+          (yes || true) | "$BIN/sdkmanager" --install platform-tools emulator "$IMAGE" > /dev/null
+          echo no | "$BIN/avdmanager" create avd --force -n push -k "$IMAGE" -d pixel_6 > /dev/null
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          nohup "$ANDROID_HOME/emulator/emulator" -avd push -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          timeout 600 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { tail -40 "$RUNNER_TEMP/emulator.log"; exit 1; }
+          for key in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $key 0; done
+          adb shell input keyevent 82
+
+      - name: Turn on notifications and get the phone's token from Google
+        timeout-minutes: 10
+        env:
+          PUSH_PUBLIC_KEY: ${{ inputs.push_public_key }}
+        run: bash scripts/android-push-real.sh prepare
+
+      - name: Hand over the encrypted token
+        uses: actions/upload-artifact@v4
+        with:
+          name: munea-push-handover-${{ github.run_number }}
+          path: push-real-handover/token.enc
+          if-no-files-found: error
+          retention-days: 1
+
+      # 這兩步的名字是電腦那邊的訊號：看到哪一步開始了，才送那一則
+      - name: Wait for Google, App closed
+        timeout-minutes: 12
+        run: bash scripts/android-push-real.sh closed
+
+      - name: Wait for Google, App open
+        timeout-minutes: 12
+        run: bash scripts/android-push-real.sh open
+
+      - name: Google sign-in still opens the browser
+        if: always()
+        timeout-minutes: 4
+        run: bash scripts/android-push-real.sh login
+
+      - name: Summary
+        if: always()
+        run: bash scripts/android-push-real.sh finish
+
+      - name: Remove the phone's push token from the evidence
+        id: scrub
+        if: always()
+        run: bash scripts/android-scrub-push-token.sh push-real-shots
+
+      - name: Upload evidence
+        if: always() && steps.scrub.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: munea-android-push-real-${{ github.run_number }}
+          path: push-real-shots/
           if-no-files-found: warn
           retention-days: 30
 
@@ -394,6 +500,7 @@ jobs:
   reminder-smoke:
     name: 提醒流程（App 關著也會響、重開機後還在；B2 查核點）
     needs: build
+    if: ${{ !inputs.push_public_key }}
     runs-on: ubuntu-latest
     timeout-minutes: 35
 
@@ -431,8 +538,14 @@ jobs:
           disable-animations: true
           script: bash scripts/android-reminder-smoke.sh ./apk-download/app-debug.apk
 
-      - name: Upload reminder flow evidence
+      # 附件是公開的：手機的推播代碼遮掉才上傳，遮不乾淨就不傳
+      - name: Remove the phone's push token from the evidence
+        id: scrub
         if: always()
+        run: bash scripts/android-scrub-push-token.sh reminder-shots
+
+      - name: Upload reminder flow evidence
+        if: always() && steps.scrub.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: munea-android-reminder-${{ github.run_number }}
