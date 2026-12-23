@@ -1,0 +1,46 @@
+{
+  "capturedAt": "2026-12-23T09:58:26+08:00",
+  "targetProjectRef": "fespbkdwafueyonppzwq",
+  "migrations": [
+    "037_android_push.sql"
+  ],
+  "appliedBy": "蘇菲（Edward 2026-12-23 09:42「四件都做」授權），經 Edward 已登入的 Chrome 在 Supabase SQL Editor 執行；先套 SQL 再上 brain，套用當下正式主機是舊版 munea-brain-00295-sel @ 83c15d7c",
+  "note": "內容由 GitHub 該 commit 原檔讀取，sha256 4d5fed13… 與 migration manifest 相同才放進編輯器，放進去後再比一次。執行回 Success。前後各跑一次同一份唯讀查詢，三支函式與兩條限制跟拋棄式資料庫彩排（scripts/sql_sandbox/check_037_android_push.mjs，19 項全過）的前後值逐一相同。套用後舊版主機的通知排程照常：09:59:04 回 200，沒有錯誤紀錄。",
+  "captureMethod": "read-only-probe",
+  "sourceCommit": "6117c51ff381ceba6d7ca966d230f430e1c8a88a",
+  "observed": {
+    "037": {
+      "push_devices_platform_check before / after": [
+        "platform = 'ios'",
+        "platform = ANY ('ios','android')"
+      ],
+      "notification_deliveries_channel_check before / after": [
+        "channel = 'apns'",
+        "channel = ANY ('apns','fcm')"
+      ],
+      "claim_notification_deliveries before / after": [
+        "(p_limit integer) md5 eac99d1e3a5d24ad1940a106fe04d148",
+        "(p_limit integer, p_channels text[]) md5 7888fea58895ba61e188ce9e2bd6e179"
+      ],
+      "enqueue_notification_event body md5 before / after": [
+        "2036b663e3bb2f93e84e5631bd66c8f8",
+        "279310c7262981401d99d89f1af77dfa"
+      ],
+      "only service_role can execute both functions": true,
+      "public tables before / after": [
+        60,
+        60
+      ],
+      "public policies before / after": [
+        44,
+        44
+      ],
+      "md5 of all other public functions unchanged": true,
+      "push_devices ios rows before / after": [
+        7,
+        7
+      ],
+      "notification_deliveries rows unchanged": true
+    }
+  }
+}

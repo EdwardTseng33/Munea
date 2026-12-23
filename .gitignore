@@ -94,3 +94,6 @@ gha-creds-*.json
 補助案-驗收管理/
 *.jks
 *.keystore
+
+# iPhone 版「開得起來」檢查的產出
+ios-launch-out/

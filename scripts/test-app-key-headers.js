@@ -143,6 +143,7 @@ function notifySandbox(token) {
   };
   const windowStub = {
     MuneaAuth: { async getAccessToken() { return token; } },
+    __muneaDataConsentPending: () => false,
     addEventListener() {},
   };
   const sandbox = {

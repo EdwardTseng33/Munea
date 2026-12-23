@@ -1,6 +1,4 @@
 import UIKit
-import Capacitor
-import GoogleSignIn
 import UserNotifications
 
 /// Native bridge copy lives in the already-packaged InfoPlist.strings table so
@@ -13,33 +11,8 @@ func muneaNativeText(_ key: String, _ fallback: String) -> String {
 @UIApplicationMain
 class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterDelegate {
 
+    /// 主視窗由 SceneDelegate 建好後放進來（啟動畫面外掛會從這裡問）。進出前景、開網址也都在 SceneDelegate。
     var window: UIWindow?
-
-    /// 離開前景時蓋在整個 App 上的遮罩（資安檢測 4.1.2.3.9：App 切換畫面不可露出內容）。
-    /// 直接用啟動畫面那一張，不另做素材；健康、用藥、對話內容不會留在系統的 App 切換縮圖裡。
-    private var privacyCover: UIView?
-
-    private func showPrivacyCover() {
-        guard privacyCover == nil, let window = self.window else { return }
-        let cover: UIView
-        if let launchView = UIStoryboard(name: "LaunchScreen", bundle: nil).instantiateInitialViewController()?.view {
-            cover = launchView
-        } else {
-            cover = UIView()
-            cover.backgroundColor = .systemBackground
-        }
-        cover.frame = window.bounds
-        cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        cover.isUserInteractionEnabled = false
-        cover.accessibilityElementsHidden = true
-        window.addSubview(cover)
-        privacyCover = cover
-    }
-
-    private func hidePrivacyCover() {
-        privacyCover?.removeFromSuperview()
-        privacyCover = nil
-    }
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         UNUserNotificationCenter.current().delegate = self
@@ -75,44 +48,4 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
         MuneaNotificationBridge.publish(response.notification.request.content.userInfo, event: .opened, persistForLaunch: true)
         completionHandler()
     }
-
-    func applicationWillResignActive(_ application: UIApplication) {
-        // 叫出 App 切換畫面、下拉控制中心、系統付款單跳出時都會走到這裡：先把內容遮住。
-        // 通話不受影響——遮罩只是蓋一層畫面，聲音與網頁照常跑。
-        showPrivacyCover()
-    }
-
-    func applicationDidEnterBackground(_ application: UIApplication) {
-        // 系統在這之後才拍 App 切換縮圖；保險起見再確認一次遮罩在。
-        showPrivacyCover()
-    }
-
-    func applicationWillEnterForeground(_ application: UIApplication) {
-        // Called as part of the transition from the background to the active state; here you can undo many of the changes made on entering the background.
-    }
-
-    func applicationDidBecomeActive(_ application: UIApplication) {
-        hidePrivacyCover()
-    }
-
-    func applicationWillTerminate(_ application: UIApplication) {
-        // Called when the application is about to terminate. Save data if appropriate. See also applicationDidEnterBackground:.
-    }
-
-    func application(_ app: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {
-        if GIDSignIn.sharedInstance.handle(url) {
-            return true
-        }
-        // Called when the app was launched with a url. Feel free to add additional processing here,
-        // but if you want the App API to support tracking app url opens, make sure to keep this call
-        return ApplicationDelegateProxy.shared.application(app, open: url, options: options)
-    }
-
-    func application(_ application: UIApplication, continue userActivity: NSUserActivity, restorationHandler: @escaping ([UIUserActivityRestoring]?) -> Void) -> Bool {
-        // Called when the app was launched with an activity, including Universal Links.
-        // Feel free to add additional processing here, but if you want the App API to support
-        // tracking app url opens, make sure to keep this call
-        return ApplicationDelegateProxy.shared.application(application, continue: userActivity, restorationHandler: restorationHandler)
-    }
-
 }

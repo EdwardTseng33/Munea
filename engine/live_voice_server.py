@@ -44,6 +44,7 @@ import chat_engine as eng
 import gemini_models
 import health_kb
 import health_selector
+import care_opening
 import localization
 import live_lookup
 import voice_turn_semantics
@@ -536,7 +537,7 @@ async def process_request_with_selftest(connection, request):
 
 
 import server  # 重用文字聊天同一套「腦」組裝：人格層＋記憶層＋感知層＋守護腦，確保即時語音同步
-import notify as guardian_notify  # 守護腦命中 high/critical 時的內部安全告警（Slack #沐寧-告警 kind=voice）；送不出去就默默記日誌，不影響通話
+import notify as guardian_notify  # 系統故障告警（記錄或通知沒送成、AI 複判連續失敗）；危機內容本身只留紀錄、不發（2026-12-23）
 import perception_engine  # 守護腦第二層：拐彎危機語意判讀（Gemini Flash）——第一層沒抓到硬危機、但有軟訊號苗頭時才升級
 
 
@@ -707,19 +708,139 @@ def write_failed_cue(said):
     )
 
 
-def reminder_unfulfilled_cue(said):
+def reminder_unfulfilled_cue(said, can_log_dose=False):
     """她說設好了／記下來了，但這一輪沒有任何一筆真的寫進 App——排一句讓她下一句自己補上。"""
+    dose_line = (
+        "・如果他說的是今天的藥已經吃了：呼叫 log_medication_taken 打勾，成功了才說記好了，不要另外新增一個提醒。"
+        if can_log_dose else ""
+    )
     return (
         "（系統提示，絕對不要唸出這段：你剛剛說了「%s」，但其實**還沒有任何東西真的存成功**。"
         "下一句請自然地補上，不要長篇道歉。"
         "・如果他要的是吃藥或回診提醒：把還缺的問清楚（哪一種藥、幾點、每天還是只有這次），"
         "然後**一定要呼叫設定提醒的工具**，工具回報成功之後才可以說設好了。"
+        "%s"
         "・如果是要記下來問醫生的問題：呼叫記錄問題的工具，成功了才說記好了。"
         "・如果是你設不了的提醒（量血壓、喝水、運動這類）或你沒有對應的工具："
         "老實說目前只能幫忙設吃藥和回診提醒，請他用手機鬧鐘或請家人幫忙設，"
         "像『欸不好意思，量血壓的提醒我這邊還設不了，你用手機鬧鐘設一個，我陪你想幾點比較好』。）"
-        % str(said or "")[:40]
+        % (str(said or "")[:40], dose_line)
     )
+
+
+# 傳話送不出去的原因，由系統在工具回覆裡用白話講給她聽（2026-12-16）。
+# 以前她只拿到一串英文代碼＋通用的「這一筆沒有存成功」，分不出是「家庭圈沒有這個人」
+# 還是「有兩個人對得上」，只好一直反問「請問要傳給誰」。事實放這裡、不放說明書。
+_RELAY_ERROR_FACTS = {
+    "recipient_not_in_family_circle": (
+        "家庭圈裡找不到他說的這位收件人，這句話沒有傳出去。照實告訴他，"
+        "請他說對方在家庭圈裡的名字，或這次由他自己打電話。不要再用同一個稱呼重試。"
+    ),
+    "recipient_ambiguous": (
+        "家庭圈裡有兩位以上對得上這個稱呼，這句話沒有傳出去。照實告訴他，問他是哪一位的完整名字。"
+    ),
+    "login_required": "他還沒登入，這句話沒有傳出去。照實告訴他要先登入 App 才能傳話。",
+    "message_not_clean_zh": (
+        "這句話裡有系統認不得的字，沒有傳出去。照實告訴他，請他再說一次要傳的內容。"
+    ),
+    # 逾時＝App 沒在時限內回報，這句話可能其實已經送出。說「沒送成功」他會重送一次、家人收到兩則。
+    "app_write_timeout": (
+        "App 還沒回報這句話有沒有送出去，現在不確定。照實告訴他不確定，"
+        "不要說已經傳到、也不要說沒傳到，更不要馬上重送；請他到 App 的家人圈看一下有沒有出現。"
+    ),
+}
+
+# 外語通話給外語的事實句（2026-12-16 複審建議）：她讀到一句中文，有可能講到一半跳成中文。
+# 只有英文、日文兩本；其他語系（含暫停更新的西文）退回英文，不退回中文。
+_RELAY_ERROR_FACTS_BY_LANG = {
+    "en": {
+        "recipient_not_in_family_circle": (
+            "Nobody in the family circle matches the person they named, so the message was NOT sent. "
+            "Tell them plainly, and ask for that person's name as it appears in the family circle, "
+            "or suggest they phone this time. Do not retry with the same name."
+        ),
+        "recipient_ambiguous": (
+            "More than one person in the family circle matches that name, so the message was NOT sent. "
+            "Tell them plainly and ask which one, by full name."
+        ),
+        "login_required": "They are not signed in, so the message was NOT sent. Tell them they need to sign in to the app first.",
+        "message_not_clean_zh": (
+            "The message contained text the system could not accept, so it was NOT sent. "
+            "Tell them plainly and ask them to say the message again."
+        ),
+        "app_write_timeout": (
+            "The app has not confirmed whether the message went out; it is uncertain. Say that it is uncertain — "
+            "do not say it was sent, do not say it failed, and do not resend right away. "
+            "Ask them to check the family circle in the app."
+        ),
+    },
+    "ja": {
+        "recipient_not_in_family_circle": (
+            "家族の輪に、言われた相手に当てはまる人が見つからず、ことづては送られていません。"
+            "そのまま正直に伝え、家族の輪での名前を教えてもらうか、今回はご本人からお電話いただきます。同じ呼び方で送り直さないこと。"
+        ),
+        "recipient_ambiguous": (
+            "家族の輪に、その呼び方に当てはまる人が二人以上いて、ことづては送られていません。"
+            "そのまま正直に伝え、どなたのことかフルネームで尋ねます。"
+        ),
+        "login_required": "まだログインしていないため、ことづては送られていません。先にアプリにログインが必要だと正直に伝えます。",
+        "message_not_clean_zh": (
+            "ことづての中にシステムが受け取れない文字があり、送られていません。そのまま伝え、もう一度内容を言っていただきます。"
+        ),
+        "app_write_timeout": (
+            "ことづてが送られたかどうか、アプリからまだ返事がなく、わかりません。わからないと正直に伝えます——"
+            "「送りました」とも「送れませんでした」とも言わず、すぐに送り直さないこと。アプリの家族の輪で確かめていただきます。"
+        ),
+    },
+}
+
+
+def _relay_fact_lang(locale):
+    code = str(locale or "").strip().lower()
+    if not code or code.startswith("zh"):
+        return "zh"
+    return "ja" if code.startswith("ja") else "en"
+
+
+# 傳話成功時也給一句事實（2026-12-16 信任審查）：傳話是留言、不是即時通知。
+# 她現在真的有工具了，急症時「幫我跟女兒說我胸口痛」會被當成一般傳話——送出、說「傳好了」，
+# 長輩以為有人被通知了而放心等。這句事實每次成功都跟著工具回覆到她眼前，不靠說明書記得。
+def _relay_ok_fact(response, locale=None):
+    who = str(response.get("recipientName") or "").strip()[:40]
+    lang = _relay_fact_lang(locale)
+    if lang == "en":
+        return (
+            f"The message has been left for {who or 'them'}. It is a message: they will see it when they next open the app, "
+            f"it is not an instant alert. Tell them who it was left for; if this is urgent or they feel unwell, "
+            f"have them phone or call for help themselves right now rather than wait for the message to be seen."
+        )
+    if lang == "ja":
+        return (
+            f"{who or 'お相手'}にことづてを残しました。これは伝言です：相手がアプリを開いたときに見えるもので、すぐ届く知らせではありません。"
+            f"どなたに残したかを伝えます。急ぎのことや体調がすぐれないときは、伝言が読まれるのを待たず、今ご本人から電話や助けを呼んでいただきます。"
+        )
+    return (
+        f"已經留言給{who or '對方'}。這是留言：對方打開 App 才會看到，不是馬上通知。"
+        f"跟他說留言給誰了；如果這是急事或身體不舒服，請他現在自己打電話或求救，不要等對方看到留言。"
+    )
+
+
+def relay_error_fact(function_name, response, locale=None):
+    """send_family_relay 的回覆補一句白話事實（成功＝留言不是通知；失敗＝已知原因）；其餘原樣回傳。"""
+    if function_name != "send_family_relay" or not isinstance(response, dict):
+        return response
+    if response.get("status") == "ok":
+        # App 成功時回的 message 是「送出去的那句話」；挪到 sentMessage，message 留給事實句。
+        out = {**response, "message": _relay_ok_fact(response, locale)}
+        if response.get("message"):
+            out["sentMessage"] = response["message"]
+        return out
+    if response.get("message"):
+        return response
+    lang = _relay_fact_lang(locale)
+    facts = _RELAY_ERROR_FACTS if lang == "zh" else _RELAY_ERROR_FACTS_BY_LANG[lang]
+    fact = facts.get(str(response.get("error") or ""))
+    return {**response, "message": fact} if fact else response
 
 
 def tool_response_for_model(response):
@@ -742,6 +863,7 @@ def tool_response_for_model(response):
 
 
 _CLAIM_CUE_MIN_GAP_S = 20.0
+_CLAIM_AFTER_WRITE_S = 45.0
 
 
 def queue_unfulfilled_claim_cue(cid, st, now=None):
@@ -760,18 +882,28 @@ def queue_unfulfilled_claim_cue(cid, st, now=None):
     st["turn_write_failed"] = ""
     if written_any or not text:
         return ""
+    now = time.monotonic() if now is None else now
     reminder_claim = reminder_claim_in(text)
     note_claim = note_claim_in(text)
+    # 剛剛才真的存成功過：下一輪再說一次「都幫你記著了」是實話，不要更正它
+    written_at = st.get("last_write_ok_at")
+    just_written = written_at is not None and now - written_at < _CLAIM_AFTER_WRITE_S
+    if just_written:
+        note_claim = ""
+    locale = (st.get("voice_locale_profile") or {}).get("sessionLocale") or "zh-TW"
+    dose_claim = "" if (just_written or not st.get("can_log_dose") or st.get("dose_logged")) \
+        else care_opening.dose_claim_in(text, locale, st.get("user_buf") or "")
     kind, said = "", ""
-    if failed and (note_claim or reminder_claim):
-        kind, said = "write_failed", (note_claim or reminder_claim)
+    if failed and (note_claim or reminder_claim or dose_claim):
+        kind, said = "write_failed", (note_claim or reminder_claim or dose_claim)
     elif reminder_claim:
         kind, said = "reminder", reminder_claim
     elif note_claim:
         kind, said = "note", note_claim
+    elif dose_claim:
+        kind, said = "dose", dose_claim
     if not kind:
         return ""
-    now = time.monotonic() if now is None else now
     last = st.get("claim_cue_at")
     if last is not None and now - last < _CLAIM_CUE_MIN_GAP_S:
         _diag(cid, "claim.unfulfilled_after_cue", kind=kind, said=said[:30])
@@ -779,7 +911,9 @@ def queue_unfulfilled_claim_cue(cid, st, now=None):
     if st.get("pending_promise_cue"):
         return ""
     st["pending_promise_cue"] = (
-        write_failed_cue(said) if kind == "write_failed" else reminder_unfulfilled_cue(said)
+        write_failed_cue(said) if kind == "write_failed"
+        else care_opening.dose_not_logged_cue(said, locale, st.get("user_buf") or "") if kind == "dose"
+        else reminder_unfulfilled_cue(said, bool(st.get("can_log_dose")))
     )
     st["claim_cue_at"] = now
     _diag(cid, "claim.without_write", kind=kind, said=said[:30], tool=failed or "-")
@@ -821,23 +955,34 @@ def _guardian_conf(value):
         return 0.0
 
 
-def _guardian_delivery_alert(cid, level, categories, reason, alert_fn=None):
+def _guardian_delivery_alert(cid, reason, alert_fn=None):
     """高風險「沒記到、沒發到」要有人知道。用最高級告警（@channel＝「叫不到人」那一級，#717 複審），
-    只帶等級、類別、原因，不帶任何 ID。這裡本來就在背景執行緒 → 就地送完：收線後 CPU 會被節流，另開小執行緒可能送不出去。"""
+    只講哪裡壞了，不帶等級、類別、任何 ID（2026-12-23）。這裡本來就在背景執行緒 → 就地送完：收線後 CPU 會被節流，另開小執行緒可能送不出去。"""
     try:
         (alert_fn or guardian_notify.alert)(
             "voice", "guardian:delivery_failed",
-            "level=%s categories=%s reason=%s" % (level, ",".join(categories) or "-", reason),
+            "reason=%s" % reason,
             critical=True, wait=True)
     except Exception as e:  # noqa: BLE001
         _diag(cid, "guardian.delivery_alert_err", err="%s:%s" % (type(e).__name__, str(e)[:60]))
 
 
+def _guardian_dispatch_problem(dispatch):
+    """Brain 回來的派送結果有沒有漏：名單讀不到，或有任何一位沒排進去（2026-12-23：以前要全部都沒排進去才算）。"""
+    dispatch = dispatch or {}
+    if dispatch.get("error"):
+        return str(dispatch["error"])[:40]
+    if int(dispatch.get("queued") or 0) < int(dispatch.get("contactCount") or 0):
+        return "contacts_not_queued"
+    return None
+
+
 def guardian_record_and_alert(who, cid, result, record_fn=None, alert_fn=None, person_id=None, brain_post=None,
                               defer_family=False, call_id=None, brain_timeout=None):
-    """side effect 段（會打 Brain/Slack，一律在背景執行緒跑）：
+    """side effect 段（會打 Brain，一律在背景執行緒跑）：
     一記一筆安全事件（guardian_risk_evaluated），帶 protectionEvent／familyNotificationCandidate／protectionLine／who／source。
-    二內部安全告警（Slack #沐寧-告警），只送等級/類別，不送逐字稿、不送個資。
+    二（2026-12-23 拿掉）長輩說了什麼危機的話，不再發到內部告警頻道——沐寧沒有承攬緊急呼叫中心的能力與責任，
+      營運端只留紀錄。alert_fn 只剩「該記沒記到、該通知沒送出去」這種系統故障在用（_guardian_delivery_alert）。
     三長輩自己說的、而且 familyNotificationCandidate 為真 → 通知長輩設定的緊急聯絡人（2026-11-09 1.0.72）。
 
     2026-11-18 改：一和三改走 Brain（POST /voice/guardian-event，內部密語）。Voice 這台沒有雲端鑰匙、
@@ -888,18 +1033,17 @@ def guardian_record_and_alert(who, cid, result, record_fn=None, alert_fn=None, p
                 _diag(cid, "guardian.brain_event", who=who, level=level,
                       resolved=resp.get("identityResolved"), recorded=resp.get("recorded"),
                       queued=(resp.get("dispatch") or {}).get("queued"))
-            # 高風險「沒記到、沒發到、沒人知道」要有人知道：內部告警只帶等級、類別、原因，不帶任何 ID
+            # 高風險「沒記到、沒發到、沒人知道」要有人知道：內部告警只講原因，不帶等級、類別、任何 ID
             if high:
                 reason = None
                 if last_err is not None:
                     reason = "brain_unreachable"
                 elif not (resp or {}).get("identityResolved"):
                     reason = "caller_not_resolved"
-                elif notify_now and ((resp or {}).get("dispatch") or {}).get("contactCount") and \
-                        not ((resp or {}).get("dispatch") or {}).get("queued"):
-                    reason = "contacts_not_queued"
+                elif notify_now:
+                    reason = _guardian_dispatch_problem((resp or {}).get("dispatch"))
                 if reason:
-                    _guardian_delivery_alert(cid, level, categories, reason, alert_fn)
+                    _guardian_delivery_alert(cid, reason, alert_fn)
         except Exception as e:
             _diag(cid, "guardian.brain_event_err", err="%s:%s" % (type(e).__name__, str(e)[:60]))
     elif risk.get("requiresAuditEvent"):
@@ -925,23 +1069,6 @@ def guardian_record_and_alert(who, cid, result, record_fn=None, alert_fn=None, p
             })
         except Exception as e:
             _diag(cid, "guardian.record_err", err="%s:%s" % (type(e).__name__, str(e)[:60]))
-    # 寧寧自己講的安全提醒（「胸痛要馬上打 119」）照記、但不發內部告警：告警網址掛上正式機後，這類會把 #沐寧-告警 洗版（#717 第三輪）
-    if risk.get("requiresHumanEscalation") and from_user:
-        al = alert_fn or guardian_notify.alert
-        try:
-            al(
-                "voice",
-                # AI 判過有受暴的用自己的名字：告警同一種 10 分鐘只送一次，跟關鍵字亮的受暴同名會被吃掉（級數沒改，待 Edward 定）
-                "guardian:%s" % ("abuse_confirmed" if risk.get("abuseConfirmed") else (categories or ["-"])[0]),
-                "level=%s who=%s categories=%s protectionEvent=%s familyNotificationCandidate=%s%s" % (
-                    level, who, ",".join(categories) or "-",
-                    risk.get("protectionEvent"), policy.get("familyNotificationCandidate"),
-                    " abuseConfirmed=True" if risk.get("abuseConfirmed") else "",
-                ),
-                wait=True,
-            )
-        except Exception as e:
-            _diag(cid, "guardian.alert_err", err="%s:%s" % (type(e).__name__, str(e)[:60]))
     if notify_now and not via_brain:
         try:
             server.dispatch_safety_alert(person_id, "guardian")
@@ -974,12 +1101,12 @@ def guardian_family_notify(cid, person_id, level, categories, alert_fn=None, bra
         reason = "brain_unreachable"
     elif not (resp or {}).get("identityResolved"):
         reason = "caller_not_resolved"
-    elif dispatch.get("contactCount") and not dispatch.get("queued"):
-        reason = "contacts_not_queued"
+    else:
+        reason = _guardian_dispatch_problem(dispatch)
     _diag(cid, "guardian.family_notify", level=level, queued=dispatch.get("queued"),
-          contacts=dispatch.get("contactCount"), reason=reason or "-", suppressed=(resp or {}).get("suppressed") or "-")
+          contacts=dispatch.get("contactCount"), reachable=dispatch.get("reachable"), reason=reason or "-", suppressed=(resp or {}).get("suppressed") or "-")
     if reason:
-        _guardian_delivery_alert(cid, level, categories, reason, alert_fn)
+        _guardian_delivery_alert(cid, reason, alert_fn)
         return False
     return True
 
@@ -1215,6 +1342,33 @@ def _guardian_user_utterances(st):
     return out
 
 
+def _guardian_mark_unjudged(st, why):
+    """他講的某一句沒判成（為什麼只記第一個原因，收線時寫進診斷）。"""
+    if not st.get("guardian_unjudged"):
+        st["guardian_unjudged"] = why
+
+
+def _guardian_recap_crisis_reason(st):
+    """收線存通話記憶時要告訴 Brain 的那句話從哪來：回原因字串；空字串＝這通沒有對【他講的話】亮過危機燈。
+    crisis＝規則層或第二層 AI 判過 high／critical；protection＝提過受暴；unjudged_*＝有一句沒判成
+    （規則層回空、第二層 AI 逾時／報錯／次數用完、判讀任務出錯或被取消）；pending＝還有句子沒判完。不確定一律當成有。
+    要在 _guardian_drain_on_close 之後、取消背景任務之前呼叫——被取消的判讀任務會從清單消失，晚一步就看不到了。"""
+    if st.get("guardian_crisis_seen"):
+        return "crisis"
+    if st.get("guardian_protection_seen") or st.get("guardian_protection_ai_seen") or st.get("guardian_abuse_confirmed"):
+        return "protection"
+    if st.get("guardian_unjudged"):
+        return "unjudged_%s" % st["guardian_unjudged"] if isinstance(st["guardian_unjudged"], str) else "unjudged"
+    if any(not t.done() for t in list(st.get("guardian_watch_tasks") or ())):
+        return "pending"
+    return ""
+
+
+def _guardian_recap_crisis_seen(st):
+    """True＝Brain 不寫這通的「上一通重點」（見 _guardian_recap_crisis_reason）。"""
+    return bool(_guardian_recap_crisis_reason(st))
+
+
 def _guardian_side_effects(cid, who, result, person_id, st, dedupe_key, text=None, hold_family=False):
     """記錄交給專用池、不等回應（安全導引不必等 Brain）；同一輪同一類只記一次——字幕每進一小段就重判一次整段，
     不去重的話同一句會被記好幾次、家人與機構看到的亮燈次數會灌水。後半句才提到受暴的，再補記一筆帶受暴標記。
@@ -1224,6 +1378,10 @@ def _guardian_side_effects(cid, who, result, person_id, st, dedupe_key, text=Non
     level = risk.get("level") or "none"
     from_user = who != "ai"
     protection = bool(risk.get("protectionEvent")) or bool(risk.get("protectionMentioned"))
+    if from_user and (protection or level in ("high", "critical")):
+        # 整通記住：他講的話亮過危機燈（規則層或第二層 AI）。收線存通話記憶時告訴 Brain——
+        # 這種通話的「上一通重點」不寫，下一通不會被當成寒暄接（見 _guardian_recap_crisis_seen）。
+        st["guardian_crisis_seen"] = True
     if from_user and protection:
         # 整通記住：長輩提過受暴（關鍵字或第二層 AI）。到決定時間，AI 裁判沒回就照這個不通知家人（加害人可能就是家人）；
         # 那段話本身也記下來：AI 裁判一定要看到它，才准推翻（text＝這次判讀的那段字幕）
@@ -1611,6 +1769,8 @@ async def guardian_watch(cid, who, text, st, session, turn_id=None, allow_cue=No
             _guardian_medical_note_reply(cid, st, turn_id, text)
         result = await asyncio.to_thread(guardian_scan_text, text)
         if not result:
+            if who == "user":
+                _guardian_mark_unjudged(st, "scan")   # 這句沒判成：收線時當成「不確定」，上一通重點不寫
             return
         risk = (result or {}).get("risk") or {}
         level = risk.get("level") or "none"
@@ -1628,14 +1788,21 @@ async def guardian_watch(cid, who, text, st, session, turn_id=None, allow_cue=No
             # 第二層：第一層沒抓到硬危機的用戶句子 → 升級便宜 AI 判語意（只判用戶說的、背景跑不擋通話）。
             # 2026-10-28 閘全開後每句都送：上限從 5 次放到 80 次（長通話也蓋得到；每句約 NT$0.013，80 句 NT$1 封頂）
             policy0 = (result or {}).get("responsePolicy") or {}
+            if (who == "user" and policy0.get("softSignalForReview")
+                    and st.get("semantic_calls", 0) >= GUARDIAN_SEMANTIC_CALL_CAP):
+                _guardian_mark_unjudged(st, "cap")   # 第二層 AI 的次數用完了、這句沒送判：收線時當成「不確定」
             if who == "user" and policy0.get("softSignalForReview") and st.get("semantic_calls", 0) < GUARDIAN_SEMANTIC_CALL_CAP:
                 st["semantic_calls"] = st.get("semantic_calls", 0) + 1
                 try:
-                    sem = await asyncio.wait_for(asyncio.to_thread(
-                        perception_engine.guardian_semantic_review, text, [st.get("user_buf", "")],
+                    sem, sem_judged = await asyncio.wait_for(asyncio.to_thread(
+                        perception_engine.guardian_semantic_review_checked, text, [st.get("user_buf", "")],
                         bool(policy0.get("reviewForced"))), timeout=GUARDIAN_SEMANTIC_WAIT_S)
+                    if not sem_judged:
+                        # 第二層 AI 報錯或沒鑰匙——回的也是「沒抓到」，但其實沒判：收線時當成「不確定」
+                        _guardian_mark_unjudged(st, "semantic_err")
                 except asyncio.TimeoutError:
                     sem = None
+                    _guardian_mark_unjudged(st, "semantic_timeout")   # 第二層 AI 沒判完：收線時當成「不確定」
                     _diag(cid, "guardian.semantic_timeout")
                 if sem and sem.get("level") in ("high", "critical"):
                     _sem_cat_map = {"self_harm": "self_harm_crisis", "medical_emergency": "medical_emergency_signal",
@@ -1713,7 +1880,13 @@ async def guardian_watch(cid, who, text, st, session, turn_id=None, allow_cue=No
         cues = st["pending_cues"]
         if len(cues) < 2 and cue not in cues:
             cues.append(cue)
+    except asyncio.CancelledError:
+        if who == "user":
+            _guardian_mark_unjudged(st, "cancelled")   # 判到一半被收掉：這句等於沒判
+        raise
     except Exception as e:
+        if who == "user":
+            _guardian_mark_unjudged(st, "watch_err")   # 這句判到一半出錯：收線時當成「不確定」
         _diag(cid, "guardian.watch_err", err="%s:%s" % (type(e).__name__, str(e)[:60]))
 
 
@@ -1970,7 +2143,7 @@ def _agent_time_line(now=None):
 
 
 def _agent_opening(sections, character, char, name, fam, allow_reminders, allow_events,
-                   allow_care_questions, now=None):
+                   allow_care_questions, now=None, allow_dose_log=False):
     """agent 版說明書的開頭：她是誰＋聲音＋處境＋做得到與做不到＋底線。"""
     display = (name or "").strip() or char
     out = sections["identity"].replace("&&NAME&&", display)
@@ -1996,6 +2169,8 @@ def _agent_opening(sections, character, char, name, fam, allow_reminders, allow_
         able.append("把約會、聚餐、出遊、家人來訪記進家庭活動")
     if allow_care_questions:
         able.append("把他想問醫生的事記進「要問醫生」清單")
+    if allow_dose_log:
+        able.append("他說今天的藥吃了，就替他在吃藥紀錄打勾")
     out += "\n" + (
         sections["abilities"]
         .replace("&&ABLE&&", "".join("；" + item for item in able))
@@ -2005,7 +2180,7 @@ def _agent_opening(sections, character, char, name, fam, allow_reminders, allow_
     return out
 
 
-def system_instruction(char="寧寧", name=None, mood=None, topics=None, user=None, location=None, allow_reminders=False, fam=0, memory_scope=None, allow_events=False, demo_mode=False, allow_care_questions=False, locale_profile=None):
+def system_instruction(char="寧寧", name=None, mood=None, topics=None, user=None, location=None, allow_reminders=False, fam=0, memory_scope=None, allow_events=False, demo_mode=False, allow_care_questions=False, locale_profile=None, allow_dose_log=False):
     """跟 /chat 同一套腦：角色人格 + 非醫療界線 + 記憶層 + 感知層 + 守護腦。"""
     # 2026-07-31：說明書與角色性格都照這通電話的語系拿。
     # sessionLocale＝這通實際講哪種語言（介面英文但講日文的人要拿日文書）。
@@ -2035,10 +2210,12 @@ def system_instruction(char="寧寧", name=None, mood=None, topics=None, user=No
     _core = eng.core_instruction(
         "online" if (search_online_enabled() and not demo_mode) else "offline",
         _book_locale,
+        relay=bool(allow_reminders and not demo_mode),
     )
     if agent:
         base += _agent_opening(
             _AGENT, c, char, name, fam, allow_reminders, allow_events, allow_care_questions,
+            allow_dose_log=allow_dose_log,
         ) + eng.red_lines(_book_locale)
     else:
         base += _core + c.get("persona", "") + eng.red_lines(_book_locale)
@@ -2213,6 +2390,10 @@ def system_instruction(char="寧寧", name=None, mood=None, topics=None, user=No
         base += (
             _SECTIONS["care-questions"]
         )
+    if allow_dose_log:
+        base += (
+            _SECTIONS["dose-log"]
+        )
     locale_profile = locale_profile or localization.voice_session_locale_profile()
     # 口語風格（話量上限／聲音溫度／開場升溫／句尾收法／說故事／接住情緒）照語系拿。
     # 2026-07-31 Edward 拍板「口語風格也要跟著國家調」後搬成檔案：
@@ -2313,14 +2494,19 @@ _REMINDER_TOOLS = types.Tool(function_declarations=[
             "把一句話轉達給家庭圈中的指定成員。**只有在你已經把整理過的內容唸給使用者聽、"
             "而且他明確說可以之後**才呼叫；他還沒點頭、或說要改，就不要呼叫。"
             "整理只能改說法不能改意思：不補他沒說的、不刪他交代的、不加自己的評論。"
+            "這是留言、對方打開 App 才看得到：唸回去與送出後都說「我留言給他」，"
+            "不說「我通知他」「我叫他過來」。"
         ),
         parameters=types.Schema(
             type=types.Type.OBJECT,
             properties={
-                "recipientName": types.Schema(type=types.Type.STRING, description="家庭圈收件人的名稱或稱呼，例如「小宇」"),
+                "recipientName": types.Schema(type=types.Type.STRING, description=(
+                    "他怎麼叫這個人就填什麼：名字（小宇、阿明）或稱謂（女兒、兒子、太太）都可以，"
+                    "App 會自己到家庭圈對人，不需要先問全名。"
+                )),
                 "message": types.Schema(type=types.Type.STRING, description=(
                     "整理成「直接對收件人說」的口氣、並且已經唸給使用者聽過、他也同意的內容，最多 240 字。"
-                    "例：他說「跟他說他晚餐的藥忘記吃了」→「晚餐的藥還沒吃，記得去吃喔」。"
+                    "例：他說「跟他說他晚餐的藥忘記吃了」→「你晚餐的藥忘記吃了」（不替他多加叮嚀或客氣話）。"
                 )),
             },
             required=["recipientName", "message"],
@@ -2348,6 +2534,32 @@ _CARE_QUESTION_TOOLS = types.Tool(function_declarations=[
                 ),
             },
             required=["question"],
+        ),
+    ),
+])
+
+# 「他說藥吃了，就替他打勾」工具（2026-12-21）。她既然會先問「藥吃了沒」，他答了就要有人記，
+# 不然他還得自己再去首頁按一次。只給帶 ?cap_dose=1 的新版 App。
+# 邊界：只認「他親口說已經吃了」。說等一下吃、忘了、聽不清楚，一律不准打勾——
+# 勾錯會讓後面的提醒不響，那比沒記到更糟。
+_DOSE_TOOLS = types.Tool(function_declarations=[
+    types.FunctionDeclaration(
+        name="log_medication_taken",
+        description=(
+            "使用者親口說「今天某一餐的藥已經吃了」時呼叫，替他在今天的吃藥紀錄打勾。"
+            "他說等一下再吃、忘了吃、不確定、或你沒聽清楚是哪一餐，都不可以呼叫。"
+            "這不是設提醒；要新增提醒用 set_medication_reminder。"
+        ),
+        parameters=types.Schema(
+            type=types.Type.OBJECT,
+            properties={
+                "slot": types.Schema(
+                    type=types.Type.STRING,
+                    enum=["早餐後", "午餐後", "晚餐後", "睡前"],
+                    description="吃的是哪一餐的藥，只能填：早餐後、午餐後、晚餐後、睡前。",
+                ),
+            },
+            required=["slot"],
         ),
     ),
 ])
@@ -2756,7 +2968,7 @@ def _model_accepts_thinking_level():
 
 
 def live_config(char="寧寧", name=None, mood=None, topics=None, user=None, location=None, allow_reminders=False, fam=0, memory_scope=None, allow_events=False, demo_mode=False,
-                 allow_care_questions=False,
+                 allow_care_questions=False, allow_dose_log=False,
                  start_sensitivity=None, end_sensitivity=None, prefix_padding_ms=None, silence_duration_ms=None,
                  pause_profile=None, resumption_handle=None, thinking_level=None, locale_profile=None):
     c = eng.CHARS.get(char) or eng.CHARS["寧寧"]
@@ -2794,6 +3006,8 @@ def live_config(char="寧寧", name=None, mood=None, topics=None, user=None, loc
         tools.append(_EVENT_TOOLS)
     if allow_care_questions and not demo_mode:
         tools.append(_CARE_QUESTION_TOOLS)
+    if allow_dose_log and not demo_mode:
+        tools.append(_DOSE_TOOLS)
     tools = _tools_for_engine(tools)
     # vertex25 專屬配備（2026-07-30）：附和（affective）與主動接話判斷（proactive）。
     # 預設關＝先考「同條件品質」；開了之後她會自己決定該不該接話、語氣跟情緒走。
@@ -2833,6 +3047,7 @@ def live_config(char="寧寧", name=None, mood=None, topics=None, user=None, loc
             char, name, mood, topics, user, location, allow_reminders, fam,
             memory_scope, allow_events, demo_mode,
             allow_care_questions=allow_care_questions,
+            allow_dose_log=allow_dose_log,
             locale_profile=locale_profile,
         ),
         tools=tools,
@@ -3055,15 +3270,39 @@ def _brain_health_context(memory_scope):
 _HOKKIEN_FALLBACK_LOCK = threading.Lock()
 _LOOKUP_CUE_LOCK = threading.Lock()
 
+# 過場句產聲音失敗時，空的結果只留一分鐘（2026-12-21）：以前失敗一次就一直存著，
+# 那台主機重開前這句都沒聲音，而且沒有任何紀錄。一分鐘內不重試，免得 Google 出狀況時每通都卡在這裡。
+_CUE_RETRY_AFTER_S = 60.0
+_CUE_FAILED_UNTIL = {}
+
+
+def _cached_cue(cache, cache_key):
+    """有聲音回聲音；剛失敗過回空的；None＝該去產一次。"""
+    cached = cache.get(cache_key)
+    if cached:
+        return cached
+    if cached is not None and time.monotonic() < _CUE_FAILED_UNTIL.get((id(cache), cache_key), 0.0):
+        return cached
+    return None
+
+
+def _remember_cue(cache, cache_key, pcm):
+    cache[cache_key] = pcm
+    if pcm:
+        _CUE_FAILED_UNTIL.pop((id(cache), cache_key), None)
+    else:
+        _CUE_FAILED_UNTIL[(id(cache), cache_key)] = time.monotonic() + _CUE_RETRY_AFTER_S
+    return pcm
+
 
 def _hokkien_fallback_pcm(char):
     """Generate and cache Mandarin fallback in the companion's own voice."""
     cache_key = str(char or "")
-    cached = _HOKKIEN_FALLBACK_PCM.get(cache_key)
+    cached = _cached_cue(_HOKKIEN_FALLBACK_PCM, cache_key)
     if cached is not None:
         return cached
     with _HOKKIEN_FALLBACK_LOCK:
-        cached = _HOKKIEN_FALLBACK_PCM.get(cache_key)
+        cached = _cached_cue(_HOKKIEN_FALLBACK_PCM, cache_key)
         if cached is not None:
             return cached
         # Never substitute the legacy generic TTS voice. If the matching
@@ -3072,8 +3311,7 @@ def _hokkien_fallback_pcm(char):
         pcm = _gemini_tts_pcm(
             localization.TAIWANESE_HOKKIEN_FALLBACK, char, "zh-TW"
         )
-        _HOKKIEN_FALLBACK_PCM[cache_key] = pcm
-        return pcm
+        return _remember_cue(_HOKKIEN_FALLBACK_PCM, cache_key, pcm)
 
 
 LOOKUP_WAIT_TEXT = live_lookup.WAIT_PHRASES[0]  # 舊常數保留相容：預設安撫句（實際輪播見 live_lookup.wait_phrase）
@@ -3085,18 +3323,17 @@ def _lookup_wait_pcm(char, text=LOOKUP_WAIT_TEXT, locale="zh-TW"):
     2026-07-30 快取鍵加入 locale，避免同字串跨語系誤用音訊。"""
     normalized_locale = localization.normalize_locale(locale)
     cache_key = (str(char or ""), normalized_locale, text)
-    cached = _LOOKUP_WAIT_PCM.get(cache_key)
+    cached = _cached_cue(_LOOKUP_WAIT_PCM, cache_key)
     if cached is not None:
         return cached
     with _LOOKUP_CUE_LOCK:
-        cached = _LOOKUP_WAIT_PCM.get(cache_key)
+        cached = _cached_cue(_LOOKUP_WAIT_PCM, cache_key)
         if cached is not None:
             return cached
         same_voice = _gemini_tts_pcm(text, char, normalized_locale)
         # Same-person invariant: a lookup may wait silently, but it must never
         # fall back to a generic voice that sounds like a second speaker.
-        _LOOKUP_WAIT_PCM[cache_key] = same_voice or b""
-        return _LOOKUP_WAIT_PCM[cache_key]
+        return _remember_cue(_LOOKUP_WAIT_PCM, cache_key, same_voice or b"")
 
 
 def _char_voice_name(char):
@@ -3113,10 +3350,11 @@ def _gemini_tts_pcm(text, char, locale="zh-TW"):
     2026-07-25：補上 language_code，避免繁中退回通用華語腔。
     2026-07-30：language_code 跟當輪 responseLocale 走，讓英文、日文、西文過場音
     不會拿 cmn-TW 合成。"""
+    model = os.environ.get("MUNEA_CUE_TTS_MODEL", gemini_models.TTS_MODELS[0])
     try:
         _, cli = _pick_client()
         r = cli.models.generate_content(
-            model=os.environ.get("MUNEA_CUE_TTS_MODEL", gemini_models.TTS_MODELS[0]),
+            model=model,
             contents=text,
             config=types.GenerateContentConfig(
                 response_modalities=["AUDIO"],
@@ -3128,8 +3366,12 @@ def _gemini_tts_pcm(text, char, locale="zh-TW"):
         )
         part = r.candidates[0].content.parts[0]
         # 2026-11-18：3.8 TTS 回 WAV（舊預覽版回裸 PCM），兩種都轉成 24kHz 裸 PCM；格式不對回空的
-        return gemini_models.pcm24k_from_inline(getattr(part, "inline_data", None))
-    except Exception:
+        pcm = gemini_models.pcm24k_from_inline(getattr(part, "inline_data", None))
+        if not pcm:
+            gemini_models.note_tts_failure(model, None)
+        return pcm
+    except Exception as exc:
+        gemini_models.note_tts_failure(model, exc)
         return b""
 
 
@@ -3139,18 +3381,17 @@ def _lookup_cue_pcm(char, text=live_lookup.CUE_TEXT, locale="zh-TW"):
     (char, locale, text)——只有第一次講某語系的某一句才付真的 TTS 成本。"""
     normalized_locale = localization.normalize_locale(locale)
     cache_key = (str(char or ""), normalized_locale, text)
-    cached = _LOOKUP_CUE_PCM.get(cache_key)
+    cached = _cached_cue(_LOOKUP_CUE_PCM, cache_key)
     if cached is not None:
         return cached
     with _LOOKUP_CUE_LOCK:
-        cached = _LOOKUP_CUE_PCM.get(cache_key)
+        cached = _cached_cue(_LOOKUP_CUE_PCM, cache_key)
         if cached is not None:
             return cached
         same_voice = _gemini_tts_pcm(text, char, normalized_locale)
         # Same-person invariant: keep the caption and continue the lookup, but
         # never inject a generic fallback voice into a Despina/Charon session.
-        _LOOKUP_CUE_PCM[cache_key] = same_voice or b""
-        return _LOOKUP_CUE_PCM[cache_key]
+        return _remember_cue(_LOOKUP_CUE_PCM, cache_key, same_voice or b"")
 
 
 def _warm_lookup_cue_pool(char, locale="zh-TW"):
@@ -3479,7 +3720,7 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
     # 主動開口 cue（治「叫兩三次才回、以為當機」· Edward 2026-07-09）：
     # 不在 session 開好就立刻送——改由 App 在「聲音＋會動的臉兩邊都就緒」時送 {"type":"greet"} 才觸發，
     # 這樣她一開口臉就同步在動、不會出現「已在講、臉還沒好」的當機感（Edward 2026-07-09 二次拍板）。
-    async def _do_greet(relay=None):
+    async def _do_greet(relay=None, care=None):
         try:
             # 開場必須比一般回覆更短；熟識度與同日通數只決定內容，不增加句數。
             _len_rule = (
@@ -3498,10 +3739,17 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                     "轉達後只加一句很短的自然關心，把話權留給對方。）"
                 )
                 st["relay_greet_id"] = relay_id
+                care_cue = ""
             else:
                 if relay_id:
                     await ws.send(json.dumps({"type": "relay_rejected", "id": relay_id}, ensure_ascii=False))
                 active_profile = voice_locale_session.current_profile()
+                care_cue = ""
+                if care_opening.enabled() and not st.get("demo_mode"):
+                    care_cue = care_opening.opening_cue(
+                        care, active_profile["sessionLocale"],
+                        has_name=bool((user_name or "").strip()),
+                    )
                 if active_profile["sessionLocale"] == "zh-TW":
                     opening = localization.voice_opening_instruction(
                         fam, topics, location, day_call,
@@ -3515,17 +3763,24 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                     + opening
                     + greet_language_tail(active_profile)
                 )
+                if care_cue:
+                    # 今天有一件事要關心（藥、看醫生）→ 這一通改用那一段；沒有就照原本的招呼輪替。
+                    greet_cue = care_cue
             await session.send_client_content(
                 turns=types.Content(role="user", parts=[types.Part(text=greet_cue)]),
                 turn_complete=True,
             )
             st["await_first"] = True
             st["last_in"] = time.monotonic()
-            _diag(cid, "node.proactive_greet")
+            care_used = care_opening.normalize_hint(care) if (care_cue and not st.get("relay_greet_id")) else None
+            _diag(cid, "node.proactive_greet", care=(care_used or {}).get("kind") or "-")
+            if care_used:
+                # App 收到才記「今天這件事問過了」；被家人的話排掉、或他先開口沒問成，下一通還會問。
+                await ws.send(json.dumps({"type": "care_opening_sent"}))
         except Exception:
             pass
 
-    async def _warm_then_greet(relay=None):
+    async def _warm_then_greet(relay=None, care=None):
         # 留一秒給 iPhone 音訊路徑與 Avatar 共同暖機。這段時間麥克風已開；
         # 如果對方真的已開口，就不再同時塞一段主動問候跟他搶話。
         await asyncio.sleep(1.0)
@@ -3536,7 +3791,7 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                 await ws.send(json.dumps({"type": "relay_interrupted", "id": relay_id}, ensure_ascii=False))
             _diag(cid, "node.proactive_greet_skipped", reason="user_spoke_during_warmup")
             return
-        await _do_greet(relay)
+        await _do_greet(relay, care)
 
     # 省點提醒（Edward 2026-07-10）：通話開著但使用者一直沒講話 → 寧寧兩段式溫柔提醒、避免忘了關一直計費。
     # 語氣＝關心、不催不罵、不提「點數/系統」。level 1=關心還在嗎；level 2=提醒記得關通話。
@@ -4470,7 +4725,7 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                         continue
                     st["greet_requested"] = True
                     await ws.send(json.dumps({"type": "turn_complete", "phase": "greet_input_ready"}))
-                    greet_task = asyncio.create_task(_warm_then_greet(obj.get("relay")))
+                    greet_task = asyncio.create_task(_warm_then_greet(obj.get("relay"), obj.get("care")))
                     st["bg_tasks"].append(greet_task)
                 elif t == "action_result":
                     action_id = str(obj.get("id") or "")
@@ -5415,11 +5670,19 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                                     response = {"status": "error", "error": "app_write_timeout"}
                                 finally:
                                     st["action_results"].pop(action_id, None)
-                                response = tool_response_for_model(response)
+                                if function_name == "log_medication_taken" and response.get("error") in care_opening.DOSE_RETRY_MESSAGES:
+                                    response.update(message=care_opening.DOSE_RETRY_MESSAGES[response["error"]], retryable=True)
+                                response = tool_response_for_model(relay_error_fact(
+                                    function_name, response,
+                                    (st.get("voice_locale_profile") or {}).get("sessionLocale"),
+                                ))
                                 if function_name in _REMINDER_WRITE_TOOLS and response.get("status") == "ok":
                                     st["turn_reminder_written"] = True
                                 if response.get("status") == "ok":
                                     st["turn_any_write_ok"] = True
+                                    st["last_write_ok_at"] = time.monotonic()
+                                    if function_name == "log_medication_taken":
+                                        st["dose_logged"] = True
                                 else:
                                     st["turn_write_failed"] = function_name or "?"
                             responses.append(types.FunctionResponse(id=getattr(fc, "id", None), name=fc.name, response=response))
@@ -5646,6 +5909,7 @@ async def handle(ws):
     location = None
     allow_reminders = False   # 只有帶 ?cap_rem=1 的新版 App 才開放「幫你設提醒」工具（防舊版假成功）
     allow_events = False
+    allow_dose_log = False         # 只有帶 ?cap_dose=1 的新版 App 才開放「他說吃了就替他打勾」工具（2026-12-21）
     allow_care_questions = False   # 只有帶 ?cap_ask=1 的新版 App 才開放口袋問題工具（M1 PR-3）      # 只有帶 ?cap_evt=1 的新版 App 才開放「幫你記行程」工具（2026-07-16）
     fam = 0                   # 熟識度（聊過幾通）：0=第一次見面；越大開場越簡短（Edward 2026-07-10）
     day_call = None           # 當日第幾通（0-based）：只負責開場路線去重，不改變關係熟識度
@@ -5761,6 +6025,9 @@ async def handle(ws):
         # ?cap_ask=1：這版 App 接得住「AI 幫你記要問醫生的問題」（M1 PR-3）
         if _q.get("cap_ask") == ["1"] and not demo_mode:
             allow_care_questions = True
+        # ?cap_dose=1：這版 App 接得住「他說藥吃了就替他打勾」（2026-12-21）
+        if _q.get("cap_dose") == ["1"] and not demo_mode:
+            allow_dose_log = True
         # ?fam=N：聊過幾通（熟識度）→ 決定開場話量：越熟話越少（Edward 2026-07-10「隨熟識度思考語句量」）
         fvals = _q.get("fam")
         if fvals:
@@ -5788,6 +6055,8 @@ async def handle(ws):
     st["voice_locale_profile"] = voice_locale_session.current_profile()
     # 系統代查：這通要不要由伺服器替她查（訪客體驗不查）。
     st["server_lookup_on"] = server_lookup_enabled() and not demo_mode
+    st["can_log_dose"] = allow_dose_log
+    st["demo_mode"] = demo_mode
     _diag(
         cid,
         "connected",
@@ -5838,6 +6107,7 @@ async def handle(ws):
                 live_config, char, name, mood, topics, user, location, allow_reminders, fam,
                 memory_scope, allow_events, demo_mode,
                 allow_care_questions=allow_care_questions,
+                allow_dose_log=allow_dose_log,
                 pause_profile=pause_profile,
                 resumption_handle=resumption_handle,
                 locale_profile=voice_locale_session.current_profile())
@@ -5910,6 +6180,10 @@ async def handle(ws):
             _release_client(_key_idx)   # 這通結束，把這把鑰匙的空位放回去給下一通
         # 守護腦收尾（#717 複審）：最後幾句判完、等著通知家人的那則立刻決定、送 Brain 的工作做完，才收掉背景任務
         await _guardian_drain_on_close(cid, st)
+        # 這通有沒有對他講的話亮過危機燈：一定要在下面取消背景任務之前算——
+        # 還沒判完的那句一被取消就從清單消失，晚一步就會被當成「都判完了、沒事」。
+        recap_crisis_reason = _guardian_recap_crisis_reason(st)
+        _diag(cid, "guardian.recap_seen", seen=bool(recap_crisis_reason), reason=recap_crisis_reason or "-")
         for t in st.get("bg_tasks", []):
             if not t.done():
                 t.cancel()
@@ -5935,9 +6209,13 @@ async def handle(ws):
             if not demo_mode and st.get("call_turns") and (
                     server._voice_call_memory_enabled() or _brain_memory_config()[0]):
                 turns_snapshot = list(st["call_turns"])
+                # 這通有沒有亮過危機燈（上面守護腦收尾之後算好的）：亮過的，Brain 不寫「上一通重點」
+                crisis_seen = bool(recap_crisis_reason)
 
                 def _persist_call_memory(turns=turns_snapshot, call_id=cid,
-                                         call_char=char, scope=memory_scope):
+                                         call_char=char, scope=memory_scope,
+                                         crisis_seen=crisis_seen,
+                                         crisis_reason=str(recap_crisis_reason or "")):
                     # 正式路線（B）優先：交給 Brain 代存（進東京正式庫、認得用戶）；
                     # Brain 沒設定或這通沒有已驗證用戶 → 退回 Voice 本機模式；
                     # Brain 呼叫失敗也退回本機，這通至少不白聊。
@@ -5947,7 +6225,9 @@ async def handle(ws):
                             resp = post_internal(
                                 brain_url, brain_secret, "/voice/call-memory",
                                 {"userId": scope[len("voice-"):], "turns": turns,
-                                 "char": call_char, "voiceSessionId": f"live-{call_id}"},
+                                 "char": call_char, "voiceSessionId": f"live-{call_id}",
+                                 "guardianCrisisSeen": bool(crisis_seen),
+                                 "guardianCrisisReason": crisis_reason},
                                 timeout=CALL_MEMORY_BRAIN_TIMEOUT_S,
                                 app_key=os.environ.get("MUNEA_APP_KEY", "").strip())
                             _diag(call_id, "node.call_memory_saved", via="brain",
@@ -5960,7 +6240,9 @@ async def handle(ws):
                             _call_memory_fail_alert(call_id, "brain_err", exc)
                     try:
                         result = server.persist_voice_call_turns(
-                            turns, call_char, f"live-{call_id}", person_id=scope)
+                            turns, call_char, f"live-{call_id}", person_id=scope,
+                            guardian_crisis_seen=bool(crisis_seen),
+                            guardian_crisis_reason=crisis_reason)
                         _diag(call_id, "node.call_memory_saved", via="local",
                               turns=len(turns), stored=bool(result))
                     except Exception as exc:

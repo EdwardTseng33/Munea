@@ -50,6 +50,10 @@ check(
     send_via("_json_scheduler", "/admin/retention/run", {"ok": False, "error": "retention_run_failed"}) == 500,
 )
 check(
+    "排程端點收到不存在的機構代號回 HTTP 404（不是主機壞掉，仍算失敗）",
+    send_via("_json_scheduler", "/admin/enterprise/alerts/refresh", {"ok": False, "error": "client_not_found"}) == 404,
+)
+check(
     "排程端點 ok:true 回 HTTP 200",
     send_via("_json_scheduler", "/admin/retention/run", {"ok": True, "deletedCount": 0}) == 200,
 )

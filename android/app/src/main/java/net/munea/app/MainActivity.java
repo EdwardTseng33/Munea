@@ -17,6 +17,9 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(KeepAwakePlugin.class);
         // 通知被關掉時，「到手機設定打開」要能直接跳到沐寧的通知設定頁（2026-11-20 提醒流程）
         registerPlugin(NotificationSettingsPlugin.class);
+        // 收沐寧主機推過來的通知：緊急聯絡人警訊（2026-12-23）
+        registerPlugin(PushPlugin.class);
+        if (savedInstanceState != null) PushPlugin.forgetHandledTap(getIntent());
         // Google Play 付款：外掛名稱跟 iPhone 一樣叫 Store，網頁層 store.js 兩邊共用（2026-12-16）
         registerPlugin(StorePlugin.class);
         // 本機資料加密儲存：要趕在網頁載入前掛好（2026-12-16 資安檢測 4.1.2.3.6）
@@ -25,6 +28,8 @@ public class MainActivity extends BridgeActivity {
         SecureStorePlugin.purgeLegacyStoreIfPending(this);
         // 健康、用藥、個資、購買這些頁不給截圖（2026-12-17 資安檢測 4.1.2.3.9）
         registerPlugin(ScreenGuardPlugin.class);
+        // 匯出個人資料、分享就診摘要：安卓的網頁元件沒有下載與分享，要由系統畫面來做（2026-12-22）
+        registerPlugin(SaveFilePlugin.class);
         super.onCreate(savedInstanceState);
         // App 切換畫面的縮圖不帶出健康、用藥這些內容（2026-12-16 資安檢測 4.1.2.3.9 基準 2）。
         // Android 13 起系統有專用開關：只關「切換畫面的自動截圖」，使用者自己截圖不受影響。

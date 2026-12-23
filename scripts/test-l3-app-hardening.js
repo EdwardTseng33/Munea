@@ -38,4 +38,50 @@ const read = (file) => fs.readFileSync(file, 'utf8');
   assert.ok(!/\bLog\.[deivw]\(|printStackTrace|System\.out/.test(guard), 'OverlayGuard must not log');
 }
 
-console.log('L3 app hardening PASS: text fields have length limits, Android overlay protection wired');
+// ── 4.1.2.3.5／4.1.2.3.6：iPhone 不把推播裝置代碼與就診摘要留在手機上 ─────────────
+{
+  const notify = read('ios/App/App/NotifyPlugin.swift');
+  assert.ok(!/UserDefaults\.standard\.set\([^)]*[tT]oken/.test(notify), 'The push token must stay in memory, never in UserDefaults');
+  assert.ok(/override public func load\(\) \{[\s\S]*?MuneaNotificationBridge\.purgeLegacyRemoteToken\(\)/.test(notify),
+    'Upgrading must erase the push token older versions left in UserDefaults');
+  const exporter = read('ios/App/App/ExportPlugin.swift');
+  assert.ok(exporter.includes('if completed || activity == nil { Self.removeExportedFiles() }'), 'The exported PDF must be deleted once sharing ends');
+  assert.ok(/override public func load\(\) \{\s*Self\.removeExportedFiles\(\)\s*Self\.removeLegacyExportedFiles\(\)/.test(exporter),
+    'Leftover PDFs must be cleared when the App starts');
+  assert.ok(exporter.includes('.completeFileProtectionUnlessOpen'), 'The exported PDF must be encrypted at rest');
+}
+
+// ── 4.1.1.1.2：只宣告真的用得到的權限；沒宣告的就不能呼叫（iPhone 會直接閃退）──────────
+{
+  const plist = read('ios/App/App/Info.plist');
+  for (const key of ['NSSpeechRecognitionUsageDescription', 'NSLocalNetworkUsageDescription', 'NSAllowsLocalNetworking']) {
+    assert.ok(!plist.includes(key), `${key} is not used by the shipped App and must not be declared`);
+  }
+  assert.ok(plist.includes('NSPinnedDomains'), 'Certificate pinning must stay in Info.plist');
+  assert.ok(read('web/src/app.js').includes('const SR2 = isPackagedApp() ? null : (window.SpeechRecognition || window.webkitSpeechRecognition);'),
+    'The packaged App must never call the system speech recognizer');
+}
+
+// ── 4.1.2.1.1／4.1.2.1.2：沒同意之前不對外連線；4.1.2.5.x／4.1.2.3.5：安卓的匯出與分享 ─────────
+{
+  const app = read('web/src/app.js');
+  const body = (name) => app.slice(app.indexOf(name), app.indexOf('\n}', app.indexOf(name)));
+  assert.ok(/^function preDialConnWarm\(reason\) \{\s*try \{\s*if \(!hasDataConsent\(\)\) return;/.test(body('function preDialConnWarm(reason)')),
+    'The call warm-up must not contact our servers before the user agrees');
+
+  const saver = read('android/app/src/main/java/net/munea/app/SaveFilePlugin.java');
+  assert.ok(read('android/app/src/main/java/net/munea/app/MainActivity.java').includes('registerPlugin(SaveFilePlugin.class);'),
+    'Android needs its own save/share plugin: the WebView has neither downloads nor navigator.share');
+  assert.ok(saver.includes('Intent.ACTION_CREATE_DOCUMENT') && saver.includes('Intent.ACTION_SEND'), 'The user picks where the file goes and which App gets the text');
+  assert.ok(!/getCacheDir|getFilesDir|getExternal|FileOutputStream|File\.createTempFile/.test(saver), 'The export must be written straight to the chosen place, never to a leftover file');
+  assert.ok(!/\bLog\.[deivw]\(|printStackTrace|System\.out/.test(saver), 'SaveFilePlugin must not log');
+
+  const exporter = app.slice(app.indexOf("$('#dataExportBtn').addEventListener"), app.indexOf("$('#dataDeleteBtn').addEventListener"));
+  assert.ok(/if \(saver\) \{[\s\S]*?saver\.save\([\s\S]*?if \(!\(r && r\.saved\)\) return;[\s\S]*?\} else if \(navigator\.share/.test(exporter),
+    'Android must only say the copy is ready after the file was really saved');
+  const summary = app.slice(app.indexOf("$('#rptExportBtn').addEventListener"), app.indexOf('// 發起挑戰面板'));
+  assert.ok(summary.indexOf('saver.shareText(') > 0 && summary.indexOf('saver.shareText(') < summary.indexOf('navigator.clipboard'),
+    'On Android the visit summary goes through the share sheet, not the clipboard other Apps can read');
+}
+
+console.log('L3 app hardening PASS: text fields have length limits, Android overlay protection wired, iOS leaves no push token or PDF behind, unused iOS permissions removed, nothing leaves before consent, Android export really saves');

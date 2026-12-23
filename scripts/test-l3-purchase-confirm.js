@@ -75,7 +75,7 @@ const STORE_WORDING = { ios: /Apple/, android: /Google Play/ };
     assert.ok(handler.includes(`payFromConfirmBar('${where}')`), `#${button} 必須走 payFromConfirmBar('${where}')`);
   }
   // 「買／訂閱」與「取消」的處理程式裡不能出現付款
-  for (const button of ['tuBuyBtn', 'tuBuyBtn2', 'subCta', 'planNo', 'topUpNo']) {
+  for (const button of ['tuBuyBtn', 'subCta', 'planNo', 'topUpNo', 'planTopUpRow']) {
     const handler = app.match(new RegExp(`\\$\\('#${button}'\\)\\.addEventListener\\('click', (?:async )?\\(\\) => (?:\\{[\\s\\S]*?\\n  \\}\\)|[^\\n]*\\));`))?.[0] || '';
     assert.ok(handler, `找不到 #${button} 的處理程式`);
     assert.ok(!/payFromConfirmBar|\.purchase\(/.test(handler), `#${button} 不能直接付款，只能開／收確認欄`);
@@ -296,16 +296,19 @@ async function makeWorld({ platform = 'ios', locale = 'zh-TW', native = true, pa
     assert.ok(/^#[A-Za-z0-9_-]+$/.test(selector), `測試替身只認 #id：${selector}`);
     return byId(selector.slice(1));
   };
-  // 兩處分鐘包各自選中的那一張卡
-  const selected = { '#topUpModal .tu-card.on': 300, '#subPoints .tu-card.on': 600 };
+  // 加買分鐘那張單選中的那一張卡
+  const selected = { '#topUpModal .tu-card.on': 300 };
   const hosts = { '#planModal .sub-body': new FakeElement('subBody'), '#topUpModal .tu-sheet': new FakeElement('tuSheet') };
+  // 確認單後面壓暗的那一層（index.html 兩處 .pc-scrim）
+  const scrims = { plan: new FakeElement('scrimPlan'), topUp: new FakeElement('scrimTopUp') };
+  for (const where of Object.keys(scrims)) scrims[where].dataset.where = where;
   const document = {
     querySelector: (selector) => {
       if (selector in hosts) return hosts[selector];
       if (selector in selected) return selected[selector] ? { dataset: { p: String(selected[selector]) } } : null;
       throw new Error(`測試替身不認得的選取器：${selector}`);
     },
-    querySelectorAll: () => [],
+    querySelectorAll: (selector) => (selector === '.pc-scrim' ? Object.values(scrims) : []),
     addEventListener() {},
     visibilityState: 'visible',
   };
@@ -393,7 +396,7 @@ async function makeWorld({ platform = 'ios', locale = 'zh-TW', native = true, pa
   if (currentPlan !== 'free') localStorage.setItem('munea.plan', currentPlan);
 
   return {
-    $: byId, calls, hosts, localStorage, platform, selected, t, window,
+    $: byId, calls, hosts, scrims, localStorage, platform, selected, t, window,
     pick: __out.pick,
     state: __out.state,
     setStoreAnswer: (state) => { nextState = state; },
@@ -423,13 +426,12 @@ async function makeWorld({ platform = 'ios', locale = 'zh-TW', native = true, pa
       assert.ok(method.test(text), `${platform}: 確認欄缺交易方式`);
       if (platform === 'android') assert.ok(!APPLE_WORDING.test(text), 'Android 的確認欄還在講 Apple');
       assert.equal(world.$('topUpNo').textContent, world.t('subscription.cancel'), '確認欄要有取消鍵');
-      assert.ok(world.hosts['#topUpModal .tu-sheet'].style.paddingBottom, '欄開著時內容要墊高，不被欄蓋住');
+      assert.ok(!world.hosts['#topUpModal .tu-sheet']?.style.paddingBottom, '加買那張小單後面已經整片壓暗，不可以墊高（會突然往上跳、按鈕浮到中間）');
 
       // 取消：不叫商店、收欄
       await world.$('topUpNo').click();
       assert.deepEqual(world.calls.purchase, [], `${platform}: 按取消不能叫商店`);
       assert.ok(!world.barOpen('topUpConfirm'), '按取消要收欄');
-      assert.equal(world.hosts['#topUpModal .tu-sheet'].style.paddingBottom, '');
       assert.equal(world.calls.history, 0);
 
       // 確認：叫商店一次、買的就是欄上寫的那一包
@@ -459,31 +461,50 @@ async function makeWorld({ platform = 'ios', locale = 'zh-TW', native = true, pa
       checked += 1;
     }
 
-    // 2. 付費頁的「加買分鐘」分頁：跟訂閱共用 #planConfirm
+    // 2. 確認單開著改選另一包：單子上的字跟著換，之後扣的也是新的那一包；畫面重畫不能把付款完成通知改回確認單
     {
       const world = await makeWorld({ platform, currentPlan: 'plus' });
-      await world.$('tuBuyBtn2').click();
+      world.selected['#topUpModal .tu-card.on'] = 600;
+      await world.$('tuBuyBtn').click();
       assert.deepEqual(world.calls.purchase, []);
-      assert.ok(world.barOpen('planConfirm'));
-      const text = world.$('planConfirmText').innerHTML;
+      assert.ok(world.barOpen('topUpConfirm'));
+      const text = world.$('topUpConfirmText').innerHTML;
       assert.ok(text.includes('600') && text.includes(PRODUCTS[PACK_PRODUCT[600]]) && method.test(text));
-      // 欄開著改選另一包 → 欄上的字跟著換，之後扣的也是新的那一包
-      world.selected['#subPoints .tu-card.on'] = 100;
-      world.$('subPoints').listeners.click[0]({ target: { closest: () => null } });
-      await world.$('planNo').click();
-      assert.deepEqual(world.calls.purchase, []);
-      assert.ok(!world.barOpen('planConfirm'));
-      await world.$('tuBuyBtn2').click();
-      assert.ok(world.$('planConfirmText').innerHTML.includes(PRODUCTS[PACK_PRODUCT[100]]));
-      await world.$('planYes').click();
-      assert.deepEqual(world.calls.purchase, [PACK_PRODUCT[100]]);
-      assert.ok(world.$('planConfirmText').innerHTML.includes(world.t('purchase.receiptTitle')));
+      world.selected['#topUpModal .tu-card.on'] = 100;
       world.redraw();
-      assert.ok(world.$('planConfirmText').innerHTML.includes(world.t('purchase.receiptTitle')), '畫面重畫不能把付款完成通知改回確認欄');
-      // 通知上的「知道了」只收欄，不會再買一次
-      await world.$('planYes').click();
+      assert.ok(world.$('topUpConfirmText').innerHTML.includes(PRODUCTS[PACK_PRODUCT[100]]), '改選另一包，確認單上的金額要跟著換');
+      await world.$('topUpYes').click();
+      assert.deepEqual(world.calls.purchase, [PACK_PRODUCT[100]]);
+      assert.ok(world.$('topUpConfirmText').innerHTML.includes(world.t('purchase.receiptTitle')));
+      world.redraw();
+      assert.ok(world.$('topUpConfirmText').innerHTML.includes(world.t('purchase.receiptTitle')), '畫面重畫不能把付款完成通知改回確認單');
+      // 通知上的「知道了」只收單，不會再買一次
+      await world.$('topUpYes').click();
       assert.equal(world.calls.purchase.length, 1, '按「知道了」不能再叫商店');
+      assert.ok(!world.barOpen('topUpConfirm'));
+      checked += 1;
+    }
+
+    // 2b. 按單子外面暗掉的地方＝取消：不叫商店、收單；付款完成通知上＝知道了，也不會再買一次
+    {
+      const world = await makeWorld({ platform, currentPlan: 'plus' });
+      await world.$('tuBuyBtn').click();
+      assert.ok(world.barOpen('topUpConfirm'));
+      await world.scrims.topUp.click();
+      assert.ok(!world.barOpen('topUpConfirm'), '按暗掉的地方要收單');
+      await world.$('topUpYes').click();
+      assert.deepEqual(world.calls.purchase, [], '收單之後確認鍵不能付款');
+      world.pick('pro', 'month');
+      await world.$('subCta').click();
+      await world.scrims.plan.click();
       assert.ok(!world.barOpen('planConfirm'));
+      assert.deepEqual(world.calls.purchase, []);
+      await world.$('subCta').click();
+      await world.$('planYes').click();
+      assert.equal(world.calls.purchase.length, 1);
+      await world.scrims.plan.click();
+      assert.ok(!world.barOpen('planConfirm'));
+      assert.equal(world.calls.purchase.length, 1, '付款完成通知上按暗掉的地方不能再買一次');
       checked += 1;
     }
 
@@ -550,13 +571,12 @@ async function makeWorld({ platform = 'ios', locale = 'zh-TW', native = true, pa
     {
       const world = await makeWorld({ platform, signedIn: false, currentPlan: 'plus' });
       await world.$('tuBuyBtn').click();
-      await world.$('tuBuyBtn2').click();
       assert.ok(!world.barOpen('topUpConfirm') && !world.barOpen('planConfirm'));
       world.pick('pro', 'month');
       await world.$('subCta').click();
       await world.$('planYes').click();
       assert.deepEqual(world.calls.purchase, [], '沒登入不能叫商店');
-      assert.equal(world.calls.authSheet, 3);
+      assert.equal(world.calls.authSheet, 2);
       checked += 1;
     }
 
@@ -564,7 +584,6 @@ async function makeWorld({ platform = 'ios', locale = 'zh-TW', native = true, pa
     {
       const world = await makeWorld({ platform, loadProducts: false, currentPlan: 'plus' });
       await world.$('tuBuyBtn').click();
-      await world.$('tuBuyBtn2').click();
       world.pick('pro', 'month');
       await world.$('subCta').click();
       assert.ok(!world.barOpen('topUpConfirm') && !world.barOpen('planConfirm'), '拿不到商店價格就不開確認欄');
@@ -600,8 +619,6 @@ async function makeWorld({ platform = 'ios', locale = 'zh-TW', native = true, pa
     await world.$('tuBuyBtn').click();
     assert.equal(world.localStorage.getItem('munea.ptsBought'), '300');
     assert.ok(!world.barOpen('topUpConfirm'));
-    await world.$('tuBuyBtn2').click();
-    assert.equal(world.localStorage.getItem('munea.ptsBought'), '600');
     world.pick('pro', 'month');
     await world.$('subCta').click();
     assert.ok(world.barOpen('planConfirm'), '預覽的訂閱照舊先開確認欄');
@@ -611,17 +628,16 @@ async function makeWorld({ platform = 'ios', locale = 'zh-TW', native = true, pa
     checked += 1;
   }
 
-  // 10. 安裝版卻沒有付款外掛：老實說買不了，三個入口都不能在手機上自己加方案、加分鐘
+  // 10. 安裝版卻沒有付款外掛：老實說買不了，兩個入口都不能在手機上自己加方案、加分鐘
   {
     const world = await makeWorld({ native: false, packaged: true, currentPlan: 'plus' });
     await world.$('tuBuyBtn').click();
-    await world.$('tuBuyBtn2').click();
     world.pick('pro', 'month');
     await world.$('subCta').click();
     await world.$('planYes').click();
     assert.equal(world.localStorage.getItem('munea.ptsBought'), null, '安裝版沒有付款層不能自己加分鐘');
     assert.equal(world.localStorage.getItem('munea.plan'), 'plus', '安裝版沒有付款層不能自己換方案');
-    assert.deepEqual(world.calls.toasts, Array(3).fill(world.t('purchase.storeUnavailable')));
+    assert.deepEqual(world.calls.toasts, Array(2).fill(world.t('purchase.storeUnavailable')));
     checked += 1;
   }
 

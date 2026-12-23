@@ -401,6 +401,26 @@ class ImportPreviewFiveCategoriesTests(EnterpriseSeatsTestBase):
         self.assertEqual(confirmed["summary"]["skippedCount"], 0)
 
 
+class OutstandingOnlyCountsSentInvoicesTests(EnterpriseSeatsTestBase):
+    """欠款只算已寄出、還沒收到錢的單：草稿和 0 元單不能讓那家機構亮「逾期未付」。"""
+
+    def test_draft_and_zero_amount_are_not_overdue(self):
+        past = "2026-01-31"
+        cases = [
+            ([{"status": "draft", "totalTwd": 0, "dueDate": past}], 0, False),
+            ([{"status": "draft", "totalTwd": 2994, "dueDate": past}], 0, False),
+            ([{"status": "issued", "totalTwd": 0, "dueDate": past}], 0, False),
+            ([{"status": "paid", "totalTwd": 2994, "dueDate": past}], 0, False),
+            ([{"status": "issued", "totalTwd": 2994, "dueDate": past}], 2994, True),
+        ]
+        for invoices, owed, late in cases:
+            with self.subTest(invoices=invoices), patch.object(es, "_backend") as backend:
+                backend.return_value.load_enterprise_invoices.return_value = invoices
+                snapshot = es._client_billing_snapshot("client-1")
+                self.assertEqual(snapshot["outstandingTwd"], owed)
+                self.assertEqual(snapshot["overdueDays"] > 0, late)
+
+
 if __name__ == "__main__":
     unittest.main()
 

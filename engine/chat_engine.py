@@ -25,7 +25,7 @@ CHARS = json.load(open(os.path.join(HERE, "characters.json"), encoding="utf-8"))
 
 # 寧寧試聽用聲線（2026-12-18 Edward：「聊聊的女性聲音想換一個比較有磁性溫和的聲音與口吻」）。
 # 雙角色聲音人格契約（docs/雙角色聲音人格契約-2026-07-14.md）：換聲線前必須真機盲聽。
-# 所以預設不動（characters.json 仍是 Despina），只開一個環境變數讓測試機換聲線試聽；
+# 所以預設照 characters.json（2026-12-23 起是 Laomedeia，見 #895），只開一個環境變數讓測試機換聲線試聽；
 # 文字唸稿（Brain）與即時通話（Voice）都讀這份 CHARS，一處設定兩邊同一個聲音，不會一通裡兩種聲線。
 # 只收官方清單裡的女聲（Cloud TTS Chirp 3 HD 頁標示 Female），打錯字一律忽略、照用預設。
 NINGNING_VOICE_CANDIDATES = frozenset({
@@ -225,14 +225,23 @@ def agent_sections(locale=DEFAULT_PERSONA_LOCALE):
     return out
 
 
-def core_instruction(lookup="offline", locale=DEFAULT_PERSONA_LOCALE):
+def core_instruction(lookup="offline", locale=DEFAULT_PERSONA_LOCALE, relay=False):
     """組出共同底盤。lookup="online"＝語音線開內建搜尋時；locale＝這通電話用哪一國的書。
 
     查詢規則二選一、絕不同時出現（2026-07-30 瘦身下半場・治規則打架）：
     「你不會自己上網查」跟「他問新聞就真的去查」同時在她腦裡＝編新聞的火種
     （7/29-30 考卷崩盤實錘）。離線版走今日簡報、線上版接軌查詢段。"""
     section = _persona_text("lookup-online" if lookup == "online" else "lookup-offline", locale)
-    return _persona_text("core", locale).replace("&&LOOKUP_SECTION&&", section)
+    core = _persona_text("core", locale).replace("&&LOOKUP_SECTION&&", section)
+    # 傳話也是二選一（2026-12-16）：以前底盤固定寫「他想傳話就引導他用 App 的傳話功能」，
+    # 語音線又另外告訴她「你有傳話工具」——兩句同時在，她有工具卻說「我沒有傳話的工具」
+    # （12/15 考卷 S61 新舊模型都踩到）。現在由系統照這通電話有沒有給工具，只放一段事實。
+    if "&&RELAY_SECTION&&" in core:
+        core = core.replace(
+            "&&RELAY_SECTION&&",
+            voice_sections(locale).get("relay-on" if relay else "relay-off", ""),
+        )
+    return core
 
 
 def red_lines(locale=DEFAULT_PERSONA_LOCALE):

@@ -11,10 +11,13 @@ class NingningVoiceOverrideTest(unittest.TestCase):
     def _chars(self):
         return {"寧寧": {"voice": "Despina"}, "阿宏": {"voice": "Charon"}}
 
-    def test_default_stays_despina(self):
+    def test_default_comes_from_characters_json_and_is_allowed(self):
         import json
         with open(os.path.join(os.path.dirname(__file__), "characters.json"), encoding="utf-8") as f:
-            self.assertEqual(json.load(f)["寧寧"]["voice"], "Despina")
+            default = json.load(f)["寧寧"]["voice"]
+        self.assertIn(default, eng.NINGNING_VOICE_CANDIDATES)
+        if not os.environ.get("MUNEA_NINGNING_VOICE"):
+            self.assertEqual(eng.CHARS["寧寧"]["voice"], default)
 
     def test_allowed_female_voice_switches_only_ningning(self):
         chars = self._chars()
@@ -34,7 +37,7 @@ class NingningVoiceOverrideTest(unittest.TestCase):
         self.assertEqual(chars["寧寧"]["voice"], "Despina")
 
     def test_candidates_include_recommended_voices(self):
-        for v in ("Sulafat", "Gacrux", "Vindemiatrix", "Despina"):
+        for v in ("Sulafat", "Gacrux", "Vindemiatrix", "Despina", "Laomedeia"):
             self.assertIn(v, eng.NINGNING_VOICE_CANDIDATES)
 
     def test_tone_section_in_zh_tw_book(self):

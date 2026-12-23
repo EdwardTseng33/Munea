@@ -17,6 +17,9 @@
   //   ensure()   時鐘不走就照順序一層一層救，每層做完都重新量一次，並回報哪一層有效
   // 真正的救法（暫停再恢復、換聲音工作階段、叫原生層、整組重建）由 app.js 傳進來，
   // 這裡只管順序與量測，方便用假時鐘測試。
+  //
+  // 2026-12-19 多一件：通話中換聲音裝置時「要不要重建麥克風」的判斷（檔案最下面的
+  // micRecoveryDecision）。一樣不碰聲音內容、不碰瀏覽器，動作由 app.js 做。
 
   const DEFAULTS = Object.freeze({
     windowMs: 300,        // 最多看這麼久
@@ -155,5 +158,52 @@
     return done;
   }
 
-  return { DEFAULTS, measure, ensure, trailOf };
+  // ── 通話中換聲音裝置：要不要把麥克風整組重建（2026-12-19）──────────────────
+  //
+  // 通話中戴上／拿下藍牙耳機、耳機沒電、被另一台裝置接走時，系統可能把麥克風軌結束掉，
+  // 或讓收音程式停擺。以前 App 沒有任何地方在看這件事，只能一路「她聽不到我」到掛斷。
+  // 這是讀程式的推論，還沒有真機證據（模擬器沒有藍牙），所以 app.js 每一步都留診斷事件。
+  //
+  // 這個函式只回答三件事：該不該重建、為什麼、被什麼擋下。不碰瀏覽器，方便測試；
+  // 實際的重建動作在 app.js（_recoverMicMidCall）。
+  const MIC_RECOVERY = Object.freeze({
+    maxPerCall: 3,    // 一通最多自動重建幾次（跟開場看門那 2 次分開算）
+    minGapMs: 2000,   // 兩次自動重建至少隔這麼久
+    settleMs: 1200,   // 換裝置後先等系統把路徑換好，再看要不要重建
+    stallMs: 800,     // 收音程式超過這麼久沒被叫到＝停擺（正常每 0.05～0.13 秒就會被叫一次）
+  });
+
+  // input：
+  //   callActive      這通還在、而且收音管已經建好過
+  //   trackState      麥克風軌的 readyState（沒有軌傳 'none'）
+  //   trackMuted      軌被系統靜音（沒傳＝這次不看）
+  //   stalled         收音程式這段時間一次都沒被叫到（沒傳＝這次不看）
+  //   rebuilding      已經有一組重建在跑
+  //   hidden          畫面不在前面（這時候要不到麥克風，試了只是白花一次額度）
+  //   userGesture     使用者親手點了畫面：不受次數與間隔限制
+  //   recoveries      這通已經自動重建幾次
+  //   lastRecoveryAt  上一次自動重建的時間（毫秒）
+  //   now             現在時間（毫秒）
+  function micRecoveryDecision(input, options) {
+    const config = Object.assign({}, MIC_RECOVERY, options || {});
+    const state = input || {};
+    let cause = '';
+    if (String(state.trackState || 'none') !== 'live') cause = 'track_not_live';
+    else if (state.trackMuted === true) cause = 'track_muted';
+    else if (state.stalled === true) cause = 'no_audio_frames';
+    if (!cause) return { rebuild: false, cause: '', blockedBy: '' };
+
+    const recoveries = Math.max(0, Number(state.recoveries) || 0);
+    const lastAt = Number(state.lastRecoveryAt) || 0;
+    const now = Number(state.now) || 0;
+    let blockedBy = '';
+    if (!state.callActive) blockedBy = 'call_not_active';
+    else if (state.rebuilding) blockedBy = 'rebuild_in_flight';
+    else if (state.hidden) blockedBy = 'page_hidden';
+    else if (!state.userGesture && recoveries >= config.maxPerCall) blockedBy = 'limit_reached';
+    else if (!state.userGesture && lastAt > 0 && now - lastAt < config.minGapMs) blockedBy = 'cooldown';
+    return { rebuild: !blockedBy, cause, blockedBy };
+  }
+
+  return { DEFAULTS, measure, ensure, trailOf, MIC_RECOVERY, micRecoveryDecision };
 });

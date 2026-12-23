@@ -21,7 +21,7 @@ function body(name) {
 const roster = body('renderFcRoster');
 assert.ok(!/'<b>'\s*\+\s*m\.name/.test(roster), 'renderFcRoster：名字不可以直接接進畫面');
 assert.ok(!/data-name="\$\{m\.name\}"/.test(roster), 'renderFcRoster：data-name 也要跳脫');
-assert.ok(/muneaEscapeHtml\(m\.name\)/.test(roster) && /muneaEscapeHtml\(m\.init\)/.test(roster),
+assert.ok(/muneaEscapeHtml\(m\.name\)/.test(roster) && /muneaEscapeHtml\(muneaMemberInitial\(m\)\)/.test(roster),
   'renderFcRoster：名字與首字要經過 muneaEscapeHtml');
 
 const fam = body('renderFamRoster');

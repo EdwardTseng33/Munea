@@ -3,6 +3,9 @@
 const assert = require('assert');
 const fs = require('fs');
 const vm = require('vm');
+// 等不到東西時 node 會安靜結束、看起來像通過（2026-12-23 踩到）；沒跑到最後一行就算失敗
+let reachedEnd = false;
+process.on('exit', () => { if (!reachedEnd) { console.error('沒跑到最後就結束了'); process.exitCode = 1; } });
 
 const AUTH_USER = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const POINTS = 'net.munea.app.points.200';
@@ -12,6 +15,7 @@ const source = fs.readFileSync('web/src/store.js', 'utf8');
 function makeWorld(options = {}) {
   const storage = new Map();
   const world = {
+    consentPending: !!options.consentPending,   // 還沒按過資料使用同意
     requests: [],
     applied: [],
     finishes: [],
@@ -53,6 +57,7 @@ function makeWorld(options = {}) {
       state() { return world.signedIn ? { authUserId: AUTH_USER } : {}; },
       async getAccessToken() { return world.signedIn ? 'test-access-token' : null; }
     },
+    __muneaDataConsentPending: () => !!world.consentPending,
     __muneaApplyPurchase(productId, purchase) { world.applied.push({ productId, purchase }); world.order.push('apply'); return true; },
     __muneaSeatCodeBridge: { refreshPlan() { world.refreshes += 1; } },
     addEventListener(name, handler) { world.windowListeners[name] = handler; }
@@ -286,6 +291,21 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 0));
     assert.strictEqual(fresh.requests.length, 1, '半小時內回到前景不重複問');
   }
 
+  // 11.5 還沒按資料使用同意：購買憑證不往伺服器送，也不算失敗；按了同意就接著驗（資安檢測 4.1.2.1.1）
+  {
+    const w = makeWorld({ consentPending: true });
+    w.restoreTransactions = [purchased(PRO, 'token-wait')];
+    w.windowListeners['munea:auth-state']();
+    w.documentListeners.visibilitychange();
+    await settle(); await settle(); await settle();
+    assert.strictEqual(w.requests.length, 0, '沒同意就把購買憑證送出去了');
+    w.consentPending = false;
+    w.windowListeners['munea:data-consent-given']();
+    await settle(); await settle(); await settle();
+    assert.strictEqual(w.requests.length, 1, '按了同意要接著對帳一次');
+    assert.strictEqual(w.finishes.length, 1);
+  }
+
   // 12. 管理訂閱、評分、沒有外掛
   {
     const w = makeWorld();
@@ -335,15 +355,17 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 0));
   // （登入憑證與購買憑證會送到這個位址，不能被帶去別的地方）。
   {
     const match = source.match(/function checkedBase\(candidate\) \{[\s\S]*?\n  \}\r?\n/);
-    assert.ok(match, 'store.js lost checkedBase()');
+    const devHost = source.match(/var DEV_HOST = .*;/);
+    assert.ok(match && devHost, 'store.js lost checkedBase() or DEV_HOST');
     const sandbox = { BRAIN_URL: 'https://prod.example', URL };
     vm.createContext(sandbox);
-    vm.runInContext(match[0] + ';this.checkedBase = checkedBase;', sandbox);
+    vm.runInContext(devHost[0] + match[0] + ';this.checkedBase = checkedBase;', sandbox);
     const expected = {
       'https://staging.example.run.app/': 'https://staging.example.run.app',
       'http://localhost:8787': 'http://localhost:8787',
       'http://192.168.1.20:8787/': 'http://192.168.1.20:8787',
       'http://evil.example': 'https://prod.example',
+      'http://10.evil.example': 'https://prod.example',   // 開頭長得像區網的外部網域
       'javascript:alert(1)': 'https://prod.example',
       'https://user:pw@evil.example': 'https://prod.example',
       '//evil.example': 'https://prod.example',
@@ -355,5 +377,6 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 0));
     assert.ok(!/override\.replace\(|String\(dev\.brainUrl\)\.replace\(/.test(source), 'brainBase() must go through checkedBase()');
   }
 
+  reachedEnd = true;
   console.log('Android store verification PASS');
 })().catch(error => { console.error(error); process.exit(1); });

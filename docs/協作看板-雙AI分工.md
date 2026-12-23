@@ -1,5 +1,133 @@
 # 沐寧 Munea · 雙 AI 協作看板
 
+### 2026-12-23 蘇菲｜🔔 安卓手機也收得到緊急聯絡人的通知（#888 已併、主機已上線；收尾 #892；call-path risk 低：沒動撥號、接通與說話）
+
+- **為什麼**：我們唯一的義務是把通知送到用戶自己選的人。iPhone 在 #885 補好，安卓以前只有手機自己響的提醒。
+- **範圍**：先只送 `health_alert`（緊急聯絡人警訊、你被設為緊急聯絡人）。其他提醒照舊由手機自己響。
+- **做法**：
+  1. App：沿用現有詢問卡，沒有新畫面。開了通知、也同意資料使用之後才向 Google 登記；登出就作廢。App 開著、關著都會跳，不顯示是哪位家人。
+  2. 主機：`engine/fcm_service.py` 只管怎麼送給 Google，排隊、重送、過期、告警、後台顯示都走原本那一套。兩條路互不拖累。用雲端機器自己的身分，沒有新鑰匙。
+  3. 資料庫：`supabase/sql/037_android_push.sql`，12/23 09:58 已套進正式資料庫，iPhone 照常。
+- **檔**：`android/app/src/main/java/net/munea/app/Push{Plugin,Service}.java`、`MainActivity.java`、`AndroidManifest.xml`、`web/src/notify-android.js`、`web/src/notify.js`、`engine/{fcm_service,apns_service,notification_service,supabase_adapter,server}.py`、`deploy/cloudrun/{prod,canary}-deploy.sh`、`.github/workflows/android-{build,release}.yml`、`scripts/android-push-smoke.sh`。
+- **會撞**：#877、#880 動同幾個 App 檔，試合併過、段落錯開；#822 佔 036，`migration-manifest.json` 誰後合併誰調順序。
+- **上線**（Edward 12/23 09:42「四件都做」）：資料庫 037 → 正式大腦 `munea-brain-00298-jix`（`890b14ab`，10:17，退回點 `munea-brain-00295-sel`；語音沒動）→ 隱私頁一句與 1.0.78（#892，10:38 已公開）→ 安卓正式簽章檔 1.0.78（1017，10:39）。上傳 Google Play 另外問 Edward。
+- **Google 設定**：安卓版已登記在現有的 Google 專案，`google-services.json` 只放 GitHub 保險箱（`ANDROID_GOOGLE_SERVICES_JSON_BASE64`），不進程式庫。
+- **真的從 Google 送過**：App 關著、開著各一則都收到，[這一輪](https://github.com/EdwardTseng33/Munea/actions/runs/51222208348)。正式主機自己送的那一則也收到（10:27，[這一輪](https://github.com/EdwardTseng33/Munea/actions/runs/51227251126)）。以後要再驗：`python scripts/android-push-real-send.py main <放結果的資料夾>`。
+- **App E2E pending**：真的安卓手機待驗。
+
+### 2026-12-23 蘇菲｜🎬 開 App：同意只問一次、開場動畫只播一次、底色不再跳（草稿 · call-path risk 低：撥號程式沒動，但共用的「拿登入憑證」多一步「還沒同意就先等」）
+
+- **為什麼**：Edward 12/23 從 App Store 更新（1.0.76）後，同意視窗來回重複跳、開場動畫會閃。
+- **原因一（只有已登入的人、更新後第一次）**：按「同意」後 App 0.3 秒就整頁重新載入，iPhone 外殼 0.4 秒才換好重載要用的資料，所以又問一次。重現結果：同意畫面 2 次、開場動畫 3 次。
+- **原因二（每次開 App）**：12/19 新設計頁面底改成米白 `#F7F7F3`，原生啟動畫面還是舊奶油 `#F4F0E8`，接手時會跳色。
+- **改什麼**：① 按同意不再重新載入；同意前的請求排隊等，按了就接著送；按「登出並清除」或換人就作廢。取代 #880 的「改等 1.2 秒再重載」（那樣同意只問一次，但動畫還會重播）。② iPhone 啟動畫面、網頁元件底色、Android 啟動畫面全部對齊 `--ground`。③ 開場動畫等原生啟動畫面收掉才開始播（以前在底下先播完，標誌會突然冒出來）。
+- **守門**：`scripts/test-l3-data-consent.js`（同意只問一次、請求接著送、換人作廢）、`scripts/test-splash-to-onboarding.js`（六層底色要一樣）。
+- **檔**：`web/index.html`（行內程式）、`web/src/styles.css`、`web/src/app.js`、`web/src/notify.js`、`capacitor.config.json`、`ios/App/App/Base.lproj/LaunchScreen.storyboard`、`Splash.imageset`、`android/.../colors.xml`。疊在 #880 上面。
+- **App E2E pending**：實體 iPhone 還沒看過、也還沒打過完整一通。
+
+### 2026-12-22 蘇菲｜🔒 送測前把檢測人員會走的流程整輪走過，抓到三件（草稿 · call-path risk 低：只有「同意前不暖身連線」碰到撥號前段）
+
+- **還沒同意就讀健康資料（iPhone）**：開 App 與切回前景都會自動探一次 Apple 健康，同意畫面還蓋著、甚至按了「不同意」，步數、心跳、血壓就讀出來存進手機。改成同意前 `web/src/health.js` 的 `refresh()` 一律不讀，按下同意後自己補讀一次。
+- **還沒同意就連主機（兩種手機）**：撥號前的連線暖身在開 App 2.5 秒後就去敲語音與通話總機。改成同意後才做。
+- **安卓匯出是假的**：安卓的網頁元件沒有下載、也沒有分享，按「下載一份」會說「資料已經整理好了」但沒有檔案；就診摘要則是整段放進剪貼簿。新增 `SaveFilePlugin.java`（`MuneaSaveFile`）：匯出由使用者選位置、直接寫進去、不留暫存檔；就診摘要與家人邀請改走系統分享面板。真的存好才說好了，按取消不說。
+- **iPhone 匯出**：等主機太久會錯過系統准許開分享視窗的時間，改成再按一次直接開、不重等。
+- **守門**：`scripts/test-health-connection.js`、`scripts/test-l3-app-hardening.js`。
+- **檔**：`web/src/health.js`、`web/src/app.js`、`android/.../SaveFilePlugin.java`、`MainActivity.java`。#877 也動 `health.js`、`MainActivity.java`，段落不同。
+- **App E2E pending**：瀏覽器假裝兩種手機走過；安卓存檔畫面還沒在模擬器上按過，iPhone 分享視窗沒在實機驗過。
+
+### 2026-12-23 蘇菲｜🔕 通知開關：關掉就真的關著（call-path risk 無）
+
+- **為什麼**：Edward 12/23「補上」。正式庫一直缺 `notification_settings`（SQL 017），主機重開就忘記誰關了通知；App 打開時問到「沒設定過＝開」，會自己把手機重新登記成要收。
+- **改什麼**：① 總開關關掉，這個人名下每一支手機都停（以前只停手上那支）；停不掉就回失敗，App 下次打開再送。② 給緊急聯絡人的通知只看「手機有沒有登記要收」，不看設定表——設定沒同步到時不能擋掉開了通知的人。③ 領件後補查收件人，「家人」分類開關在雲端才有作用；查不到照送。
+- **規則（安卓比照）**：App 開總開關才登記手機、關了就取消登記。「有登記＝他要收」。
+- **檔**：`engine/server.py`、`engine/supabase_adapter.py`、`engine/notification_service.py`、兩支測試、`scripts/sql_sandbox/check_notification_switch.mjs`（10 項）。
+- **資料庫**：017 用原檔、不改內容，只新增一張空表。Edward 12/23 00:56 同意，01:39 已套用正式資料庫：前後只多這一張、其他 59 張與保護規則不變，證據 `docs/supabase/evidence/2026-12-23-tokyo-017.json`。套完正式排程實測：關「家人」擋下、打開才送、總開關記得住。
+- **上線**：#887，版本 `83c15d7c`；12/23 01:17 大腦 `munea-brain-00295-sel` 100%，語音不動。退回點 `munea-brain-00292-lep`。正式排程實測 6 項過、後台寬窄兩種 0 問題、無錯誤紀錄。
+
+### 2026-12-23 蘇菲｜🔔 安全警訊只留紀錄；緊急聯絡人的推播要真的送到（call-path risk 低：沒動撥號、接通與說話，只動警訊之後的通知）
+
+- **為什麼**：Edward 12/23「留紀錄就好」「目前沒有承攬緊急呼叫中心的這個能力與責任」「我們的義務就是確認當用戶有設定緊急通知人時，通知有正確的送到緊急通知人的推播上」。
+- **只留紀錄**：聊到危機的內容不再發內部告警頻道（取代 #717 的做法），後台不排待辦、不寫處理步驟與時限，移到「系統紀錄」的「安全紀錄」。寧寧當下引導撥 119／1925、通知用戶自己選的聯絡人都照舊。**系統故障照樣告警**：名單讀不到、有人沒排進去、推播送不出去、排程停了。
+- **補上會漏送的地方**：
+  1. 設為聯絡人的當下送一則「你是某某的緊急聯絡人」到對方手機；手機還沒開通知就等他開了再補送，只送一次。
+  2. 名單在他加入的每一個家庭圈裡找，以前只看一個圈。
+  3. 讀不到成員名單時不再把已存的名單清空；讀不到聯絡人不再當成「沒設」。
+  4. Apple 回 403（我們的鑰匙有問題）改成留著重送並告警，以前直接放棄。
+  5. 通知用聯絡人自己的語言，以前一律中文。
+  6. 名單只有一份、以主機為準：在這個圈存了，其他圈的舊名單就清掉（拿掉的人不會再收到）；App 量到異常時不再先看手機上有沒有名單（換手機、重裝、重新登入會是空的）。
+  7. 同一支手機換人登入，前一位還沒送出的通知作廢；警訊 12 小時過期，不會隔天才跳出來；失敗愈等愈久再送，Apple 或鑰匙出狀況撐得到半天。
+  8. 給緊急聯絡人的警訊只看通知總開關，不看「安全通知」分類（那個開關寫的是「通知你選定的家人」）。取代原本「各看各的分類」。
+  9. App：主機存好才說「記好了」，沒存到留在原畫面；點了沒按「好了」不算；聯絡人還沒開通知時，說出是誰的手機收不到（開 App 時也提醒，七天一次）；被設為聯絡人的人，沒開通知就每次開 App 再問（按過先不要，七天內不問）。
+- **後台看得到**：每一件安全紀錄多一欄「通知聯絡人」：已打開／已送出／正在送／沒送出去／手機收不到／沒有發；讀不到就寫讀不到。
+- **檔**：`engine/server.py`、`engine/supabase_adapter.py`、`engine/apns_service.py`、`engine/notification_service.py`、`engine/live_voice_server.py`、`web/src/admin.{js,css}`、`web/src/app.js`、`web/src/notify.js`、`web/src/i18n/*`、`scripts/sql_sandbox/check_safety_contact_push.mjs`（資料庫規則從頭走到尾）。沒有新的 SQL。
+- **會撞**：#873、#799、#802、#746 動 `live_voice_server.py`；#801 動 `server.py`；#880、#877、#708 動 `app.js`。
+- **上線**：#885，版本 `8560cede`；12/23 00:47 大腦 `munea-brain-00292-lep`、語音 `munea-voice-00196-qis`（引擎 4）各 100%。退回點：大腦 `munea-brain-00289-zec`、語音 `munea-voice-00194-coh`。正式機自己的排程用示範帳號＋不存在的手機送過一次：Apple 認得我們、結果寫回。**真 iPhone 收到待真機驗**；App 端的修正要下一版 App。
+- **還沒有**：Android 收不到遠端推播（沒有接 FCM，`push_devices.platform` 只收 ios），Android 上市前要補；正式庫沒有 `notification_settings` 表（SQL 017 沒套），通知分類開關存不進雲端。
+- **App E2E pending**：真 iPhone 收到推播沒驗過；App 端的修正要等下一個 App 版本。
+
+### 2026-12-22 蘇菲｜🖥️ 營運後台整站改版：14 頁併成 6 個入口、圖表可以逐天看（call-path risk 低：沒動撥號、語音、App）
+
+- **為什麼**：Edward 12/22「後台我希望設計能用更好的產品框架與設計風格與高質感的交互圖表」，看過樣稿後「你們調研與設計好就可以開工」。
+- **做法**：
+  1. 六個入口：總覽、用戶、使用、營收、企業、待處理；操作紀錄移到右上角。舊網址（`#safety`、`#feedback`…）照樣開得到。
+  2. 每頁標題直接講結論；長條可以滑過或用左右鍵逐天看，標題跟著那一天變；7／30／90 天切換。
+  3. 「待處理」把安全、收款、隱私、意見收在一起，可以標「處理好了」並復原。受暴的那幾件步驟不同，一律排最前面。
+  4. 後端：每日用量改讀全部帳號、補每天的通話與沒接成、收件匣的處理時間寫得回去。
+- **規矩**：讀不到就寫讀不到，不顯示 0；不放誰在線上、誰快用完；測試帳號預設藏起來；鑰匙只放分頁暫存。
+- **檔**：`web/admin.html`、`web/src/admin.{js,css}`、`web/src/admin-i18n.js`、`web/src/i18n/admin-*.json`、`engine/server.py`、`engine/supabase_adapter.py`、`scripts/admin-*`、`scripts/test-admin-safety-steps.js`、`engine/test_admin_usage_all_accounts.py`。
+- **會撞**：#870、#801、#705 也動 `engine/server.py` 或 `supabase_adapter.py`，段落不同。
+- **還沒做**：企業表單的英日文；西班牙文新字先用英文（Edward 11/20 說先放著）。
+- **✅ 正式上線（12/22 23:23 台灣）**：#875 合併為 `c517905a`；大腦 `munea-brain-00289-zec`（標籤 `prod-1222-231912-c517905`、1.0.76）100%。退回點 `munea-brain-00286-pej`。語音線沒動。
+- **驗過**：正式網址 14 頁×兩種寬度 0 問題、切換後 0 錯誤；後台頁與機構頁仍是 `X-Frame-Options: DENY`，App 頁 `SAMEORIGIN`，接口不帶（#870 的規則沒被蓋掉）。
+- **後台正確網址**：`https://admin.munea.net/admin.html`。只打 `admin.munea.net` 會開到 App 首頁，已改成直接帶去後台，下一次大腦上線才生效。
+### 2026-12-22 蘇菲｜🔒 送測前收尾：iPhone 不留推播代碼與就診摘要、拿掉兩項沒用到的權限、網頁防嵌框（草稿）
+
+- **推播裝置代碼**：以前明碼存在手機設定檔（UserDefaults），改成只放記憶體；升級後第一次開啟清掉舊的那份。系統每次註冊都會再給一次，不需要存。
+- **就診摘要 PDF**：改放專用暫存夾、寫入即加密，分享完或關掉面板就刪；分享中被關掉的殘留，下次開 App 清。
+- **iPhone 權限**：拿掉「語音辨識」「區域網路」兩條說明與 `NSAllowsLocalNetworking`，正式版都用不到。沒宣告就呼叫語音辨識會閃退，所以 `web/src/app.js` 在安裝版直接不取用系統語音辨識（`SR2`）。
+- **網頁防嵌框**：大腦主機送出的 App 網頁、隱私與條款頁補 `X-Frame-Options: SAMEORIGIN`（後台與機構專區原本就是 DENY，沒變）。
+- **守門**：`scripts/test-l3-app-hardening.js`、`engine/test_admin_security_headers.py`。
+- **開發影響**：iPhone 開發包不能再直接連區網的 http 主機；要連請走 https 測試機。
+- **App E2E pending**：雲端 iOS 27 模擬器只驗打得開；推播註冊、PDF 分享後刪檔沒在實機驗過。
+
+### 2026-12-21 蘇菲｜📞 她接起電話先關心藥和看診＋他說「吃了」就替他打勾（草稿 · call-path risk 中：動到開場那一句與一個新工具，撥號與接通沒動）
+
+- **為什麼**：產品主打是「吃藥和看診有人接手」。首頁卡片會說「早餐的藥，吃了嗎？」，一打電話進來她卻只會打招呼；他說「吃了」也沒有人記，還得自己回首頁按。
+- **做法**：
+  1. App 送 `greet` 時多帶一個 `care`，只有固定代號（哪一餐／今天或明天看診）——藥名、醫院名、備註都不送。順序：家人的話 > 今天還沒到的看診 > 剛過時間還沒打勾的藥（六小時內、只看最近那一餐）> 明天的看診。同一件事同一天只問一次，伺服器回 `care_opening_sent` 才算問過。
+  2. 新檔 `engine/care_opening.py`：代號 → 四語開場提示。只准問「吃了沒」，不准叫他現在吃或補吃、不准說他忘了、不准講藥名。
+  3. 新工具 `log_medication_taken`（能力握手 `cap_dose=1`，舊版 App 拿不到）：他親口說吃了才打勾；早於該吃的時間三小時以上不勾（多半聽錯哪一餐，勾錯會讓晚上的提醒不響）。
+  4. 「到點提醒」那張卡通話中不跳（會蓋住掛斷鍵），掛斷後補跳；電話裡已經打勾的不跳。按「稍後再說」一定會再響（以前到點超過十分鐘才按，就不會再響）。
+  5. 她嘴上說「記好了」卻沒打勾：中英日都抓得到，下一個空檔補上。他說的是「還沒、等一下、忘了」時，那段提示只准老實講、不准打勾。
+- **卡西法審查（12/21）**：六條，修了四條加一個例外（說了沒做抓不到、稍後再說不再響、勾到還沒到時間的別餐、只吃一種卻整餐打勾、睡前設在半夜以後）。沒修兩條，都不會勾錯：剛開 App 那幾秒身分還沒確認時，她會說沒記到、之後其實補記了；她剛要開口就斷線，當天不再問。
+- **開關**：`MUNEA_VOICE_CARE_OPENING=0` 退回只打招呼，不必重上程式。
+- **檔**：`engine/care_opening.py`（新）、`engine/live_voice_server.py`、`engine/persona/voice-sections.{zh-TW,en,ja,es}.txt`（檔尾加一段）、`web/src/app.js`、四語 json、`docs/I18N-NON-USER-FACING-REVIEW.json`、`package.json`、三支測試。
+- **會撞**：EdwardTseng33/Munea#842 也動 `live_voice_server.py` 與 `voice-sections`；12/21 #842 先合併並上線，這張已跟上（四語說明書兩段都留、工具回覆兩邊的處理都留）。
+- **順手修**：`scripts/test-care-questions.js` 從說明書搬家後就一直是紅的、又沒排進整套檢查；修好並掛進 `test:launch`。
+- **上線順序**：語音主機先、App 下一版後。順序反了也不會壞：舊主機會忽略不認得的欄位。
+- **App E2E pending**：合成人聲走過一通完整電話；真 iPhone 沒驗。
+
+### 2026-12-19 蘇菲｜🧠 聊聊模型線整批：五張做好沒上線的改進併成一張＋通話中才抓到的危機不寫進下一通（Draft PR · call-path risk 中：動語音主機收線回報、通話記憶、傳話導引；安全層判定規則與詞表沒動）
+
+- **為什麼**：#815／#816／#820／#810／#821 各自審過、驗過，但 12/15 起一直停在草稿，正式線的人都沒拿到。12/18 主線併了 #838（急症先確認），這五張要對新主線重驗一次才能上。
+- **做法**：`origin/main`（1d8e5cae）依序併入五個分支，五次都沒有衝突。合併這張＝五張一起進主線。
+- **信任關卡（沙利曼）複審「#816 × #838」「#820 × #838」「#815 × #816」：有條件通過，一條建議已併入**——大腦決定寫不寫「上一通重點」時，只要收線的規則層說沒事就直接寫，沒看語音主機回報的危機旗標；通話中第二層 AI 才抓到的危機（拐彎的想不開、被否定句／慣用語濾掉後判成急症）會漏進下一通。主線本來就有這條路，#838 把更多句子移到第二層後變寬。修法：語音主機收線多送 `guardianCrisisReason`，只有 `unjudged_*`／`pending`（不確定）才照舊交給原本四道把關，其餘（`crisis`、`protection`、沒帶原因、認不得的原因）一律照危機通話處理——不然第二層一停擺，每通都被記成安全事件。原因是 `protection` 時補上 `protection_event` 標籤，後台才會顯示受暴的處理步驟。公開路 `/butler/post-turn` 進門一併拿掉這個欄位。沙利曼對修法複核：補上了、沒有必修。
+- **記憶那句說明改寫**（`engine/server.py` `reply_context_instruction`，不是口吻檔）：成對通話「隔天再打、問她還記得我昨天說什麼嗎」，記憶都交到她手上，她卻回「怕我記錯，你再說一次」（改前今天 2 次錯 1 次；12/15 舊紀錄四次裡三次只答對零到一項）。舊標題只說「相關時拿來讓建議貼身」；改成講明「這是他說過、你真的記得的事，被問記不記得就直接答；沒寫的不補；他交代不要再提的不主動提」。改後隔天續聊 4 次全中四項，同一天再打、更正、別再提各 1 次都過。
+- **順手，兩支測試其實沒在跑**：`engine/test_voice_guardian_medical_confirm.py`（#838 的 10 條）沒有執行入口、也沒掛進 `npm run test:launch`——直接 `python` 跑是 0 條卻回 0，補入口並掛上。`engine/test_voice_call_memory.py` 的入口卡在檔案中間，後面 19 條從來沒被執行，搬到檔尾（49 → 68 條，全過）。同樣毛病還有 `test_enterprise_seats.py`、`test_worker_clock_patrol.py`（共 10 條沒跑、完整跑會過），不在這批，另開。
+- **沒改、留給 #838 那條線**（沙利曼列的兩條低風險建議，都是偏保守不是漏）：確認期間說「沒有啦，幫我跟女兒說晚點回來」會因為「幫我」被當成「是」而誤發警報；確認期間只說「跟我女兒說一下」又沒再提症狀，收線時當沒事。
+- **驗證**：`test_voice_call_memory` 實際執行 44 → 68 條（新寫 7 條＋原本沒跑到的 19 條補跑；把危機修正改壞三種寫法，三種都亮紅燈）；守護腦量尺 93.8%／0%／100% 不變；成對通話（同一個人連打幾通、真的連 gemini-4-live、文字送入）結果寫在 PR。真人真機通話沒驗。
+- **上線順序**：大腦先、語音後（語音帶 `4`）。舊語音主機不送旗標，新大腦遇到沒帶旗標的通話行為跟現在一樣。
+- **檔**：`engine/live_voice_server.py`、`engine/server.py`、`engine/perception_engine.py`、`engine/memory_engine.py`、`engine/chat_engine.py`、`engine/localization.py`、`engine/persona/{core,voice-sections}.*.txt`、`engine/eval/*`、`engine/test_{voice_call_memory,family_relays,localization,voice_guardian_medical_confirm}.py`、`deploy/cloudrun/{canary,prod}-deploy.sh`、`scripts/test-voice-launch-policy.js`、`package.json`、本看板。
+
+### 2026-12-20 蘇菲｜🎨 1.0.76：所有內頁換成新設計＋App 介紹圖文（EdwardTseng33/Munea#855 · call-path risk 低：沒動撥號、語音、伺服器）
+
+- **為什麼**：1.0.75 只換了五個主頁；Edward 12/20 13:28「所有內頁的設計也一次更新設計好 記得更新app介紹圖文」。
+- **動到**：`web/index.html`、`web/src/app.js`、`web/src/styles.css`、四語字典、`app-store/localizations/`、`app-site/`、`munea-b2b/` 的畫面圖。規範在 `docs/design-system.md`，還沒做的列在 `docs/設計計畫-2026-12-20.md`。
+- **會撞**：改設定頁清單、用藥／就診視窗、家庭活動視窗、同意視窗的人，等這張進主線再接。
+- **⚠ 新規矩**：App 外框不能被捲動（`overflow: clip`），外框底邊不能有東西伸出去；`scripts/test-ui-contracts.js` 有守門。起因是「捲到表單」會把整個 App 往上推。
+- **版號**：1.0.76／Build 569，還沒打包。1.0.75 仍在蘋果審查。官網與機構網站的圖要跟 App 同一天換，先別單獨上線。
+- **App E2E pending**：真 iPhone、真付款、耳機切換、手機上匯出 PDF 都沒驗。
+
 ### 2026-12-04 蘇菲｜💳 文字線巡邏：看門狗每 30 分鐘真的叫一次文字模型＋「額度用完」直接講人話（PR · call-path risk 低：大腦只多一個要鑰匙的唯讀檢查門，不碰通話路徑；語音主機沒改）
 
 - **為什麼**：12/4 中午模型預付額度用完約半小時，文字模型一律被拒（通話後的重點整理靜靜退回備援）。語音線巡邏那段時間剛好兩次都過，所以完全沒有警報；11/12 晚也發生過一次。另外查到：GitHub 上那支「每 5 分鐘」的服務巡邏（會看大腦 `/healthz` 的 ai 那一格）實際一天只跑兩三次，12/4 事發當下一次都沒跑——不能指望它。

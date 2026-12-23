@@ -213,6 +213,23 @@ jobs:
       - name: Archive (uses existing scripts/ios-archive.sh validation)
         run: npm run ios:archive
 
+      - name: Open the App in the newest iPhone simulator before uploading
+        # 1.0.75（Build 568）打包、上傳都成功，卻一打開就閃退被退審。用同一版 Xcode、同一份內容
+        # 真的打開一次；打不開就停在這裡，不會上傳、更不會送審。
+        env:
+          OUT: ${{ runner.temp }}/ios-launch-out
+          MUNEA_SOURCE_PACKAGES: ${{ env.MUNEA_XCODE_BUILD_ROOT }}/source-packages
+        run: bash scripts/ios-launch-check.sh
+
+      - name: Upload launch evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-launch-check-${{ inputs.version }}-b${{ inputs.build }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ios-launch-out/
+          if-no-files-found: ignore
+          retention-days: 30
+
       - name: Manual signing fallback - import certificate and profile (signing_mode=manual only)
         if: inputs.signing_mode == 'manual'
         run: |

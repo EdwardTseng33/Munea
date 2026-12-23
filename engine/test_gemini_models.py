@@ -73,6 +73,21 @@ class TtsAudioTests(unittest.TestCase):
         patched = patched[:4] + struct.pack("<I", len(patched) - 8) + patched[8:]
         self.assertEqual(gemini_models.pcm24k_from_inline(_blob(patched, "audio/wav")), frames)
 
+    def test_tts_failure_leaves_one_line_without_the_spoken_text(self):
+        class Quota(Exception):
+            code = 429
+
+        class Interactions:
+            def create(self, **_kwargs):
+                raise Quota("request body: 阿嬤的血壓藥")
+
+        client = pytypes.SimpleNamespace(interactions=Interactions())
+        with self.assertLogs("munea.tts", level="WARNING") as logs:
+            self.assertEqual(gemini_models.synthesize_pcm(client, "阿嬤的血壓藥", "Despina"), b"")
+        self.assertEqual(len(logs.output), len(gemini_models.TTS_MODELS))
+        self.assertIn("error=Quota code=429", logs.output[0])
+        self.assertNotIn("血壓藥", "".join(logs.output))
+
     def test_defaults(self):
         self.assertEqual(gemini_models.TEXT_MODELS[0], "gemini-3.5-flash-lite")
         self.assertIn("gemini-3.1-flash-lite", gemini_models.TEXT_MODELS)
