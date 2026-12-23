@@ -62,4 +62,26 @@ const read = (file) => fs.readFileSync(file, 'utf8');
     'The packaged App must never call the system speech recognizer');
 }
 
-console.log('L3 app hardening PASS: text fields have length limits, Android overlay protection wired, iOS leaves no push token or PDF behind, unused iOS permissions removed');
+// ── 4.1.2.1.1／4.1.2.1.2：沒同意之前不對外連線；4.1.2.5.x／4.1.2.3.5：安卓的匯出與分享 ─────────
+{
+  const app = read('web/src/app.js');
+  const body = (name) => app.slice(app.indexOf(name), app.indexOf('\n}', app.indexOf(name)));
+  assert.ok(/^function preDialConnWarm\(reason\) \{\s*try \{\s*if \(!hasDataConsent\(\)\) return;/.test(body('function preDialConnWarm(reason)')),
+    'The call warm-up must not contact our servers before the user agrees');
+
+  const saver = read('android/app/src/main/java/net/munea/app/SaveFilePlugin.java');
+  assert.ok(read('android/app/src/main/java/net/munea/app/MainActivity.java').includes('registerPlugin(SaveFilePlugin.class);'),
+    'Android needs its own save/share plugin: the WebView has neither downloads nor navigator.share');
+  assert.ok(saver.includes('Intent.ACTION_CREATE_DOCUMENT') && saver.includes('Intent.ACTION_SEND'), 'The user picks where the file goes and which App gets the text');
+  assert.ok(!/getCacheDir|getFilesDir|getExternal|FileOutputStream|File\.createTempFile/.test(saver), 'The export must be written straight to the chosen place, never to a leftover file');
+  assert.ok(!/\bLog\.[deivw]\(|printStackTrace|System\.out/.test(saver), 'SaveFilePlugin must not log');
+
+  const exporter = app.slice(app.indexOf("$('#dataExportBtn').addEventListener"), app.indexOf("$('#dataDeleteBtn').addEventListener"));
+  assert.ok(/if \(saver\) \{[\s\S]*?saver\.save\([\s\S]*?if \(!\(r && r\.saved\)\) return;[\s\S]*?\} else if \(navigator\.share/.test(exporter),
+    'Android must only say the copy is ready after the file was really saved');
+  const summary = app.slice(app.indexOf("$('#rptExportBtn').addEventListener"), app.indexOf('// 發起挑戰面板'));
+  assert.ok(summary.indexOf('saver.shareText(') > 0 && summary.indexOf('saver.shareText(') < summary.indexOf('navigator.clipboard'),
+    'On Android the visit summary goes through the share sheet, not the clipboard other Apps can read');
+}
+
+console.log('L3 app hardening PASS: text fields have length limits, Android overlay protection wired, iOS leaves no push token or PDF behind, unused iOS permissions removed, nothing leaves before consent, Android export really saves');

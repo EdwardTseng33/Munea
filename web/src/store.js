@@ -220,7 +220,22 @@ window.MuneaStore = (function () {
       return BRAIN_URL;
     } catch (e) { return BRAIN_URL; }
   }
+  // 還沒按「資料使用同意」之前，購買憑證不往伺服器送（資安檢測 4.1.2.1.1／4.1.2.1.2；2026-12-23）。
+  // 用等的、不當成失敗：交易留著，按了同意就接著驗。問不到（app.js 還沒載好）也先等。
+  function consentPending() {
+    try { return typeof window.__muneaDataConsentPending !== 'function' || window.__muneaDataConsentPending() === true; }
+    catch (e) { return true; }
+  }
+  function untilConsent() {
+    if (!consentPending()) return Promise.resolve();
+    return new Promise(function (resolve) {
+      function check() { if (!consentPending()) resolve(); }
+      document.addEventListener('DOMContentLoaded', check);
+      window.addEventListener('munea:data-consent-given', check);
+    });
+  }
   async function verify(transaction) {
+    await untilConsent();
     var auth = window.MuneaAuth;
     var state = auth && typeof auth.state === 'function' ? auth.state() : {};
     var token = auth && typeof auth.getAccessToken === 'function' ? await auth.getAccessToken() : null;
@@ -359,9 +374,17 @@ window.MuneaStore = (function () {
   var SUBSCRIPTION_SYNC_INTERVAL_MS = 30 * 60 * 1000;
   var lastSubscriptionSyncAt = 0;
   var subscriptionSyncRunning = false;
+  var subscriptionSyncWaitingConsent = false;
   async function syncAndroidSubscription() {
     var p = plugin();
     if (!isAndroid() || !p || typeof p.restore !== 'function' || subscriptionSyncRunning) return { ok: false, reason: 'skipped' };
+    if (consentPending()) {
+      if (!subscriptionSyncWaitingConsent) {
+        subscriptionSyncWaitingConsent = true;
+        void untilConsent().then(function () { subscriptionSyncWaitingConsent = false; return syncAndroidSubscription(); });
+      }
+      return { ok: false, reason: 'consent_pending' };
+    }
     var authState = window.MuneaAuth && typeof window.MuneaAuth.state === 'function' ? window.MuneaAuth.state() : {};
     if (!authState || !authState.authUserId || isDeveloperSimulation(authState)) return { ok: false, reason: 'signin_required' };
     if (Date.now() - lastSubscriptionSyncAt < SUBSCRIPTION_SYNC_INTERVAL_MS) return { ok: false, reason: 'skipped' };

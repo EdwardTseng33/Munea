@@ -1,5 +1,70 @@
 # 沐寧 Munea · 雙 AI 協作看板
 
+### 2026-12-23 蘇菲｜🔔 安卓手機也收得到緊急聯絡人的通知（#888 已併、主機已上線；收尾 #892；call-path risk 低：沒動撥號、接通與說話）
+
+- **為什麼**：我們唯一的義務是把通知送到用戶自己選的人。iPhone 在 #885 補好，安卓以前只有手機自己響的提醒。
+- **範圍**：先只送 `health_alert`（緊急聯絡人警訊、你被設為緊急聯絡人）。其他提醒照舊由手機自己響。
+- **做法**：
+  1. App：沿用現有詢問卡，沒有新畫面。開了通知、也同意資料使用之後才向 Google 登記；登出就作廢。App 開著、關著都會跳，不顯示是哪位家人。
+  2. 主機：`engine/fcm_service.py` 只管怎麼送給 Google，排隊、重送、過期、告警、後台顯示都走原本那一套。兩條路互不拖累。用雲端機器自己的身分，沒有新鑰匙。
+  3. 資料庫：`supabase/sql/037_android_push.sql`，12/23 09:58 已套進正式資料庫，iPhone 照常。
+- **檔**：`android/app/src/main/java/net/munea/app/Push{Plugin,Service}.java`、`MainActivity.java`、`AndroidManifest.xml`、`web/src/notify-android.js`、`web/src/notify.js`、`engine/{fcm_service,apns_service,notification_service,supabase_adapter,server}.py`、`deploy/cloudrun/{prod,canary}-deploy.sh`、`.github/workflows/android-{build,release}.yml`、`scripts/android-push-smoke.sh`。
+- **會撞**：#877、#880 動同幾個 App 檔，試合併過、段落錯開；#822 佔 036，`migration-manifest.json` 誰後合併誰調順序。
+- **上線**（Edward 12/23 09:42「四件都做」）：資料庫 037 → 正式大腦 `munea-brain-00298-jix`（`890b14ab`，10:17，退回點 `munea-brain-00295-sel`；語音沒動）→ 隱私頁一句與 1.0.78（#892，10:38 已公開）→ 安卓正式簽章檔 1.0.78（1017，10:39）。上傳 Google Play 另外問 Edward。
+- **Google 設定**：安卓版已登記在現有的 Google 專案，`google-services.json` 只放 GitHub 保險箱（`ANDROID_GOOGLE_SERVICES_JSON_BASE64`），不進程式庫。
+- **真的從 Google 送過**：App 關著、開著各一則都收到，[這一輪](https://github.com/EdwardTseng33/Munea/actions/runs/51222208348)。正式主機自己送的那一則也收到（10:27，[這一輪](https://github.com/EdwardTseng33/Munea/actions/runs/51227251126)）。以後要再驗：`python scripts/android-push-real-send.py main <放結果的資料夾>`。
+- **App E2E pending**：真的安卓手機待驗。
+
+### 2026-12-23 蘇菲｜🎬 開 App：同意只問一次、開場動畫只播一次、底色不再跳（草稿 · call-path risk 低：撥號程式沒動，但共用的「拿登入憑證」多一步「還沒同意就先等」）
+
+- **為什麼**：Edward 12/23 從 App Store 更新（1.0.76）後，同意視窗來回重複跳、開場動畫會閃。
+- **原因一（只有已登入的人、更新後第一次）**：按「同意」後 App 0.3 秒就整頁重新載入，iPhone 外殼 0.4 秒才換好重載要用的資料，所以又問一次。重現結果：同意畫面 2 次、開場動畫 3 次。
+- **原因二（每次開 App）**：12/19 新設計頁面底改成米白 `#F7F7F3`，原生啟動畫面還是舊奶油 `#F4F0E8`，接手時會跳色。
+- **改什麼**：① 按同意不再重新載入；同意前的請求排隊等，按了就接著送；按「登出並清除」或換人就作廢。取代 #880 的「改等 1.2 秒再重載」（那樣同意只問一次，但動畫還會重播）。② iPhone 啟動畫面、網頁元件底色、Android 啟動畫面全部對齊 `--ground`。③ 開場動畫等原生啟動畫面收掉才開始播（以前在底下先播完，標誌會突然冒出來）。
+- **守門**：`scripts/test-l3-data-consent.js`（同意只問一次、請求接著送、換人作廢）、`scripts/test-splash-to-onboarding.js`（六層底色要一樣）。
+- **檔**：`web/index.html`（行內程式）、`web/src/styles.css`、`web/src/app.js`、`web/src/notify.js`、`capacitor.config.json`、`ios/App/App/Base.lproj/LaunchScreen.storyboard`、`Splash.imageset`、`android/.../colors.xml`。疊在 #880 上面。
+- **App E2E pending**：實體 iPhone 還沒看過、也還沒打過完整一通。
+
+### 2026-12-22 蘇菲｜🔒 送測前把檢測人員會走的流程整輪走過，抓到三件（草稿 · call-path risk 低：只有「同意前不暖身連線」碰到撥號前段）
+
+- **還沒同意就讀健康資料（iPhone）**：開 App 與切回前景都會自動探一次 Apple 健康，同意畫面還蓋著、甚至按了「不同意」，步數、心跳、血壓就讀出來存進手機。改成同意前 `web/src/health.js` 的 `refresh()` 一律不讀，按下同意後自己補讀一次。
+- **還沒同意就連主機（兩種手機）**：撥號前的連線暖身在開 App 2.5 秒後就去敲語音與通話總機。改成同意後才做。
+- **安卓匯出是假的**：安卓的網頁元件沒有下載、也沒有分享，按「下載一份」會說「資料已經整理好了」但沒有檔案；就診摘要則是整段放進剪貼簿。新增 `SaveFilePlugin.java`（`MuneaSaveFile`）：匯出由使用者選位置、直接寫進去、不留暫存檔；就診摘要與家人邀請改走系統分享面板。真的存好才說好了，按取消不說。
+- **iPhone 匯出**：等主機太久會錯過系統准許開分享視窗的時間，改成再按一次直接開、不重等。
+- **守門**：`scripts/test-health-connection.js`、`scripts/test-l3-app-hardening.js`。
+- **檔**：`web/src/health.js`、`web/src/app.js`、`android/.../SaveFilePlugin.java`、`MainActivity.java`。#877 也動 `health.js`、`MainActivity.java`，段落不同。
+- **App E2E pending**：瀏覽器假裝兩種手機走過；安卓存檔畫面還沒在模擬器上按過，iPhone 分享視窗沒在實機驗過。
+
+### 2026-12-23 蘇菲｜🔕 通知開關：關掉就真的關著（call-path risk 無）
+
+- **為什麼**：Edward 12/23「補上」。正式庫一直缺 `notification_settings`（SQL 017），主機重開就忘記誰關了通知；App 打開時問到「沒設定過＝開」，會自己把手機重新登記成要收。
+- **改什麼**：① 總開關關掉，這個人名下每一支手機都停（以前只停手上那支）；停不掉就回失敗，App 下次打開再送。② 給緊急聯絡人的通知只看「手機有沒有登記要收」，不看設定表——設定沒同步到時不能擋掉開了通知的人。③ 領件後補查收件人，「家人」分類開關在雲端才有作用；查不到照送。
+- **規則（安卓比照）**：App 開總開關才登記手機、關了就取消登記。「有登記＝他要收」。
+- **檔**：`engine/server.py`、`engine/supabase_adapter.py`、`engine/notification_service.py`、兩支測試、`scripts/sql_sandbox/check_notification_switch.mjs`（10 項）。
+- **資料庫**：017 用原檔、不改內容，只新增一張空表。Edward 12/23 00:56 同意，01:39 已套用正式資料庫：前後只多這一張、其他 59 張與保護規則不變，證據 `docs/supabase/evidence/2026-12-23-tokyo-017.json`。套完正式排程實測：關「家人」擋下、打開才送、總開關記得住。
+- **上線**：#887，版本 `83c15d7c`；12/23 01:17 大腦 `munea-brain-00295-sel` 100%，語音不動。退回點 `munea-brain-00292-lep`。正式排程實測 6 項過、後台寬窄兩種 0 問題、無錯誤紀錄。
+
+### 2026-12-23 蘇菲｜🔔 安全警訊只留紀錄；緊急聯絡人的推播要真的送到（call-path risk 低：沒動撥號、接通與說話，只動警訊之後的通知）
+
+- **為什麼**：Edward 12/23「留紀錄就好」「目前沒有承攬緊急呼叫中心的這個能力與責任」「我們的義務就是確認當用戶有設定緊急通知人時，通知有正確的送到緊急通知人的推播上」。
+- **只留紀錄**：聊到危機的內容不再發內部告警頻道（取代 #717 的做法），後台不排待辦、不寫處理步驟與時限，移到「系統紀錄」的「安全紀錄」。寧寧當下引導撥 119／1925、通知用戶自己選的聯絡人都照舊。**系統故障照樣告警**：名單讀不到、有人沒排進去、推播送不出去、排程停了。
+- **補上會漏送的地方**：
+  1. 設為聯絡人的當下送一則「你是某某的緊急聯絡人」到對方手機；手機還沒開通知就等他開了再補送，只送一次。
+  2. 名單在他加入的每一個家庭圈裡找，以前只看一個圈。
+  3. 讀不到成員名單時不再把已存的名單清空；讀不到聯絡人不再當成「沒設」。
+  4. Apple 回 403（我們的鑰匙有問題）改成留著重送並告警，以前直接放棄。
+  5. 通知用聯絡人自己的語言，以前一律中文。
+  6. 名單只有一份、以主機為準：在這個圈存了，其他圈的舊名單就清掉（拿掉的人不會再收到）；App 量到異常時不再先看手機上有沒有名單（換手機、重裝、重新登入會是空的）。
+  7. 同一支手機換人登入，前一位還沒送出的通知作廢；警訊 12 小時過期，不會隔天才跳出來；失敗愈等愈久再送，Apple 或鑰匙出狀況撐得到半天。
+  8. 給緊急聯絡人的警訊只看通知總開關，不看「安全通知」分類（那個開關寫的是「通知你選定的家人」）。取代原本「各看各的分類」。
+  9. App：主機存好才說「記好了」，沒存到留在原畫面；點了沒按「好了」不算；聯絡人還沒開通知時，說出是誰的手機收不到（開 App 時也提醒，七天一次）；被設為聯絡人的人，沒開通知就每次開 App 再問（按過先不要，七天內不問）。
+- **後台看得到**：每一件安全紀錄多一欄「通知聯絡人」：已打開／已送出／正在送／沒送出去／手機收不到／沒有發；讀不到就寫讀不到。
+- **檔**：`engine/server.py`、`engine/supabase_adapter.py`、`engine/apns_service.py`、`engine/notification_service.py`、`engine/live_voice_server.py`、`web/src/admin.{js,css}`、`web/src/app.js`、`web/src/notify.js`、`web/src/i18n/*`、`scripts/sql_sandbox/check_safety_contact_push.mjs`（資料庫規則從頭走到尾）。沒有新的 SQL。
+- **會撞**：#873、#799、#802、#746 動 `live_voice_server.py`；#801 動 `server.py`；#880、#877、#708 動 `app.js`。
+- **上線**：#885，版本 `8560cede`；12/23 00:47 大腦 `munea-brain-00292-lep`、語音 `munea-voice-00196-qis`（引擎 4）各 100%。退回點：大腦 `munea-brain-00289-zec`、語音 `munea-voice-00194-coh`。正式機自己的排程用示範帳號＋不存在的手機送過一次：Apple 認得我們、結果寫回。**真 iPhone 收到待真機驗**；App 端的修正要下一版 App。
+- **還沒有**：Android 收不到遠端推播（沒有接 FCM，`push_devices.platform` 只收 ios），Android 上市前要補；正式庫沒有 `notification_settings` 表（SQL 017 沒套），通知分類開關存不進雲端。
+- **App E2E pending**：真 iPhone 收到推播沒驗過；App 端的修正要等下一個 App 版本。
+
 ### 2026-12-22 蘇菲｜🖥️ 營運後台整站改版：14 頁併成 6 個入口、圖表可以逐天看（call-path risk 低：沒動撥號、語音、App）
 
 - **為什麼**：Edward 12/22「後台我希望設計能用更好的產品框架與設計風格與高質感的交互圖表」，看過樣稿後「你們調研與設計好就可以開工」。

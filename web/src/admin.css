@@ -199,6 +199,7 @@ main.wrap { padding-bottom: 112px; }
 .risk .pill.mute, .fam .pill.mute, .talk .pill.mute, .pay .pill.mute { background: rgba(255, 255, 255, .65); }
 .sdot { display: none; }
 .tag-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+td .tag-row { margin-top: 0; } td .tag-row .pill { gap: 4px; }
 .btn, .btn-sm, .btn-ghost, .btn-danger, .login-btn, .confirm-actions button { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 8px 22px; border-radius: 99px; background: var(--ink); color: #fff; font-weight: 500; text-align: center; text-decoration: none; cursor: pointer; transition: background .2s; }
 .btn:hover, .btn-sm:hover, .login-btn:hover { background: #38363F; }
 .btn-ghost, .confirm-actions .btn-ghost { background: var(--ground); color: var(--ink); }
@@ -406,7 +407,6 @@ input.tbl-search { width: 260px; border-radius: 99px; padding: 9px 20px; }
   .stage-head { margin: 32px 0 20px; }
   .facts { grid-template-columns: 1fr 1fr; gap: 20px; }
   .grid .dots:not(.bars) { min-height: 0; }
-  #todoCard[data-first] { order: -1; }
   .tall, .taller, .mid { min-height: 0; } .card > .push { padding-top: 20px; }
   .pair, .inbox, .ent-form-grid { grid-template-columns: 1fr; }
   .detail { min-height: 0; position: static; } .inbox .list { max-height: none; }

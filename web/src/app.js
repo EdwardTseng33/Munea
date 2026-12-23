@@ -277,7 +277,7 @@ function localizeCanonicalLegacyPanels() {
     summary.className = 'modal-sub';
     summary.textContent = muneaT(
       'version.localizedSummary',
-      'The pages inside each tab have a new design too, with fewer words.',
+      'Emergency contacts with Android phones now get notifications too.',
     );
     changelog.appendChild(summary);
   }
@@ -1049,6 +1049,7 @@ async function waitForAccountBootstrap(forceIfIdle) {
 // 通知模組（notify.js）不是模組檔、看不到這裡的函式，掛一份給它用。
 try { window.__muneaWaitForAccount = waitForAccountBootstrap; } catch (e) {}
 async function muneaAuthHeaders(base = {}, options = {}) {
+  if (!hasDataConsent()) await waitForDataConsent();   // 還沒按同意就停在這裡等，按了才往下拿憑證、送出（2026-12-23）
   const headers = { ...base };
   const auth = window.MuneaAuth;
   if (auth && typeof auth.getAccessToken === 'function') {
@@ -1077,15 +1078,33 @@ function hasDataConsent() {
 }
 // 給 notify.js 這種獨立小程式問：現在是不是還在等他按同意（是的話不換頁、不送請求；2026-12-20）
 window.__muneaDataConsentPending = () => !isStaticPreview() && !hasDataConsent();
-let dataConsentBlockedRequests = 0;
+// 已登入的人更新後第一次打開：同意畫面底下，開機該問主機的事都已經排好隊。
+// 這些先「等」、不當成失敗；按了同意就從停下來的地方接著送，畫面不用整頁重新載入。
+// 以前是擋掉，再靠整頁重新載入補回來——開場動畫會重播，而且 iPhone 重載時拿到的是還沒按同意的
+// 舊資料，同意畫面又跳一次（2026-12-23 上架版 1.0.76）。
+// 等的時候換了人（按不同意後登出、換帳號）：前一個人的請求作廢，不帶著別人的身分送出去。
+const dataConsentHeld = new Set();   // 正在等同意的請求（路徑＋內容）：同一件事只留一份，放著不管也不會越積越多
+let dataConsentWait = null;
+let dataConsentDropped = 0;          // 在同意畫面按了「登出並清除」：在那之前排的隊全部作廢
+async function waitForDataConsent() {
+  const before = currentAuthUserId();
+  const round = dataConsentDropped;
+  if (!dataConsentWait) {
+    dataConsentWait = new Promise(resolve => {
+      window.addEventListener('munea:data-consent-given', () => { dataConsentWait = null; resolve(); }, { once: true });
+    });
+  }
+  await dataConsentWait;
+  if (round !== dataConsentDropped || (before && currentAuthUserId() !== before)) throw new Error('account_changed_before_consent');
+}
 // 雲端語音腦（正式／測試機）除了 /auth-status、/account-bootstrap 一律要登入（engine/server.py PUBLIC_POST_PATHS）。
 // 沒有登入憑證還照送＝一定被擋：2026-11-28 正式線一位還沒登入的用戶 13 分鐘被擋 40 多次（心情、家人、提醒、事件…）。
 // 拿完憑證才判斷（getAccessToken 會自己等登入狀態還原），已登入的人不會被誤擋；本機開發（相對路徑）不擋。
 const BRAIN_GUEST_PATHS = new Set(['/auth-status', '/account-bootstrap']);
 function brainRequestWouldBeRejected(path, headers) {
   // 還沒按過資料使用同意：任何請求都不送（含已登入的舊使用者）（4.1.2.1.2 拒絕後真的沒蒐集）。
-  // 記下「有東西被擋過」，同意後已登入的人重新載入一次，把剛才沒拿到的資料補回來。
-  if (!hasDataConsent()) { dataConsentBlockedRequests += 1; return true; }
+  // 正常走不到這裡（前面的 waitForDataConsent 會先停住），這是最後一道。
+  if (!hasDataConsent()) return true;
   if (headers && headers.Authorization) return false;
   if (BRAIN_GUEST_PATHS.has(path)) return false;
   return /^https:\/\//.test(brainURL(path));
@@ -1093,10 +1112,11 @@ function brainRequestWouldBeRejected(path, headers) {
 async function companionProfileApi(action, profile) {
   if (isStaticPreview()) return null;
   const ctrl = new AbortController();
-  const to = setTimeout(() => ctrl.abort(), 2500);
+  let to = null;
   try {
     const headers = await muneaAuthHeaders({ 'Content-Type': 'application/json' });
     if (brainRequestWouldBeRejected('/companion-profile', headers)) return null;
+    to = setTimeout(() => ctrl.abort(), 2500);   // 從真的要送出才計時：前面可能在等他按同意
     const r = await fetch(brainURL('/companion-profile'), {
       method: 'POST',
       headers,
@@ -1363,7 +1383,7 @@ function playB64(b64) {
   } catch (e) {}
 }
 // 跟真腦講話；沒有伺服器（純靜態 demo）就回 null、讓畫面自己退回規則版
-const BRAIN_PATIENCE = { '/chat': 30000, '/butler/post-turn': 45000, '/voice-session': 12000, '/visit-summary': 15000, '/care-week': 15000 };  // 摘要要撈記憶＋量測＋用藥三路，比一般請求慢（M1 PR-4c）；週摘要撈心情＋通話＋守護腦三路，一樣給長一點（補助案 B4）
+const BRAIN_PATIENCE = { '/chat': 30000, '/butler/post-turn': 45000, '/voice-session': 12000, '/visit-summary': 15000, '/care-week': 15000, '/safety-contacts': 15000, '/safety-alert': 15000 };  // 摘要要撈記憶＋量測＋用藥三路，比一般請求慢（M1 PR-4c）；週摘要撈心情＋通話＋守護腦三路，一樣給長一點（補助案 B4）
 // 管家腦雲端正式住址（台灣機房）——打包後的手機沒有「同一棟樓」可打相對路徑，一定要絕對網址
 // 否則家人同步/邀請/資料權利/回饋全打空氣（7/9 上線體檢 B2 抓到的重傷）
 // 7/16 Edward 拍板 B 案：正式包指真正式 munea-brain（測試機 -staging 留給開發包與 canary）
@@ -1410,6 +1430,11 @@ async function brainPost(url, body, retried = false) {
   if (isStaticPreview()) return null;
   // 加超時護欄：語音腦連不上時，不卡死畫面（§6.5 降級鐵律：對話不斷、老實退回）
   // 等待分級：聊天回話給足 30 秒（畫面有「我想一下」思考態撐場）、記憶整理背景 45 秒、其餘 6 秒
+  const held = hasDataConsent() ? '' : url + JSON.stringify(body || null);
+  if (held) {
+    if (dataConsentHeld.has(held)) return null;
+    dataConsentHeld.add(held);
+  }
   const ctrl = new AbortController();
   let to = null;
   try {
@@ -1427,7 +1452,7 @@ async function brainPost(url, body, retried = false) {
     }
     return await r.json();
   } catch (e) { return null; }
-  finally { if (to) clearTimeout(to); }
+  finally { if (to) clearTimeout(to); if (held) dataConsentHeld.delete(held); }
 }
 
 // ── 方案身分：向伺服器問「這個人現在是什麼方案」（伺服器說了算，App 關著時到期也靠這裡收回）──
@@ -1552,10 +1577,11 @@ function subscriptionSuccessMessage(plan, subscription) {
 async function routineRemindersPost(body) {
   if (isStaticPreview()) return null;
   const ctrl = new AbortController();
-  const to = setTimeout(() => ctrl.abort(), 6000);
+  let to = null;
   try {
     const headers = await muneaAuthHeaders({ 'Content-Type': 'application/json' });
     if (brainRequestWouldBeRejected('/routine-reminders', headers)) return null;
+    to = setTimeout(() => ctrl.abort(), 6000);   // 從真的要送出才計時：前面可能在等他按同意
     const r = await fetch(brainURL('/routine-reminders'), {
       method: 'POST',
       headers,
@@ -2818,6 +2844,10 @@ function visitSummaryAsHTML(summary) {
 function muneaExportPlugin() {
   return (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Export) || null;
 }
+/* 安卓的存檔與分享（android/.../SaveFilePlugin.java）。沒有就回 null。 */
+function muneaSaveFilePlugin() {
+  return (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.MuneaSaveFile) || null;
+}
 async function exportVisitSummaryPdf(summary) {
   const plugin = muneaExportPlugin();
   if (!plugin || typeof plugin.sharePdf !== 'function') return { ok: false, error: 'plugin_unavailable' };
@@ -3831,6 +3861,7 @@ function getLiveVoiceUrl() {
 let _connWarmLast = 0;
 function preDialConnWarm(reason) {
   try {
+    if (!hasDataConsent()) return;   // 還沒同意就不對外連線（同意畫面寫的是「不會蒐集」；2026-12-22）
     const now = Date.now();
     if (now - _connWarmLast < 60000) return;
     _connWarmLast = now;
@@ -8213,13 +8244,12 @@ function maybeNotifySafetyContactsFromVitals(current) {
   } catch (e) {}
 }
 function requestSafetyAlert(category) {
+  // 有沒有設聯絡人只問主機（2026-12-23）：以前先看這支手機上的名單，換手機、重裝、登出再登入都會是空的，
+  // 主機明明有名單卻誰也不通知。沒設的話主機回 0 位、什麼都不發；沒連上就隔一下再送，主機會去重。
   if (!isLoggedIn()) return;
-  try {
-    let contacts = [];
-    try { contacts = JSON.parse(localStorage.getItem('munea.safetyContacts') || '[]'); } catch (e) {}
-    if (!Array.isArray(contacts) || !contacts.length) return;
-    brainPost('/safety-alert', { category, familyGroupId: famGroupId(), personId: muneaCloudPersonId() }).catch(() => {});
-  } catch (e) {}
+  const send = left => brainPost('/safety-alert', { category })   // 是誰、哪個家庭圈由登入身分決定；手機記的可能是舊的，帶錯會被擋
+    .catch(() => null).then(data => { if (!(data && data.ok) && left > 0) setTimeout(() => send(left - 1), 15000); });
+  try { send(2); } catch (e) {}
 }
 // 自己的今日心情摘要（loadMoodWeekReal 寫入）：只留 {label, key, date} 粗標籤、觀察細節不出這支手機
 function myMoodToday() {
@@ -10409,8 +10439,8 @@ function setupDataConsentControls() {
     sheet.classList.remove('show');
     try { window.dispatchEvent(new CustomEvent('munea:data-consent-given')); } catch (e) {}   // 同意前點的通知，現在才帶他過去
     try { trackProductEvent('data_consent_given', { consentVersion: DATA_CONSENT_VERSION }); } catch (e) {}
-    // 舊使用者（已登入）在同意前被擋掉的讀取要補回來；新使用者還是訪客，沒有東西要補，不重載。
-    if (dataConsentBlockedRequests > 0 && isSignedIn()) window.setTimeout(() => window.location.reload(), 300);
+    // 同意前排隊等著的請求聽到上面那個通知就自己接著送，這裡不重新載入（重載會把開場動畫再播一次）。
+    preDialConnWarm('consent');
   });
   const decline = $('#dataConsentDecline');
   if (decline) decline.addEventListener('click', () => {
@@ -10427,6 +10457,7 @@ function setupDataConsentControls() {
   });
   if (signOutBtn) signOutBtn.addEventListener('click', async () => {
     signOutBtn.disabled = true;
+    dataConsentDropped += 1;
     try { await signOutAuth(); } catch (e) {}
     try { clearAccountScopedLocalData(); } catch (e) {}
     signOutBtn.disabled = false;
@@ -11390,7 +11421,9 @@ function init() {
   if ($('#invShareBtn')) $('#invShareBtn').addEventListener('click', () => {
     if (!shownInvCode()) { toast(muneaT('familyCircle.inviteCodeNotReady', '邀請碼還沒建立好，先看畫面上寫的原因處理一下。')); return; }
     const text = muneaT('familyCircle.shareText', '我在用「沐寧 Munea」，AI 健康管家陪全家顧健康。我的家庭圈邀請碼是 {code}，打開沐寧的「家人」，點右上角、再點「我有邀請碼」輸入，我們就連上了！', { code: shownInvCode() });
+    const saver = muneaSaveFilePlugin();
     if (navigator.share) { navigator.share({ text }).catch(() => {}); }
+    else if (saver) { saver.shareText({ text }).catch(() => toast(muneaT('visit.exportUnsupported', '這台裝置沒辦法匯出，晚點在手機上試'))); }
     else { location.href = 'sms:?&body=' + encodeURIComponent(text); }
   });
   if ($('#invCopyBtn')) $('#invCopyBtn').addEventListener('click', () => {
@@ -12973,8 +13006,14 @@ function init() {
         if (!r.ok) toast(muneaT('visit.pdfFailed', 'PDF 這次沒做出來，請再試一次'));
         return;
       }
-      // 沒有原生外掛（瀏覽器）：退回系統分享純文字，仍然是「按一下就跳系統視窗」
+      // 沒有 PDF 外掛（安卓、瀏覽器）：退回系統分享純文字，仍然是「按一下就跳系統視窗」
       const text = visitSummaryAsText(_rptLastSummary);
+      const saver = muneaSaveFilePlugin();
+      if (saver) {
+        // 安卓：健康內容不放剪貼簿（別的 App 可能讀得到），一律走系統分享面板
+        await saver.shareText({ text }).catch(() => toast(muneaT('visit.exportUnsupported', '這台裝置沒辦法匯出，晚點在手機上試')));
+        return;
+      }
       if (navigator.share) { await navigator.share({ text }).catch(() => {}); return; }
       if (navigator.clipboard && navigator.clipboard.writeText) {
         await navigator.clipboard.writeText(text);
@@ -14704,20 +14743,36 @@ function init() {
   // 沒有身分，沒法真的通知到，也就不給選。
   function safetyMembers() { return loadCircle().filter(m => !m.self && m.personId); }
   let _safetyReadiness = {};
+  // 主機上的名單才算數（2026-12-23）：手機這份只拿來顯示，每次開 App、打開這張單都跟主機對一次。
+  // 點選先放草稿，按「好了」而且主機存好才算——以前點了沒按就關掉，設定頁也照樣寫著那個人，其實沒設。
+  let _safetyDraft = null, _safetyTouched = false;
   function loadSafety() {
     try {
       const raw = JSON.parse(localStorage.getItem('munea.safetyContacts')) || [];
       const mem = safetyMembers();
       const validIds = new Set(mem.map(m => m.personId));
-      const migrated = raw.map(item => {
-        if (validIds.has(item)) return item;
-        const byName = mem.find(m => m.name === item);
-        return byName ? byName.personId : null;
-      }).filter(Boolean);
-      const sel = [...new Set(migrated)].slice(0, 3);
-      if (JSON.stringify(sel) !== JSON.stringify(raw)) { try { localStorage.setItem('munea.safetyContacts', JSON.stringify(sel)); } catch (e2) {} }
-      return sel;
+      return [...new Set(raw.filter(id => validIds.has(id)))].slice(0, 3);
     } catch (e) { return []; }
+  }
+  function storeSafety(ids) { try { localStorage.setItem('munea.safetyContacts', JSON.stringify(ids)); } catch (e) {} updateSafetyCount(); }
+  function adoptServerSafety(data) {
+    if (data && data.ok && Array.isArray(data.contactPersonIds)) storeSafety(data.contactPersonIds);
+  }
+  // 開 App 對完名單後，設定的人該知道的兩件事：以前選的其實沒設好、選的人手機收不到。後者七天提醒一次。
+  function remindSafetyOwner(data, hadLocal) {
+    if (!data || !data.ok || !Array.isArray(data.contactPersonIds)) return false;
+    if (hadLocal && !data.contactPersonIds.length) {
+      toast(muneaT('safety.contactsNotSetToast', '緊急聯絡人還沒設好，請到通知設定再選一次'));
+      return true;
+    }
+    const names = data.contactPersonIds.filter(pid => (data.readiness || {})[pid] === false).map(safetyContactName).filter(Boolean);
+    const key = 'munea.safetyNotReadyRemindedAt';
+    try {
+      if (!names.length || Date.now() - Number(localStorage.getItem(key) || 0) < 7 * 86400000) return false;
+      localStorage.setItem(key, String(Date.now()));
+    } catch (e) { return false; }
+    toast(muneaT('safety.contactsStillNotReadyToast', '{names}的手機還收不到通知，請他打開沐寧、允許通知。', { names: names.join(muneaListSeparator()) }));
+    return true;
   }
   function safetyContactName(pid) { const m = safetyMembers().find(x => x.personId === pid); return m ? m.name : ''; }
   function updateSafetyCount() {
@@ -14725,7 +14780,7 @@ function init() {
     if (el) { const sel = loadSafety(); el.textContent = sel.length ? sel.map(safetyContactName).filter(Boolean).join('、') : ''; }
   }
   function renderSafetyHints() {
-    const sel = loadSafety();
+    const sel = _safetyDraft || loadSafety();
     document.querySelectorAll("#safetyPicks .safety-pick").forEach(btn => {
       const pid = btn.dataset.id;
       const nameEl = btn.querySelector(".sp-name");
@@ -14743,31 +14798,43 @@ function init() {
   function refreshSafetyReadiness() {
     if (!isLoggedIn()) return;
     brainPost("/safety-contacts", { action: "load", familyGroupId: famGroupId(), personId: muneaCloudPersonId() }).then(data => {
-      if (data && data.readiness) { _safetyReadiness = data.readiness; renderSafetyHints(); }
+      adoptServerSafety(data);
+      if (data && data.readiness) _safetyReadiness = data.readiness;
+      if (_safetyDraft && !_safetyTouched) { _safetyDraft = loadSafety(); paintSafetyPicks(); }
+      renderSafetyHints();
     }).catch(() => {});
+  }
+  function paintSafetyPicks() {
+    document.querySelectorAll('#safetyPicks .safety-pick').forEach(b => b.classList.toggle('on', _safetyDraft.includes(b.dataset.id)));
   }
   // 子女端：被設為緊急聯絡人時，App 開啟要看得到「你是 X 的緊急聯絡人」，順勢在那個時機問要不要
   // 開通知（沿用 #686 準備好的 askInContext('safetyContact') 文案，不在這裡另寫一套同義說明）。
-  // 只在第一次看到這個長輩的指派時提示一次，不每次開 App 都跳（記在 localStorage）。
+  // 「你被設為…」只在第一次看到這個長輩的指派時講一次（記在 localStorage）；要不要開通知則是還沒開就繼續問
+  // （2026-12-23：以前只問一次，那次沒按，之後永遠收不到也沒人再提）。已經開了不會問，按過「先不要」七天內不再問。
   function checkSafetyContactAssignment() {
     if (!isLoggedIn()) return;
     brainPost('/safety-contacts', { action: 'load', familyGroupId: famGroupId(), personId: muneaCloudPersonId() }).then(data => {
+      const hadLocal = loadSafety().length > 0;
+      adoptServerSafety(data);
+      if (data && data.readiness) _safetyReadiness = data.readiness;
+      remindSafetyOwner(data, hadLocal);
       if (!data || !Array.isArray(data.contactFor) || !data.contactFor.length) return;
       let seen = [];
       try { seen = JSON.parse(localStorage.getItem('munea.safetyContactAssignmentsSeen') || '[]'); } catch (e) {}
       if (!Array.isArray(seen)) seen = [];
       const fresh = data.contactFor.filter(a => a && a.personId && seen.indexOf(a.personId) === -1);
-      if (!fresh.length) return;
-      try { localStorage.setItem('munea.safetyContactAssignmentsSeen', JSON.stringify(seen.concat(fresh.map(a => a.personId)))); } catch (e) {}
-      const names = fresh.map(a => a.label).filter(Boolean).join(muneaListSeparator()) || muneaT('familyCircle.memberFallback', '家人');
-      toast(muneaT('safety.youAreContactToast', '你被設為{names}的緊急聯絡人', { names }));
+      if (fresh.length) {
+        try { localStorage.setItem('munea.safetyContactAssignmentsSeen', JSON.stringify(seen.concat(fresh.map(a => a.personId)))); } catch (e) {}
+        const names = fresh.map(a => a.label).filter(Boolean).join(muneaListSeparator()) || muneaT('familyCircle.memberFallback', '家人');
+        toast(muneaT('safety.youAreContactToast', '你被設為{names}的緊急聯絡人', { names }));
+      }
       if (window.MuneaNotify && typeof window.MuneaNotify.askInContext === 'function') window.MuneaNotify.askInContext('safetyContact');
-      else if (window.MuneaNotify && typeof window.MuneaNotify.openInbox === 'function') window.MuneaNotify.openInbox();
+      else if (fresh.length && window.MuneaNotify && typeof window.MuneaNotify.openInbox === 'function') window.MuneaNotify.openInbox();
     }).catch(() => {});
   }
   function renderSafety() {
     const picks = $('#safetyPicks'); if (!picks) return;
-    const sel = loadSafety();
+    const sel = _safetyDraft = loadSafety(); _safetyTouched = false;
     const mem = safetyMembers();
     picks.innerHTML = mem.length ? mem.map(m =>
       '<button type="button" class="safety-pick' + (sel.includes(m.personId) ? ' on' : '') + '" data-id="' + muneaEscapeHtml(m.personId) + '">' +
@@ -14782,12 +14849,11 @@ function init() {
   }
   if ($('#safetyPicks')) $('#safetyPicks').addEventListener('click', e => {
     const b = e.target.closest('.safety-pick'); if (!b) return;
-    let sel = loadSafety(); const pid = b.dataset.id;
+    let sel = _safetyDraft || loadSafety(); const pid = b.dataset.id;
     if (sel.includes(pid)) sel = sel.filter(n => n !== pid);
-    else { if (sel.length >= 3) { toast(muneaT('safety.maxContactsToast', '最多選 3 位緊急聯絡人')); return; } sel.push(pid); }
-    try { localStorage.setItem('munea.safetyContacts', JSON.stringify(sel)); } catch (e2) {}
+    else { if (sel.length >= 3) { toast(muneaT('safety.maxContactsToast', '最多選 3 位緊急聯絡人')); return; } sel = sel.concat(pid); }
+    _safetyDraft = sel; _safetyTouched = true;
     b.classList.toggle('on', sel.includes(pid));
-    updateSafetyCount();
     renderSafetyHints();
   });
   if ($('#safetyRow')) $('#safetyRow').addEventListener('click', () => { renderSafety(); $('#safetyModal').classList.add('show'); });
@@ -14795,17 +14861,29 @@ function init() {
     $('#safetyModal').classList.remove('show');
     const invite = $('#fcInviteBtn'); if (invite) invite.click();   // 走健康圈同一顆：沒登入、圈滿了都由它處理
   });
-  if ($('#safetySave')) $('#safetySave').addEventListener('click', () => {
-    $('#safetyModal').classList.remove('show');
-    const sel = loadSafety();
-    const names = sel.map(safetyContactName).filter(Boolean);
-    toast(sel.length ? muneaT('safety.contactsSavedToast', '名單記好了：{names}。', { names: names.join(muneaListSeparator()) }) : muneaT('safety.contactsNoneToast', '還沒選聯絡人，等你想好再設定就好'));
+  // 2026-12-23：主機真的存好了才說「記好了」。以前先說好再送，沒存到也不會知道——名單只在這支手機上，有事時誰都不會收到通知。
+  if ($('#safetySave')) $('#safetySave').addEventListener('click', async () => {
+    const btn = $('#safetySave');
+    if (btn.disabled) return;
+    const sel = _safetyDraft || loadSafety();
+    const nameList = ids => ids.map(safetyContactName).filter(Boolean).join(muneaListSeparator());
+    let notReady = [];
     if (isLoggedIn()) {
-      brainPost('/safety-contacts', { action: 'save', familyGroupId: famGroupId(), personId: muneaCloudPersonId(), contactPersonIds: sel }).then(data => {
-        if (data && Array.isArray(data.contactPersonIds)) { try { localStorage.setItem('munea.safetyContacts', JSON.stringify(data.contactPersonIds)); } catch (e) {} }
-        if (data && data.readiness) { _safetyReadiness = data.readiness; renderSafetyHints(); }
-      }).catch(() => {});
-    }
+      btn.disabled = true;
+      let data = null;
+      try { data = await brainPost('/safety-contacts', { action: 'save', familyGroupId: famGroupId(), personId: muneaCloudPersonId(), contactPersonIds: sel }); } catch (e) {}
+      btn.disabled = false;
+      if (!data || !data.ok) { toast(muneaT('safety.contactsSaveFailed', '名單還沒存好，請確認網路後再按一次')); return; }
+      adoptServerSafety(data);
+      if (data.readiness) _safetyReadiness = data.readiness;
+      notReady = loadSafety().filter(pid => _safetyReadiness[pid] === false);
+    } else storeSafety(sel);
+    _safetyTouched = false;
+    $('#safetyModal').classList.remove('show');
+    const saved = loadSafety();
+    if (!saved.length) toast(muneaT('safety.contactsNoneToast', '還沒選聯絡人，等你想好再設定就好'));
+    else if (notReady.length) toast(muneaT('safety.contactsSavedNotReadyToast', '名單記好了。{names}的手機還沒開通知，請他打開沐寧、允許通知才收得到。', { names: nameList(notReady) }));
+    else toast(muneaT('safety.contactsSavedToast', '名單記好了：{names}。', { names: nameList(saved) }));
   });
   if ($('#safetyModal')) $('#safetyModal').addEventListener('click', e => { if (e.target === $('#safetyModal')) $('#safetyModal').classList.remove('show'); });
   updateSafetyCount();
@@ -15015,12 +15093,20 @@ function init() {
   if ($('#privacyRow')) $('#privacyRow').addEventListener('click', () => $('#dataModal').classList.add('show'));
   if ($('#dataClose')) $('#dataClose').addEventListener('click', () => $('#dataModal').classList.remove('show'));
   if ($('#dataModal')) $('#dataModal').addEventListener('click', e => { if (e.target === $('#dataModal')) $('#dataModal').classList.remove('show'); });
+  // iPhone 只准在「剛按下」的幾秒內開分享視窗；整理資料要等主機，網路慢就會開不起來。
+  // 開不起來時先留著這份（只在記憶體、只給同一個帳號、兩分鐘），再按一次就直接開，不用重頭等。
+  let readyExport = null;
   if ($('#dataExportBtn')) $('#dataExportBtn').addEventListener('click', async () => {
     const b = $('#dataExportBtn');
     if (authState().status !== 'signed-in') { toast(muneaT('profile.exportLoginFirst', "請先登入，才能安全匯出只屬於你的資料")); return; }
-    setBtnBusy(b, muneaT('profile.exportPreparing', '正在整理資料'));
-    const result = await brainPost('/privacy-export', { action: 'request' });
-    clearBtnBusy(b, muneaT('report.exportButton', '下載一份'));
+    const owner = authState().userId;
+    let result = readyExport && readyExport.owner === owner && Date.now() - readyExport.at < 120000 ? readyExport.result : null;
+    readyExport = null;
+    if (!result) {
+      setBtnBusy(b, muneaT('profile.exportPreparing', '正在整理資料'));
+      result = await brainPost('/privacy-export', { action: 'request' });
+      clearBtnBusy(b, muneaT('report.exportButton', '下載一份'));
+    }
     if (!(result && result.ok && result.status === 'completed' && result.exportPackage)) {
       toast(muneaT('profile.exportFailedToast', "資料副本沒有建立，請確認登入與網路後再試一次"));
       return;
@@ -15028,8 +15114,13 @@ function init() {
     const filename = result.filename || 'munea-personal-data.json';
     const json = JSON.stringify(result.exportPackage, null, 2);
     const file = new File([json], filename, { type: 'application/json' });
+    const saver = muneaSaveFilePlugin();
     try {
-      if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+      if (saver) {
+        // 安卓的網頁元件沒有下載：以前這裡會說「整理好了」但檔案沒出來。使用者按返回不選位置＝沒存，就不說好了。
+        const r = await saver.save({ filename, mimeType: 'application/json', text: json });
+        if (!(r && r.saved)) return;
+      } else if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
         await navigator.share({ title: muneaT('profile.exportShareTitle', '沐寧個人資料副本'), files: [file] });
       } else {
         const url = URL.createObjectURL(file);
@@ -15043,7 +15134,9 @@ function init() {
       }
       toast(muneaT('profile.exportReadyToast', '你的資料已經整理好了；健康紀錄和吃藥清單目前不含在內'));
     } catch (e) {
-      if (e && e.name !== 'AbortError') toast(muneaT('profile.exportShareIncomplete', "資料已建立，但分享視窗沒有完成；可以再按一次"));
+      if (e && e.name === 'AbortError') return;
+      readyExport = { owner, at: Date.now(), result };
+      toast(muneaT('profile.exportShareIncomplete', "資料已建立，但分享視窗沒有完成；可以再按一次"));
     }
   });
   if ($('#dataDeleteBtn')) $('#dataDeleteBtn').addEventListener('click', () => {

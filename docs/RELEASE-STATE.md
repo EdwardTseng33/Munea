@@ -165,7 +165,7 @@ Maintenance role: `Release / Platform` (`unassigned`)
 
 | Lane | Version / Build | State | Evidence | Last verified |
 |---|---|---|---|---|
-| Latest source | `1.0.76 (Build 569)`（2026-12-20 準備中、尚未打包也未上架：會員訂閱與用藥、就診、就診摘要、資料、家庭活動、健康圈、邀請、開場三頁、安全通知、連接裝置等內頁換成新設計；同一餐的藥一次提醒；吃藥提醒關掉十分鐘後再提醒；實機驗收 App E2E pending。前一版 `1.0.75 (Build 568)`＝2026-12-20 送審用的版本、尚未上架：全部頁面換成新設計（首頁、狀態、聊聊、家人、設定與 31 個小頁）、資料使用同意畫面、通話中換聲音裝置麥克風自己接回、點通知先收掉蓋在上面的子頁、Android 返回鍵關最上面一層、付費分鐘快用完畫面先提醒、購買前確認與購買紀錄；真機待驗）；前一版 `1.0.73 (Build 563)`（2026-11-26 雲端打包送審、2026-11-27 過審並上架；同日後端 munea-brain-00228-xuz 與資料庫 035 已上線：設定頁 B 案與方案頁改版、免費改成登入送一次 5 分鐘且各帳號各扣各的分鐘（Edward 11/26：取消家人圈共用分鐘與「前 7 天每天、之後每週」）、背景回來下一通有麥克風、心情趨勢與通知不再被擋、程式寫的真話不再被翻譯層蓋掉、長輩可讀性字級；真機待驗）；前一版 `1.0.72 (Build 547)`（2026-11-20 雲端打包送審、2026-11-21 過審並上架，546 因網頁快取版號沒對齊中途取消：當時上線家人圈共用分鐘與免費前 7 天每天 10 分鐘之後每週 10 分鐘（已被 1.0.73 推翻）、付費頁改版改講分鐘、App 標題改粗體黑體）；前一版 `1.0.71 (Build 543)`（2026-11-08 重新打包：加通話中螢幕不睡、換人登入清本機資料、開場文案；2026-11-09 上架）；前一包 `1.0.71 (Build 542)`（2026-11-05 雲端打包上傳 TestFlight；修切背景後第二通收音、寧寧先開口、商店名稱加 Munea）；前一版 `1.0.70 (Build 541)`（2026-10-29 首次雲端打包上傳 App Store Connect、處理完成 VALID；2026-10-30 過審並發布，App Store 公開版＝1.0.70；含寧寧 Rive 新臉、通話改走手機端臉不佔顯示卡）；前一候選 1.0.66／Build 537 內容： | 下一個唯一候選；撥號手勢即接真麥克風並暫存首句，Voice 可續接精確 1008 中斷，Avatar 健康通話不跳回待機。WebView cache identity 已更新為 `20260812-call-stability-b537-v1066` | `package.json`; `package-lock.json`; `web/src/version.js`; `web/index.html`; Xcode project | 2026-08-12 +08:00 |
+| Latest source | `1.0.78 (Build 576)`（2026-12-23 準備中：安卓手機收得到緊急聯絡人的通知（#888）、資料使用同意只問一次與開場不閃（#890、#880）、健康資料解除後接得回來（#876、#879）；安卓正式簽章檔 `1.0.78 (1017)` 於 12/23 10:39 打好、沒有上傳 Google Play，iPhone 未打包；實機驗收 App E2E pending。`1.0.77` 只用在資安送測版，不上架。前一版 `1.0.76 (Build 569)`＝2026-12-21 App Store 開放：會員訂閱與用藥、就診、就診摘要、資料、家庭活動、健康圈、邀請、開場三頁、安全通知、連接裝置等內頁換成新設計；同一餐的藥一次提醒；吃藥提醒關掉十分鐘後再提醒；實機驗收 App E2E pending。前一版 `1.0.75 (Build 568)`＝2026-12-20 送審用的版本、尚未上架：全部頁面換成新設計（首頁、狀態、聊聊、家人、設定與 31 個小頁）、資料使用同意畫面、通話中換聲音裝置麥克風自己接回、點通知先收掉蓋在上面的子頁、Android 返回鍵關最上面一層、付費分鐘快用完畫面先提醒、購買前確認與購買紀錄；真機待驗）；前一版 `1.0.73 (Build 563)`（2026-11-26 雲端打包送審、2026-11-27 過審並上架；同日後端 munea-brain-00228-xuz 與資料庫 035 已上線：設定頁 B 案與方案頁改版、免費改成登入送一次 5 分鐘且各帳號各扣各的分鐘（Edward 11/26：取消家人圈共用分鐘與「前 7 天每天、之後每週」）、背景回來下一通有麥克風、心情趨勢與通知不再被擋、程式寫的真話不再被翻譯層蓋掉、長輩可讀性字級；真機待驗）；前一版 `1.0.72 (Build 547)`（2026-11-20 雲端打包送審、2026-11-21 過審並上架，546 因網頁快取版號沒對齊中途取消：當時上線家人圈共用分鐘與免費前 7 天每天 10 分鐘之後每週 10 分鐘（已被 1.0.73 推翻）、付費頁改版改講分鐘、App 標題改粗體黑體）；前一版 `1.0.71 (Build 543)`（2026-11-08 重新打包：加通話中螢幕不睡、換人登入清本機資料、開場文案；2026-11-09 上架）；前一包 `1.0.71 (Build 542)`（2026-11-05 雲端打包上傳 TestFlight；修切背景後第二通收音、寧寧先開口、商店名稱加 Munea）；前一版 `1.0.70 (Build 541)`（2026-10-29 首次雲端打包上傳 App Store Connect、處理完成 VALID；2026-10-30 過審並發布，App Store 公開版＝1.0.70；含寧寧 Rive 新臉、通話改走手機端臉不佔顯示卡）；前一候選 1.0.66／Build 537 內容： | 下一個唯一候選；撥號手勢即接真麥克風並暫存首句，Voice 可續接精確 1008 中斷，Avatar 健康通話不跳回待機。WebView cache identity 已更新為 `20260812-call-stability-b537-v1066` | `package.json`; `package-lock.json`; `web/src/version.js`; `web/index.html`; Xcode project | 2026-08-12 +08:00 |
 | Latest uploaded App | `1.0.61 (Build 532)` | App Store Connect 唯讀查得 `VALID`，上傳 2026-08-10 08:35 UTC；不含本輪三邊協議握手，不能代表 current source | App Store Connect API（權威） | 2026-08-11 00:49 +08:00 |
 | App Store selected review lane | `1.0.55 (Build 525)` | `appStoreState=WAITING_FOR_REVIEW`；權威 API 回讀 selected build 為 App 1.0.55 Build 525。1.0.61 Build 532 只有 uploaded／VALID，並未被這個審核版本選用 | App Store Connect API | 2026-08-11 00:49 +08:00 |
 | Edward iPhone install lane | `1.0.44 (Build 492)` | iPhone 15 Pro 安裝與啟動成功，`devicectl` 從手機回讀版本；使用 Development signing＋production config，未注入 direct／gateway QA fixture。安裝成功不等於正式 App Store binary 或真人通話 Gate | `devicectl` install／launch／app inventory | 2026-07-28 17:25 |
@@ -175,7 +175,7 @@ Maintenance role: `Release / Platform` (`unassigned`)
 
 | Environment | Service | Serving identity observed from public endpoint | Interpretation | Evidence time |
 |---|---|---|---|---|
-| production | Brain | `1.0.53@2d5afa7d`, `munea-brain-00164-yuw` | `/healthz` 200、`ai.state=ok`。落後 main 的 11 筆全是語音／臉機／測試／App 端檔案，**管家腦自己的程式已是最新**，不需重新部署 | 2026-08-06 02:5X |
+| production | Brain | `1.0.76@890b14ab`, `munea-brain-00298-jix` | 100% traffic；`/healthz` 200、`ai.state=ok`、iPhone 與安卓推播都 `enabled`；退回點 `munea-brain-00295-sel@83c15d7c` | 2026-12-23 10:17 |
 | production | Voice | `munea-voice-00103-suy@52a21fb7` | 100% traffic；`MUNEA_CALL_PROTOCOL_REQUIRED=3`；正式預設入口假手機第一聲 `890ms`，underrun／重複／意外斷線皆 `0` | 2026-08-11 00:4X |
 | production | Call Control / Gateway | `munea-call-control-00016-jeh@52a21fb7` | 100% traffic；簽發 `call_protocol=3`；component release 不再終止 paired lease | 2026-08-11 00:4X |
 | production | Avatar (Glows) | worker `glows-tw06-resident`，runtime `23fe64ca` | 2 slots；`call_protocol=3`；音訊為 master clock，嘴型追到 audible PCM，跨停頓不重設 timeline | 2026-08-11 00:4X |
@@ -190,8 +190,9 @@ Maintenance role: `Release / Platform` (`unassigned`)
 | Item | Current state | Interpretation |
 |---|---|---|
 | Repo migration head | `019` | `019_pricing_plus100_pro200.sql` 存在；本輪補入 migration manifest。這只證明 source governance |
-| Environment deployment ledger | `supabase/deployment-ledger.json` | 東京 27 支 migration 逐支對應 manifest checksum；17 筆 historical claim、4 筆 unknown（`020`／`021`／`022`／`026`）、3 筆 blocked（`017`／`018`／`019`）、3 筆 verified read-only-probe（`023`／`024`／`025`，2026-07-24）；`verifiedHead=null`（`001` 起未形成連續 verified chain） |
-| Tokyo applied `017` | `blocked / HTTP 404` | 07:12 UTC GET-only probe 對正確東京 project 發出請求，`notification_settings` 不可到達；需核准套用後重驗 |
+| Environment deployment ledger | `supabase/deployment-ledger.json` | 東京 27 支 migration 逐支對應 manifest checksum；17 筆 historical claim、4 筆 unknown（`020`／`021`／`022`／`026`）、2 筆 blocked（`018`／`019`；`017` 於 2026-12-23 轉為 verified）、3 筆 verified read-only-probe（`023`／`024`／`025`，2026-07-24）；`verifiedHead=null`（`001` 起未形成連續 verified chain） |
+| Tokyo applied `017` | `verified`（2026-12-23） | Edward 核准後套用；前後唯讀查詢只多這一張表，證據 [`2026-12-23-tokyo-017.json`](./supabase/evidence/2026-12-23-tokyo-017.json) |
+| Tokyo applied `037` | `verified`（2026-12-23） | Edward 核准後套用；只換兩條限制與兩支函式，沒有新表、既有資料不變，證據 [`2026-12-23-tokyo-037.json`](./supabase/evidence/2026-12-23-tokyo-037.json) |
 | Tokyo applied `018` | `blocked / partial photo-key=0` | destructive cleanup 仍需 approval、backup、完整 data-image pre-check／post-check；單一欄位零筆不能升格 |
 | Tokyo applied `019` | `blocked / policy mismatch` | policy table 可查，但沒有符合 active v4 Plus 100／Pro 200 的資料；需核准套用後重驗 |
 | Latest Tokyo probe attempt | `blocked after read-only requests` | target／observed project 都是東京 `fespbkdwafueyonppzwq`；使用 Cloud Run 現行 Secret reference，沒有顯示密鑰、個資或執行寫入 |
@@ -235,7 +236,7 @@ Maintenance role: `Release / Platform` (`unassigned`)
 - App Store Connect selected Build、商品價格／描述與 review state。
 - Latest source／next candidate 四條關鍵旅程的 installed-iPhone acceptance。
 - Production Gateway／Avatar release identity 與真實 client trace。
-- Tokyo ledger 已存在且 live blocker 已具名；`017`／`018`／`019` 都是 blocked，verified head 仍為 null。
+- Tokyo ledger 已存在且 live blocker 已具名；`018`／`019` 仍是 blocked（`017` 已於 2026-12-23 套用並驗證），verified head 仍為 null。
 - Admin privileged source／freshness／RBAC evidence。
 - 7 日以上登入、購買、call setup、通話中斷、扣點、API latency/error 與資料 freshness SLO。
 

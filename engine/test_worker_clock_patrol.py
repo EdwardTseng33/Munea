@@ -119,6 +119,24 @@ class WorkerClockPatrolTests(unittest.TestCase):
         self.assertEqual(out["error"], "gateway_unreachable")
         self.assertEqual(len(self.alerts), 1)
 
+    def test_only_the_configured_gateway_is_contacted(self):
+        """要連哪裡只看環境設定，請求裡帶什麼網址都不算數。"""
+        for name in ("gatewayUrl", "gateway_url"):
+            with patch.object(server.urllib.request, "urlopen") as fake:
+                fake.return_value.__enter__.return_value.read.return_value = json.dumps(
+                    gateway_with([])
+                ).encode("utf-8")
+                server.worker_clock_patrol_response({name: "https://elsewhere.example"})
+            asked = [call.args[0].full_url for call in fake.call_args_list]
+            self.assertEqual(asked, ["https://gateway.example/health"])
+
+    def test_request_cannot_stand_in_for_a_missing_setting(self):
+        with patch.dict(os.environ, {"MUNEA_CALL_CONTROL_URL": ""}), \
+             patch.object(server.urllib.request, "urlopen") as fake:
+            out = server.worker_clock_patrol_response({"gatewayUrl": "https://elsewhere.example"})
+        self.assertEqual(out["error"], "gateway_or_key_missing")
+        fake.assert_not_called()
+
     def test_threshold_matches_the_full_monitor(self):
         """完整版巡邏（deploy/gateway/monitor.py）的警戒線改了，這裡要一起改，
         否則兩支對同一件事會給出不同的答案。"""
@@ -130,10 +148,6 @@ class WorkerClockPatrolTests(unittest.TestCase):
             text,
             "兩支巡邏的警戒線對不上了",
         )
-
-
-if __name__ == "__main__":
-    unittest.main()
 
 
 class BrainKnowsTheGatewayTests(unittest.TestCase):
@@ -207,3 +221,7 @@ class BrainKnowsTheGatewayTests(unittest.TestCase):
                 "MUNEA_CALL_CONTROL_URL=", brain_line,
                 "%s 的大腦沒帶總機網址——時鐘巡邏會變成啞的" % name,
             )
+
+
+if __name__ == "__main__":
+    unittest.main()
