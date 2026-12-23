@@ -132,7 +132,7 @@ def main():
         assert "db.internal" in broken_admin["durable_error"] and broken_admin["durable_ready"] is False
         broken_client = client.get("/health", params={"key": "private-legacy-key"})
         assert broken_client.json()["durable_error"] == "storage_unavailable" and "db.internal" not in broken_client.text
-        assert gs._one_line("a\nb\r\x1bc", 10) == "a b  c" and gs._one_line(None, 5) == "" and gs._one_line("x" * 40, 24) == "x" * 24
+        assert gs._one_line("a\nb\r\x1bc", 10) == "a b  c" and gs._one_line("a\r\nb\u2028c", 10) == "a b c" and gs._one_line(None, 5) == "" and gs._one_line("x" * 40, 24) == "x" * 24
         gs.DURABLE = durable
         assert durable.authenticated == [
             "invalid-user-token", "invalid-user-token", "backend-error-token", "valid-user-token"

@@ -78,7 +78,8 @@ TERMINAL_WORKER_STATUSES = frozenset({"terminated", "stopped", "exited", "disabl
 
 def _one_line(value, limit):
     """寫進記錄之前把換行與控制字元換成空白：對方送來的字不能在記錄裡假造出另一行。"""
-    text = "".join(ch if ch.isprintable() else " " for ch in str(value or ""))
+    text = str(value or "").replace("\r\n", " ").replace("\n", " ").replace("\r", " ")
+    text = "".join(ch if ch.isprintable() else " " for ch in text)
     return text[:limit]
 
 
