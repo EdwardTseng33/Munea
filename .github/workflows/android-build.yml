@@ -30,6 +30,7 @@ on:
       - "engine/fcm_service.py"
       - "scripts/android-webview-eval.mjs"
       - "scripts/android-vault-smoke.sh"
+      - "scripts/android-export-smoke.sh"
       - "scripts/enable-ios-development-profile.mjs"
       - "capacitor.config.json"
       - "package.json"
@@ -214,6 +215,8 @@ jobs:
             python3 scripts/android-launcher-icon-check.py --out-dir launcher-icon
             # 2026-12-16（資安檢測 4.1.2.3.6）：存進去的資料在 App 私有資料夾裡搜不搜得到明碼。結果在 android-vault/summary.txt 與本頁摘要。
             OUT=android-vault bash scripts/android-vault-smoke.sh
+            # 2026-12-22：匯出與分享真的按一次——存出來的檔讀回來比對、按返回不算存好、不留暫存。不對就紅。
+            OUT=android-export bash scripts/android-export-smoke.sh
 
       - name: Upload launch screenshot artifact
         if: always()
@@ -226,6 +229,7 @@ jobs:
             launch-20s.png
             launcher-icon/
             android-vault/
+            android-export/
           if-no-files-found: warn
           retention-days: 14
 

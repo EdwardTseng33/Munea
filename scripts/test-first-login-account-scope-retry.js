@@ -35,6 +35,7 @@ function makeWorld() {
     storageGet: key => (world.knownUser ? (key === 'k' ? 'true' : 'user-1') : null),
     calls,
     isStaticPreview: () => false,
+    localStorage: { getItem: () => JSON.stringify({ version: /DATA_CONSENT_VERSION = '([^']+)'/.exec(src)[1], agreedAt: '2026-12-23' }) },   // 已經按過資料使用同意
     brainURL: p => 'https://brain.example' + p,
     brainRequestWouldBeRejected: (p, h) => !(h && h.Authorization) && !world.BRAIN_GUEST_PATHS.has(p),
   };
