@@ -56,6 +56,7 @@ from call_control_client import post_internal, verify_call_token, CallControlErr
 from google import genai
 from google.genai import errors as genai_errors
 from google.genai import types
+import web_surface
 import websockets
 from websockets.http11 import Response
 from websockets.datastructures import Headers
@@ -292,7 +293,8 @@ def _json_response(payload):
 
 def _file_response(rel):
     fp = os.path.normpath(os.path.join(WEB, rel))
-    if not fp.startswith(WEB) or not os.path.isfile(fp):
+    # 開發用的頁面（含開門就看到的試打頁）在雲端當作沒有；規則跟大腦共用 web_surface
+    if not fp.startswith(WEB) or not os.path.isfile(fp) or not web_surface.is_public_file(os.path.relpath(fp, WEB)):
         return Response(404, "Not Found", Headers({"Content-Length": "0"}), b"")
     with open(fp, "rb") as f:
         body = f.read()
@@ -382,6 +384,9 @@ def process_request(connection, request):
     if path in ("app", "app/", "app.html"):
         path = "index.html"
     elif path in ("", "index.html"):
+        # 開門頁：自己電腦上是試打頁；雲端只回「服務在」——上線關卡（canary-verify.sh）要看到 200
+        if web_surface.on_cloud():
+            return _json_response({"ok": True, "service": "munea-voice"})
         path = "live-voice-test.html"
     return _file_response(path)
 
