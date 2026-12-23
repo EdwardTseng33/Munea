@@ -38,7 +38,7 @@ if len({LABEL.get(p, "管家腦") for p in parts}) < 3:
 REASON = {"/apple/transaction": "要蘋果的簽章", "/apple/notifications": "要蘋果的簽章", "/google/transaction": "要向 Google 查證購買",
           "/dev/page-capture": "雲端主機上是關的（回 404）", "/chat-test": "雲端主機上是關的（回 404）", "/selftest/live": "沒帶自測通行碼一律回 404",
           "/admin/login": "帳密不對就停；比對帳密的程式有收到攻擊字串",
-          "/admin/notifications/drain": "只有一個數字欄位；密室不放推播鑰匙", "/admin/worker-clock-patrol": "要連通話總機；密室不放總機鑰匙",
+          "/admin/worker-clock-patrol": "要連通話總機；密室不放總機鑰匙",
           "/quiz-questions": "程式有走完，但固定的 AI 回覆不是它要的格式，改用內建題目",
           "/admin/memory-living-profile": "程式有走完，但固定的 AI 回覆不是它要的格式"}
 
