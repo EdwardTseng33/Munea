@@ -41,7 +41,7 @@ OBJECTS = {"companionProfile", "companion_profile", "relationshipState", "relati
            "profile", "store", "profileStore", "billingStore", "event", "schedule"}
 ITEMS = {"item", "member", "dose", "relay", "activity", "participant", "record", "reminder", "client", "staff"}
 EXAMPLES = {**NUMBERS, **{k: {"name": "test", "note": "test"} for k in OBJECTS}, **{k: ITEM for k in ITEMS},
-            "device": {"platform": "ios", "token": "a" * 64, "deviceId": "test", "notificationsEnabled": "true", "personId": ME},
+            "device": {"platform": "android", "token": "a" * 64, "deviceId": "test", "notificationsEnabled": "true", "personId": ME},
             "history": [{"role": "user", "text": "test"}], "messages": [{"role": "user", "text": "test"}], "interests": ["test"],
             "rows": [{"email": "room@example.test", "name": "test"}], "seatIds": [ME], "seat_ids": [ME],
             "csv": "test", "mime": "audio/webm", "audio": "dGVzdA==",
@@ -266,7 +266,18 @@ def room_database():
         return Answer(raw)
 
     real_rpc = room._rpc
-    room._rpc = lambda name, payload: (200, {"ok": True}) if name == "munea_run_free_account_retention" else real_rpc(name, payload)
+    # 待送的推播：安卓、iPhone 各一筆，讓「送出通知」整段走完（密室連不到 Google 和蘋果，會記成稍後重送，不會真的送出去）。
+    # 緊急聯絡人這一類不看個人的通知開關，才不會在半路被擋下。蘋果那把鑰匙是現場產生的，用完就丟。
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    os.environ.update(MUNEA_FCM_PROJECT_ID="room-only", MUNEA_APNS_KEY_ID="ROOMONLY01", MUNEA_APNS_TEAM_ID="ROOMONLY02",
+                      MUNEA_APNS_PRIVATE_KEY=ec.generate_private_key(ec.SECP256R1()).private_bytes(
+                          serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()).decode())
+    waiting = {"delivery_id": ME, "event_id": ME, "device_id": ME, "channel": "fcm", "platform": "android", "token": "a" * 64, "event_type": "health_alert", "bundle_id": "net.munea.app",
+               "recipient_person_id": ME, "title": "test", "body": "test", "public_title": "test", "public_body": "test", "sensitivity": "sensitive",
+               "resource_id": ME, "deep_link": "munea://notifications", "attempt_count": 1, "expires_at": "2099-01-01T00:00:00Z"}
+    rpc = {"munea_run_free_account_retention": {"ok": True}, "claim_notification_deliveries": [waiting, {**waiting, "delivery_id": ME2, "device_id": ME2, "channel": "apns", "platform": "ios"}]}
+    room._rpc = lambda name, payload: (200, rpc[name]) if name in rpc else real_rpc(name, payload)
     urllib.request.urlopen = urlopen
     os.environ.update(MUNEA_DATABASE_PROVIDER="supabase", SUPABASE_URL=base, SUPABASE_SERVICE_ROLE_KEY="room", SUPABASE_PUBLISHABLE_KEY="room",
                       MUNEA_SUPABASE_ACCOUNT_ID=ME, MUNEA_SUPABASE_PERSON_ID=ME, MUNEA_SUPABASE_FAMILY_GROUP_ID=ME,
