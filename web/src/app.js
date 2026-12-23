@@ -277,7 +277,7 @@ function localizeCanonicalLegacyPanels() {
     summary.className = 'modal-sub';
     summary.textContent = muneaT(
       'version.localizedSummary',
-      'Emergency contacts with Android phones now get notifications too.',
+      'Points are now simply called minutes throughout the app.',
     );
     changelog.appendChild(summary);
   }
@@ -3203,7 +3203,7 @@ function seedDeveloperFixtures(cfg) {
   if (cfg.seedFixtures !== true) return;
   const fixtureVersion = cfg.fixtureVersion || 'v1';
   if (storageGet(DEV_FIXTURE_MARKER_KEY) === fixtureVersion && cfg.resetFixturesOnLaunch !== true) return;
-  const profileName = cfg.profileName || 'Edward';
+  const profileName = cfg.profileName || 'Demo';
   const members = [
     { name: profileName, init: profileName[0] || '我', tint: 'p-me', self: true },
     { name: '媽媽', init: '媽', tint: 'p-ama', self: false },

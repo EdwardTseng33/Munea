@@ -56,6 +56,12 @@ on:
         type: choice
         options: ["false", "true"]
         default: "false"
+      ipa_only:
+        description: "true=只匯出簽好的安裝檔並印出 MD5／SHA1／SHA256，不上傳蘋果（給資安檢測公司用；要同時 test_build=true）"
+        required: false
+        type: choice
+        options: ["false", "true"]
+        default: "false"
       signing_mode:
         description: "auto=用 ASC API 鑰匙雲端自動簽章（預設）；manual=讀 Secret Manager 的 p12+描述檔"
         required: false
@@ -107,7 +113,7 @@ jobs:
           xcode-version: ${{ inputs.xcode_version }}
 
       - name: Refuse submit together with test_build
-        if: inputs.test_build == 'true' && inputs.submit == 'true'
+        if: (inputs.test_build == 'true' && inputs.submit == 'true') || (inputs.ipa_only == 'true' && (inputs.test_build != 'true' || inputs.signing_mode != 'auto'))
         run: |
           echo "FAIL test_build=true cannot be combined with submit=true."
           exit 1
@@ -250,8 +256,43 @@ jobs:
           mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
           gcloud secrets versions access latest --secret=munea-ios-distribution-profile --project "$GCP_PROJECT" --format='get(payload.data)' | base64 --decode > "$HOME/Library/MobileDevice/Provisioning Profiles/munea-distribution.mobileprovision"
 
+      - name: Export the signed ipa only (no upload)
+        if: inputs.ipa_only == 'true'
+        run: |
+          set -euo pipefail
+          OPTS="$RUNNER_TEMP/ipa-only.plist"
+          cp scripts/appstore/ios-export-options-ci.plist "$OPTS"
+          /usr/libexec/PlistBuddy -c 'Set :destination export' -c 'Set :uploadSymbols false' "$OPTS"
+          mkdir -p "$RUNNER_TEMP/ipa"
+          xcodebuild \
+            -exportArchive \
+            -archivePath "$MUNEA_XCODE_BUILD_ROOT/archives/Munea.xcarchive" \
+            -exportPath "$RUNNER_TEMP/ipa" \
+            -exportOptionsPlist "$OPTS" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$ASC_PRIVATE_KEY_PATH" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+          cd "$RUNNER_TEMP/ipa"; ls -l
+          mv ./*.ipa "Munea-${{ inputs.version }}-${{ inputs.build }}.ipa"
+          for f in ./*.ipa; do { md5 -r "$f"; shasum -a 1 "$f"; shasum -a 256 "$f"; } | tee ipa-hashes.txt; done
+          rm -rf x; unzip -q ./*.ipa -d x
+          for k in CFBundleIdentifier CFBundleShortVersionString CFBundleVersion; do echo "$k=$(/usr/libexec/PlistBuddy -c "Print :$k" x/Payload/App.app/Info.plist)"; done | tee -a ipa-hashes.txt
+          codesign -dv x/Payload/App.app 2>&1 | grep -E 'Authority|TeamIdentifier|Identifier=' | tee -a ipa-hashes.txt || true
+
+      - name: Keep the ipa for the lab
+        if: inputs.ipa_only == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: munea-ios-ipa-${{ inputs.version }}-b${{ inputs.build }}
+          path: |
+            ${{ runner.temp }}/ipa/*.ipa
+            ${{ runner.temp }}/ipa/ipa-hashes.txt
+          if-no-files-found: error
+          retention-days: 3
+
       - name: Export and upload App Store package (cloud-managed signing via API key)
-        if: inputs.signing_mode == 'auto'
+        if: inputs.signing_mode == 'auto' && inputs.ipa_only != 'true'
         run: |
           set -euo pipefail
           EXPORT_PATH="$MUNEA_XCODE_BUILD_ROOT/exports/$(date +%Y%m%d-%H%M%S)"
