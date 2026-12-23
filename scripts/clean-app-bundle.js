@@ -166,7 +166,8 @@ function stripCss(css, label = 'css') {
   return out;
 }
 
-const HTML_PART_RE = /<!--[\s\S]*?-->|(<script\b[^>]*>)([\s\S]*?)(<\/script>)|(<style\b[^>]*>)([\s\S]*?)(<\/style>)/gi;
+// 結尾照瀏覽器的認法：</script >、</style\n> 與 --!> 都算結束，漏認會把後面的畫面當成程式或註解
+const HTML_PART_RE = /<!--[\s\S]*?--!?>|(<script\b[^>]*>)([\s\S]*?)(<\/script\b[^>]*>)|(<style\b[^>]*>)([\s\S]*?)(<\/style\b[^>]*>)/gi;
 
 function isPlainScript(tag) {
   const type = /\stype\s*=\s*["']?([^"'\s>]+)/i.exec(tag);
