@@ -604,9 +604,19 @@ window.MuneaNotify = (function () {
     if (!_settingsLoaded) await loadNotificationSettings();
   }
 
+  // 安卓：登出或關掉通知時，連手機端的代碼一起作廢，下次開再要新的。
+  // Google 會替沒開機的手機留著通知，代碼不作廢，就可能跳到下一個登入的人面前。iPhone 沒有這個方法，不受影響。
+  function forgetNativeToken() {
+    var native = plugin();
+    if (!native || typeof native.unregisterRemoteNotifications !== 'function') return;
+    _lastToken = null;
+    void native.unregisterRemoteNotifications();
+  }
+
   async function disableCurrentDevice() {
     var deviceId = null;
     try { deviceId = localStorage.getItem('munea.pushDeviceId'); } catch (e) {}
+    forgetNativeToken();
     if (!deviceId) {
       _lastToken = null;
       return true;
@@ -713,6 +723,7 @@ window.MuneaNotify = (function () {
       action: 'register',
       device: {
         token: data.token,
+        platform: nativePlatform(),
         environment: data.environment || 'production',
         bundleId: data.bundleId || 'net.munea.app',
         appVersion: data.appVersion || '',
@@ -738,6 +749,7 @@ window.MuneaNotify = (function () {
   async function unregisterBeforeSignOut() {
     var deviceId = null;
     try { deviceId = localStorage.getItem('munea.pushDeviceId'); } catch (e) {}
+    forgetNativeToken();
     if (!deviceId) return { ok: true, skipped: true };
     var result = await api('/push/devices', { action: 'unregister', id: deviceId });
     if (result && result.ok) {
