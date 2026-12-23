@@ -190,8 +190,8 @@ Maintenance role: `Release / Platform` (`unassigned`)
 | Item | Current state | Interpretation |
 |---|---|---|
 | Repo migration head | `019` | `019_pricing_plus100_pro200.sql` 存在；本輪補入 migration manifest。這只證明 source governance |
-| Environment deployment ledger | `supabase/deployment-ledger.json` | 東京 27 支 migration 逐支對應 manifest checksum；17 筆 historical claim、4 筆 unknown（`020`／`021`／`022`／`026`）、3 筆 blocked（`017`／`018`／`019`）、3 筆 verified read-only-probe（`023`／`024`／`025`，2026-07-24）；`verifiedHead=null`（`001` 起未形成連續 verified chain） |
-| Tokyo applied `017` | `blocked / HTTP 404` | 07:12 UTC GET-only probe 對正確東京 project 發出請求，`notification_settings` 不可到達；需核准套用後重驗 |
+| Environment deployment ledger | `supabase/deployment-ledger.json` | 東京 27 支 migration 逐支對應 manifest checksum；17 筆 historical claim、4 筆 unknown（`020`／`021`／`022`／`026`）、2 筆 blocked（`018`／`019`；`017` 於 2026-12-23 轉為 verified）、3 筆 verified read-only-probe（`023`／`024`／`025`，2026-07-24）；`verifiedHead=null`（`001` 起未形成連續 verified chain） |
+| Tokyo applied `017` | `verified`（2026-12-23） | Edward 核准後套用；前後唯讀查詢只多這一張表，證據 [`2026-12-23-tokyo-017.json`](./supabase/evidence/2026-12-23-tokyo-017.json) |
 | Tokyo applied `018` | `blocked / partial photo-key=0` | destructive cleanup 仍需 approval、backup、完整 data-image pre-check／post-check；單一欄位零筆不能升格 |
 | Tokyo applied `019` | `blocked / policy mismatch` | policy table 可查，但沒有符合 active v4 Plus 100／Pro 200 的資料；需核准套用後重驗 |
 | Latest Tokyo probe attempt | `blocked after read-only requests` | target／observed project 都是東京 `fespbkdwafueyonppzwq`；使用 Cloud Run 現行 Secret reference，沒有顯示密鑰、個資或執行寫入 |
@@ -235,7 +235,7 @@ Maintenance role: `Release / Platform` (`unassigned`)
 - App Store Connect selected Build、商品價格／描述與 review state。
 - Latest source／next candidate 四條關鍵旅程的 installed-iPhone acceptance。
 - Production Gateway／Avatar release identity 與真實 client trace。
-- Tokyo ledger 已存在且 live blocker 已具名；`017`／`018`／`019` 都是 blocked，verified head 仍為 null。
+- Tokyo ledger 已存在且 live blocker 已具名；`018`／`019` 仍是 blocked（`017` 已於 2026-12-23 套用並驗證），verified head 仍為 null。
 - Admin privileged source／freshness／RBAC evidence。
 - 7 日以上登入、購買、call setup、通話中斷、扣點、API latency/error 與資料 freshness SLO。
 

@@ -766,9 +766,11 @@ window.MuneaNotify = (function () {
 
   // 還沒按「資料使用同意」之前：不換頁、不收掉他正在看的隱私說明、也不送任何請求（2026-12-20 信任關卡）。
   // 以前在同意視窗點「先看完整隱私說明」，這時點一則通知，條款頁被直接收掉，同意視窗也不會回來，等於沒同意就進了 App。
+  // 問不到（app.js 還沒載好）一律當成「還沒同意」：2026-12-23 iPhone 封包抓到，登入狀態比 app.js 早回來時，
+  // 這裡問不到就放行，同意畫面還沒出現就先送了通知設定。app.js 載好後 bootWhenReady 會再跑一次，不會漏。
   function dataConsentPending() {
-    try { return typeof window.__muneaDataConsentPending === 'function' && window.__muneaDataConsentPending() === true; }
-    catch (e) { return false; }
+    try { return typeof window.__muneaDataConsentPending !== 'function' || window.__muneaDataConsentPending() === true; }
+    catch (e) { return true; }
   }
 
   function routeDeepLink(url) {
@@ -1041,6 +1043,7 @@ window.MuneaNotify = (function () {
 
   window.addEventListener('munea:auth-state', function (event) {
     if (event.detail && event.detail.status === 'signed-in') {
+      if (typeof window.__muneaDataConsentPending !== 'function') return;   // app.js 還沒載好，交給 bootWhenReady
       if (_notificationSettings.pushEnabled && _lastToken) void registerToken(_lastToken);
       void boot();
     } else {
@@ -1048,7 +1051,7 @@ window.MuneaNotify = (function () {
       if (badge) badge.textContent = '';
     }
   });
-  // 按了同意：同意前點的那則通知現在帶他過去，通知設定也補讀一次（已登入的人 app.js 會整頁重新載入）。
+  // 按了同意：同意前點的那則通知現在帶他過去，通知設定也補讀一次。
   window.addEventListener('munea:data-consent-given', function () {
     if (_pendingOpen) void handleOpen(_pendingOpen);
     else void boot();

@@ -1,5 +1,8 @@
 const fs = require('fs');
 const vm = require('vm');
+// 等不到東西時 node 會安靜結束、看起來像通過（2026-12-23 踩到）；沒跑到最後一行就算失敗
+let reachedEnd = false;
+process.on('exit', () => { if (!reachedEnd) { console.error('沒跑到最後就結束了'); process.exitCode = 1; } });
 
 const appSource = fs.readFileSync('web/src/app.js', 'utf8');
 const localizedExpiryBinding = "muneaT('subscription.expiryDate', '訂閱到期日：{date}', { date })";
@@ -90,6 +93,7 @@ const context = {
       state() { return { authUserId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' }; },
       async getAccessToken() { return 'test-access-token'; }
     },
+    __muneaDataConsentPending: () => false,   // 已經按過資料使用同意的人
     __muneaApplyPurchase(_productId, purchase) { applied += 1; appliedPurchase = purchase; return true; }
   }
 };
@@ -243,6 +247,7 @@ vm.runInContext(fs.readFileSync('web/src/store.js', 'utf8'), context);
   serverAllows = true;
   serverFailureCode = 'apple_signature_verification_failed';
 
+  reachedEnd = true;
   console.log('Store server verification PASS', {
     serverCalls,
     applied,

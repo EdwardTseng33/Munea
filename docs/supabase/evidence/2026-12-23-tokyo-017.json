@@ -1,0 +1,30 @@
+{
+  "capturedAt": "2026-12-23T01:39:00+08:00",
+  "targetProjectRef": "fespbkdwafueyonppzwq",
+  "migrations": [
+    "017_notification_settings.sql"
+  ],
+  "appliedBy": "蘇菲（Edward 2026-12-23 00:56「補上」授權），經 Edward 已登入的 Chrome 在 Supabase SQL Editor 執行；先上 brain（munea-brain-00295-sel @ 83c15d7c）再套 SQL",
+  "note": "貼上的內容由 GitHub 該 commit 原檔讀取，sha256 0acca9b0… 與 migration manifest 相同才貼上。執行回 Success。執行前後各跑一次唯讀查詢。",
+  "captureMethod": "read-only-probe",
+  "sourceCommit": "83c15d7c64712077f7f1f090e0aae7da36906534",
+  "observed": {
+    "017": {
+      "public tables before / after": [
+        59,
+        60
+      ],
+      "public.notification_settings exists before / after": [
+        false,
+        true
+      ],
+      "row level security enabled": true,
+      "policies on notification_settings": 0,
+      "public policies before / after": [
+        44,
+        44
+      ],
+      "md5 of the other public table names unchanged": true
+    }
+  }
+}
