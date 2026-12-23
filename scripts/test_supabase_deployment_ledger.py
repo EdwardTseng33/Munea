@@ -79,6 +79,7 @@ class SupabaseDeploymentLedgerTests(unittest.TestCase):
         item = ledger["environments"][0]["migrations"][17]
         item["status"] = "verified"
         item.pop("evidenceRef", None)
+        item.pop("sourceCommit", None)
         self.write_ledger(ledger)
         self.assert_has_error("verified evidence for 017_notification_settings.sql")
         self.assert_has_error("verified migration must bind a source commit")
@@ -120,9 +121,9 @@ class SupabaseDeploymentLedgerTests(unittest.TestCase):
 
     def test_blocked_migration_evidence_must_exist(self) -> None:
         ledger = self.read_ledger()
-        ledger["environments"][0]["migrations"][17]["evidenceRef"] = "docs/supabase/evidence/missing.json"
+        ledger["environments"][0]["migrations"][18]["evidenceRef"] = "docs/supabase/evidence/missing.json"
         self.write_ledger(ledger)
-        self.assert_has_error("blocked evidence for 017_notification_settings.sql does not exist")
+        self.assert_has_error("blocked evidence for 018_strip_medication_photos.sql does not exist")
 
 
 if __name__ == "__main__":

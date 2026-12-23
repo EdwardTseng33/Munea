@@ -9,6 +9,7 @@
 #   4. 手錶晚一點又同步一次 → 回到沐寧，數字要跟著更新
 #   5. 解除連接 → 再按連接 → 要接得回來
 #   6. 全新安裝、在授權畫面按「取消」→ 不可以說已連接；再按「連接」帶去健康資料同步，打開項目回來要自己接上
+#   7. 系統早就允許、但還沒按沐寧的「同意」→ 一筆都不可以讀；按了同意才自己接上
 # 模擬器只能證明「資料進了健康資料同步，沐寧就讀得到」；各牌手錶的 App 有沒有把資料交出來，要真的手錶才驗得到。
 #
 # 故意不用 set -e：哪一步壞了照實記在表上，後面能驗的照樣驗。
@@ -72,7 +73,7 @@ wait_js() { # $1 運算式變成 true 為止，最多 $2 秒
   for i in $(seq 1 $(( ${2:-30} / 3 ))); do js "$1" 2>/dev/null | grep -q true && return 0; sleep 3; done
   return 1
 }
-onboard() { # 開場三頁＋同意畫面，照真人的順序點
+intro() { # 開場三頁，照真人的順序點
   local i
   for i in $(seq 1 10); do
     tap "開始使用,Get started" "$1-intro" 4 && break
@@ -80,10 +81,25 @@ onboard() { # 開場三頁＋同意畫面，照真人的順序點
     sleep 2
   done
   sleep 1
-  tap "同意，開始使用,Agree and start" "$1-consent" 30 || true
-  sleep 3
-  connect_webview
 }
+agree() { # 資料使用同意畫面
+  # Play 服務自己更新時，Android 會把 App 一起收掉，剛好收在按下去之前就按在空氣上。
+  # 只有「App 換了一個行程」才重按；行程沒換卻沒記下來＝真的壞了，後面的步驟會照樣失敗。
+  local i before after
+  for i in 1 2 3; do
+    before="$(adb shell pidof "$PKG" | tr -d '\r')"
+    tap "同意，開始使用,Agree and start" "$1-consent" 30 || true
+    sleep 3
+    connect_webview
+    js "!!localStorage.getItem('munea.consent.data.v1')" | grep -q true && return 0
+    after="$(adb shell pidof "$PKG" | tr -d '\r')"
+    [ -n "$after" ] && [ "$before" = "$after" ] && break
+    echo "App 在按同意前後被系統收掉（${before:-無} → ${after:-無}），叫回來重按"
+    front 5
+  done
+  echo "沒有同意紀錄"; return 1
+}
+onboard() { intro "$1"; agree "$1"; }
 watch_sync() { # 假手錶寫入一組資料
   adb shell am start -W -n "$WRITER/.WriteActivity" --es set "$1" >/dev/null 2>&1
   local i
@@ -193,6 +209,24 @@ front 5
 if wait_js "MuneaHealth.uiState() === 'on'" 60; then pass "在那裡打開項目、切回沐寧" "自己接上了，不用再按" "17-connected-later.png"
 else fail "在那裡打開項目、切回沐寧" "$(js "$STATE" | head -c 200)" "17-connected-later.png"; fi
 shot 17-connected-later
+
+echo "== 8. 系統早就允許、但還沒按沐寧的同意 =="
+# 重裝過、或以前開過權限的人就是這樣：系統那邊放行，同意畫面還蓋著。
+adb shell pm clear "$PKG" >/dev/null 2>&1
+for p in STEPS HEART_RATE OXYGEN_SATURATION BLOOD_PRESSURE SLEEP; do adb shell pm grant "$PKG" "android.permission.health.READ_$p" 2>&1 | head -1; done
+adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+sleep 8; intro 18; connect_webview; sleep 3; shot 18-before-consent
+# direct 是對照：直接問系統拿得到數字，才證明「沒讀」是沐寧自己擋的，不是權限沒開。
+S="$(js "({ pending: window.__muneaDataConsentPending(), direct: (await Capacitor.Plugins.Health.getSummary()).steps, refresh: await MuneaHealth.refresh({ force: true }), ui: MuneaHealth.uiState(), flag: localStorage.getItem('munea.devicesOn'), steps: stepsNum.textContent })")"; echo "$S" > "$OUT/18-before-consent.json"
+if echo "$S" | python3 -c '
+import json,sys
+d=json.load(sys.stdin); print(d)
+sys.exit(0 if d["pending"] is True and d["direct"]==3956 and d["refresh"] is None and d["ui"]!="on" and d["flag"] is None and "956" not in str(d["steps"]) else 1)'; then pass "還沒按同意" "系統已經允許，沐寧還是一筆都不讀" "18-before-consent.png"
+else fail "還沒按同意" "$(echo "$S" | head -c 220)" "18-before-consent.json"; fi
+agree 19
+if wait_js "MuneaHealth.uiState() === 'on' && /^3,?956$/.test(stepsNum.textContent.trim())" 45; then pass "按了同意之後" "自己接上、讀到 3956 步" "19-after-consent.png"
+else fail "按了同意之後" "$(js "$STATE" | head -c 200)" "19-after-consent.png"; fi
+shot 19-after-consent
 
 sleep 1; kill "$LOGCAT_PID" >/dev/null 2>&1 || true
 {

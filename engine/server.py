@@ -570,6 +570,8 @@ ADMIN_POST_PATHS = {
     "/admin/subscription/extend-days",
     # 測試帳號人工標記（2026-07-21 補）：見 admin_set_test_account_flag_response。
     "/admin/accounts/set-test-flag",
+    # 待處理的「處理好了」記號（2026-12-22）：寫一筆稽核紀錄，不動用戶資料
+    "/admin/inbox/mark",
     # 測試帳號清場（2026-07-29 補）：上線前把演習／審查留下的假資料刪乾淨。
     # 只刪得掉已標記為測試的帳號，見 admin_delete_test_account_response。
     "/admin/accounts/delete",
@@ -1251,7 +1253,9 @@ def family_state_response(data):
 # save_family_state_entry 會撞 23514（check constraint 不認這把鑰匙），family_state_response
 # 既有的安靜退本機 json 機制已經接住，這裡不必再多包一層容錯。
 SAFETY_CONTACTS_MAX = 3
+SAFETY_ALERT_CATEGORIES = ("guardian", "vitals")
 SAFETY_ALERT_WINDOW_MINUTES = 30  # 同一位長輩對同一位聯絡人、同一類事件，30 分鐘內只送一次
+SAFETY_ALERT_EXPIRES_HOURS = 12  # 過了這麼久才送到只會嚇人：不再送，後台寫「沒送出去」
 
 
 def load_safety_contacts_entry(family_group_id):
@@ -1303,13 +1307,9 @@ def save_safety_contacts_entry(family_group_id, elder_person_id, contact_person_
 
 def normalize_safety_contacts_selection(elder_person_id, family_group_id, contact_person_ids):
     """驗證＋清洗：每個 contactId 必須真的是同一個家庭圈的成員、不能是自己、最多 3 位、不重複。
-    查不到成員名單（load_family_members 壞了／連不上）時一律當作沒有有效成員——寧可整批不收，
-    不要在驗證失效時還放行（緊急聯絡人這段寧可少收，不能收錯人）。"""
-    try:
-        members = load_family_members(family_group_id=family_group_id, limit=200) or []
-    except Exception as e:
-        log_fallback_exception("load family members for safety contacts validation", e)
-        members = []
+    成員名單讀不到（連不上）就把例外丟給呼叫端，不放行也不當成「沒有人」（2026-12-23）：以前回空的，
+    存檔時會把已經選好的聯絡人整份清掉，派送時會安靜地誰也不通知。"""
+    members = load_family_members(family_group_id=family_group_id, limit=200) or []
     valid_ids = {str(m.get("personId") or m.get("id") or "") for m in members}
     valid_ids.discard("")
     cleaned = []
@@ -1360,23 +1360,6 @@ def _safety_actor_person_id(data):
     return str((data or {}).get("personId") or (data or {}).get("person_id") or "").strip()
 
 
-def _family_group_id_for_person(person_id):
-    """猜這位的 family_group_id——守護腦背景任務手上只有 person_id，沒有 familyGroupId
-    可以帶。雲端模式查 family_memberships；本機／JSON 模式沒有 per-person 的分組記錄，
-    退回跟 /family/state 預設一致的 shared。"""
-    if not person_id:
-        return "shared"
-    try:
-        backend = data_backend()
-        if backend.enabled():
-            group_id = backend.family_group_id_for_person(person_id)
-            if group_id:
-                return group_id
-    except Exception as e:
-        log_fallback_exception("resolve family group id for safety alert", e)
-    return "shared"
-
-
 def _safety_alert_elder_label(elder_person_id):
     try:
         backend = data_backend()
@@ -1398,33 +1381,61 @@ def _safety_alert_bucket():
     return now.replace(minute=bucket_minute, second=0, microsecond=0).strftime("%Y%m%d%H%M")
 
 
-def dispatch_safety_alert(elder_person_id, category, family_group_id=None):
-    """守護網最後一段：elder_person_id 設定的緊急聯絡人每位各收一筆 health_alert。
-    全程 best-effort——這是多一道安全網，絕不能因為這段壞掉拖累呼叫端
-    （守護腦判讀背景任務／健康數據同步請求）。category 只收 guardian｜vitals，
-    不帶任何逐字稿或健康數值進事件內容。"""
-    elder_person_id = str(elder_person_id or "").strip()
-    if not elder_person_id or category not in ("guardian", "vitals"):
-        return {"queued": 0, "contactCount": 0}
-    group = family_group_id or _family_group_id_for_person(elder_person_id)
-    try:
-        entry = load_safety_contacts_entry(group)
-        contact_ids = entry.get(elder_person_id) or []
-        if not isinstance(contact_ids, list):
-            contact_ids = []
-        contact_ids = normalize_safety_contacts_selection(elder_person_id, group, contact_ids)
-    except Exception as e:
-        log_fallback_exception("load safety contacts for dispatch", e)
-        return {"queued": 0, "contactCount": 0}
-    if not contact_ids:
-        return {"queued": 0, "contactCount": 0}
-    elder_label = _safety_alert_elder_label(elder_person_id)
-    bucket = _safety_alert_bucket()
-    queued = 0
-    for contact_id in contact_ids:
+def _safety_groups_for_person(person_id, preferred=None):
+    """這個人在的每一個家庭圈（指定的排第一）。名單存在「存的當下那個圈」底下，通話端算出來的圈不一定是同一個
+    （自己的圈＋加入家人的圈），只查一個會查不到名單、安靜地誰也不通知（2026-12-23）。"""
+    groups = [str(preferred)] if preferred else []
+    backend = data_backend()
+    if backend.enabled():
+        real = [str(g) for g in backend.family_group_ids_for_person(person_id) or []]
+        groups = [g for g in groups if _looks_like_uuid(g) or not real] + real      # 「shared」是代稱，有真的圈就用真的
+    return list(dict.fromkeys(groups)) or ["shared"]
+
+
+def resolve_safety_contacts(elder_person_id, family_group_id=None):
+    """回 ([(家庭圈, 聯絡人)], 讀不到的原因或 None)，最多 3 位、不重複。
+    「讀不到」跟「沒設」要分得出來；某一個圈讀不到，其他圈找到的人照樣要通知。"""
+    found, error = {}, None
+    for group in _safety_groups_for_person(elder_person_id, family_group_id):
         try:
-            copy = notification_service.health_alert_copy(category, elder_label)
-            dedupe_key = "health-alert:" + category + ":" + elder_person_id + ":" + contact_id + ":" + bucket
+            contact_ids = load_safety_contacts_entry(group).get(elder_person_id) or []
+            if not isinstance(contact_ids, list) or not contact_ids:
+                continue
+            for contact_id in normalize_safety_contacts_selection(elder_person_id, group, contact_ids):
+                found.setdefault(contact_id, group)
+        except Exception as e:
+            error = e
+    return [(group, contact_id) for contact_id, group in found.items()][:SAFETY_CONTACTS_MAX], error
+
+
+def clear_safety_contacts_elsewhere(elder_person_id, family_group_id):
+    """名單只有一份：在這個圈存了，他在其他圈的舊名單就清掉（2026-12-23）。
+    不清的話，他已經拿掉的人（可能正是想避開的人）還會從別的圈收到通知。"""
+    current = str(family_group_id)
+    if data_backend().enabled() and not _looks_like_uuid(current):
+        current = str(data_backend().family_group_id or "")
+    for group in _safety_groups_for_person(elder_person_id):
+        if group != current and load_safety_contacts_entry(group).get(elder_person_id):
+            save_safety_contacts_entry(group, elder_person_id, [])
+
+
+def _notification_locale_for(person_id):
+    """收件人看得懂的語言（他手機上的 App 語言）；查不到就用預設。"""
+    try:
+        backend = data_backend()
+        if backend.enabled():
+            return backend.notification_locale_for_person(person_id)
+    except Exception as e:
+        log_fallback_exception("resolve notification locale", e)
+    return None
+
+
+def _enqueue_safety_notification(elder_person_id, contact_id, group, category, dedupe_key, elder_label, expires_at=None):
+    """排一則給緊急聯絡人的通知。排不進去再試一次（同一個 dedupeKey，不會變兩則）。回 True＝排進去了。"""
+    locale = _notification_locale_for(contact_id)
+    copy = notification_service.health_alert_copy(category, elder_label, locale)
+    for attempt in (1, 2):
+        try:
             notification, _backend_name = enqueue_notification_event({
                 "eventType": "health_alert",
                 "recipientPersonId": contact_id,
@@ -1439,13 +1450,78 @@ def dispatch_safety_alert(elder_person_id, category, family_group_id=None):
                 "sensitivity": "health_sensitive",
                 "deepLink": "munea://notifications",
                 "dedupeKey": dedupe_key,
+                "locale": locale,
+                "expiresAt": expires_at,
                 "metadata": {"category": category},
             })
             if notification:
-                queued += 1
+                return True
         except Exception as e:
-            log_fallback_exception("dispatch safety alert to contact", e)
-    return {"queued": queued, "contactCount": len(contact_ids)}
+            log_fallback_exception("enqueue safety notification (try %d)" % attempt, e)
+    return False
+
+
+def dispatch_safety_alert(elder_person_id, category, family_group_id=None):
+    """守護網最後一段：elder_person_id 設定的緊急聯絡人每位各收一筆 health_alert。
+    全程 best-effort——這是多一道安全網，絕不能因為這段壞掉拖累呼叫端
+    （守護腦判讀背景任務／健康數據同步請求）。category 只收 guardian｜vitals，
+    不帶任何逐字稿或健康數值進事件內容。
+    回 queued（排進去幾位）、contactCount（設了幾位）、reachable（其中幾位的手機收得到推播）；
+    名單讀不到會多帶 error，呼叫端要當成系統故障，不能當成「沒設聯絡人」。"""
+    elder_person_id = str(elder_person_id or "").strip()
+    if not elder_person_id or category not in SAFETY_ALERT_CATEGORIES:
+        return {"queued": 0, "contactCount": 0}
+    contacts, error = [], None
+    for _attempt in (1, 2):
+        try:
+            contacts, error = resolve_safety_contacts(elder_person_id, family_group_id)
+        except Exception as e:
+            error = e
+        if error is None:
+            break
+    if error is not None:
+        log_fallback_exception("load safety contacts for dispatch", error)
+    unread = {"error": "contacts_unavailable"} if error is not None else {}
+    if not contacts:
+        return {"queued": 0, "contactCount": 0, **unread}
+    elder_label = _safety_alert_elder_label(elder_person_id)
+    bucket = _safety_alert_bucket()
+    expires_at = (datetime.now(timezone.utc) + timedelta(hours=SAFETY_ALERT_EXPIRES_HOURS)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    queued = 0
+    for group, contact_id in contacts:
+        dedupe_key = "health-alert:" + category + ":" + elder_person_id + ":" + contact_id + ":" + bucket
+        if _enqueue_safety_notification(elder_person_id, contact_id, group, category, dedupe_key, elder_label, expires_at):
+            queued += 1
+    ready = safety_contacts_readiness([contact_id for _group, contact_id in contacts])
+    return {"queued": queued, "contactCount": len(contacts), "reachable": sum(1 for ok in ready.values() if ok), **unread}
+
+
+def confirm_safety_contact(elder_person_id, contact_id, group):
+    """告訴這位聯絡人「你是 X 的緊急聯絡人」，直接送到他手機（2026-12-23）。
+    一來他知道這件事，二來當場證明這條路通——不必等真的有事才發現收不到。手機還收不到的先不發，等他開了通知再補
+    （confirm_safety_contact_for_device）。同一支手機只會收到一次（同一個 dedupeKey＋同一支手機不會重排）。"""
+    if not safety_contacts_readiness([contact_id]).get(str(contact_id)):
+        return False
+    return _enqueue_safety_notification(
+        elder_person_id, contact_id, group, "contact_set",
+        "safety-contact:" + str(elder_person_id) + ":" + str(contact_id), _safety_alert_elder_label(elder_person_id))
+
+
+def confirm_safety_contact_for_device(contact_person_id):
+    """這支手機剛開通知：他是誰的緊急聯絡人，就補送那則「你是 X 的緊急聯絡人」。壞掉不影響手機登記。"""
+    contact_person_id = str(contact_person_id or "").strip()
+    if not contact_person_id:
+        return 0
+    sent = 0
+    try:
+        for group in _safety_groups_for_person(contact_person_id):
+            for elder_id, contact_ids in load_safety_contacts_entry(group).items():
+                if isinstance(contact_ids, list) and contact_person_id in contact_ids \
+                        and normalize_safety_contacts_selection(elder_id, group, [contact_person_id]):
+                    sent += 1 if confirm_safety_contact(elder_id, contact_person_id, group) else 0
+    except Exception as e:
+        log_fallback_exception("confirm safety contact after device registration", e)
+    return sent
 
 
 def safety_contact_assignments_for(contact_person_id, family_group_id):
@@ -1455,16 +1531,15 @@ def safety_contact_assignments_for(contact_person_id, family_group_id):
     contact_person_id = str(contact_person_id or "").strip()
     if not contact_person_id:
         return []
+    elders = []
     try:
-        entry = load_safety_contacts_entry(family_group_id)
+        for group in _safety_groups_for_person(contact_person_id, family_group_id):
+            for elder_id, contact_ids in load_safety_contacts_entry(group).items():
+                if isinstance(contact_ids, list) and contact_person_id in contact_ids and elder_id not in elders:
+                    elders.append(elder_id)
     except Exception as e:
         log_fallback_exception("load safety contacts for assignment lookup", e)
-        return []
-    assignments = []
-    for elder_id, contact_ids in (entry or {}).items():
-        if isinstance(contact_ids, list) and contact_person_id in contact_ids:
-            assignments.append({"personId": elder_id, "label": _safety_alert_elder_label(elder_id) or ""})
-    return assignments
+    return [{"personId": elder_id, "label": _safety_alert_elder_label(elder_id) or ""} for elder_id in elders]
 
 
 def safety_contacts_response(data):
@@ -1482,15 +1557,29 @@ def safety_contacts_response(data):
         raw_ids = data.get("contactPersonIds") or data.get("contact_person_ids") or []
         if not isinstance(raw_ids, list):
             raw_ids = []
-        cleaned = normalize_safety_contacts_selection(actor_person_id, family_group_id, raw_ids)
+        try:
+            cleaned = normalize_safety_contacts_selection(actor_person_id, family_group_id, raw_ids)
+        except Exception as e:
+            log_fallback_exception("load family members for safety contacts validation", e)
+            return {"ok": False, "error": "family_members_unavailable"}      # 原本的名單不動
         save_safety_contacts_entry(family_group_id, actor_person_id, cleaned)
+        try:
+            clear_safety_contacts_elsewhere(actor_person_id, family_group_id)
+        except Exception as e:      # 拿掉的人還可能收到通知，不能說存好了；再按一次會重做
+            log_fallback_exception("clear safety contacts in other circles", e)
+            return {"ok": False, "error": "contacts_not_fully_saved"}
+        for contact_id in cleaned:
+            try:
+                confirm_safety_contact(actor_person_id, contact_id, family_group_id)
+            except Exception as e:  # 名單已經存好了；通知對方失敗不能變成「沒存到」
+                log_fallback_exception("confirm safety contact after save", e)
         return {"ok": True, "contactPersonIds": cleaned, "readiness": safety_contacts_readiness(cleaned)}
     if not actor_person_id:
         return {"ok": True, "contactPersonIds": [], "readiness": {}, "contactFor": []}
-    entry = load_safety_contacts_entry(family_group_id)
-    contact_ids = entry.get(actor_person_id) or []
-    if not isinstance(contact_ids, list):
-        contact_ids = []
+    contacts, error = resolve_safety_contacts(actor_person_id, family_group_id)
+    if error is not None:
+        raise error                 # 讀不到不能回空名單：App 會照主機的把畫面改成「沒設」
+    contact_ids = [contact_id for _group, contact_id in contacts]
     return {
         "ok": True,
         "contactPersonIds": contact_ids,
@@ -1512,6 +1601,9 @@ def safety_alert_response(data):
         return {"ok": False, "error": "person_id_required"}
     family_group_id = str(data.get("familyGroupId") or data.get("family_group_id") or "shared")
     result = dispatch_safety_alert(actor_person_id, category, family_group_id=family_group_id)
+    if result.get("error") or result["queued"] < result["contactCount"]:
+        notify.alert("push", "safety:not_queued", "reason=%s" % (result.get("error") or "contacts_not_queued"),
+                     critical=True, wait=True)
     return {"ok": True, **result}
 
 
@@ -2856,6 +2948,25 @@ def load_notification_settings(person_id=None):
     return settings
 
 
+def disable_all_push_devices():
+    """總開關是跟著人的：在一支手機關掉，名下其他手機也要停，不然另一支會繼續跳（2026-12-23）。
+    停不掉就丟例外，App 會記成「還沒同步」、下次打開再送一次。"""
+    backend = data_backend()
+    if backend.enabled():
+        return backend.disable_push_devices_for_person()
+    identity = _notification_identity()
+    if not identity.get("personId"):
+        return 0
+    items, count, now = read_json_file(PUSH_DEVICES_PATH, []), 0, notification_service.utc_now()
+    for item in items if isinstance(items, list) else []:
+        if item.get("personId") == identity["personId"] and not item.get("invalidatedAt"):
+            item.update(notificationsEnabled=False, invalidatedAt=now, updatedAt=now)
+            count += 1
+    if count:
+        write_json_file(PUSH_DEVICES_PATH, items)
+    return count
+
+
 def save_notification_settings(patch, person_id=None):
     """只收 pushEnabled 與四個分類；其他欄位一律忽略。冪等。"""
     current = load_notification_settings(person_id)
@@ -2893,6 +3004,8 @@ def notification_settings_response(data):
     data = data or {}
     if str(data.get("action") or "get") == "set":
         settings = save_notification_settings(data)
+        if data.get("pushEnabled") is False:
+            disable_all_push_devices()
     else:
         settings = load_notification_settings()
     return {"ok": True, "settings": settings}
@@ -2986,6 +3099,9 @@ def push_devices_response(data):
         device, backend = save_push_device(data.get("device") or data)
         if device is None:
             return {"ok": False, "error": backend}
+        if device.get("notificationsEnabled"):
+            confirm_safety_contact_for_device(
+                _notification_identity().get("personId") or (data.get("device") or data).get("personId"))
         return {"ok": True, "device": device, "backend": backend}
     if action in ("unregister", "disable"):
         item, backend = disable_push_device(
@@ -3174,8 +3290,10 @@ def drain_notification_outbox_response(data=None):
     try:
         config = apns_service.APNSConfig.from_env()
     except OSError:
+        notify.alert("push", "outbox", "reason=apns_private_key_unreadable", critical=True, wait=True)
         return {"ok": False, "error": "apns_private_key_unreadable", "apns": apns_status()}
     if not config.configured():
+        notify.alert("push", "outbox", "reason=apns_not_configured", critical=True, wait=True)
         return {"ok": False, "error": "apns_not_configured", "apns": config.status()}
     backend = data_backend()
     if not backend.enabled():
@@ -3190,7 +3308,33 @@ def drain_notification_outbox_response(data=None):
                 d.get("recipient_person_id") or d.get("recipientPersonId")),
             d.get("event_type") or d.get("eventType"),
         ) if (d.get("recipient_person_id") or d.get("recipientPersonId")) else True,
+        # 給緊急聯絡人的那則送不出去＝我們的故障，要有人知道（只講原因，不帶任何人的編號）
+        on_safety_problem=lambda reason: notify.alert(
+            "push", "safety:not_delivered", "reason=%s" % reason, critical=True, wait=True),
     )
+
+
+SAFETY_PUSH_OVERDUE_MINUTES = 5
+
+
+def alert_if_safety_push_stuck():
+    """給緊急聯絡人的通知排進去超過 5 分鐘還沒送出去＝每分鐘送一批的排程停了，或一直失敗 → 發系統告警。
+    掛在看門狗每半小時會來敲的自我檢查門（/selftest/text）：排程自己停掉時，它不會自己說（11 月總機看門狗就靜靜停了 12 天）。"""
+    try:
+        backend = data_backend()
+        if not backend.enabled():
+            return False
+        now, iso = datetime.now(timezone.utc), "%Y-%m-%dT%H:%M:%SZ"
+        if not backend.has_overdue_safety_delivery(
+                (now - timedelta(minutes=SAFETY_PUSH_OVERDUE_MINUTES)).strftime(iso),
+                (now - timedelta(hours=SAFETY_ALERT_EXPIRES_HOURS)).strftime(iso)):
+            return False
+    except Exception as e:
+        log_fallback_exception("check overdue safety push", e)
+        return False
+    notify.alert("push", "safety:stuck", "reason=not_sent_after_%d_minutes" % SAFETY_PUSH_OVERDUE_MINUTES,
+                 critical=True, wait=True)
+    return True
 
 
 def proactive_opening_response(data):
@@ -5490,16 +5634,49 @@ def safe_number(value, fallback=0):
         return fallback
 
 
+def _event_minutes(props):
+    minutes = safe_number(props.get("durationMinutes") or props.get("duration_minutes"))
+    if not minutes:
+        minutes = safe_number(props.get("durationMs") or props.get("duration_ms")) / 60000
+    return minutes
+
+
+ADMIN_FAMILY_ACTION_EVENT_NAMES = {
+    "family_interaction_sent", "family_message_sent", "family_message_viewed", "family_dashboard_viewed", "activity_created",
+}
+
+
+def _admin_window_start(days, now=None):
+    """後台時間窗的起點：台灣的「今天往前 days-1 天」零點，換回世界標準時間。
+    每日圖以台灣日期分格，起點也要用台灣零點，第一根長條才不會只有半天。"""
+    import health_context
+    local_now = (now or datetime.now(timezone.utc)).astimezone(health_context.TW_TZ)
+    start = local_now.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=max(1, int(days)) - 1)
+    return start.astimezone(timezone.utc)
+
+
+def _new_usage_day():
+    return {
+        "events": 0, "meaningfulEvents": 0, "voiceMinutes": 0, "avatarMinutes": 0,
+        "callsStarted": 0, "callsCompleted": 0, "callsFailed": 0,
+        "activePeople": 0, "reminders": 0, "familyActions": 0,
+    }
+
+
 def admin_usage_summary(data=None):
+    """後台使用量：跨全部真實帳號（2026-12-22 修——以前用 load_product_events 只讀得到示範帳號那一戶，
+    跟 7/30 北極星全 0 是同一個原因）。每日以台灣日期分格；callsFailed＝App 回報「沒接成」的通話數。"""
+    import health_context
     data = data or {}
     days = max(1, min(90, int(data.get("days") or 30)))
-    now = datetime.now(timezone.utc)
-    since = now - timedelta(days=days - 1)
-    since_day = datetime(since.year, since.month, since.day, tzinfo=timezone.utc)
-    all_events = load_product_events(since_iso=since_day.strftime("%Y-%m-%dT%H:%M:%SZ"), limit=2000)
+    since_day = _admin_window_start(days)
+    event_limit = 20000
+    all_events = load_all_accounts_product_events(
+        limit=event_limit, since_iso=since_day.strftime("%Y-%m-%dT%H:%M:%SZ"), fallback_on_error=True)
     events = [event for event in all_events if not is_analytics_excluded_event(event)]
     event_counts = {}
     daily = {}
+    people_by_day = {}
     voice_minutes = 0.0
     avatar_minutes = 0.0
     voice_started = 0
@@ -5508,30 +5685,39 @@ def admin_usage_summary(data=None):
         name = event.get("eventName") or "unknown_event"
         props = event.get("properties") or {}
         event_counts[name] = event_counts.get(name, 0) + 1
-        event_day = parse_iso_datetime(event.get("eventTime")).strftime("%Y-%m-%d")
-        bucket = daily.setdefault(event_day, {"events": 0, "meaningfulEvents": 0, "voiceMinutes": 0, "avatarMinutes": 0})
+        event_day = health_context.local_day_text(event.get("eventTime"))
+        bucket = daily.setdefault(event_day, _new_usage_day())
         bucket["events"] += 1
+        if event.get("personId"):
+            people_by_day.setdefault(event_day, set()).add(event["personId"])
         if is_meaningful_product_event(event):
             bucket["meaningfulEvents"] += 1
         if name == "voice_session_started":
             voice_started += 1
+            bucket["callsStarted"] += 1
         elif name == "voice_session_completed":
             voice_completed += 1
-            minutes = safe_number(props.get("durationMinutes") or props.get("duration_minutes"))
-            if not minutes:
-                minutes = safe_number(props.get("durationMs") or props.get("duration_ms")) / 60000
+            minutes = _event_minutes(props)
             voice_minutes += minutes
+            bucket["callsCompleted"] += 1
             bucket["voiceMinutes"] = round(bucket["voiceMinutes"] + minutes, 2)
         elif name == "avatar_session_completed":
-            minutes = safe_number(props.get("durationMinutes") or props.get("duration_minutes"))
-            if not minutes:
-                minutes = safe_number(props.get("durationMs") or props.get("duration_ms")) / 60000
+            minutes = _event_minutes(props)
             avatar_minutes += minutes
             bucket["avatarMinutes"] = round(bucket["avatarMinutes"] + minutes, 2)
+        elif name == "voice_call_diagnostic" and props.get("outcome") == "failed":
+            bucket["callsFailed"] += 1
+        elif name == "routine_reminder_completed":
+            bucket["reminders"] += 1
+        if name in ADMIN_FAMILY_ACTION_EVENT_NAMES:
+            bucket["familyActions"] += 1
+    for event_day, people in people_by_day.items():
+        daily[event_day]["activePeople"] = len(people)
     return {
         "ok": True,
         "windowDays": days,
         "since": since_day.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "today": health_context.local_day_text(datetime.now(timezone.utc).isoformat()),
         "northStar": north_star_summary({"days": min(days, 30)}),
         "totals": {
             "events": len(events),
@@ -5539,9 +5725,11 @@ def admin_usage_summary(data=None):
             "voiceMinutes": round(voice_minutes, 2),
             "avatarMinutes": round(avatar_minutes, 2),
             "voiceSessionSuccessRate": round(voice_completed / voice_started, 4) if voice_started else None,
+            "callsFailed": sum(bucket["callsFailed"] for bucket in daily.values()),
         },
         "eventCounts": dict(sorted(event_counts.items())),
         "daily": [{"date": date, **daily[date]} for date in sorted(daily.keys())],
+        "truncated": len(all_events) >= event_limit,
         "backend": data_backend_status(),
     }
 
@@ -5724,7 +5912,9 @@ def _account_activity_index(days=30):
     now = datetime.now(timezone.utc)
     since = now - timedelta(days=max(1, min(90, int(days))) - 1)
     since_day = datetime(since.year, since.month, since.day, tzinfo=timezone.utc)
-    all_events = load_product_events(since_iso=since_day.strftime("%Y-%m-%dT%H:%M:%SZ"), limit=5000)
+    # 跨全部帳號讀（2026-12-22）：名冊每一戶都要有自己的活動，不是只有示範那一戶
+    all_events = load_all_accounts_product_events(
+        limit=20000, since_iso=since_day.strftime("%Y-%m-%dT%H:%M:%SZ"), fallback_on_error=True)
     events = [e for e in all_events if not is_analytics_excluded_event(e)]
     index = {}
     unattributed = {"voiceMinutes": 0.0, "avatarMinutes": 0.0, "eventCount": 0,
@@ -6055,6 +6245,13 @@ def admin_credits_summary(data=None):
 ADMIN_SUBSCRIPTION_MONTHLY_PRICE_NTD = {"plus": 599, "pro": 1199}
 
 
+def is_unpaid_grant_ledger_row(row):
+    """這筆方案不是本人付的錢：企業席次（公司付，算在企業請款）或後台手動送的。
+    2026-12-22：以前全部照個人牌價算進每月收入，會把沒收到的錢講成收入。"""
+    provider = str((row or {}).get("provider") or "").strip().lower()
+    return provider == "enterprise" or provider == "manual-admin-grant"
+
+
 def _latest_admin_ledger_row_per_account(rows):
     """依 accountId 只留『目前最新一筆』（updatedAt 沒有就退 createdAt），跟
     get_latest_subscription_ledger 的『最新一筆』定義一致——避免歷史上任何一筆 active
@@ -6082,7 +6279,8 @@ def admin_subscription_metrics(data=None):
     now = datetime.now(timezone.utc)
     since = now - timedelta(days=days - 1)
     since_day = datetime(since.year, since.month, since.day, tzinfo=timezone.utc)
-    all_events = load_product_events(since_iso=since_day.strftime("%Y-%m-%dT%H:%M:%SZ"), limit=2000)
+    all_events = load_all_accounts_product_events(
+        limit=20000, since_iso=since_day.strftime("%Y-%m-%dT%H:%M:%SZ"), fallback_on_error=True)
     events = [event for event in all_events if not is_analytics_excluded_event(event)]
     new_subs = 0
     subs_by_plan = {}
@@ -6108,10 +6306,14 @@ def admin_subscription_metrics(data=None):
     ledger_rows = [row for row in ledger_rows if not is_admin_row_excluded(row, excluded_ids)]
     latest_ledger_rows = _latest_admin_ledger_row_per_account(ledger_rows)
     active_subscribers_by_plan = {}
+    unpaid_grants = {"enterprise": 0, "admin": 0}
     for row in latest_ledger_rows:
         status = str(row.get("status") or "").strip().lower()
         plan = str(row.get("activePlan") or "").strip().lower()
         if status == "active" and plan in ADMIN_SUBSCRIPTION_MONTHLY_PRICE_NTD:
+            if is_unpaid_grant_ledger_row(row):
+                unpaid_grants["enterprise" if str(row.get("provider")).strip().lower() == "enterprise" else "admin"] += 1
+                continue
             active_subscribers_by_plan[plan] = active_subscribers_by_plan.get(plan, 0) + 1
     mrr = sum(
         count * ADMIN_SUBSCRIPTION_MONTHLY_PRICE_NTD[plan]
@@ -6130,6 +6332,7 @@ def admin_subscription_metrics(data=None):
         "freeToPaidConversion": conversion,
         "mrr": mrr,
         "activeSubscribersByPlan": dict(sorted(active_subscribers_by_plan.items())),
+        "unpaidGrants": unpaid_grants,
         "churnRate": None,
         "pending": {
             "churnRate": "需要 subscription_cancelled / subscription_downgraded 事件（目前只記進、不記出）",
@@ -6198,13 +6401,82 @@ def admin_conversation_summaries(data=None):
     }
 
 
+# 後台「待處理」的處理好了記號（2026-12-22）：不另開資料表，寫進 audit_events——
+# 什麼時候按的要留紀錄；同一件事以最後一次按的為準，按錯可以復原。後台現在共用一把通行碼，分不出是哪個人按的。
+ADMIN_INBOX_KINDS = ("safety", "feedback", "privacy")
+ADMIN_INBOX_EVENTS = ("admin_inbox_handled", "admin_inbox_reopened")
+
+
+def load_admin_inbox_marks():
+    """{(kind, itemId): handledAt}。讀不到就當作都還沒處理——寧可多看一次，不能把警訊藏起來。"""
+    try:
+        backend = data_backend()
+        if backend.enabled():
+            events = backend.load_audit_events_by_type(ADMIN_INBOX_EVENTS, limit=5000) or []
+        else:
+            store = read_json_file(AUDIT_EVENTS_STORE_PATH, default_audit_events_store())
+            events = [e for e in (store.get("events") or []) if e.get("eventType") in ADMIN_INBOX_EVENTS]
+    except Exception as e:
+        log_fallback_exception("load admin inbox marks", e)
+        return {}
+    marks = {}
+    for event in sorted(events, key=lambda e: e.get("createdAt") or ""):
+        details = event.get("details") or {}
+        key = (details.get("kind"), str(details.get("itemId") or ""))
+        if event.get("eventType") == "admin_inbox_handled":
+            marks[key] = event.get("createdAt")
+        else:
+            marks.pop(key, None)
+    return marks
+
+
+def admin_inbox_mark_response(data, headers=None):
+    data = data or {}
+    kind = str(data.get("kind") or "").strip()
+    item_id = str(data.get("itemId") or "").strip()[:120]
+    if kind not in ADMIN_INBOX_KINDS or not item_id:
+        return {"ok": False, "error": {"code": "invalid_inbox_item"}}
+    handled = truthy(data.get("handled", True))
+    event = normalize_audit_event({
+        "eventType": ADMIN_INBOX_EVENTS[0] if handled else ADMIN_INBOX_EVENTS[1],
+        "targetTable": "admin_inbox",
+        "details": {**privileged_actor_context(headers or {}), "kind": kind, "itemId": item_id},
+    })
+    # 用寫不進就丟錯的那個入口：不能退回本機暫存檔假裝成功，換一台機器記號就不見了
+    try:
+        saved = append_org_audit_event_strict(event)
+    except Exception as e:
+        log_fallback_exception("save admin inbox mark", e)
+        return {"ok": False, "error": {"code": "inbox_mark_not_saved"}}
+    return {"ok": True, "kind": kind, "itemId": item_id, "handled": handled,
+            "handledAt": (saved or event).get("createdAt") if handled else None}
+
+
+def load_admin_privacy_requests():
+    """跨全部帳號的隱私申請（以前只讀得到示範帳號那一戶，真實用戶送的申請在後台看不到）。測試帳號濾掉。"""
+    backend = data_backend()
+    if not backend.enabled():
+        return load_privacy_requests_store()
+    try:
+        rows = backend.load_admin_privacy_requests(limit=2000) or []
+    except Exception as e:
+        log_fallback_exception("load admin privacy requests from Supabase", e)
+        return load_privacy_requests_store()
+    excluded_ids = analytics_excluded_id_set()
+    rows = [row for row in rows if not is_admin_row_excluded(row, excluded_ids)]
+    record_admin_data_source("privacy_requests", "supabase", record_count=len(rows),
+                             data_as_of=latest_record_timestamp(rows))
+    return normalize_privacy_requests_store({"requests": rows})
+
+
 def admin_privacy_requests_summary(data=None):
     data = data or {}
     limit = max(1, min(200, int(data.get("limit") or 50)))
     request_type = data.get("type") or data.get("requestType") or data.get("request_type")
     status_filter = data.get("status")
     account_id = data.get("accountId") or data.get("account_id")
-    store = load_privacy_requests_store()
+    store = load_admin_privacy_requests()
+    marks = load_admin_inbox_marks()
     requests = store.get("requests") or []
     if request_type:
         requests = [req for req in requests if req.get("type") == request_type]
@@ -6213,6 +6485,8 @@ def admin_privacy_requests_summary(data=None):
     if account_id:
         requests = [req for req in requests if req.get("accountId") == account_id]
     requests = sorted(requests, key=lambda req: req.get("requestedAt") or "", reverse=True)
+    # 還沒處理的排前面再截斷，舊申請不會被新的擠掉
+    requests.sort(key=lambda req: bool(marks.get(("privacy", str(req.get("id") or "")))) or req.get("status") in ("completed", "cancelled"))
     type_counts = {}
     status_counts = {}
     reauth_required = 0
@@ -6237,6 +6511,7 @@ def admin_privacy_requests_summary(data=None):
             "reason": req.get("reason") or "",
             "requiresReauth": req.get("requiresReauth") is True,
             "subscriptionNoticeRequired": req.get("subscriptionNoticeRequired") is True,
+            "handledAt": marks.get(("privacy", str(req.get("id") or ""))),
         }
         for req in requests[:limit]
     ]
@@ -6263,6 +6538,55 @@ def admin_privacy_requests_summary(data=None):
         },
         "backend": data_backend_status(),
     }
+
+
+SAFETY_NOTIFY_WINDOW = (timedelta(minutes=SAFETY_ALERT_WINDOW_MINUTES), timedelta(minutes=10))
+
+
+SAFETY_PHONE_SIDE_CODES = {"push_disabled_by_settings", "device_changed_owner"}
+
+
+def _safety_delivery_state(deliveries, expired=False):
+    """一位聯絡人的那則通知走到哪：opened 已打開｜sent Apple 收下、送往他手機｜sending 還在送｜failed 沒送出去｜
+    unreachable 他沒有收得到推播的手機（沒開通知、移除了 App、或自己關掉）。有好幾支手機時取最好的那個結果。"""
+    states = {str(d.get("status") or "") for d in deliveries or []}
+    if states & {"opened", "actioned"}:
+        return "opened"
+    if "accepted" in states:
+        return "sent"
+    if states & {"queued", "sending", "failed"}:
+        return "failed" if expired else "sending"
+    if any(d.get("status") == "suppressed" and d.get("error_code") not in SAFETY_PHONE_SIDE_CODES for d in deliveries or []):
+        return "failed"
+    return "unreachable"
+
+
+def attach_safety_notifications(safety_events, since_iso):
+    """每筆安全紀錄補上「通知聯絡人的結果」（2026-12-23 Edward：我們的義務是通知真的送到緊急聯絡人的手機）。
+    同一個人、那件事前 30 分到後 10 分之間發的算同一次（派送有 30 分鐘去重、通話中會等幾十秒才決定）。
+    讀不到就不補，回 False，後台要寫「讀不到」，不能寫成沒通知。"""
+    if not data_backend().enabled():
+        return False
+    try:
+        rows = data_backend().load_safety_notifications(since_iso)
+    except Exception as e:
+        log_fallback_exception("load safety notifications", e)
+        return False
+    by_elder, too_old = {}, datetime.now(timezone.utc) - timedelta(hours=SAFETY_ALERT_EXPIRES_HOURS)
+    for row in rows or []:
+        if (row.get("metadata") or {}).get("category") == "guardian":
+            by_elder.setdefault(str(row.get("actor_person_id") or ""), []).append(row)
+    for event in safety_events:
+        at = parse_iso_datetime(event.get("eventTime")) if event.get("eventTime") else None
+        if event.get("source") != "guardian" or not at:
+            continue
+        contacts = {}
+        for row in by_elder.get(str(event.get("personId") or ""), []):
+            sent_at = parse_iso_datetime(row.get("created_at"))
+            if at - SAFETY_NOTIFY_WINDOW[0] <= sent_at <= at + SAFETY_NOTIFY_WINDOW[1]:
+                contacts.setdefault(row.get("recipient_person_id"), _safety_delivery_state(row.get("notification_deliveries"), sent_at < too_old))
+        event["notified"] = {state: list(contacts.values()).count(state) for state in sorted(set(contacts.values()))}
+    return True
 
 
 def admin_safety_events_summary(data=None):
@@ -6348,6 +6672,14 @@ def admin_safety_events_summary(data=None):
     if level_filter:
         safety_events = [event for event in safety_events if event.get("riskLevel") == level_filter]
     safety_events = sorted(safety_events, key=lambda event: event.get("eventTime") or "", reverse=True)
+    marks = load_admin_inbox_marks()
+    for event in safety_events:
+        event["handledAt"] = marks.get(("safety", str(event.get("id") or "")))
+    notified_known = attach_safety_notifications(
+        safety_events, (since_day - SAFETY_NOTIFY_WINDOW[0]).strftime("%Y-%m-%dT%H:%M:%SZ"))
+    # 只送前 limit 筆：還沒處理、而且不是低風險的排前面再截斷，低風險紀錄一多也不會把沒處理的警訊擠出清單
+    shown = sorted(safety_events, key=lambda event: bool(event.get("handledAt")) or (
+        event.get("riskLevel") in ("low", "none") and event.get("handling") != "abuse"))[:limit]
     level_counts = {}
     category_counts = {}
     escalation_count = 0
@@ -6375,11 +6707,13 @@ def admin_safety_events_summary(data=None):
         "totals": {
             "byRiskLevel": dict(sorted(level_counts.items())),
             "requiresHumanEscalation": escalation_count,
+            "open": sum(1 for event in safety_events if not event.get("handledAt")),
             "summaryReviewRecords": sum(1 for event in safety_events if event.get("source") == "conversation_summary"),
             "rawTranscriptRecords": 0,
         },
         "topCategories": top_categories,
-        "recent": safety_events[:limit],
+        "recent": shown,
+        "notifiedKnown": notified_known,
         # 資料庫讀不到、改顯示這台主機上的備份檔時要標出來：備份可能少了真實長輩的警訊，「沒有警訊」不代表沒事（#727）
         "source": {"events": "database" if source.get("provider") == "supabase" else "local_backup",
                    "degraded": bool(source.get("degraded", True)), "reason": source.get("reason")},
@@ -7274,12 +7608,9 @@ def admin_bond_depth(data=None):
     totals["stuck"] = stuck_total
 
     principle_text = (
-        "『關係深度』看沐寧跟每位長輩處得多熟：新認識→熟悉→信任→親近，越後面代表陪伴越深、越不容易流失。"
-        "分佈與平均記憶筆數只算「近 " + str(days) + " 天內還有互動」的人，避免很久沒用的帳號拖低數字；"
-        "記憶只算「記住幾件事」，內容一律不進這支回應。"
-        "升級速度目前系統沒留『何時升級』的時間點，算不出來先誠實回 null，不瞎猜。"
-        "⭐卡住名單＝用了超過 " + str(stuck_days) + " 天、卻還停在「新認識」的人——不受近 " + str(days) + " 天篩選，"
-        "就算最近沒聊也一樣抓得到——這種人陪伴沒建立起來，最可能默默流失，建議真人多關心。"
+        "看每位長輩跟寧寧有多熟，分四階：新認識、熟悉、信任、親近。只算近 " + str(days) + " 天內有互動的人；"
+        "記憶只算記住幾件事，不看內容。用了超過 " + str(stuck_days) + " 天還停在「新認識」的人最容易悄悄離開，"
+        "所以最近沒聊的也會列出來。"
     )
 
     return {
@@ -7656,7 +7987,7 @@ def admin_growth_metrics(data=None):
             continue
         status = str(row.get("status") or "").strip().lower()
         plan = str(row.get("activePlan") or "").strip().lower()
-        if status == "active" and plan not in ("", "free"):
+        if status == "active" and plan not in ("", "free") and not is_unpaid_grant_ledger_row(row):
             paid_accounts.add(acc)
 
     funnel_steps = [
@@ -7685,12 +8016,10 @@ def admin_growth_metrics(data=None):
         notes.append("新規則漏斗這次讀不到送分鐘的紀錄，先不顯示，不拿 0 充數。")
 
     principle_text = (
-        "黏著度＝近 " + str(days) + " 天內，平均每位長輩有幾天發生過『有意義互動』（跟其他頁同一套判準："
-        "通話講滿 1 分鐘或說了 3 句以上、完成視訊臉、做到提醒、家人傳話或看家庭看板等任一項）。"
-        "留存＝每個人自己『第一次有意義互動』那天算第 0 天，看第 1／7／14／30 天『當天』還有沒有互動——"
-        "不是『N 天內任何一天都算』；分母只算『已經滿 N 天』的人，剛加入還沒滿的人不算，避免低估。"
-        "啟用漏斗（註冊→撥出第一通→第一次聊上→付費）看的是全部歷史、以帳號為單位，不受上面『近 N 天』限制；"
-        "『付費』用真正的訂閱／企業席次紀錄判斷，不是用戶端自己送的分析事件，比較準。"
+        "黏著度＝近 " + str(days) + " 天內，平均每個人有幾天真的用到"
+        "（通話滿 1 分鐘或說了 3 句以上、做到提醒、家人傳話或看家庭看板，任一項就算）。"
+        "「隔幾天還會回來」看第 1、7、14、30 天當天有沒有再用到，還沒滿那個天數的人不算。"
+        "從註冊到付費看的是上架以來全部帳號；付費只算本人付的，企業席次和後台送的不算。"
     )
 
     return {
@@ -7805,7 +8134,12 @@ def admin_feedback_summary(data=None):
         nps = round((promoters - detractors) / len(nps_scores) * 100)
     limit = max(1, min(200, int(data.get("limit") or 50)))
     ftype = data.get("type")
-    latest = [it for it in reversed(items) if not ftype or it.get("type") == ftype][:limit]
+    # 資料庫那條已經是新到舊、本機備援檔是舊到新：一律照時間排，最新的在前面
+    marks = load_admin_inbox_marks()
+    latest = sorted((it for it in items if not ftype or it.get("type") == ftype),
+                    key=lambda it: it.get("createdAt") or "", reverse=True)
+    latest = sorted(latest, key=lambda it: bool(marks.get(("feedback", str(it.get("id") or "")))))[:limit]  # 還沒看的先
+    latest = [{**it, "handledAt": marks.get(("feedback", str(it.get("id") or "")))} for it in latest]
     return {"ok": True, "totals": by_type, "byCategory": by_cat, "nps": nps, "npsCount": len(nps_scores), "latest": latest}
 
 
@@ -7862,10 +8196,14 @@ def safe_diagnostic_endpoint(value):
 def admin_voice_diagnostics_summary(data=None):
     """Summarize call traces without exposing audio, captions, tokens, or SDP."""
     data = data or {}
-    days = max(1, min(30, int(data.get("days") or 7)))
+    days = max(1, min(90, int(data.get("days") or 7)))
     limit = max(1, min(200, int(data.get("limit") or 50)))
-    since = datetime.now(timezone.utc) - timedelta(days=days)
-    events = load_product_events(since_iso=since.strftime("%Y-%m-%dT%H:%M:%SZ"), limit=5000)
+    # 跟 /admin/usage 同一個時間窗、同一套測試帳號排除，「卡在哪一步」加起來才會等於那邊的沒接成通數
+    all_events = load_all_accounts_product_events(
+        limit=20000, since_iso=_admin_window_start(days).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        fallback_on_error=True, event_name="voice_call_diagnostic")
+    events = [event for event in all_events if not is_analytics_excluded_event(event)]
+    failed_by_stage = {}
     traces = []
     by_outcome = {}
     by_failed_stage = {}
@@ -7903,6 +8241,8 @@ def admin_voice_diagnostics_summary(data=None):
         by_outcome[outcome] = by_outcome.get(outcome, 0) + 1
         if failed_stage:
             by_failed_stage[failed_stage] = by_failed_stage.get(failed_stage, 0) + 1
+        if outcome == "failed":
+            failed_by_stage[failed_stage or "unknown"] = failed_by_stage.get(failed_stage or "unknown", 0) + 1
         if last_success:
             by_last_success[last_success] = by_last_success.get(last_success, 0) + 1
         total_ms.append(duration_ms)
@@ -7933,6 +8273,8 @@ def admin_voice_diagnostics_summary(data=None):
         "totals": {
             "byOutcome": dict(sorted(by_outcome.items())),
             "byFailedStage": dict(sorted(by_failed_stage.items(), key=lambda item: (-item[1], item[0]))),
+            # 只數「沒接成」的那些通；byFailedStage 連接通後才出狀況的也算進去
+            "failedCallsByStage": dict(sorted(failed_by_stage.items(), key=lambda item: (-item[1], item[0]))),
             "byLastSuccessfulStage": dict(sorted(by_last_success.items(), key=lambda item: (-item[1], item[0]))),
             "averageTotalMs": round(sum(total_ms) / len(total_ms)) if total_ms else None,
             "bargeIn": {
@@ -12265,6 +12607,14 @@ BASELINE_SECURITY_HEADERS = {
 }
 
 
+ADMIN_SITE_HOST = "admin.munea.net"
+
+
+def opens_admin_console(path, host):
+    """只打後台網域、沒寫頁名（https://admin.munea.net/）＝要開後台，不是 App 首頁。"""
+    return path in ("/", "") and str(host or "").strip().lower().split(":")[0] == ADMIN_SITE_HOST
+
+
 def admin_security_headers(path, content_type=""):
     clean_path = normalized_request_path(path)
     if clean_path in ORG_PORTAL_SURFACE:
@@ -12443,6 +12793,8 @@ ADMIN_POST_ROUTES = {
                                                   "plan_change_failed", "Plan change could not be applied"),
     "/admin/subscription/extend-days": _admin_strict(lambda d, hd: admin_extend_subscription_response(d, hd),
                                                      "subscription_extension_failed", "Subscription extension could not be applied"),
+    "/admin/inbox/mark": _admin_strict(lambda d, hd: admin_inbox_mark_response(d, hd),
+                                       "inbox_mark_failed", "could not save the mark"),
     "/admin/accounts/set-test-flag": _admin_strict(lambda d, hd: admin_set_test_account_flag_response(d, hd),
                                                    "test_flag_update_failed", "Test account flag could not be updated"),
     "/admin/accounts/delete": _admin_strict(
@@ -12624,6 +12976,7 @@ class H(BaseHTTPRequestHandler):
                 return
             status, body = text_selftest.response(
                 text_selftest.cached(lambda: text_selftest.run_text_selftest(eng.client)))
+            alert_if_safety_push_stuck()
             self._send(status, "application/json; charset=utf-8", body, extra_headers={"X-Robots-Tag": "noindex"})
             return
         if path == "/enterprise/portal/report":
@@ -12631,6 +12984,9 @@ class H(BaseHTTPRequestHandler):
             query_string = self.path.split("?", 1)[1] if "?" in self.path else ""
             status, ctype, body = org_portal_report_response(query_string)
             self._send(status, ctype, body, extra_headers={"X-Robots-Tag": "noindex, nofollow"})
+            return
+        if opens_admin_console(path, self.headers.get("Host")):
+            self._send(302, "text/plain; charset=utf-8", b"", extra_headers={"Location": "/admin.html"})
             return
         if path in ("/", ""):
             path = "/index.html"

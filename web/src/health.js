@@ -356,7 +356,17 @@ window.MuneaHealth = (function () {
     } catch (e) {}
   }
 
+  // 還沒按「同意」（或按了不同意）就不讀手機的健康資料（資安檢測 4.1.2.1.1／4.1.2.1.2）。
+  // 2026-12-22 送測前走流程抓到：App 一打開、切回來都會自動探一次，同意畫面還蓋著就把步數、心跳、
+  // 血壓讀出來存進手機；按了「不同意」也照讀，跟同意畫面寫的「不會蒐集」對不上。
+  // 所有讀取都從 refresh 進來，擋這一個地方就夠。
+  // 問不到（app.js 還沒載好）也算還沒同意，載好後補讀一次（見檔尾 DOMContentLoaded；2026-12-23）。
+  function consentPending() {
+    return typeof window.__muneaDataConsentPending !== 'function' || window.__muneaDataConsentPending();
+  }
+
   async function refresh(options) {
+    if (consentPending()) return null;
     if (!connected()) {
       // 沒立旗子時先探一次：授權可能還在（重裝清掉的只是我們的旗子）
       const relinked = await relinkIfAlreadyAuthorized();
@@ -512,6 +522,10 @@ window.MuneaHealth = (function () {
 
   loadHasData();
   bindConnectionUi();
+  // 同意之前沒讀的，同意後補讀一次（重裝過的人要能自己接回來）
+  window.addEventListener('munea:data-consent-given', function () { if (available()) refresh(); });
+  // 這支比 app.js 早載入，開 App 那一次一定問不到同意沒；等整頁載好再讀
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { if (available()) refresh(); });
   window.addEventListener('munea:locale-ready', renderConnectionState);
 
   return { GOAL: GOAL, REFRESH_COOLDOWN_MS: REFRESH_COOLDOWN_MS, available: available, connected: connected, connect: connect, disconnect: disconnect, refresh: refresh, renderConnectionState: renderConnectionState, boot: boot, isNative: isNative, metricStates: metricStates, hasAnyValue: hasAnyValue, openHealthApp: openHealthApp, askedBefore: askedBefore, uiState: uiState, readEvidence: readEvidence };
