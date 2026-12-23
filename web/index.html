@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self' capacitor:; script-src 'self' capacitor: 'sha256-q6l2YwXVGGpgXD8gc4zdXnBQxyQkA7YruQXEDgykOm4=' 'sha256-UChQErcTRHvMr7/xYP5tNXxLig33tXXLniiv2UsXaaI=' 'sha256-KCECWnzRR6dk+iBS5LOsfD7x6CC8A/AIWxljxQxE5wM=' 'sha256-ljcZENeRRzAnfCNm8zk9/XpyhkIybqAWJMhgCOMLIEI=' 'sha256-9TevaFZkTnUdRtPooHRnw7Ic/ZRXYqUmlb2t+yINxa8=' 'sha256-le+Bwi6xvldW7XJGzabJXd81NYzNlWJOAKedI99ps5I='; style-src 'self' capacitor: 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' capacitor: data: https://fonts.gstatic.com; img-src 'self' capacitor: data: blob: https:; media-src 'self' capacitor: data: blob: https:; connect-src 'self' capacitor: data: blob: https://*.run.app wss://*.run.app https://*.supabase.co wss://*.supabase.co https://api.open-meteo.com https://geocoding-api.open-meteo.com https://*.glows.ai:* wss://*.glows.ai:* https://*.proxy.runpod.net wss://*.proxy.runpod.net https://*.modal.run wss://*.modal.run http://127.0.0.1:* ws://127.0.0.1:* http://localhost:* ws://localhost:*; worker-src 'self' capacitor: blob:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' capacitor:; script-src 'self' capacitor: 'sha256-+Gd7luYJpPIkv6CzBWjLr/r0L+FA5CGq+bivfeA+iuU=' 'sha256-UChQErcTRHvMr7/xYP5tNXxLig33tXXLniiv2UsXaaI=' 'sha256-KCECWnzRR6dk+iBS5LOsfD7x6CC8A/AIWxljxQxE5wM=' 'sha256-ljcZENeRRzAnfCNm8zk9/XpyhkIybqAWJMhgCOMLIEI=' 'sha256-9TevaFZkTnUdRtPooHRnw7Ic/ZRXYqUmlb2t+yINxa8=' 'sha256-le+Bwi6xvldW7XJGzabJXd81NYzNlWJOAKedI99ps5I='; style-src 'self' capacitor: 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' capacitor: data: https://fonts.gstatic.com; img-src 'self' capacitor: data: blob: https:; media-src 'self' capacitor: data: blob: https:; connect-src 'self' capacitor: data: blob: https://*.run.app wss://*.run.app https://*.supabase.co wss://*.supabase.co https://api.open-meteo.com https://geocoding-api.open-meteo.com https://*.glows.ai:* wss://*.glows.ai:* https://*.proxy.runpod.net wss://*.proxy.runpod.net https://*.modal.run wss://*.modal.run http://127.0.0.1:* ws://127.0.0.1:* http://localhost:* ws://localhost:*; worker-src 'self' capacitor: blob:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'" />
   <!-- 手機端本機資料加密儲存（資安檢測 4.1.2.3.6）：一定要是整頁第一支程式，才接得住後面每一次 localStorage 讀寫 -->
   <script src="src/secure-store.js?v=20261220d-v1076"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
@@ -49,6 +49,7 @@
    外掛沒有提供 JS 檔給我們載（這個專案不打包），所以直接走 Capacitor 的原生橋：
    先問 isPluginAvailable 確定原生那邊真的有這個外掛，再 registerPlugin 拿到可以呼叫的代理。 */
 window.muneaHideNativeSplash = function () {
+  document.getElementById('bootSplash').classList.remove('is-waiting');   // 蓋著的那層要收了，水滴從這一刻才開始落
   try {
     var cap = window.Capacitor;
     if (!cap || typeof cap.isNativePlatform !== 'function' || !cap.isNativePlatform()) return;
@@ -68,6 +69,14 @@ window.muneaHideNativeSplash = function () {
     console.warn('[bootSplash] native splash handoff failed', err);
   }
 };
+
+/* 原生那層還蓋著的時候動畫先停在第一格（2026-12-23）：以前網頁一畫出來就開始播，
+   水滴在原生畫面底下已經落完，收掉時標誌整個突然冒出來，看起來像閃了一下。 */
+try {
+  if (window.Capacitor && window.Capacitor.isNativePlatform() && window.Capacitor.isPluginAvailable('SplashScreen')) {
+    document.getElementById('bootSplash').classList.add('is-waiting');
+  }
+} catch (err) { /* 沒有原生外殼：照舊直接播 */ }
 
 /* 保險絲：啟動頁預設就是顯示的（不然會先看到首頁閃一下），
    萬一 app.js 沒載入或中途出錯，它會一直蓋著＝App 打不開。
