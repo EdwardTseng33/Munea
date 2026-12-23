@@ -35,6 +35,10 @@ def main():
     r = client.get("/health")
     assert r.status_code == 200 and r.json()["ok"] is True
 
+    # 入口清單不對外公開
+    for page in ("/docs", "/redoc", "/openapi.json"):
+        assert client.get(page).status_code == 404, page + " 不該公開"
+
     r = client.post("/v1/admin/worker/register", json={
         "worker_id": "w1", "url": "https://w1.example", "slots": 1})
     assert r.status_code == 200 and r.json()["ok"] is True
