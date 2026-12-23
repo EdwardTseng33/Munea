@@ -56,6 +56,11 @@ test('樣式檔：字串與 url() 裡的 /* 留著', () => {
   assert.ok(!out.includes('說明') && !out.includes('走'));
 });
 
+test('結尾標籤帶空白、註解用 --!> 收尾，跟瀏覽器認的一樣', () => {
+  const html = '<script>/* 走 */a();</script >\n<style>/* 走 */.a{}</style\n><!-- 走 --!><p>// 留著的字</p>';
+  assert.strictEqual(tool.stripHtml(html), '<script>a();</script >\n<style>.a{}</style\n><p>// 留著的字</p>');
+});
+
 test('法務清單：拿掉姓名與備註，App 判斷要用的欄位都在', () => {
   const source = JSON.parse(fs.readFileSync(path.join(ROOT, 'web/legal/manifest.json'), 'utf8'));
   const text = tool.redactLegalManifest(JSON.stringify(source));
