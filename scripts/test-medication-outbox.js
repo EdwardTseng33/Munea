@@ -409,6 +409,7 @@ function oldDose(M, daysAgo, status, extra) {
       currentAuthUserId: () => 'user-1',
       storageGet: key => (key === 'k' ? 'true' : 'user-1'),
       isStaticPreview: () => false,
+      localStorage: { getItem: () => JSON.stringify({ version: /DATA_CONSENT_VERSION = '([^']+)'/.exec(app)[1], agreedAt: '2026-12-23' }) },   // 已經按過資料使用同意
       brainURL: p => 'https://brain.example' + p,
       brainRequestWouldBeRejected: (p, h) => !(h && h.Authorization),
       syncAccountBootstrap: async () => ({ ok: true }),

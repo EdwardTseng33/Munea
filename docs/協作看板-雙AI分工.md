@@ -7,13 +7,33 @@
 - 送測版定案後要再跑一次，報告以那一次為準。
 - 12/23 加兩套：**iPhone 封包實錄**（雲端 Mac 模擬器，`ios-packet-capture.yml`＋`scripts/netcap/ios-*`）與**主動掃描**（封閉網路裡另開三種主機來打，不打正式機，`zap-active-closed-room.yml`＋`scripts/zap/active_scan_*`）。兩套都會自己判「有沒有真的走到／打到」，沒走到就算沒過。只加工具，不動 App、不動主機。
 
+### 2026-12-23 蘇菲｜🎬 開 App：同意只問一次、開場動畫只播一次、底色不再跳（草稿 · call-path risk 低：撥號程式沒動，但共用的「拿登入憑證」多一步「還沒同意就先等」）
+
+- **為什麼**：Edward 12/23 從 App Store 更新（1.0.76）後，同意視窗來回重複跳、開場動畫會閃。
+- **原因一（只有已登入的人、更新後第一次）**：按「同意」後 App 0.3 秒就整頁重新載入，iPhone 外殼 0.4 秒才換好重載要用的資料，所以又問一次。重現結果：同意畫面 2 次、開場動畫 3 次。
+- **原因二（每次開 App）**：12/19 新設計頁面底改成米白 `#F7F7F3`，原生啟動畫面還是舊奶油 `#F4F0E8`，接手時會跳色。
+- **改什麼**：① 按同意不再重新載入；同意前的請求排隊等，按了就接著送；按「登出並清除」或換人就作廢。取代 #880 的「改等 1.2 秒再重載」（那樣同意只問一次，但動畫還會重播）。② iPhone 啟動畫面、網頁元件底色、Android 啟動畫面全部對齊 `--ground`。③ 開場動畫等原生啟動畫面收掉才開始播（以前在底下先播完，標誌會突然冒出來）。
+- **守門**：`scripts/test-l3-data-consent.js`（同意只問一次、請求接著送、換人作廢）、`scripts/test-splash-to-onboarding.js`（六層底色要一樣）。
+- **檔**：`web/index.html`（行內程式）、`web/src/styles.css`、`web/src/app.js`、`web/src/notify.js`、`capacitor.config.json`、`ios/App/App/Base.lproj/LaunchScreen.storyboard`、`Splash.imageset`、`android/.../colors.xml`。疊在 #880 上面。
+- **App E2E pending**：實體 iPhone 還沒看過、也還沒打過完整一通。
+
+### 2026-12-22 蘇菲｜🔒 送測前把檢測人員會走的流程整輪走過，抓到三件（草稿 · call-path risk 低：只有「同意前不暖身連線」碰到撥號前段）
+
+- **還沒同意就讀健康資料（iPhone）**：開 App 與切回前景都會自動探一次 Apple 健康，同意畫面還蓋著、甚至按了「不同意」，步數、心跳、血壓就讀出來存進手機。改成同意前 `web/src/health.js` 的 `refresh()` 一律不讀，按下同意後自己補讀一次。
+- **還沒同意就連主機（兩種手機）**：撥號前的連線暖身在開 App 2.5 秒後就去敲語音與通話總機。改成同意後才做。
+- **安卓匯出是假的**：安卓的網頁元件沒有下載、也沒有分享，按「下載一份」會說「資料已經整理好了」但沒有檔案；就診摘要則是整段放進剪貼簿。新增 `SaveFilePlugin.java`（`MuneaSaveFile`）：匯出由使用者選位置、直接寫進去、不留暫存檔；就診摘要與家人邀請改走系統分享面板。真的存好才說好了，按取消不說。
+- **iPhone 匯出**：等主機太久會錯過系統准許開分享視窗的時間，改成再按一次直接開、不重等。
+- **守門**：`scripts/test-health-connection.js`、`scripts/test-l3-app-hardening.js`。
+- **檔**：`web/src/health.js`、`web/src/app.js`、`android/.../SaveFilePlugin.java`、`MainActivity.java`。#877 也動 `health.js`、`MainActivity.java`，段落不同。
+- **App E2E pending**：瀏覽器假裝兩種手機走過；安卓存檔畫面還沒在模擬器上按過，iPhone 分享視窗沒在實機驗過。
 ### 2026-12-23 蘇菲｜🔕 通知開關：關掉就真的關著（call-path risk 無）
 
 - **為什麼**：Edward 12/23「補上」。正式庫一直缺 `notification_settings`（SQL 017），主機重開就忘記誰關了通知；App 打開時問到「沒設定過＝開」，會自己把手機重新登記成要收。
 - **改什麼**：① 總開關關掉，這個人名下每一支手機都停（以前只停手上那支）；停不掉就回失敗，App 下次打開再送。② 給緊急聯絡人的通知只看「手機有沒有登記要收」，不看設定表——設定沒同步到時不能擋掉開了通知的人。③ 領件後補查收件人，「家人」分類開關在雲端才有作用；查不到照送。
 - **規則（安卓比照）**：App 開總開關才登記手機、關了就取消登記。「有登記＝他要收」。
 - **檔**：`engine/server.py`、`engine/supabase_adapter.py`、`engine/notification_service.py`、兩支測試、`scripts/sql_sandbox/check_notification_switch.mjs`（10 項）。
-- **資料庫**：017 用原檔、不改內容，只新增一張空表。套用後補證據與台帳。
+- **資料庫**：017 用原檔、不改內容，只新增一張空表。Edward 12/23 00:56 同意，01:39 已套用正式資料庫：前後只多這一張、其他 59 張與保護規則不變，證據 `docs/supabase/evidence/2026-12-23-tokyo-017.json`。套完正式排程實測：關「家人」擋下、打開才送、總開關記得住。
+- **上線**：#887，版本 `83c15d7c`；12/23 01:17 大腦 `munea-brain-00295-sel` 100%，語音不動。退回點 `munea-brain-00292-lep`。正式排程實測 6 項過、後台寬窄兩種 0 問題、無錯誤紀錄。
 
 ### 2026-12-23 蘇菲｜🔔 安全警訊只留紀錄；緊急聯絡人的推播要真的送到（call-path risk 低：沒動撥號、接通與說話，只動警訊之後的通知）
 
