@@ -1085,15 +1085,17 @@ window.__muneaDataConsentPending = () => !isStaticPreview() && !hasDataConsent()
 // 等的時候換了人（按不同意後登出、換帳號）：前一個人的請求作廢，不帶著別人的身分送出去。
 const dataConsentHeld = new Set();   // 正在等同意的請求（路徑＋內容）：同一件事只留一份，放著不管也不會越積越多
 let dataConsentWait = null;
+let dataConsentDropped = 0;          // 在同意畫面按了「登出並清除」：在那之前排的隊全部作廢
 async function waitForDataConsent() {
   const before = currentAuthUserId();
+  const round = dataConsentDropped;
   if (!dataConsentWait) {
     dataConsentWait = new Promise(resolve => {
       window.addEventListener('munea:data-consent-given', () => { dataConsentWait = null; resolve(); }, { once: true });
     });
   }
   await dataConsentWait;
-  if (before && currentAuthUserId() !== before) throw new Error('account_changed_before_consent');
+  if (round !== dataConsentDropped || (before && currentAuthUserId() !== before)) throw new Error('account_changed_before_consent');
 }
 // 雲端語音腦（正式／測試機）除了 /auth-status、/account-bootstrap 一律要登入（engine/server.py PUBLIC_POST_PATHS）。
 // 沒有登入憑證還照送＝一定被擋：2026-11-28 正式線一位還沒登入的用戶 13 分鐘被擋 40 多次（心情、家人、提醒、事件…）。
@@ -10448,6 +10450,7 @@ function setupDataConsentControls() {
   });
   if (signOutBtn) signOutBtn.addEventListener('click', async () => {
     signOutBtn.disabled = true;
+    dataConsentDropped += 1;
     try { await signOutAuth(); } catch (e) {}
     try { clearAccountScopedLocalData(); } catch (e) {}
     signOutBtn.disabled = false;

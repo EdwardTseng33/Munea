@@ -84,7 +84,7 @@ function phone(user) {
   const target = new EventTarget();
   const state = { consent: false, user, sent: [] };
   const api = new Function('state', 'window', 'fetch', 'isStaticPreview', 'hasDataConsent', 'currentAuthUserId', 'waitForAccountBootstrap', 'isAccountScopeMissing', 'brainURL', 'BRAIN_GUEST_PATHS', 'BRAIN_PATIENCE', 'brainRequestWouldBeRejected',
-    waitCode + headersCode + postCode + '\nreturn { brainPost, held: dataConsentHeld };')(
+    waitCode + headersCode + postCode + '\nreturn { brainPost, held: dataConsentHeld, drop() { dataConsentDropped += 1; } };')(
     state,
     { addEventListener: target.addEventListener.bind(target), MuneaAuth: { getAccessToken: async () => state.user && 'token-' + state.user } },
     async (url, init) => { state.sent.push(url + ' ' + (init.headers.Authorization || '訪客')); return { ok: true, json: async () => ({ ok: true }) }; },
@@ -113,6 +113,15 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 20));
   switched.agree();
   assert.strictEqual(await old, null);
   assert.deepStrictEqual(switched.sent, [], '登出後，前一個人的請求不可以再送出去');
+
+  // 開機最早那幾支排隊時還不知道是誰，內容卻帶著這支手機上的資料：按「登出並清除」也要作廢
+  const early = phone('');
+  const first = early.brainPost('/account-bootstrap', { name: '前一個人' });
+  early.user = 'u-1'; early.drop(); early.user = '';
+  early.agree();
+  assert.strictEqual(await first, null);
+  assert.deepStrictEqual(early.sent, [], '清除這支手機的資料後，清除前排的請求不可以再送出去');
+  assert.ok(/dataConsentDropped \+= 1;\s*\n\s*try \{ await signOutAuth\(\)/.test(setup), '「登出並清除」沒有把排隊的請求作廢');
 
   console.log('PASS test-l3-data-consent: 同意畫面有同意／不同意、關不掉、同意前不蒐集、四語 ' + keys.length + ' 句齊全');
 })().catch(e => { console.error(e); process.exit(1); });
