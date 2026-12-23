@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<!-- ⚠ 這是「版型」，不是網站本體。改這裡或 i18n/*.json 之後要跑 `npm run site:build`。 -->
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>よくある質問｜離れて暮らす親・お薬・プライバシー｜Munea</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Poppins:wght@700&text=Munea&display=swap" onload="this.onload=null;this.rel='stylesheet'">
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&text=!%22%23%24%25%26%27()*%2B%2C-.%2F0123456789%3A%3B%3C%3D%3E%3F%40ABCDEFGHIJKLMNOPQRSTUVWXYZ%5B%5C%5D%5E_%60abcdefghijklmnopqrstuvwxyz%7B%7C%7D~%C2%A5%C2%A9%C3%B1%E2%9A%A0%E3%80%81%E3%80%82%E3%80%8C%E3%80%8D%E3%81%82%E3%81%84%E3%81%86%E3%81%88%E3%81%8A%E3%81%8B%E3%81%8C%E3%81%8D%E3%81%8F%E3%81%90%E3%81%91%E3%81%93%E3%81%94%E3%81%95%E3%81%97%E3%81%98%E3%81%99%E3%81%9A%E3%81%9B%E3%81%9D%E3%81%9E%E3%81%9F%E3%81%A0%E3%81%A3%E3%81%A4%E3%81%A6%E3%81%A7%E3%81%A8%E3%81%A9%E3%81%AA%E3%81%AB%E3%81%AE%E3%81%AF%E3%81%B0%E3%81%B2%E3%81%B5%E3%81%B8%E3%81%B9%E3%81%BB%E3%81%BE%E3%81%BF%E3%82%80%E3%82%81%E3%82%82%E3%82%83%E3%82%84%E3%82%88%E3%82%89%E3%82%8A%E3%82%8B%E3%82%8C%E3%82%8F%E3%82%92%E3%82%93%E3%82%A2%E3%82%A4%E3%82%A6%E3%82%AA%E3%82%AB%E3%82%AC%E3%82%AD%E3%82%AF%E3%82%B0%E3%82%B1%E3%82%B3%E3%82%B5%E3%82%B7%E3%82%B9%E3%82%BF%E3%83%80%E3%83%83%E3%83%86%E3%83%87%E3%83%88%E3%83%89%E3%83%8A%E3%83%8B%E3%83%90%E3%83%91%E3%83%93%E3%83%96%E3%83%97%E3%83%9A%E3%83%9B%E3%83%9D%E3%83%9E%E3%83%A0%E3%83%A1%E3%83%A3%E3%83%A5%E3%83%A7%E3%83%A9%E3%83%AA%E3%83%AB%E3%83%AD%E3%83%B3%E3%83%BB%E3%83%BC%E4%B8%80%E4%B8%8A%E4%B8%8D%E4%B8%AD%E4%B9%8B%E4%BA%8B%E4%BA%BA%E4%BB%8A%E4%BB%8B%E4%BB%98%E4%BB%A3%E4%BB%A5%E4%BC%9A%E4%BC%9D%E4%BD%8F%E4%BD%93%E4%BD%95%E4%BD%9C%E4%BD%BF%E4%BE%9B%E4%BE%A1%E4%BF%9D%E4%BF%A1%E5%80%8B%E5%80%92%E5%81%A5%E5%85%83%E5%85%88%E5%85%A5%E5%85%A8%E5%85%B1%E5%86%85%E5%87%A6%E5%88%86%E5%88%87%E5%88%9D%E5%88%A5%E5%88%A9%E5%88%B0%E5%89%8A%E5%89%8D%E5%89%A4%E5%8A%9B%E5%8A%A0%E5%8A%B9%E5%8B%95%E5%8C%96%E5%8C%BB%E5%8F%82%E5%8F%96%E5%8F%97%E5%8F%B0%E5%8F%B7%E5%90%88%E5%90%8C%E5%90%91%E5%90%AB%E5%91%8A%E5%95%8F%E5%99%A8%E5%9B%BD%E5%9C%A8%E5%9C%B0%E5%9E%8B%E5%9F%9F%E5%A0%B1%E5%A3%B0%E5%A3%B2%E5%A4%89%E5%A4%96%E5%A4%A7%E5%A5%91%E5%AD%90%E5%AD%97%E5%AD%98%E5%AE%88%E5%AE%89%E5%AE%9A%E5%AE%9F%E5%AE%B6%E5%AE%B9%E5%AF%84%E5%AF%A7%E5%AF%BE%E5%B1%8A%E5%B8%AB%E5%B9%85%E5%B9%B4%E5%BA%83%E5%BA%B7%E5%BC%8F%E5%BE%85%E5%BE%8C%E5%BE%93%E5%BE%97%E5%BE%9E%E5%BE%A1%E5%BF%83%E5%BF%85%E5%BF%98%E5%BF%9C%E6%80%A5%E6%85%8B%E6%85%A3%E6%85%A7%E6%88%90%E6%88%96%E6%89%8B%E6%89%93%E6%8B%9B%E6%8C%87%E6%8F%90%E6%94%B9%E6%95%91%E6%95%B0%E6%95%B4%E6%96%87%E6%96%99%E6%96%AD%E6%96%B0%E6%96%B9%E6%97%8F%E6%97%A5%E6%98%AF%E6%99%82%E6%99%BA%E6%9A%97%E6%9A%AE%E6%9B%B4%E6%9B%BF%E6%9C%80%E6%9C%88%E6%9C%89%E6%9C%8D%E6%9C%AC%E6%9E%B6%E6%A1%81%E6%A4%9C%E6%A5%AD%E6%A7%8B%E6%A7%98%E6%A9%9F%E6%A9%AB%E6%AC%A1%E6%AD%A3%E6%AE%8B%E6%AF%8E%E6%B0%97%E6%B2%90%E6%B2%BB%E6%B3%81%E6%B3%95%E6%B5%B7%E6%B7%BB%E6%B8%88%E6%B9%BE%E7%82%B9%E7%84%A1%E7%89%88%E7%8A%B6%E7%8F%BE%E7%90%86%E7%94%9F%E7%94%A2%E7%94%A8%E7%94%B1%E7%94%BB%E7%99%82%E7%9A%84%E7%9B%B8%E7%9C%8B%E7%9F%A5%E7%A2%BA%E7%A4%BA%E7%AB%99%E7%AD%94%E7%B1%B3%E7%B4%84%E7%B5%90%E7%B5%A1%E7%B6%B2%E7%B7%8A%E7%B7%92%E7%B7%A8%E7%B9%81%E8%80%85%E8%83%BD%E8%87%AA%E8%89%AF%E8%8B%B1%E8%96%AC%E8%99%9F%E8%A1%A8%E8%A3%A1%E8%A6%81%E8%A6%8B%E8%A6%8F%E8%A6%9A%E8%A6%AA%E8%A7%A3%E8%A8%80%E8%A8%AD%E8%A8%BA%E8%A9%95%E8%A9%A6%E8%A9%B1%E8%AA%8D%E8%AA%9E%E8%AA%BF%E8%AB%87%E8%AD%B7%E8%B2%A8%E8%B2%A9%E8%B2%AC%E8%B3%87%E8%B3%AA%E8%B3%BC%E8%B7%91%E8%B7%9F%E8%BB%A2%E8%BF%91%E8%BF%BD%E9%80%81%E9%80%90%E9%80%99%E9%80%9A%E9%80%A3%E9%82%A3%E9%85%8D%E9%87%91%E9%8C%B2%E9%96%8B%E9%96%93%E9%96%A2%E9%99%8D%E9%99%A2%E9%99%A4%E9%9A%9B%E9%9B%A2%E9%9D%A2%E9%9F%B3%E9%A0%81%E9%A0%BC%E9%A1%8D%E9%A1%94%E9%A3%B2%E9%AB%94%E9%AB%98%E9%BD%A2%EF%BC%88%EF%BC%89%EF%BC%8C%EF%BC%8F%EF%BC%9A%EF%BC%9D%EF%BC%9F%EF%BD%9C&display=swap" onload="this.onload=null;this.rel='stylesheet'">
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@700&text=Munea&display=swap"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&text=!%22%23%24%25%26%27()*%2B%2C-.%2F0123456789%3A%3B%3C%3D%3E%3F%40ABCDEFGHIJKLMNOPQRSTUVWXYZ%5B%5C%5D%5E_%60abcdefghijklmnopqrstuvwxyz%7B%7C%7D~%C2%A5%C2%A9%C3%B1%E2%9A%A0%E3%80%81%E3%80%82%E3%80%8C%E3%80%8D%E3%81%82%E3%81%84%E3%81%86%E3%81%88%E3%81%8A%E3%81%8B%E3%81%8C%E3%81%8D%E3%81%8F%E3%81%90%E3%81%91%E3%81%93%E3%81%94%E3%81%95%E3%81%97%E3%81%98%E3%81%99%E3%81%9A%E3%81%9B%E3%81%9D%E3%81%9E%E3%81%9F%E3%81%A0%E3%81%A3%E3%81%A4%E3%81%A6%E3%81%A7%E3%81%A8%E3%81%A9%E3%81%AA%E3%81%AB%E3%81%AE%E3%81%AF%E3%81%B0%E3%81%B2%E3%81%B5%E3%81%B8%E3%81%B9%E3%81%BB%E3%81%BE%E3%81%BF%E3%82%80%E3%82%81%E3%82%82%E3%82%83%E3%82%84%E3%82%88%E3%82%89%E3%82%8A%E3%82%8B%E3%82%8C%E3%82%8F%E3%82%92%E3%82%93%E3%82%A2%E3%82%A4%E3%82%A6%E3%82%AA%E3%82%AB%E3%82%AC%E3%82%AD%E3%82%AF%E3%82%B0%E3%82%B1%E3%82%B3%E3%82%B5%E3%82%B7%E3%82%B9%E3%82%BF%E3%83%80%E3%83%83%E3%83%86%E3%83%87%E3%83%88%E3%83%89%E3%83%8A%E3%83%8B%E3%83%90%E3%83%91%E3%83%93%E3%83%96%E3%83%97%E3%83%9A%E3%83%9B%E3%83%9D%E3%83%9E%E3%83%A0%E3%83%A1%E3%83%A3%E3%83%A5%E3%83%A7%E3%83%A9%E3%83%AA%E3%83%AB%E3%83%AD%E3%83%B3%E3%83%BB%E3%83%BC%E4%B8%80%E4%B8%8A%E4%B8%8D%E4%B8%AD%E4%B9%8B%E4%BA%8B%E4%BA%BA%E4%BB%8A%E4%BB%8B%E4%BB%98%E4%BB%A3%E4%BB%A5%E4%BC%9A%E4%BC%9D%E4%BD%8F%E4%BD%93%E4%BD%95%E4%BD%9C%E4%BD%BF%E4%BE%9B%E4%BE%A1%E4%BF%9D%E4%BF%A1%E5%80%8B%E5%80%92%E5%81%A5%E5%85%83%E5%85%88%E5%85%A5%E5%85%A8%E5%85%B1%E5%86%85%E5%87%A6%E5%88%86%E5%88%87%E5%88%9D%E5%88%A5%E5%88%A9%E5%88%B0%E5%89%8A%E5%89%8D%E5%89%A4%E5%8A%9B%E5%8A%A0%E5%8A%B9%E5%8B%95%E5%8C%96%E5%8C%BB%E5%8F%82%E5%8F%96%E5%8F%97%E5%8F%B0%E5%8F%B7%E5%90%88%E5%90%8C%E5%90%91%E5%90%AB%E5%91%8A%E5%95%8F%E5%99%A8%E5%9B%BD%E5%9C%A8%E5%9C%B0%E5%9E%8B%E5%9F%9F%E5%A0%B1%E5%A3%B0%E5%A3%B2%E5%A4%89%E5%A4%96%E5%A4%A7%E5%A5%91%E5%AD%90%E5%AD%97%E5%AD%98%E5%AE%88%E5%AE%89%E5%AE%9A%E5%AE%9F%E5%AE%B6%E5%AE%B9%E5%AF%84%E5%AF%A7%E5%AF%BE%E5%B1%8A%E5%B8%AB%E5%B9%85%E5%B9%B4%E5%BA%83%E5%BA%B7%E5%BC%8F%E5%BE%85%E5%BE%8C%E5%BE%93%E5%BE%97%E5%BE%9E%E5%BE%A1%E5%BF%83%E5%BF%85%E5%BF%98%E5%BF%9C%E6%80%A5%E6%85%8B%E6%85%A3%E6%85%A7%E6%88%90%E6%88%96%E6%89%8B%E6%89%93%E6%8B%9B%E6%8C%87%E6%8F%90%E6%94%B9%E6%95%91%E6%95%B0%E6%95%B4%E6%96%87%E6%96%99%E6%96%AD%E6%96%B0%E6%96%B9%E6%97%8F%E6%97%A5%E6%98%AF%E6%99%82%E6%99%BA%E6%9A%97%E6%9A%AE%E6%9B%B4%E6%9B%BF%E6%9C%80%E6%9C%88%E6%9C%89%E6%9C%8D%E6%9C%AC%E6%9E%B6%E6%A1%81%E6%A4%9C%E6%A5%AD%E6%A7%8B%E6%A7%98%E6%A9%9F%E6%A9%AB%E6%AC%A1%E6%AD%A3%E6%AE%8B%E6%AF%8E%E6%B0%97%E6%B2%90%E6%B2%BB%E6%B3%81%E6%B3%95%E6%B5%B7%E6%B7%BB%E6%B8%88%E6%B9%BE%E7%82%B9%E7%84%A1%E7%89%88%E7%8A%B6%E7%8F%BE%E7%90%86%E7%94%9F%E7%94%A2%E7%94%A8%E7%94%B1%E7%94%BB%E7%99%82%E7%9A%84%E7%9B%B8%E7%9C%8B%E7%9F%A5%E7%A2%BA%E7%A4%BA%E7%AB%99%E7%AD%94%E7%B1%B3%E7%B4%84%E7%B5%90%E7%B5%A1%E7%B6%B2%E7%B7%8A%E7%B7%92%E7%B7%A8%E7%B9%81%E8%80%85%E8%83%BD%E8%87%AA%E8%89%AF%E8%8B%B1%E8%96%AC%E8%99%9F%E8%A1%A8%E8%A3%A1%E8%A6%81%E8%A6%8B%E8%A6%8F%E8%A6%9A%E8%A6%AA%E8%A7%A3%E8%A8%80%E8%A8%AD%E8%A8%BA%E8%A9%95%E8%A9%A6%E8%A9%B1%E8%AA%8D%E8%AA%9E%E8%AA%BF%E8%AB%87%E8%AD%B7%E8%B2%A8%E8%B2%A9%E8%B2%AC%E8%B3%87%E8%B3%AA%E8%B3%BC%E8%B7%91%E8%B7%9F%E8%BB%A2%E8%BF%91%E8%BF%BD%E9%80%81%E9%80%90%E9%80%99%E9%80%9A%E9%80%A3%E9%82%A3%E9%85%8D%E9%87%91%E9%8C%B2%E9%96%8B%E9%96%93%E9%96%A2%E9%99%8D%E9%99%A2%E9%99%A4%E9%9A%9B%E9%9B%A2%E9%9D%A2%E9%9F%B3%E9%A0%81%E9%A0%BC%E9%A1%8D%E9%A1%94%E9%A3%B2%E9%AB%94%E9%AB%98%E9%BD%A2%EF%BC%88%EF%BC%89%EF%BC%8C%EF%BC%8F%EF%BC%9A%EF%BC%9D%EF%BC%9F%EF%BD%9C&display=swap"></noscript>
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" href="/assets/paining-logo.png" type="image/png">
+<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+<meta name="description" content="離れて暮らす親の気にかけ方、お薬のお知らせ、録音の有無、料金など、ダウンロード前によくある質問をまとめました。">
+<link rel="canonical" href="https://munea.net/ja/faq">
+<link rel="alternate" hreflang="zh-Hant" href="https://munea.net/faq">
+<link rel="alternate" hreflang="en" href="https://munea.net/en/faq">
+<link rel="alternate" hreflang="ja" href="https://munea.net/ja/faq">
+<link rel="alternate" hreflang="es" href="https://munea.net/es/faq">
+<link rel="alternate" hreflang="x-default" href="https://munea.net/faq">
+<meta name="theme-color" content="#E6DFF8">
+<!-- iPhone Safari 智慧橫幅：App 編號＝沐寧正式上架那一個 -->
+<meta name="apple-itunes-app" content="app-id=6788658125">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Munea 沐寧">
+<meta property="og:title" content="よくある質問｜離れて暮らす親・お薬・プライバシー｜Munea">
+<meta property="og:description" content="離れて暮らす親の気にかけ方、お薬のお知らせ、録音の有無、料金など、ダウンロード前によくある質問をまとめました。">
+<meta property="og:url" content="https://munea.net/ja/faq">
+<meta property="og:image" content="https://munea.net/assets/og-image.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:locale" content="ja_JP">
+<meta property="og:locale:alternate" content="zh_TW">
+<meta property="og:locale:alternate" content="en_US">
+<meta property="og:locale:alternate" content="es_ES">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="よくある質問｜離れて暮らす親・お薬・プライバシー｜Munea">
+<meta name="twitter:description" content="離れて暮らす親の気にかけ方、お薬のお知らせ、録音の有無、料金など、ダウンロード前によくある質問をまとめました。">
+<meta name="twitter:image" content="https://munea.net/assets/og-image.jpg">
+<link rel="stylesheet" href="/site.css?v=20">
+<!-- 結構化資料由 build.mjs 從 faq.N.q／faq.N.a 產生，跟頁面上看得到的問答逐字相同 -->
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","inLanguage":"ja","mainEntity":[{"@type":"Question","name":"親がひとり暮らしで、離れて住んでいます。どう気にかければいいですか？","acceptedAnswer":{"@type":"Answer","text":"親御さんにMuneaを入れてもらい、あなたも入れて、同じ家族の健康サークルに参加してください。話したいときはAIのパートナーが声でおしゃべりの相手をし、話してくれた近況を覚えていて、服薬や通院の時間にお知らせします。あなたはアプリを開けば、親御さんの体調や気分の様子を見られます。見られるのは、同じサークルに参加した家族だけです。"}},{"@type":"Question","name":"高齢の親に薬の時間を知らせてくれるアプリはありますか？","acceptedAnswer":{"@type":"Answer","text":"Muneaでできます。アプリで服薬の時間を設定すると、時間になればスマホに通知が届き、アプリを開いていなくてもお知らせします。通院・受診のお知らせも設定できます。飲み忘れても責めません。Muneaはお知らせするだけで、薬の評価や調整はしません。飲み方は医師・薬剤師の指示に従ってください。"}},{"@type":"Question","name":"Muneaとは何ですか？どんな人向けですか？","acceptedAnswer":{"@type":"Answer","text":"Munea（沐寧）は、iPhoneで使えるAIの健康ケアパートナーアプリで、家族みんなで使えます。高齢の親御さんはAIのパートナーと声でおしゃべりし、服薬や受診のお知らせを受け取れます。離れて暮らす子どもは家族の健康サークルに参加して、親御さんの体調や気分の様子を知ることができます。介護システムでも医療機器でもなく、家族の毎日の健康に寄り添うパートナーです。"}},{"@type":"Question","name":"料金はいくらですか？","acceptedAnswer":{"@type":"Answer","text":"ダウンロードは無料で、ログインすると5分のお試しがもらえます。有料プランは2つ。Plusは毎月100分、家族の健康サークルは最大4人。Proは毎月200分、最大12人です。日本のApp StoreではPlusが月額¥3,500、Proが月額¥6,000（年額は¥30,000と¥60,000）で、ほかの地域ではその国の通貨で表示されます。実際の料金はアプリ内の表示をご確認ください。分数は追加購入でき、サブスクリプションはApp Storeで自動更新され、いつでも解約できます。現在、家族の健康サークルのメンバーはそれぞれ契約が必要です。"}},{"@type":"Question","name":"あかりは実在の人ですか？","acceptedAnswer":{"@type":"Answer","text":"いいえ。あかりとむつはMuneaのAIパートナーで、顔はイラストのキャラクター、声はAIによる合成です。「わたしはAIです」とはっきり伝え、人間のふりも、ご家族になりすますこともしません。"}},{"@type":"Question","name":"会話は録音されますか？プライバシーはどう守られますか？","acceptedAnswer":{"@type":"Answer","text":"音声は暗号化して海外のクラウドで処理し、話した内容を理解するためだけに使います。Muneaは元の録音を別に保存せず、次に覚えておくための会話の要点だけを残します。アプリの「設定」でいつでもダウンロード・削除できます。データを販売したり広告に使ったりはしません。状態と要約を見られるのは家族の健康サークルのメンバーだけで、会話の全文を最初から見せることはありません。"}},{"@type":"Question","name":"家族はどうやって参加しますか？","acceptedAnswer":{"@type":"Answer","text":"家族の健康サークルを作った人（オーナー）が「家族」タブの「家族を招待」から6桁の招待コード（72時間有効）を作り、家族に送ります。家族はMuneaをダウンロードしてログインし、「家族」タブの「家族の健康サークルに参加」でコードを入力すればつながります。現在、招待コードの作成とサークルへの参加には、それぞれPlusまたはProのプランが必要です。Plusのサークルは最大4人、Proは最大12人です（オーナーを含む）。"}},{"@type":"Question","name":"Muneaは医師の代わりになりますか？","acceptedAnswer":{"@type":"Answer","text":"なりません。Muneaは診断・処方・治療のアドバイスをせず、緊急通報サービスでもありません。できるのは、おしゃべりで寄り添うこと、服薬や通院をお知らせすること、家族の健康サークルで近況を共有することです。体のことで気になることがあれば、医師や薬剤師にご相談ください。"}},{"@type":"Question","name":"親がスマホに慣れていなくても使えますか？","acceptedAnswer":{"@type":"Answer","text":"使えます。Muneaは話すだけで使え、文字を打つ必要はありません。お薬や通院のお知らせは、アプリを開いていなくても時間になるとスマホに届きます。最初はご家族がそばで、ダウンロード・ログイン・お知らせの時間設定を一緒に済ませると安心です。そのあとは、話したいときにアプリを開くだけです。"}},{"@type":"Question","name":"転倒や急な体調不良のとき、家族に知らせてくれますか？","acceptedAnswer":{"@type":"Answer","text":"頼りにはしないでください。Muneaには転倒の検知や緊急通報の機能はなく、親御さんがアプリを開いていないときは、状況を知ることも家族へ知らせることもできません。体調の急変や緊急時は、すぐに地域の救急・医療機関に連絡してください。"}},{"@type":"Question","name":"Android版はありますか？日本語で話せますか？","acceptedAnswer":{"@type":"Answer","text":"現在はiPhone版のみです（iOS 15以降）。日本・台湾・米国・カナダのApp Storeでダウンロードでき、アプリの画面も音声での会話も、日本語・英語・繁体字中国語・スペイン語に対応しています。"}}]}</script>
+</head>
+<body class="page faq">
+<a class="skip" href="#main">本文へスキップ</a>
+<header class="top" data-menu="closed">
+  <a class="logo" href="https://munea.net/ja" aria-label="Munea"><img src="/assets/paining-logo.png" alt="" width="36" height="36"><span class="logo-word">Mu<b>nea</b><span class="logo-zh">沐寧</span></span></a>
+  <nav class="links" id="menu" aria-label="メニュー">
+    <a href="https://munea.net/ja/features">機能</a>
+    <a href="https://munea.net/ja/pricing">料金</a>
+    <a href="https://munea.net/ja/faq">よくある質問</a>
+    <div class="lang-switch" data-open="false">
+      <button class="lang-trigger" type="button" aria-expanded="false" aria-label="言語を切り替える / Switch language">日本語<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+      <div class="lang-menu">
+          <a class="lang-opt" hreflang="zh-Hant" lang="zh-Hant-TW" href="https://munea.net/faq">中文</a>
+          <a class="lang-opt" hreflang="en" lang="en" href="https://munea.net/en/faq">English</a>
+          <a class="lang-opt is-active" aria-current="true" hreflang="ja" lang="ja" href="https://munea.net/ja/faq">日本語</a>
+          <a class="lang-opt" hreflang="es" lang="es" href="https://munea.net/es/faq">Español</a>
+      </div>
+    </div>
+  </nav>
+  <a class="btn small" href="https://apps.apple.com/app/id6788658125" target="_blank" rel="noopener">無料ダウンロード</a>
+  <button class="menu-btn" type="button" aria-label="メニュー" aria-expanded="false" aria-controls="menu"><i></i><i></i></button>
+</header>
+
+<main id="main">
+<section class="lead"><h1>よくある質問</h1></section>
+<section class="faqs">
+      <details class="faq-item" open>
+        <summary><span>親がひとり暮らしで、離れて住んでいます。どう気にかければいいですか？</span><i aria-hidden="true"></i></summary>
+        <p class="fa">親御さんにMuneaを入れてもらい、あなたも入れて、同じ家族の健康サークルに参加してください。話したいときはAIのパートナーが声でおしゃべりの相手をし、話してくれた近況を覚えていて、服薬や通院の時間にお知らせします。あなたはアプリを開けば、親御さんの体調や気分の様子を見られます。見られるのは、同じサークルに参加した家族だけです。</p>
+      </details>
+      <details class="faq-item">
+        <summary><span>高齢の親に薬の時間を知らせてくれるアプリはありますか？</span><i aria-hidden="true"></i></summary>
+        <p class="fa">Muneaでできます。アプリで服薬の時間を設定すると、時間になればスマホに通知が届き、アプリを開いていなくてもお知らせします。通院・受診のお知らせも設定できます。飲み忘れても責めません。Muneaはお知らせするだけで、薬の評価や調整はしません。飲み方は医師・薬剤師の指示に従ってください。</p>
+      </details>
+      <details class="faq-item">
+        <summary><span>Muneaとは何ですか？どんな人向けですか？</span><i aria-hidden="true"></i></summary>
+        <p class="fa">Munea（沐寧）は、iPhoneで使えるAIの健康ケアパートナーアプリで、家族みんなで使えます。高齢の親御さんはAIのパートナーと声でおしゃべりし、服薬や受診のお知らせを受け取れます。離れて暮らす子どもは家族の健康サークルに参加して、親御さんの体調や気分の様子を知ることができます。介護システムでも医療機器でもなく、家族の毎日の健康に寄り添うパートナーです。</p>
+      </details>
+      <details class="faq-item">
+        <summary><span>料金はいくらですか？</span><i aria-hidden="true"></i></summary>
+        <p class="fa">ダウンロードは無料で、ログインすると5分のお試しがもらえます。有料プランは2つ。Plusは毎月100分、家族の健康サークルは最大4人。Proは毎月200分、最大12人です。日本のApp StoreではPlusが月額¥3,500、Proが月額¥6,000（年額は¥30,000と¥60,000）で、ほかの地域ではその国の通貨で表示されます。実際の料金はアプリ内の表示をご確認ください。分数は追加購入でき、サブスクリプションはApp Storeで自動更新され、いつでも解約できます。現在、家族の健康サークルのメンバーはそれぞれ契約が必要です。</p>
+      </details>
+      <details class="faq-item">
+        <summary><span>あかりは実在の人ですか？</span><i aria-hidden="true"></i></summary>
+        <p class="fa">いいえ。あかりとむつはMuneaのAIパートナーで、顔はイラストのキャラクター、声はAIによる合成です。「わたしはAIです」とはっきり伝え、人間のふりも、ご家族になりすますこともしません。</p>
+      </details>
+      <details class="faq-item">
+        <summary><span>会話は録音されますか？プライバシーはどう守られますか？</span><i aria-hidden="true"></i></summary>
+        <p class="fa">音声は暗号化して海外のクラウドで処理し、話した内容を理解するためだけに使います。Muneaは元の録音を別に保存せず、次に覚えておくための会話の要点だけを残します。アプリの「設定」でいつでもダウンロード・削除できます。データを販売したり広告に使ったりはしません。状態と要約を見られるのは家族の健康サークルのメンバーだけで、会話の全文を最初から見せることはありません。</p>
+      </details>
+      <details class="faq-item">
+        <summary><span>家族はどうやって参加しますか？</span><i aria-hidden="true"></i></summary>
+        <p class="fa">家族の健康サークルを作った人（オーナー）が「家族」タブの「家族を招待」から6桁の招待コード（72時間有効）を作り、家族に送ります。家族はMuneaをダウンロードしてログインし、「家族」タブの「家族の健康サークルに参加」でコードを入力すればつながります。現在、招待コードの作成とサークルへの参加には、それぞれPlusまたはProのプランが必要です。Plusのサークルは最大4人、Proは最大12人です（オーナーを含む）。</p>
+      </details>
+      <details class="faq-item">
+        <summary><span>Muneaは医師の代わりになりますか？</span><i aria-hidden="true"></i></summary>
+        <p class="fa">なりません。Muneaは診断・処方・治療のアドバイスをせず、緊急通報サービスでもありません。できるのは、おしゃべりで寄り添うこと、服薬や通院をお知らせすること、家族の健康サークルで近況を共有することです。体のことで気になることがあれば、医師や薬剤師にご相談ください。</p>
+      </details>
+      <details class="faq-item">
+        <summary><span>親がスマホに慣れていなくても使えますか？</span><i aria-hidden="true"></i></summary>
+        <p class="fa">使えます。Muneaは話すだけで使え、文字を打つ必要はありません。お薬や通院のお知らせは、アプリを開いていなくても時間になるとスマホに届きます。最初はご家族がそばで、ダウンロード・ログイン・お知らせの時間設定を一緒に済ませると安心です。そのあとは、話したいときにアプリを開くだけです。</p>
+      </details>
+      <details class="faq-item">
+        <summary><span>転倒や急な体調不良のとき、家族に知らせてくれますか？</span><i aria-hidden="true"></i></summary>
+        <p class="fa">頼りにはしないでください。Muneaには転倒の検知や緊急通報の機能はなく、親御さんがアプリを開いていないときは、状況を知ることも家族へ知らせることもできません。体調の急変や緊急時は、すぐに地域の救急・医療機関に連絡してください。</p>
+      </details>
+      <details class="faq-item">
+        <summary><span>Android版はありますか？日本語で話せますか？</span><i aria-hidden="true"></i></summary>
+        <p class="fa">現在はiPhone版のみです（iOS 15以降）。日本・台湾・米国・カナダのApp Storeでダウンロードでき、アプリの画面も音声での会話も、日本語・英語・繁体字中国語・スペイン語に対応しています。</p>
+      </details>
+</section>
+<section class="end">
+  <h2><span><i>今日から、Muneaに</i></span><span><i>あなたを覚えてもらいませんか。</i></span></h2>
+  <a class="btn" href="https://apps.apple.com/app/id6788658125" target="_blank" rel="noopener" aria-label="App StoreでMuneaを入手">無料ダウンロード</a>
+  <p>5分のお試し付き。iPhone版を日本・台湾・米国・カナダで配信中です。</p>
+</section>
+</main>
+<footer>
+  <nav>
+    <a href="https://munea.net/ja/features">機能</a>
+    <a href="https://munea.net/ja/pricing">料金</a>
+    <a href="https://munea.net/ja/faq">よくある質問</a>
+    <a href="https://munea.net/ja/guide">ガイド</a>
+    <a href="/legal/ja/support.html">サポート</a>
+    <a href="/legal/ja/terms.html">利用規約</a>
+    <a href="/legal/ja/privacy.html">プライバシーポリシー</a>
+    <a href="https://munea.net/ja/for-organizations">法人・介護事業者の方へ</a>
+  </nav>
+  <p>Muneaは、寄り添いと暮らしのお知らせのためのパートナーです。医療機器ではなく、診断・治療・緊急医療サービスは提供しません。健康上の心配は医師にご相談ください。緊急時は、お住まいの地域の緊急通報先へ連絡してください。</p>
+  <p>サイト内の画面は見本です。 © 2026 Munea 沐寧</p>
+</footer>
+<script src="/site.js?v=20"></script>
+</body>
+</html>

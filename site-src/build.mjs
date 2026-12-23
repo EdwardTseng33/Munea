@@ -27,43 +27,52 @@ const OUT = join(SRC, '..', 'app-site');
 
 const config = JSON.parse(readFileSync(join(SRC, 'config.json'), 'utf8'));
 
-/** 要產生的頁面：首頁＋「給照護機構」短頁（2026-11-05 Edward：官網與 B2B 分開，官網只開一頁介紹機構方案）。
- *  slug＝語系資料夾底下的子路徑；網址一律不帶尾斜線（/for-organizations、/en/for-organizations）。 */
+/** 要產生的頁面。slug＝語系資料夾底下的子路徑；網址一律不帶尾斜線（/pricing、/en/pricing）。
+ *  2026-12-23 首頁只留「她陪媽媽過一天」，功能、價格、常見問題各自一頁（Edward：不要過度飽滿、內容雜訊太多）。
+ *  「給照護機構」短頁：2026-11-05 Edward 拍板官網與 B2B 分開，官網只開一頁介紹機構方案。
+ *  color＝該頁底色（也給手機瀏覽器的網址列用）。 */
 const PAGES = [
-  { id: 'home', template: 'index.html', slug: '' },
-  { id: 'org', template: 'org.html', slug: 'for-organizations' },
+  { id: 'home', template: 'index.html', slug: '', color: '#BADDD6', title: 'page.title', desc: 'page.description', ogTitle: 'og.title', ogDesc: 'og.description', priority: '1.0' },
+  { id: 'features', template: 'features.html', slug: 'features', color: '#BADDD6', title: 'featp.title', desc: 'featp.desc', priority: '0.8' },
+  { id: 'pricing', template: 'pricing.html', slug: 'pricing', color: '#F8E9A8', title: 'pricep.title', desc: 'pricep.desc', priority: '0.8' },
+  { id: 'faq', template: 'faq.html', slug: 'faq', color: '#E6DFF8', title: 'faqp.title', desc: 'faqp.desc', priority: '0.8' },
+  { id: 'org', template: 'org.html', slug: 'for-organizations', color: '#D9E7F2', title: 'org.title', desc: 'org.description', ogTitle: 'org.ogTitle', ogDesc: 'org.ogDescription', priority: '0.7' },
 ];
+/** 樣式與程式的版號：改了 app-site/*.css 或 *.js 就加一，回訪的人才拿得到新的 */
+const ASSET_VERSION = '20';
+/** 首頁與功能頁「聽她說話」的字幕與嘴型（tools/ningning-rig/site_voice.py 產生） */
+const VOICE = JSON.parse(readFileSync(join(SRC, 'voice.json'), 'utf8'));
+const MOODS = ['happy', 'pleasant', 'calm', 'low', 'anxious', 'angry'];
+const inJson = (data) => JSON.stringify(data).replace(/</g, '\\u003c');
+const voiceOf = (who, code) => ({ src: `/assets/voice/${who}-${code}.m4a`, ...VOICE[who][code] });
+const homeData = (dict, code) => inJson({
+  voice: { ningning: voiceOf('ningning', code) },
+  moods: MOODS.map((m) => ({ name: dict[`mood.${m}.name`], say: dict[`mood.${m}.say`] })),
+});
+const voiceData = (code) => inJson({ voice: { ningning: voiceOf('ningning', code), mumu: voiceOf('mumu', code) } });
 
-/* 字型是這個頁面最重的一塊（中文字型一套就近 2MB）。
- * 中文頁才需要 Noto Sans/Serif TC；英日西頁只要 Poppins，
- * 標誌裡那兩個中文字交給系統字型就好 —— 光這一刀，非中文頁少扛約 2MB。 */
-const LATIN_ONLY = 'family=Poppins:wght@400;500;600;700&family=Noto+Serif:wght@500;600';
-// 日文：Google 會依頁面實際用到的字切小塊下載，不會整套 2MB 都拉
-const WITH_JP =
-  'family=Poppins:wght@400;500;600;700' +
-  '&family=Noto+Sans+JP:wght@400;700' +
-  '&family=Noto+Serif+JP:wght@600';
-// 中文字型一種粗細就約 500KB（Google 會切成上百個小塊丟給瀏覽器）。
-// 原本載了 Sans 四種＋Serif 三種＝七套，光字型就近 2MB。
-// 中文只留「內文 400 ＋ 標題 700」、襯線只留 600；
-// 樣式表裡寫 500/600 的地方由瀏覽器就近取用，中文字看不出差別。
-const WITH_TC =
-  'family=Poppins:wght@400;500;600;700' +
-  '&family=Noto+Sans+TC:wght@400;700' +
-  '&family=Noto+Serif+TC:wght@600';
-/* 2026-11-18：字型改成「不擋第一次畫面」。
- * 原本字型樣式表是同步載入，慢網路（Slow 4G＋手機 CPU 慢 4 倍）下中文首頁要 4.7 秒才畫出第一個字；
- * 拿掉這個阻擋，同條件 2.3 秒。做法：
- *   - Poppins（品牌字 Munea、英文標題）：swap——到了就換上，拉丁字寬差異小；
- *   - 中日文字型與襯線：optional——第一次來訪若沒在極短時間內到，就整頁用系統字型（iPhone 是蘋方），
- *     不中途換字、不會整段跳動；第二次來訪已在快取，直接用品牌字型。 */
-const fontLink = (families) => {
-  const parts = families.split('&');
-  const latin = parts.filter((p) => p.startsWith('family=Poppins'));
-  const rest = parts.filter((p) => !p.startsWith('family=Poppins'));
+/* 2026-12-23：每頁只跟 Google 要「這一頁用到的那些字」（&text=），一個檔、約 130KB、一次到齊。
+ * 之前整套中文字拆成一百多個小檔、各自到各自換，第一次來的人會看到同一句標題裡有粗有細。
+ * 產生頁面時最後才知道用了哪些字，所以先放 PAGE_CHARS 佔位，寫檔前由 withFonts() 換掉。
+ *
+ * 同一頁的中文、英文、數字用同一套字（Edward 12/18 文字規範），所以每個語系只載一套 Noto Sans；
+ * 三種粗細共用同一份可變字型檔，不會多下載。Poppins 只有標誌「Munea」那五個字用到，只要那五個字。
+ * 標題一律粗黑體、不用襯線（11/20）。 */
+const LOGO_FONT = 'family=Poppins:wght@700&text=Munea';
+const LATIN_ONLY = 'family=Noto+Sans:wght@400;500;700';
+const WITH_JP = 'family=Noto+Sans+JP:wght@400;500;700&text=PAGE_CHARS';
+const WITH_TC = 'family=Noto+Sans+TC:wght@400;500;700&text=PAGE_CHARS';
+const ASCII = String.fromCharCode(...Array.from({ length: 94 }, (_, i) => i + 33));
+const withFonts = (html) => {
+  const chars = [...new Set(html)].filter((c) => c.codePointAt(0) > 160).sort().join('');
+  return html.replaceAll('PAGE_CHARS', encodeURIComponent(ASCII + chars).replace(/'/g, '%27'));
+};
+/* 2026-11-18：字型不擋第一次畫面（原本同步載入，慢網路下中文首頁 4.7 秒才畫出第一個字；拿掉後 2.3 秒）。
+ * 先用系統字型畫出來、檔案到了整頁一起換（swap）。中日文每個字一樣寬，換字不會改變斷行、版面不跳。 */
+const fontLink = (family) => {
   const urls = [
-    `https://fonts.googleapis.com/css2?${latin.join('&')}&display=swap`,
-    ...(rest.length ? [`https://fonts.googleapis.com/css2?${rest.join('&')}&display=optional`] : []),
+    `https://fonts.googleapis.com/css2?${LOGO_FONT}&display=swap`,
+    `https://fonts.googleapis.com/css2?${family}&display=swap`,
   ];
   return (
     urls.map((u) => `<link rel="preload" as="style" href="${u}" onload="this.onload=null;this.rel='stylesheet'">`).join('\n') +
@@ -102,11 +111,8 @@ function langMenu(active, slug = '') {
   return LOCALES.map((l) => {
     const label = config.langLabels[l.code];
     const cls = l.code === active ? 'lang-opt is-active' : 'lang-opt';
-    const sel = l.code === active ? 'true' : 'false';
-    return (
-      `<a class="${cls}" role="option" aria-selected="${sel}" hreflang="${l.hreflang}" ` +
-      `href="${urlFor(l.dir, slug)}"><span class="tick"></span>${label.native}<span class="sub">${label.short}</span></a>`
-    );
+    const cur = l.code === active ? ' aria-current="true"' : '';
+    return `<a class="${cls}"${cur} hreflang="${l.hreflang}" lang="${l.htmlLang}" href="${urlFor(l.dir, slug)}">${label.native}</a>`;
   }).join('\n          ');
 }
 
@@ -123,10 +129,18 @@ function ogAlternates(active) {
     .join('\n');
 }
 
-/** 把 {{key}} 換成該語系的字。找不到的 key 一律報錯，不靜默漏字。 */
+/** 標題分行：文案表裡用 | 分行，產出一行一個 <span><i>（首頁換幕時一行一行滑上來） */
+const lines = (text) => text.split('|').map((t) => `<span><i>${t.trim()}</i></span>`).join('');
+
+/** 把 {{key}} 換成該語系的字；{{>name}} 帶入 parts/name.html；{{lines:key}} 分行。找不到的 key 一律報錯，不靜默漏字。 */
 function render(tpl, dict, localeCode) {
   const missing = new Set();
-  const out = tpl.replace(/\{\{([a-zA-Z0-9_.]+)\}\}/g, (_, key) => {
+  const whole = tpl.replace(/\{\{>([a-z-]+)\}\}/g, (_, name) => readFileSync(join(SRC, 'parts', `${name}.html`), 'utf8').replace(/\r\n/g, '\n'));
+  const out = whole.replace(/\{\{lines:([a-zA-Z0-9_.]+)\}\}/g, (_, key) => {
+    if (Object.prototype.hasOwnProperty.call(dict, key)) return lines(dict[key]);
+    missing.add(key);
+    return '';
+  }).replace(/\{\{([a-zA-Z0-9_.]+)\}\}/g, (_, key) => {
     if (Object.prototype.hasOwnProperty.call(dict, key)) return dict[key];
     missing.add(key);
     return '';
@@ -145,9 +159,8 @@ function ctaVars(dict) {
   if (live) {
     return {
       'cta.href': config.appStoreUrl,
-      'cta.tagOpen': `<a class="btn btn-appstore" href="${config.appStoreUrl}" target="_blank" rel="noopener"`,
+      'cta.tagOpen': `<a class="btn" href="${config.appStoreUrl}" target="_blank" rel="noopener"`,
       'cta.tagClose': '</a>',
-      'cta.small': dict['cta.onAppStore'],
       'cta.big': dict['cta.freeDownload'],
       'cta.navLabel': dict['cta.freeDownload'],
       'cta.navHref': config.appStoreUrl,
@@ -157,9 +170,8 @@ function ctaVars(dict) {
   }
   return {
     'cta.href': '#download',
-    'cta.tagOpen': '<a class="btn btn-appstore is-soon" href="#download"',
+    'cta.tagOpen': '<a class="btn is-soon" href="#download"',
     'cta.tagClose': '</a>',
-    'cta.small': dict['cta.comingSoonSmall'],
     'cta.big': dict['cta.comingSoonBig'],
     'cta.navLabel': dict['cta.comingSoonBig'],
     'cta.navHref': '#download',
@@ -196,7 +208,7 @@ function faqHtml(dict) {
   for (let i = 1; Object.prototype.hasOwnProperty.call(dict, `faq.${i}.q`); i++) {
     items.push(
       `      <details class="faq-item"${i === 1 ? ' open' : ''}>\n` +
-      `        <summary><span class="fq"><b>Q${i}</b><span>${dict[`faq.${i}.q`]}</span></span><span class="fx" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span></summary>\n` +
+      `        <summary><span>${dict[`faq.${i}.q`]}</span><i aria-hidden="true"></i></summary>\n` +
       `        <p class="fa">${dict[`faq.${i}.a`]}</p>\n` +
       `      </details>`
     );
@@ -220,14 +232,17 @@ function featured(code) {
   for (const g of all) if (pick.length < 3 && !pick.includes(g)) pick.push(g);
   return pick.slice(0, 3);
 }
+/** 「50 個話題」的數字跟量詞不拆兩行 */
+const titleHtml = (t) => esc(t).replace(/(\d) (?=[\u4e00-\u9fff])/g, '$1&nbsp;');
 const guideCard = (l, g, dict) =>
-  `        <a class="g-card" href="${guideUrl(l, g.slug)}"><b>${esc(g.title)}</b><span>${esc(g.description)}</span>` +
+  `        <a class="g-card" href="${guideUrl(l, g.slug)}"><b>${titleHtml(g.title)}</b><span>${esc(g.description)}</span>` +
   (dict ? `<small>${dict['guide.read'].replace('{n}', g.readingMinutes)}</small>` : '') + `</a>`;
 
 const CHECK = process.argv.includes('--check');
 const stale = [];
 const norm = (t) => t.replace(/\r\n/g, '\n');
-function emit(file, text) {
+function emit(file, raw) {
+  const text = withFonts(raw);
   if (!CHECK) return writeFileSync(file, text, 'utf8');
   if (!existsSync(file) || norm(readFileSync(file, 'utf8')) !== norm(text)) stale.push(file);
 }
@@ -239,8 +254,6 @@ for (const l of LOCALES) {
   const vars = {
     ...dict,
     ...ctaVars(dict),
-    // 示範影片：中文用原檔名，英日西各播自己那支（同一位夥伴、講當地語言）；聊聊截圖 app-chat 四語都有，也用這個尾碼
-    'meta.demoSuffix': l.code === 'zh' ? '' : '-' + l.code,
     // App 畫面截圖：中文用原檔名，英日各放自己語言的畫面；西文沒有自己的截圖、沿用中文那張
     'meta.shotSuffix': ['en', 'ja'].includes(l.code) ? '-' + l.code : '',
     // 條款／隱私／客服：三語版本早就做好了（app-site/legal/{en,ja,es}/），
@@ -265,11 +278,13 @@ for (const l of LOCALES) {
     'meta.faqJsonLd': faqJsonLd(dict, l.code, l.htmlLang),
     'meta.faqHtml': faqHtml(dict),
     'meta.guideIndex': guideUrl(l),
-    'meta.navGuide': hasGuides(l.code) ? `<a href="${guideUrl(l)}">${dict['guide.navIndex']}</a>` : '',
     'meta.footGuide': hasGuides(l.code) ? `<a href="${guideUrl(l)}">${dict['guide.navIndex']}</a>` : '',
-    'meta.guidesSection': hasGuides(l.code)
-      ? `<!-- ═══ 指南入口 ═══ -->\n<section id="guides">\n  <div class="wrap">\n    <div class="sec-head reveal">\n      <div class="eyebrow center">${dict['guide.sectionEyebrow']}</div>\n      <h2>${dict['guide.sectionH2']}</h2>\n      <p>${dict['guide.sectionSub']}</p>\n    </div>\n    <div class="g-list reveal">\n${featured(l.code).map((g) => guideCard(l, g)).join('\n')}\n    </div>\n    <div class="g-more"><a href="${guideUrl(l)}">${dict['guide.more']}</a></div>\n  </div>\n</section>`
-      : '',
+    'meta.v': ASSET_VERSION,
+    'meta.homeData': homeData(dict, l.code),
+    'meta.voiceData': voiceData(l.code),
+    'meta.featuresUrl': urlFor(l.dir, 'features'),
+    'meta.pricingUrl': urlFor(l.dir, 'pricing'),
+    'meta.faqUrl': urlFor(l.dir, 'faq'),
     // 首頁／「給照護機構」頁互連用的網址（同語系）
     'meta.home': urlFor(l.dir),
     'meta.orgUrl': urlFor(l.dir, 'for-organizations'),
@@ -280,6 +295,11 @@ for (const l of LOCALES) {
     const template = readFileSync(join(SRC, page.template), 'utf8');
     const html = render(template, {
       ...vars,
+      'p.title': dict[page.title],
+      'p.description': dict[page.desc],
+      'p.ogTitle': dict[page.ogTitle || page.title],
+      'p.ogDescription': dict[page.ogDesc || page.desc],
+      'p.color': page.color,
       'meta.canonical': urlFor(l.dir, page.slug),
       'meta.hreflang': hreflangBlock(page.slug),
       'meta.langMenu': langMenu(l.code, page.slug),
@@ -326,11 +346,15 @@ for (const l of LOCALES) {
       const fmtDate = (d) => (l.code === 'en' ? new Date(d + 'T00:00:00Z').toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' }) : d.replace(/-/g, '/'));
       const html = render(readFileSync(join(SRC, 'guide.html'), 'utf8'), {
         ...vars,
-        'g.title': esc(g.title),
-        'g.titleTag': esc(`${g.title}｜${dict['guide.siteSuffix']}`),
-        'g.description': esc(g.description),
-        'g.canonical': canonical,
-        'g.hreflang': '',
+        'g.title': titleHtml(g.title),
+        'p.title': esc(`${g.title}｜${dict['guide.siteSuffix']}`),
+        'p.description': esc(g.description),
+        'p.ogTitle': esc(g.title),
+        'p.ogDescription': esc(g.description),
+        'p.color': '#F7F7F3',
+        'meta.canonical': canonical,
+        'meta.hreflang': '',
+        'meta.langMenu': homeMenu,
         'g.published': g.published,
         'g.updated': g.updated,
         'g.updatedText': fmtDate(g.updated),
@@ -338,7 +362,6 @@ for (const l of LOCALES) {
         'g.toc': toc,
         'g.body': g.html,
         'g.related': related,
-        'g.langMenu': homeMenu,
         'g.jsonLd': ld(graph),
       }, `${l.code}/guide/${g.slug}`);
       const gdir = join(l.dir ? join(OUT, l.dir) : OUT, 'guide', g.slug);
@@ -348,9 +371,14 @@ for (const l of LOCALES) {
 
     const idx = render(readFileSync(join(SRC, 'guide-index.html'), 'utf8'), {
       ...vars,
-      'g.canonical': guideUrl(l),
-      'g.hreflang': idxHreflang,
-      'g.langMenu': homeMenu,
+      'p.title': dict['guide.indexTitle'],
+      'p.description': dict['guide.indexDesc'],
+      'p.ogTitle': dict['guide.indexTitle'],
+      'p.ogDescription': dict['guide.indexDesc'],
+      'p.color': '#F7F7F3',
+      'meta.canonical': guideUrl(l),
+      'meta.hreflang': idxHreflang,
+      'meta.langMenu': homeMenu,
       // 列表順序：搜尋字研究的優先三篇在前，其他照日期
       'g.cards': [...featured(l.code), ...GUIDES[l.code].filter((g) => !featured(l.code).includes(g))].map((g) => guideCard(l, g, dict)).join('\n'),
       'g.jsonLd': ld([
@@ -383,7 +411,7 @@ ${PAGES.flatMap((page) =>
     <loc>${urlFor(l.dir, page.slug)}</loc>
 ${LOCALES.map((a) => `    <xhtml:link rel="alternate" hreflang="${a.hreflang}" href="${urlFor(a.dir, page.slug)}"/>`).join('\n')}
     <xhtml:link rel="alternate" hreflang="x-default" href="${urlFor('', page.slug)}"/>
-    <lastmod>${SITE_UPDATED}</lastmod><changefreq>monthly</changefreq><priority>${page.slug ? '0.7' : '1.0'}</priority>
+    <lastmod>${SITE_UPDATED}</lastmod><changefreq>monthly</changefreq><priority>${page.priority}</priority>
   </url>`
   )
 ).join('\n')}
