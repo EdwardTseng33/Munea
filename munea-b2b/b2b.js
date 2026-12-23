@@ -14,12 +14,12 @@
     { sky: '#17171A', arch: '#BBA7E6', fg: '#F7F7F3' },
     { sky: '#BADDD6', arch: '#F8E9A8', fg: '#17171A' },
     { sky: '#E7F0B9', arch: '#F7F7F3', fg: '#17171A' },
-    { sky: '#F8E9A8', arch: '#F7F7F3', fg: '#17171A' },
+    { sky: '#BBA7E6', arch: '#F8E9A8', fg: '#17171A' },
   ];
   // 白天與黑夜之間經過薰衣草紫，不要混出灰褐色
   var LAST = S.length - 1, LIT = '#F6C945', DUSK = '#BBA7E6';
   // 桌機 32 扇：上面兩排各 8，寧寧兩側四排各 4。手機 26 扇：上面兩排各 8，兩側五排各 2。
-  var WIDE = { side: 2, rows: 4, bars: [2, 3, 3, 4, 4, 5, 5, 6] }, SLIM = { side: 1, rows: 5, bars: [1, 2, 2, 3, 4, 4, 5, 5] };
+  var WIDE = { side: 2, rows: 4, bars: [3, 4, 3, 5, 4, 5, 4, 4] }, SLIM = { side: 1, rows: 5, bars: [3, 3, 2, 4, 3, 4, 3, 4] };
   var GAP = .34, TALL = 1.24, COLS = 8;
 
   var rgb = function (h) { return [1, 3, 5].map(function (i) { return parseInt(h.substr(i, 2), 16); }); };
@@ -38,10 +38,12 @@
     var slim = phone.matches, K = slim ? SLIM : WIDE, rows = K.rows + 2;
     var wide = COLS + (COLS - 1) * GAP, step = TALL + GAP;
     // 手機：窗從文字底下開始；桌機：窗在右半邊
+    var foot = slim ? 36 : 0; // 手機最下面留一條天色放那行小字，不切到人
+    root.setProperty('--foot', foot + 'px');
     var head = slim ? Math.max.apply(null, words.map(function (w) { return w.offsetHeight; })) + words[0].parentNode.offsetTop + 14 : 104;
     var right = slim ? W - 20 : Math.min(W - 40, W / 2 + 600), left = slim ? 20 : Math.max(W * .49, right - 760);
-    var u = Math.min((right - left) / wide, (H - head) / (rows * step));
-    var x0 = slim ? (W - wide * u) / 2 : right - wide * u, y0 = H - rows * step * u;
+    var u = Math.min((right - left) / wide, (H - foot - head) / (rows * step));
+    var x0 = slim ? (W - wide * u) / 2 : right - wide * u, y0 = H - foot - rows * step * u + (slim ? GAP * u : 0);
     var aw = (COLS - 2 * K.side) * (1 + GAP) * u - GAP * u, tallest = (K.rows * step - .12) * u / 1.56;
     aw = Math.min(aw, tallest);
     root.setProperty('--aw', aw + 'px');
@@ -52,10 +54,11 @@
       if (r > 1 && c >= K.side && c < COLS - K.side) continue;
       home.push({ x: x0 + c * (1 + GAP) * u, y: y0 + r * step * u, w: u, h: TALL * u });
     }
-    var N = home.length, mid = x0 + wide * u / 2, floor = y0 + 2 * step * u - GAP * u;
+    var N = home.length, floor = y0 + 2 * step * u - GAP * u;
     // 亮燈的先後打散，看起來像真的有人一間一間開燈
     var order = home.map(function (_, i) { return i * 11 % N; });
-    var one = 11, big = 3.1 * u, bh = (2 * step - GAP) * u / 6;
+    // 第三幕：正中間 2×2 四扇合成一扇大窗，其他窗留在原地、暗下來
+    var one = 11, four = [3, 4, 11, 12], big = { x: x0 + 3 * (1 + GAP) * u, y: y0, w: (2 + GAP) * u, h: (2 * TALL + GAP) * u }, bh = (2 * step - GAP) * u / 6;
     var bar = [];
     K.bars.forEach(function (n, c) { for (var k = 0; k < n; k++) bar.push({ c: c, k: k }); });
 
@@ -66,10 +69,9 @@
       return [
         a(o < 4 ? '#FFF6D6' : '#EDAE73'),
         a(LIT),
-        i === one ? { x: mid - big / 2, y: floor - big, w: big, h: big, t: big / 2, b: big / 2, c: '#F6D95C', s: 1 }
-          : { x: p.x + u * .39, y: p.y + TALL * u / 2 - u * .11, w: u * .22, h: u * .22, t: u * .11, b: u * .11, c: '#9CCBC2', s: 0 },
+        four.indexOf(i) >= 0 ? { x: big.x, y: big.y, w: big.w, h: big.h, t: big.w / 2, b: u * .3, c: LIT, s: i === one ? 1 : 0 } : a('#A5D1C8'),
         { x: x0 + b.c * (1 + GAP) * u, y: floor - (b.k + 1) * bh, w: u, h: bh * .8, t: u * .12, b: u * .12, c: b.c === COLS - 1 ? '#17171A' : '#B4C765', s: 0 },
-        a(o < 10 ? '#F3A398' : '#F0DA86'),
+        a(o < 10 ? LIT : '#A690D8'),
       ];
     });
     if (wins.length !== N) {
@@ -90,7 +92,7 @@
     if (Math.abs(raw - pos) < .0005) pos = raw;
     lv += (aim - lv) * .3;
 
-    var a = Math.min(LAST - 1, Math.floor(pos)), t = cl((pos - a - .2) / .6), f = sm((t - .15) / .7), A = S[a], Z = S[a + 1];
+    var a = Math.min(LAST - 1, Math.floor(pos)), t = cl((pos - a - .28) / .44), f = sm((t - .15) / .7), A = S[a], Z = S[a + 1];
     root.setProperty('--sky', a < 2 ? (f < .5 ? mix(A.sky, DUSK, f * 2) : mix(DUSK, Z.sky, f * 2 - 1)) : mix(A.sky, Z.sky, f));
     root.setProperty('--arch', mix(A.arch, Z.arch, f));
     root.setProperty('--fg', f > (a === 0 ? .7 : a === 1 ? .3 : .5) ? Z.fg : A.fg);
@@ -110,7 +112,7 @@
         var g = el.firstChild.style, on = m('s');
         g.opacity = sm(on * 2 - 1);
         g.width = g.height = m('w') * .62 + 'px';
-        g.transform = 'translate(' + m('w') * .19 + 'px,' + (m('h') - m('w') * .62) / 2 + 'px)';
+        g.transform = 'translate(' + m('w') * .19 + 'px,' + (m('h') - m('w') * .62) * .52 + 'px)';
       }
     });
 
