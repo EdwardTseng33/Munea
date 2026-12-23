@@ -52,44 +52,59 @@ PY
 
 turn_on_notifications
 
+step_closed() {
+  if close_app; then pass "關掉 App" "手機裡查不到 App 在跑" "-"; else fail "關掉 App" "還在跑" "-"; fi
+  feed "$1" "munea://notifications" guardian
+  if wait_for "$1"; then
+    open_from_shade "$1"; TAPPED=$?
+    if grep "NotificationRecord(" -A60 "$OUT/$1-dumpsys.txt" | grep -q "王阿姨"; then fail "App 關著收到通知" "鎖定畫面看得到名字" "$1-dumpsys.txt"; else pass "App 關著收到通知" "跳出來了，沒有露出是哪位家人" "$1-notification.png"; fi
+    in_front; FRONT=$?; shot "$1-opened"
+    if [ "$TAPPED" -eq 0 ] && [ "$FRONT" -eq 0 ]; then pass "點通知" "App 打開了" "$1-opened.png"; else fail "點通知" "App 沒打開" "$1-opened.png"; fi
+  else
+    shot "$1-NOTFOUND"; fail "App 關著收到通知" "20 秒內沒看到" "$1-dumpsys.txt"
+  fi
+}
+
+step_open() {
+  in_front || open_app
+  connect || true
+  sleep 3
+  feed "$1" "munea://medications/ci" contact_set
+  wait_for "$1"; SHOWN=$?
+  sleep 1; in_front; FRONT=$?; shot "$1-banner"
+  # App 自己收到才會先記這一筆。只看「有跳」不夠：App 被收掉時系統也會代跳，那就不是「App 開著」（2026-12-23 第 537 輪）
+  if [ "$FRONT" -ne 0 ] || ! grep -q "\"eventId\":\"$1\"" "$OUT/logcat.txt"; then
+    fail "App 開著收到通知、點開" "那時 App 不在前面，或不是 App 自己收到的，不算" "$1-banner.png"
+  elif [ "$SHOWN" -eq 0 ] && open_from_shade "$1"; then
+    VIEW="$(active_view)"; echo "$VIEW" > "$OUT/$1-view.json"   # 用藥那一頁規定不給截圖，拍出來是黑的，用程式問
+    if echo "$VIEW" | grep -q status; then pass "App 開著收到通知、點開" "照樣跳，點下去到對的頁面" "$1-banner.png、$1-view.json"; else fail "App 開著收到通知、點開" "停在 $VIEW" "$1-view.json"; fi
+  else
+    fail "App 開著收到通知、點開" "沒跳或點不到" "$1-banner.png"
+  fi
+}
+
+step_cold() {
+  close_app
+  feed "$1" "munea://medications/ci" contact_set
+  if wait_for "$1" && open_from_shade "$1" && connect; then
+    sleep 3; VIEW="$(active_view)"; echo "$VIEW" > "$OUT/$1-view.json"
+    if echo "$VIEW" | grep -q status; then pass "App 關著點通知" "打開後到對的頁面" "$1-view.json"; else fail "App 關著點通知" "停在 $VIEW" "$1-view.json"; fi
+  else
+    shot "$1-opened"; fail "App 關著點通知" "沒跳或點不到" "$1-opened.png"
+  fi
+}
+
 echo "== 3. App 關著 =="
-if close_app; then pass "關掉 App" "手機裡查不到 App 在跑" "-"; else fail "關掉 App" "還在跑" "-"; fi
-feed "ci-closed" "munea://notifications" guardian
-if wait_for "ci-closed"; then
-  open_from_shade "ci-closed"; TAPPED=$?
-  if grep "NotificationRecord(" -A60 "$OUT/ci-closed-dumpsys.txt" | grep -q "王阿姨"; then fail "App 關著收到通知" "鎖定畫面看得到名字" "ci-closed-dumpsys.txt"; else pass "App 關著收到通知" "跳出來了，沒有露出是哪位家人" "ci-closed-notification.png"; fi
-  shot "ci-closed-opened"
-  if [ "$TAPPED" -eq 0 ] && adb shell dumpsys window | grep mCurrentFocus | grep -q "$PKG"; then pass "點通知" "App 打開了" "ci-closed-opened.png"; else fail "點通知" "App 沒打開" "ci-closed-opened.png"; fi
-else
-  shot "ci-closed-NOTFOUND"; fail "App 關著收到通知" "20 秒內沒看到" "ci-closed-dumpsys.txt"
-fi
-
+step_with_retry step_closed "ci-closed"; CLOSED_ID="$STEP_ID"
 echo "== 4. App 開著 =="
-connect || true
-sleep 3
-feed "ci-open" "munea://medications/ci" contact_set
-wait_for "ci-open"; SHOWN=$?
-sleep 1; shot "ci-open-banner"
-if [ "$SHOWN" -eq 0 ] && open_from_shade "ci-open"; then
-  VIEW="$(active_view)"; echo "$VIEW" > "$OUT/ci-open-view.json"   # 用藥那一頁規定不給截圖，拍出來是黑的，用程式問
-  if echo "$VIEW" | grep -q status; then pass "App 開著收到通知、點開" "照樣跳，點下去到對的頁面" "ci-open-banner.png、ci-open-view.json"; else fail "App 開著收到通知、點開" "停在 $VIEW" "ci-open-view.json"; fi
-else
-  fail "App 開著收到通知、點開" "沒跳或點不到" "ci-open-banner.png"
-fi
-
+step_with_retry step_open "ci-open"
 echo "== 5. App 關著，點通知要到對的頁面 =="
-close_app
-feed "ci-cold" "munea://medications/ci" contact_set
-if wait_for "ci-cold" && open_from_shade "ci-cold" && connect; then
-  sleep 3; VIEW="$(active_view)"; echo "$VIEW" > "$OUT/ci-cold-view.json"
-  if echo "$VIEW" | grep -q status; then pass "App 關著點通知" "打開後到對的頁面" "ci-cold-view.json"; else fail "App 關著點通知" "停在 $VIEW" "ci-cold-view.json"; fi
-else
-  shot "ci-cold-opened"; fail "App 關著點通知" "沒跳或點不到" "ci-cold-opened.png"
-fi
+step_with_retry step_cold "ci-cold"
 
-# 第 3 步點過的那一則，App 被收掉又打開之後不能再算一次（第二輪抓到：算了兩次）
-OPENED="$(grep -c '"eventId":"ci-closed"' "$OUT/logcat.txt")"
-if [ "$OPENED" -eq 1 ]; then pass "點過的通知只算一次" "App 被收掉再打開也沒有重來" "logcat.txt"; else fail "點過的通知只算一次" "算了 $OPENED 次" "logcat.txt"; fi
+# 第 3 步點過的那一則，App 被收掉又打開之後不能再算一次（第二輪抓到：算了兩次）。重做過就數新的那一則，舊的也不能超過一次
+opened_times() { grep -c "\"eventId\":\"$1\"" "$OUT/logcat.txt"; }
+OPENED="$(opened_times "$CLOSED_ID")"; FIRST="$(opened_times "ci-closed")"
+if [ "$OPENED" -eq 1 ] && [ "$FIRST" -le 1 ]; then pass "點過的通知只算一次" "App 被收掉再打開也沒有重來" "logcat.txt"; else fail "點過的通知只算一次" "$CLOSED_ID 算了 $OPENED 次、ci-closed 算了 $FIRST 次" "logcat.txt"; fi
 
 no_crash
 kill "$LOGCAT_PID" >/dev/null 2>&1; sleep 1
