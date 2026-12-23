@@ -12,11 +12,19 @@
  * 一個新功能面板算「小功能」，走最後一碼；要跳中間碼請先問 Edward。
  */
 window.MuneaVersion = {
-  current: '1.0.78',
+  current: '1.0.79',
   callProtocol: 3,
   voiceProtocol: 'speaker-arbiter-v2',
   channel: '',
   changelog: [
+    {
+      version: '1.0.79',
+      date: '2026-12-24',
+      title: "畫面上的「點數」都改叫「分鐘」。",
+      items: [
+        '購買和用量都直接寫「分鐘」，買多少、用多少一看就懂。',
+      ],
+    },
     {
       version: '1.0.78',
       date: '2026-12-23',
