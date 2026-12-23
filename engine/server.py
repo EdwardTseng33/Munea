@@ -49,6 +49,7 @@ import credit_allowance
 import notification_service
 import apns_service
 import fcm_service
+import web_surface
 from google.genai import types
 
 # 後台報表在 admin_reports.py；名字接回這裡，路由與測試照舊用 server.admin_xxx。
@@ -10980,7 +10981,8 @@ class H(BaseHTTPRequestHandler):
             path = "/index.html"
         rel = posixpath.normpath(path).lstrip("/")
         full = os.path.normpath(os.path.join(WEB_DIR, rel))
-        if not full.startswith(WEB_DIR) or not os.path.isfile(full):   # 防目錄穿越 + 404
+        # 防目錄穿越；開發用的頁面在雲端也當作沒有（web_surface）
+        if not full.startswith(WEB_DIR) or not os.path.isfile(full) or not web_surface.is_public_file(rel):
             self._send(404, "text/plain; charset=utf-8", b"404"); return
         ext = os.path.splitext(full)[1].lower()
         with open(full, "rb") as f:

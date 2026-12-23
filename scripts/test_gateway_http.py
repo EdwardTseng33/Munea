@@ -35,6 +35,10 @@ def main():
     r = client.get("/health")
     assert r.status_code == 200 and r.json()["ok"] is True
 
+    # 入口清單不對外公開
+    for page in ("/docs", "/redoc", "/openapi.json"):
+        assert client.get(page).status_code == 404, page + " 不該公開"
+
     r = client.post("/v1/admin/worker/register", json={
         "worker_id": "w1", "url": "https://w1.example", "slots": 1})
     assert r.status_code == 200 and r.json()["ok"] is True
@@ -122,6 +126,18 @@ def main():
         assert "snapshot" in admin_health.json() and admin_health.json()["mode"] == "durable"
         client_health = client.get("/health", params={"key": "private-legacy-key"})
         assert client_health.status_code == 200 and "snapshot" in client_health.json()
+
+        # 資料庫不通時：原始錯誤只給管理身分看，拿共用鑰匙的只知道「資料庫不通」
+        class BrokenDurable(HealthDurable):
+            def snapshot(self):
+                raise gs.CallControlError("db host db.internal refused\nsecond line")
+        gs.DURABLE = BrokenDurable()
+        broken_admin = client.get("/health", headers={"Authorization": "Bearer private-admin-key"}).json()
+        assert "db.internal" in broken_admin["durable_error"] and broken_admin["durable_ready"] is False
+        broken_client = client.get("/health", params={"key": "private-legacy-key"})
+        assert broken_client.json()["durable_error"] == "storage_unavailable" and "db.internal" not in broken_client.text
+        assert gs._one_line("a\nb\r\x1bc", 10) == "a b  c" and gs._one_line("a\r\nb\u2028c", 10) == "a b c" and gs._one_line(None, 5) == "" and gs._one_line("x" * 40, 24) == "x" * 24
+        gs.DURABLE = durable
         assert durable.authenticated == [
             "invalid-user-token", "invalid-user-token", "backend-error-token", "valid-user-token"
         ]
