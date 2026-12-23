@@ -29,7 +29,8 @@ from call_control_store import CallControlAuthError, CallControlError, SupabaseC
 from gateway_core import Gateway, VoicePool
 from locale_context_claims import build_verified_locale_context, locale_context_call_claims
 
-app = FastAPI(title="munea-chat-gateway")
+# FastAPI 預設會把 /docs、/redoc、/openapi.json 公開：任何人都看得到管理用入口的名字與欄位。App 用不到，關掉（資安檢測，2026-12-23）。
+app = FastAPI(title="munea-chat-gateway", docs_url=None, redoc_url=None, openapi_url=None)
 logger = logging.getLogger("munea.gateway")
 _CORS_ORIGINS = [x.strip() for x in os.environ.get(
     "MUNEA_GATEWAY_CORS_ORIGINS",
