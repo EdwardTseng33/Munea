@@ -9,6 +9,7 @@ import json
 import hashlib
 import os
 import re
+import threading
 import time
 import uuid
 import urllib.error
@@ -59,6 +60,38 @@ class SupabaseRequestError(RuntimeError):
         self.error_code = error_code
 
 
+# 這幾種錯誤的「訊息」本身就會引用填進來的值（格式不對、太長），只留代碼
+_VALUE_ECHO_ERROR_CODES = ("22",)
+
+
+def safe_error_detail(raw, error_code=None):
+    """資料庫回的錯誤只留代碼和訊息。details／hint 會附上整列內容（藥名、稱呼、記憶），
+    這段文字會進雲端記錄和告警，所以不帶（2026-12-24 排查）。"""
+    try:
+        parsed = json.loads(raw)
+    except (TypeError, ValueError):
+        parsed = None
+    if not isinstance(parsed, dict):
+        # 不是資料庫的格式（閘道、代理的錯誤頁）：裡面不會有我們的資料列，留開頭方便查
+        return str(raw or "")[:120]
+    code = str(error_code or parsed.get("code") or "")
+    if code.startswith(_VALUE_ECHO_ERROR_CODES):
+        return code
+    return " ".join(part for part in (code, str(parsed.get("message") or "")[:160]) if part)
+
+
+# 這一次請求有沒有碰過「資料庫連不上」（每條執行緒各記各的，請求開始時歸零）
+_REQUEST_HEALTH = threading.local()
+
+
+def begin_request():
+    _REQUEST_HEALTH.unreachable = False
+
+
+def request_saw_unreachable():
+    return bool(getattr(_REQUEST_HEALTH, "unreachable", False))
+
+
 def _circuit_open():
     return time.time() < _CIRCUIT["open_until"]
 
@@ -88,9 +121,12 @@ class SupabaseAdapter:
         self.url = (self.env.get("SUPABASE_URL") or "").rstrip("/")
         self.service_key = self.env.get("SUPABASE_SERVICE_ROLE_KEY") or ""
         self.provider = (self.env.get("MUNEA_DATABASE_PROVIDER") or "json").lower()
-        self.account_id = identity.get("accountId") or identity.get("account_id") or self.env.get("MUNEA_SUPABASE_ACCOUNT_ID") or ""
-        self.person_id = identity.get("personId") or identity.get("person_id") or self.env.get("MUNEA_SUPABASE_PERSON_ID") or ""
-        self.family_group_id = identity.get("familyGroupId") or identity.get("family_group_id") or self.env.get("MUNEA_SUPABASE_FAMILY_GROUP_ID") or ""
+        # 環境裡的預設帳號只給「沒有登入身分」的情況用。登入的人缺哪一格就是空的：
+        # 退出家人圈的人以前會掉進預設的示範圈，兩個這樣的人看得到彼此（2026-12-24 排查）。
+        defaults = {} if identity else self.env
+        self.account_id = identity.get("accountId") or identity.get("account_id") or defaults.get("MUNEA_SUPABASE_ACCOUNT_ID") or ""
+        self.person_id = identity.get("personId") or identity.get("person_id") or defaults.get("MUNEA_SUPABASE_PERSON_ID") or ""
+        self.family_group_id = identity.get("familyGroupId") or identity.get("family_group_id") or defaults.get("MUNEA_SUPABASE_FAMILY_GROUP_ID") or ""
         self.auth_user_id = identity.get("authUserId") or identity.get("auth_user_id") or ""
 
     def configured(self):
@@ -260,11 +296,13 @@ class SupabaseAdapter:
             "user_id": f"eq.{self.auth_user_id}",
             "select": "id,account_id,user_id,role,status,created_at,updated_at",
         })
+        person_base = "id,account_id,display_name,relationship,locale,timezone,is_primary_care_recipient,region_code,attributes,created_at,updated_at"
+        person_query = {"id": f"eq.{self.person_id}", "account_id": f"eq.{self.account_id}"}
+        # 本人在個人資料卡填的稱呼、姓名、生日、所在地也是他的資料；欄位還沒建的環境退回原本那組
         person = rows("persons", {
-            "id": f"eq.{self.person_id}",
-            "account_id": f"eq.{self.account_id}",
-            "select": "id,account_id,display_name,relationship,locale,timezone,is_primary_care_recipient,region_code,attributes,created_at,updated_at",
-        })
+            **person_query,
+            "select": person_base + ",profile_name,nickname,birth_year,birth_month,county,district,country",
+        }) or rows("persons", {**person_query, "select": person_base})
         family_memberships = rows("family_memberships", {
             "person_id": f"eq.{self.person_id}",
             "select": "id,account_id,family_group_id,person_id,role,permissions,created_at,updated_at",
@@ -321,6 +359,20 @@ class SupabaseAdapter:
             })
             for key, table in account_tables.items()
         }
+        # 傳出去、收到的家人傳話，還有送過的意見（含附圖）也是本人的資料
+        personal["familyRelays"] = rows("family_relay_messages", {
+            "or": f"(sender_person_id.eq.{self.person_id},recipient_person_id.eq.{self.person_id})",
+            "select": "id,sender_label,recipient_label,content,status,created_at,delivered_at",
+            "order": "created_at.asc",
+            "limit": "5000",
+        })
+        personal["feedback"] = rows("feedback_items", {
+            "account_id": f"eq.{self.account_id}",
+            "person_id": f"eq.{self.person_id}",
+            "select": "id,type,category,content,score,image_data_url,created_at",
+            "order": "created_at.asc",
+            "limit": "1000",
+        })
         account_data["auditEvents"] = rows("audit_events", {
             "account_id": f"eq.{self.account_id}",
             "actor_user_id": f"eq.{self.auth_user_id}",
@@ -353,6 +405,15 @@ class SupabaseAdapter:
         except urllib.error.HTTPError as exc:
             detail = exc.read().decode("utf-8", "replace")[:300]
             raise RuntimeError(f"Supabase Auth user deletion failed: {exc.code} {detail}") from exc
+
+    def close_expired_calls(self):
+        """把超過 45 秒沒心跳的通話結帳收掉（資料庫函式自己鎖、重複叫沒關係）。回收掉幾通。"""
+        result = self._request("POST", "rpc/munea_call_reap_expired", payload={})
+        if isinstance(result, list):
+            result = result[0] if result else 0
+        if isinstance(result, dict):
+            result = result.get("munea_call_reap_expired")
+        return int(result or 0)
 
     def touch_account_last_seen(self, account_id=None):
         """App 開機蓋上線章（免費帳號閒置清理的主要訊號）。
@@ -4406,7 +4467,10 @@ class SupabaseAdapter:
             "id": permissions.get("originalMemberId") or row.get("person_id") or person.get("id") or "",
             "personId": row.get("person_id") or person.get("id") or "",
             "role": row.get("role") or "family_contact",
-            "displayName": person.get("display_name") or "Family member",
+            # display_name 在本人的帳號裡存的是陪伴角色名（開戶時帶的），兩個人都叫寧寧就分不出誰；
+            # 名單要顯示本人自己填的名字，沒填才退回去（跟家人傳話同一套順序）。
+            "displayName": (person.get("profile_name") or person.get("nickname")
+                            or person.get("display_name") or "Family member"),
             "relationship": person.get("relationship") or "family",
             "permissions": permissions,
             "createdAt": row.get("created_at"),
@@ -5562,6 +5626,7 @@ class SupabaseAdapter:
         # 斷路器：雲端連不上時，20 秒內同一波後續呼叫直接秒退（走本地備份），
         # 不再每次苦等 4 秒逾時。防「單一請求連問十幾次、累加成數分鐘卡死」。
         if _circuit_open():
+            _REQUEST_HEALTH.unreachable = True
             raise SupabaseRequestError(
                 "Supabase circuit open: recent connection failure, using local fallback",
                 error_kind="unreachable",
@@ -5594,7 +5659,7 @@ class SupabaseAdapter:
             except urllib.error.HTTPError as e:
                 # HTTP 層有明確快速回應（如缺表 404）：不觸發斷路器（本來就快）、也不重試，視為連線成功可用
                 _reset_circuit()
-                detail = e.read().decode("utf-8", "replace")[:300]
+                detail = e.read().decode("utf-8", "replace")
                 error_code = None
                 try:
                     parsed_detail = json.loads(detail)
@@ -5616,7 +5681,7 @@ class SupabaseAdapter:
                 else:
                     error_kind = "http_error"
                 raise SupabaseRequestError(
-                    f"Supabase {method} {table} failed: {e.code} {detail}",
+                    f"Supabase {method} {table} failed: {e.code} {safe_error_detail(detail, error_code)}",
                     error_kind=error_kind,
                     status_code=e.code,
                     error_code=error_code,
@@ -5627,6 +5692,7 @@ class SupabaseAdapter:
                     continue
                 # 連線層失敗（逾時 / 連不上 / 被重置）：開啟斷路器，讓同批後續呼叫秒退
                 _trip_circuit()
+                _REQUEST_HEALTH.unreachable = True
                 raise SupabaseRequestError(f"Supabase {method} {table} unreachable: {type(e).__name__}", error_kind="unreachable") from e
         raise SupabaseRequestError(f"Supabase {method} {table} retry loop exhausted", error_kind="unreachable")
 
