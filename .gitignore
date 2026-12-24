@@ -97,3 +97,5 @@ gha-creds-*.json
 
 # iPhone 版「開得起來」檢查的產出
 ios-launch-out/
+ios-health-out/
+tools/ios-health-check/HealthCheck.xcodeproj/

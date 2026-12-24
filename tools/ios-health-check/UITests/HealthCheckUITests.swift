@@ -1,0 +1,136 @@
+import XCTest
+
+// 走使用者真的會走的路：開場 → 同意 → 設定的 Apple 健康 → 連接 → 系統授權畫面真的點 → 狀態頁看到一樣的數字。
+// 只看畫面上的字，不碰 App 內部。模擬器證明「資料進了 Apple 健康，沐寧就讀得到」；
+// 各牌手錶有沒有把資料交給 Apple 健康，要真的手錶才驗得到。
+final class HealthCheckUITests: XCTestCase {
+    private let munea = XCUIApplication(bundleIdentifier: "net.munea.app")
+    private let seeder = XCUIApplication(bundleIdentifier: "net.munea.healthseeder")
+
+    override func setUp() {
+        continueAfterFailure = false
+    }
+
+    func testNumbersFromAppleHealthShowUpInMunea() {
+        seed(second: false)
+
+        munea.launch()
+        passIntroAndConsent()
+        openConnectPage()
+        shot("1-before-connect")
+        tapWeb(["Connect", "連接"], timeout: 20)
+        allowEverything(in: munea, name: "2-munea-health-sheet")
+        XCTAssertTrue(web(["Disconnect", "解除連接"]).waitForExistence(timeout: 40), "連接之後按鈕沒有變成「解除連接」\n\(munea.debugDescription)")
+        shot("3-connected")
+
+        munea.terminate()          // 關掉重開：連接要記得住
+        munea.launch()
+        tapWeb(["Status", "狀態"], timeout: 40)
+        expect(["3,456", "71", "128", "79", "7.5"], step: "4-status-first")
+
+        seed(second: true)         // 手錶晚一點又同步一次，切回沐寧數字要跟上
+        munea.activate()
+        expect(["4,000", "76"], step: "5-status-second")
+    }
+
+    // MARK: 步驟
+
+    private func seed(second: Bool) {
+        seeder.launchArguments = second ? ["second"] : []
+        seeder.launch()
+        let state = seeder.staticTexts["seed-state"]
+        if !second { allowEverything(in: seeder, name: "0-seeder-health-sheet") }
+        let done = NSPredicate(format: "label BEGINSWITH 'SEED DONE' OR label BEGINSWITH 'SEED FAILED'")
+        expectation(for: done, evaluatedWith: state)
+        waitForExpectations(timeout: 40)
+        XCTAssertEqual(state.label, "SEED DONE")
+    }
+
+    private func passIntroAndConsent() {
+        for _ in 0..<12 {
+            if web(["Agree and start", "同意，開始使用"]).exists { break }
+            for labels in [["Get started", "開始使用"], ["Next", "下一步"]] where web(labels).exists && web(labels).isHittable {
+                web(labels).tap()
+                break
+            }
+            sleep(2)
+        }
+        shot("1-consent")
+        tapWeb(["Agree and start", "同意，開始使用"], timeout: 30)
+        sleep(3)
+    }
+
+    private func openConnectPage() {
+        tapWeb(["Settings", "設定"], timeout: 40)
+        sleep(1)
+        let row = munea.webViews.staticTexts.matching(NSPredicate(format: "label IN %@", ["Apple Health", "Apple 健康"])).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 20), "設定頁找不到 Apple 健康\n\(munea.debugDescription)")
+        row.tap()
+        sleep(1)
+    }
+
+    /// 系統的健康授權畫面：先「全部打開」，再「允許」。
+    private func allowEverything(in app: XCUIApplication, name: String) {
+        let hosts = [app, XCUIApplication(bundleIdentifier: "com.apple.HealthPrivacyService"), XCUIApplication(bundleIdentifier: "com.apple.springboard")]
+        let all = find(["Turn On All", "Turn on All", "全部開啟", "開啟所有類別", "打開所有類別"], in: hosts, timeout: 40)
+        shot(name)
+        guard let all else { return XCTFail("沒看到健康授權畫面\n\(app.debugDescription)") }
+        all.tap()
+        sleep(1)
+        shot(name + "-on")
+        guard let allow = find(["Allow", "允許"], in: hosts, timeout: 15) else { return XCTFail("找不到「允許」\n\(app.debugDescription)") }
+        allow.tap()
+        sleep(2)
+    }
+
+    private func expect(_ numbers: [String], step: String) {
+        var missing = numbers
+        let end = Date().addingTimeInterval(60)
+        while !missing.isEmpty && Date() < end {
+            // 一格可能是「128/79」連在一起，用包含比對；數字前後不能再接數字，免得 71 對到 171
+            let labels = munea.webViews.staticTexts.allElementsBoundByIndex.compactMap { $0.exists ? $0.label : nil }
+            missing = numbers.filter { number in
+                let pattern = "(?<![0-9.,])" + NSRegularExpression.escapedPattern(for: number) + "(?![0-9])"
+                return !labels.contains { $0.range(of: pattern, options: .regularExpression) != nil }
+            }
+            if !missing.isEmpty { sleep(3) }
+        }
+        shot(step)
+        XCTAssertTrue(missing.isEmpty, "\(step) 畫面上沒有這些數字：\(missing)\n\(munea.debugDescription)")
+        print("HEALTH-CHECK \(step) shows \(numbers)")
+    }
+
+    // MARK: 小工具
+
+    private func web(_ labels: [String]) -> XCUIElement {
+        munea.webViews.buttons.matching(NSPredicate(format: "label IN %@", labels)).firstMatch
+    }
+
+    private func tapWeb(_ labels: [String], timeout: TimeInterval) {
+        let button = web(labels)
+        XCTAssertTrue(button.waitForExistence(timeout: timeout), "找不到按鈕 \(labels)\n\(munea.debugDescription)")
+        button.tap()
+    }
+
+    private func find(_ labels: [String], in apps: [XCUIApplication], timeout: TimeInterval) -> XCUIElement? {
+        let match = NSPredicate(format: "label IN %@", labels)
+        let end = Date().addingTimeInterval(timeout)
+        while Date() < end {
+            for app in apps where app.state != .notRunning && app.state != .unknown {
+                for query in [app.buttons, app.staticTexts, app.cells] {
+                    let element = query.matching(match).firstMatch
+                    if element.exists && element.isHittable { return element }
+                }
+            }
+            sleep(1)
+        }
+        return nil
+    }
+
+    private func shot(_ name: String) {
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}

@@ -1,0 +1,67 @@
+name: iOS Apple Health check
+
+# 在 iPhone 模擬器裡把數字寫進 Apple 健康，再讓沐寧走系統授權讀出來（scripts/ios-health-check.sh）。
+# 動到健康外掛、健康頁程式或這支實驗本身時才跑；平常要跑用手動。
+
+on:
+  pull_request:
+    paths:
+      - "ios/App/App/HealthPlugin.swift"
+      - "ios/App/App/App.entitlements"
+      - "web/src/health.js"
+      - "tools/ios-health-check/**"
+      - "scripts/ios-health-check.sh"
+      - ".github/workflows/ios-health-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-health-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  health:
+    name: iPhone 讀得到 Apple 健康（模擬器）
+    # 跟 ios-launch-check.yml 用同一種機器與同一版 Xcode，換的時候一起換
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Select Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: "27"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+
+      - name: Install packages and xcodegen
+        run: |
+          npm ci &
+          NPM=$!
+          command -v xcodegen >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
+          wait "$NPM"
+
+      - name: Sync iOS assets
+        run: npx cap sync ios
+
+      - name: Read Apple Health in the simulator
+        env:
+          OUT: ${{ github.workspace }}/ios-health-out
+        run: bash scripts/ios-health-check.sh
+
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-health-check-${{ github.run_number }}
+          path: |
+            ios-health-out/
+            !ios-health-out/result.xcresult
+          retention-days: 14
