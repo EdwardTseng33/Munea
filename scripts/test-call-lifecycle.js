@@ -30,7 +30,7 @@ const REAL = new Set([
   'setCallPreflightPending', 'setCallDialing', 'setCallToggle',
   'showCallStatusCard', 'hideBusyCard', 'releaseBusyCardDefaultCopy',
   '_callTimerInt', '_callSec', '_lowWarned', '_zeroSaid', '_freeWarned', '_lastMinuteWarned', '_brainDegraded',
-  'startCallTimer', 'stopCallTimer', 'callBudgetTick', '_callBudget', 'callBudgetNow', 'takeCallBudget',
+  'startCallTimer', 'stopCallTimer', 'callBudgetTick', '_callBudget', 'callBudgetNow', 'takeCallBudget', 'raiseCallBudget',
   'POINTS', 'CREDIT_META', 'ptsLeft', 'muneaServerFreeRemainSec', 'muneaAllowance', 'muneaFamilyShare', 'muneaNonNegInt',
   'refreshServerCredits', 'applyServerWalletSummary', '_creditAskSeq', '_creditFromSnap',
   '__muneaPointsOut', '__muneaFreeChatOut', '__muneaFreeChatOut__setCool',
@@ -458,6 +458,24 @@ function alive(w, message) {
     alive(w, '重接之後');
   });
 
+  await test('A8 撥號失敗、結帳還沒回來就取消並再撥：舊的收尾不能收掉新的一通', async () => {
+    const w = world();
+    const control = w.run('CallControl');
+    const acquire = control.acquire;
+    let asked = 0;
+    control.acquire = async function (character) {
+      const lease = await acquire.call(this, character);
+      return (asked += 1) === 1 ? { call_id: lease.call_id } : lease;   // 第一次總機少給語音位址
+    };
+    await w.dial();
+    for (let i = 0; i < 500 && !w.releases().length; i += 1) await w.advance(2);
+    assert.strictEqual(w.releases().length, 1, '第一通應該正在收尾');
+    await w.dial(); await w.dial();
+    await w.advance(4000);
+    assert.strictEqual(w.card(), '', '第二通不能跳出上一通的忙線卡');
+    alive(w, '第二通接通');
+  });
+
   // ── C ──
   for (const free of [false, true]) {
     await test(`C1 ${free ? '免費' : '付費'}：5 分鐘講到 2 分半時重新問餘額，要講滿 5 分鐘才收`, async () => {
@@ -498,6 +516,35 @@ function alive(w, message) {
     w.server.balance = 12;
     await w.dial(); await w.advance(3000);
     assert.strictEqual(w.run('ptsLeft()'), 12, '下一通要用主機的新餘額');
+  });
+
+  for (const free of [false, true]) {
+    await test(`C3 通話中有分鐘進帳（${free ? '免費' : '付費'}）：這通要算進去，用完的時間也要對`, async () => {
+      const w = world({ balance: 2, free });
+      await w.dial(); await w.advance(1500);
+      w.server.balance += 3;
+      w.run('refreshServerCredits()'); await w.advance(1000);
+      await w.advance(130000);
+      alive(w, '原本的 2 分鐘講完、進帳的 3 分鐘還在');
+      assert.strictEqual(w.log.popups + w.log.upsells, 0, '還有分鐘，不能說用完');
+      w.run('refreshServerCredits()'); await w.advance(1000);
+      await w.advance(140000);
+      alive(w, '再問一次餘額，不能把扣過的當成又進帳或又扣一次');
+      await w.advance(40000);
+      assert.strictEqual(w.inCall(), false, '5 分鐘講完要收線');
+      assert.strictEqual(free ? w.log.upsells : w.log.popups, 1, '用完只提示一次');
+      assert.strictEqual(w.server.balance, 0);
+    });
+  }
+
+  await test('C4 撥號途中（席位已拿到、還沒接通）進帳：接通後算進去，不多算一分鐘', async () => {
+    const w = world({ balance: 2 });
+    w.server.voiceReady = false;
+    await w.dial(); await w.advance(400);
+    assert(w.dialing() && w.placed().length === 1, '應該停在撥號中');
+    w.server.balance += 3;
+    w.run('refreshServerCredits()'); await w.advance(200);
+    assert.strictEqual(w.run('_callBudget.points'), 5);
   });
 
   // ── D ──

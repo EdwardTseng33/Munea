@@ -8900,6 +8900,7 @@ function applyServerWalletSummary(summary) {
   const total = Number(rawTotal);
   const hasTotal = rawTotal !== null && rawTotal !== undefined && rawTotal !== '' && Number.isFinite(total);
   if (hasTotal) POINTS.serverRemaining = Math.max(0, total);
+  raiseCallBudget();
   _creditFromSnap = false;
   saveCreditSnap();
   return hasTotal;
@@ -8960,6 +8961,17 @@ function callBudgetNow() {
   };
 }
 function takeCallBudget() { _callBudget = callBudgetNow(); }
+// 通話中主機的餘額只會被扣少；比快照還多＝有分鐘進帳（撥號時剛加買、月額剛發），這通要一起算進去，
+// 不然帳上還有分鐘就被切斷。快照記的是扣款前，所以把已經扣掉的分鐘加回去；預告也重新來過。
+function raiseCallBudget() {
+  if (!_callBudget || !_callBudget.known) return;
+  const fresh = callBudgetNow();
+  if (!fresh.known || !(fresh.points > _callBudget.points)) return;
+  const charged = _callTimerInt ? Math.max(1, Math.ceil(_callSec / 60)) : 0;
+  const addBack = minutes => (minutes === null ? null : minutes + charged);
+  _callBudget = { points: fresh.points + charged, known: true, allowanceLeft: addBack(fresh.allowanceLeft), familyLeft: addBack(fresh.familyLeft) };
+  _lowWarned = false; _lastMinuteWarned = false; _freeWarned = false;
+}
 function callBudgetTick() {
   if (window.MMPLAN && window.MMPLAN.isFree()) return;   // 免費用「單次時間試用」、不吃點數
   const left = (_callBudget ? _callBudget.points : ptsLeft()) - Math.floor(_callSec / 60);
@@ -10013,6 +10025,7 @@ async function connectCall() {
       voiceCallFail('gateway_assigned', reason, { endpoint: CallControl.url() });
       voiceCallEnd('failed', reason);
       try { await CallControl.release(reason); } catch (e2) {}
+      if (!isThisCall()) return;   // 結帳還沒回來就取消並再撥了：下面這些收尾會收到新的那一通
       LiveVoice.stop(); setCallPreflightPending(false); setCallDialing(false); stopCallTimer();
       setLocalizedCallHint('unavailable');
       // 無聲失敗全部接上看得見的卡（2026-07-24 Edward 拍板 P0）：#chatCaption 被藏起來，光靠上面那句字幕使用者實際上看不到，
