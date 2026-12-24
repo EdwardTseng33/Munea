@@ -1185,6 +1185,20 @@ FAMILY_STATE_SUPABASE_KEYS = {"circle", "activities", "familyFeed", "meds", "vis
 FAMILY_STATE_PERSONAL_KEYS = {"meds", "routine", "visit", "visits"}
 
 
+VITALS_LOG_DAYS = 366
+
+
+def _merge_person_vitals(stored, incoming):
+    """同一個人的健康紀錄按日期合併。整份換掉的話，換新手機（只有這幾天）一上傳，雲端的歷史就沒了。"""
+    if not (isinstance(stored, dict) and isinstance(incoming, dict) and isinstance(stored.get("log"), dict)):
+        return incoming
+    log = dict(stored["log"])
+    for day, values in (incoming.get("log") if isinstance(incoming.get("log"), dict) else {}).items():
+        before = log.get(day)
+        log[day] = {**before, **values} if isinstance(before, dict) and isinstance(values, dict) else values
+    return {**incoming, "log": {day: log[day] for day in sorted(log)[-VITALS_LOG_DAYS:]}}
+
+
 def _family_state_reader_person_id(data):
     """現在是誰在讀：登入的人以伺服器認到的身分為準，不看請求自己寫的。"""
     identity = REQUEST_DATA_IDENTITY.get() or {}
@@ -1281,12 +1295,14 @@ def family_state_response(data):
                     if isinstance(ent, dict) and isinstance(ent.get("value"), dict):
                         current = dict(ent["value"])
                 except Exception as e:
+                    if data_backend().enabled() and not is_missing_table_error(e) and "22P02" not in str(e):
+                        raise   # 沒讀到現在有什麼就寫回去，會把全家的數據洗掉；請 App 稍後再送
                     log_fallback_exception("load vitals for merge", e)
             if not current:
                 ent = (_family_state_json_all().get(json_group) or {}).get("vitals") or {}
                 if isinstance(ent.get("value"), dict):
                     current = dict(ent["value"])
-            current.update(incoming)
+            current.update({pid: _merge_person_vitals(current.get(pid), entry) for pid, entry in incoming.items()})
             value_to_store = current
         if use_supabase and key in FAMILY_STATE_SUPABASE_KEYS:
             try:
