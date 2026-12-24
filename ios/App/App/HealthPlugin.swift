@@ -101,6 +101,8 @@ public class HealthPlugin: CAPPlugin, CAPBridgedPlugin {
         }
         func note(_ what: String, _ error: Error?) {
             guard let error = error else { return }
+            // 今天還沒有任何步數時，蘋果的統計查詢回的是「錯誤：沒有資料」而不是空的。那是沒資料，不是讀取失敗。
+            if (error as? HKError)?.code == .errorNoData { return }
             lock.lock(); readErrors.append("\(what): \(error.localizedDescription)"); lock.unlock()
         }
 

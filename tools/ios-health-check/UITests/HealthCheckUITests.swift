@@ -18,6 +18,9 @@ final class HealthCheckUITests: XCTestCase {
         passIntroAndConsent()
         openConnectPage()
         shot("1-before-connect")
+        // 還沒連接的人，不可以看到系統的英文錯誤
+        let raw = munea.webViews.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'not determined' OR label CONTAINS[c] 'couldn\\'t read'")).firstMatch
+        XCTAssertFalse(raw.exists, "還沒連接就把系統錯誤秀給人看：\(raw.exists ? raw.label : "")")
         tapWeb(["Connect", "連接"], timeout: 20)
         allowEverything(in: munea, name: "2-munea-health-sheet")
         XCTAssertNotNil(waitWeb(["Disconnect", "解除連接"], timeout: 40), "連接之後按鈕沒有變成「解除連接」")
