@@ -10516,7 +10516,7 @@ def admin_grant_credits_response(data, headers=None):
         result = credits_grant_response({
             "amount": amount,
             "walletType": "purchased",
-            "source": "admin_manual",
+            "source": "admin_adjustment",
             "reason": reason,
             "provider": "munea_admin_console",
             "idempotencyKey": "admin-grant:%s:%d" % (account_id, int(time.time() * 1000)),

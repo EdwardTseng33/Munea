@@ -7,6 +7,7 @@
 """
 import json
 import os
+import re
 import sys
 import unittest
 from unittest import mock
@@ -95,6 +96,24 @@ class UnknownCallerTests(unittest.TestCase):
         self.assertEqual(memory, {"ok": True, "stored": False, "identityResolved": False})
         read.assert_not_called()
         store.assert_not_called()
+
+
+class AdminGrantRecordTests(unittest.TestCase):
+    def test_database_accepts_the_source_name(self):
+        """後台補分鐘以前寫了資料庫不收的來源：餘額有加、明細沒留（12/10、12/24 各一次）。"""
+        path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "supabase", "sql", "006_billing_credits_foundation.sql")
+        with open(path, encoding="utf-8") as handle:
+            rules = handle.read().split("create table if not exists public.credit_transactions", 1)[1]
+        allowed = re.findall(r"'([a-z0-9_]+)'", rules.split("source in (", 1)[1].split(")", 1)[0])
+        saved = []
+        with mock.patch.object(server, "_resolve_admin_target_identity", return_value={"identity": {}, "accountName": "x"}), \
+                mock.patch.object(server, "load_credits_store", return_value={}), \
+                mock.patch.object(server, "credit_wallet_summary", return_value={"total": 0}), \
+                mock.patch.object(server, "append_audit_event"), \
+                mock.patch.object(server, "credits_grant_response",
+                                  side_effect=lambda data: saved.append(data) or {"ok": True}):
+            server.admin_grant_credits_response({"accountId": "a", "amount": 5})
+        self.assertIn(saved[0]["source"], allowed)
 
 
 class InviteGuessingTests(unittest.TestCase):
