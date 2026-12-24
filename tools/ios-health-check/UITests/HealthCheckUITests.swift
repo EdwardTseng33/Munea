@@ -20,7 +20,7 @@ final class HealthCheckUITests: XCTestCase {
         shot("1-before-connect")
         tapWeb(["Connect", "連接"], timeout: 20)
         allowEverything(in: munea, name: "2-munea-health-sheet")
-        XCTAssertTrue(web(["Disconnect", "解除連接"]).waitForExistence(timeout: 40), "連接之後按鈕沒有變成「解除連接」\n\(munea.debugDescription)")
+        XCTAssertNotNil(waitWeb(["Disconnect", "解除連接"], timeout: 40), "連接之後按鈕沒有變成「解除連接」")
         shot("3-connected")
 
         munea.terminate()          // 關掉重開：連接要記得住
@@ -117,25 +117,39 @@ final class HealthCheckUITests: XCTestCase {
             if !missing.isEmpty { sleep(3) }
         }
         shot(step)
-        XCTAssertTrue(missing.isEmpty, "\(step) 畫面上沒有這些數字：\(missing)\n\(munea.debugDescription)")
+        if !missing.isEmpty { printScreen("\(step) 少了 \(missing)") }
+        XCTAssertTrue(missing.isEmpty, "\(step) 畫面上沒有這些數字：\(missing)")
         print("HEALTH-CHECK \(step) shows \(numbers)")
     }
 
     // MARK: 小工具
 
+    /// 網頁裡的按鈕。帶 aria-pressed 的（連接／解除連接）系統不一定當成按鈕，所以依序找：按鈕、開關、最後是那幾個字本身
     private func web(_ labels: [String]) -> XCUIElement {
-        // 帶 aria-pressed 的按鈕（連接／解除連接）在系統眼中是「開關」，只找 buttons 會漏掉
-        let kinds: [XCUIElement.ElementType] = [.button, .toggleButton, .toggle, .switch]
-        return munea.webViews.descendants(matching: .any)
-            .matching(NSPredicate(format: "label IN %@ AND elementType IN %@", labels, kinds.map { $0.rawValue })).firstMatch
+        let match = NSPredicate(format: "label IN %@", labels)
+        let page = munea.webViews
+        let button = page.buttons.matching(match).firstMatch
+        if button.exists { return button }
+        let toggle = page.switches.matching(match).firstMatch
+        if toggle.exists { return toggle }
+        return page.staticTexts.matching(match).firstMatch
+    }
+
+    private func waitWeb(_ labels: [String], timeout: TimeInterval) -> XCUIElement? {
+        let end = Date().addingTimeInterval(timeout)
+        repeat {
+            let element = web(labels)
+            if element.exists { return element }
+            sleep(1)
+        } while Date() < end
+        shot("missing-" + labels[0])
+        printScreen("找不到 \(labels)")
+        return nil
     }
 
     private func tapWeb(_ labels: [String], timeout: TimeInterval) {
-        let button = web(labels)
-        if !button.waitForExistence(timeout: timeout) {
-            shot("missing-" + labels[0])
-            printScreen("找不到按鈕 \(labels)")
-            XCTFail("找不到按鈕 \(labels)\n\(munea.debugDescription)")
+        guard let button = waitWeb(labels, timeout: timeout) else {
+            return XCTFail("找不到按鈕 \(labels)")
         }
         button.tap()
     }
