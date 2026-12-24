@@ -9,7 +9,7 @@
   POST /companion-profile    → 讀寫陪伴角色 templateId/displayName
 用法：GEMINI_API_KEY="..." py server.py  → 瀏覽器開 http://localhost:8200
 """
-import os, sys, json, base64, io, wave, time, posixpath, threading, logging, hmac, hashlib, contextvars, calendar
+import os, sys, json, base64, io, wave, time, posixpath, threading, logging, hmac, hashlib, contextvars, contextlib, functools, calendar
 import gzip
 import urllib.error
 import urllib.parse
@@ -48,6 +48,7 @@ import credit_allowance
 import notification_service
 import apns_service
 import fcm_service
+import web_surface
 from google.genai import types
 
 if not os.environ.get("GEMINI_API_KEY"):
@@ -85,6 +86,20 @@ CONVERSATION_SUMMARIES_PATH = os.environ.get("MUNEA_CONVERSATION_SUMMARIES_PATH"
 PERCEPTION_SNAPSHOTS_PATH = os.environ.get("MUNEA_PERCEPTION_SNAPSHOTS_PATH") or os.path.join(HERE, "perception_snapshots.json")
 RELATIONSHIP_STATES_PATH = os.environ.get("MUNEA_RELATIONSHIP_STATES_PATH") or os.path.join(HERE, "companion_relationship_states.json")
 NOTIFICATION_SETTINGS_PATH = os.environ.get("MUNEA_NOTIFICATION_SETTINGS_PATH") or os.path.join(HERE, "notification_settings.json")
+FEEDBACK_PATH = os.environ.get("MUNEA_FEEDBACK_PATH") or os.path.join(HERE, "feedback_store.json")
+# 本來就要跨帳號看的（家人之間、背景送通知、後台）：每一條讀取都自己核對是誰的，不分檔
+CROSS_ACCOUNT_STORE_PATHS = {
+    FAMILY_STATE_STORE_PATH, FAMILY_INVITATIONS_PATH, FAMILY_RELAYS_PATH, PUSH_DEVICES_PATH,
+    NOTIFICATION_EVENTS_PATH, NOTIFICATION_DELIVERIES_PATH, NOTIFICATION_SETTINGS_PATH,
+    AUDIT_EVENTS_STORE_PATH, FEEDBACK_PATH,
+}
+# App 會直接拿來顯示、或以為已經存好的接口：這次請求碰到資料庫連不上就老實回 503，
+# 不要回一份空的（付費的人會看到免費版），也不要說存好了
+CLOUD_REQUIRED_PATHS = {
+    "/app-profile", "/care-schedule", "/companion-profile", "/consent-records", "/conversation-summary",
+    "/credits/balance", "/entitlements", "/family-members", "/family/activity", "/family/state",
+    "/medication-doses", "/person-profile", "/purchases/history", "/routine-reminders",
+}
 # 主要照護對象編號：雲端模式用資料櫃的正式編號（環境變數）、本機示範照舊（7/9 hotfix：帶錯編號會讓資料櫃拒收）
 PRIMARY_CARE_RECIPIENT_ID = os.environ.get("MUNEA_SUPABASE_PERSON_ID") or "local-person-self"
 MAX_JSON_BODY_BYTES = 1_000_000
@@ -113,23 +128,31 @@ _INVITE_ATTEMPTS_LOCK = threading.Lock()
 INVITE_MAX_FAILS = 10          # 視窗內最多猜錯次數
 INVITE_FAIL_WINDOW = 600       # 視窗秒數（10 分鐘）
 
-def invite_rate_limited(client_ip):
-    if not client_ip:
-        return False
-    now = time.time()
-    with _INVITE_ATTEMPTS_LOCK:
-        fails = [t for t in _INVITE_ATTEMPTS.get(client_ip, []) if now - t < INVITE_FAIL_WINDOW]
-        _INVITE_ATTEMPTS[client_ip] = fails
-        return len(fails) >= INVITE_MAX_FAILS
+INVITE_MAX_FAILS_PER_DAY = 30  # 同一個帳號一天最多猜錯次數：換網路來源也躲不掉
+_INVITE_DAY = 86400
 
-def record_invite_failure(client_ip):
-    if not client_ip:
-        return
+
+def _invite_attempt_blocked(key, now):
+    fails = _INVITE_ATTEMPTS.get(key, [])
+    recent = sum(1 for t in fails if now - t < INVITE_FAIL_WINDOW)
+    return recent >= INVITE_MAX_FAILS or (key.startswith("user:") and len(fails) >= INVITE_MAX_FAILS_PER_DAY)
+
+
+def invite_rate_limited(client_ip, auth_user_id=""):
+    now = time.time()
+    keys = [k for k in (client_ip, auth_user_id and "user:" + auth_user_id) if k]
+    with _INVITE_ATTEMPTS_LOCK:
+        for key in keys:
+            _INVITE_ATTEMPTS[key] = [t for t in _INVITE_ATTEMPTS.get(key, []) if now - t < _INVITE_DAY]
+        return any(_invite_attempt_blocked(key, now) for key in keys)
+
+
+def record_invite_failure(client_ip, auth_user_id=""):
     now = time.time()
     with _INVITE_ATTEMPTS_LOCK:
-        fails = [t for t in _INVITE_ATTEMPTS.get(client_ip, []) if now - t < INVITE_FAIL_WINDOW]
-        fails.append(now)
-        _INVITE_ATTEMPTS[client_ip] = fails
+        for key in (client_ip, auth_user_id and "user:" + auth_user_id):
+            if key:
+                _INVITE_ATTEMPTS[key] = [t for t in _INVITE_ATTEMPTS.get(key, []) if now - t < _INVITE_DAY] + [now]
 
 # 機構席次開通碼防猜（2026-11-17）：碼只有 8 位數字，安全靠「要先登入＋猜錯就鎖」。
 # 同一個登入帳號 10 分鐘內錯 5 次、或同一個來源 IP 錯 20 次（機構現場很多長輩共用一條
@@ -311,6 +334,14 @@ def log_fallback_exception(context, exc):
     )
 
 
+def alert_error_text(exc):
+    """送到公司 Slack 的錯誤說明：資料庫的錯誤已經去掉內容（supabase_adapter.safe_error_detail），
+    其他例外的原文可能夾著用戶打的字，只留類別名稱；要細節看主機記錄。"""
+    if isinstance(exc, supabase_adapter.SupabaseRequestError):
+        return f"{type(exc).__name__}: {str(exc)[:200]}"
+    return type(exc).__name__
+
+
 def log_cloud_write_fallback(context, exc):
     """雲端「寫入」失敗、退本機備份：跟一般 fallback 不同——正式機多台不共用本機檔，
     這一刻資料就有無聲消失的風險（2026-07-24 架構體檢點名的最大洞）。
@@ -318,7 +349,7 @@ def log_cloud_write_fallback(context, exc):
     告警失敗絕不反過來弄壞原本的本機備份路徑。"""
     log_fallback_exception(context, exc)
     try:
-        notify.alert("data", context, f"{type(exc).__name__}: {str(exc)[:200]}｜已退本機備份、雲端少這筆＝多台不同步，需要回補")
+        notify.alert("data", context, f"{alert_error_text(exc)}｜已退本機備份、雲端少這筆＝多台不同步，需要回補")
     except Exception as alert_exc:
         LOGGER.warning("cloud-write fallback alert failed: %s", alert_exc)
 
@@ -685,7 +716,20 @@ def auth_status_response(headers=None):
     }
 
 
+def private_store_path(path):
+    """雲端模式下，登入的人各用各的本機備份檔。
+
+    這些檔是「資料庫連不上」時的退路，以前全部的人共用一本：資料庫斷線那幾秒，
+    甲會讀到乙的方案、個人資料和用藥（2026-12-24 排查重現）。本機開發沒接資料庫，照舊一本。"""
+    account = str((REQUEST_DATA_IDENTITY.get() or {}).get("accountId") or "")
+    if not account or path in CROSS_ACCOUNT_STORE_PATHS or not supabase_adapter.make_adapter().configured():
+        return path
+    root, ext = os.path.splitext(path)
+    return f"{root}.{hashlib.sha256(account.encode()).hexdigest()[:32]}{ext}"
+
+
 def read_json_file(path, fallback=None):
+    path = private_store_path(path)
     try:
         with open(path, encoding="utf-8") as f:
             return json.load(f)
@@ -697,6 +741,7 @@ def read_json_file(path, fallback=None):
 
 
 def write_json_file(path, data):
+    path = private_store_path(path)
     with JSON_STORE_LOCK:
         directory = os.path.dirname(os.path.abspath(path))
         if directory:
@@ -1134,6 +1179,42 @@ FAMILY_STATE_KEYS = {"activities", "familyFeed", "meds", "visit", "visits", "rou
 
 FAMILY_STATE_SUPABASE_KEYS = {"circle", "activities", "familyFeed", "meds", "visit", "routine", "wallet", "vitals", "safetyContacts"}  # 雲端桌子收的鑰匙（vitals 需 008 遷移、safetyContacts 需 032 遷移；沒上桌前自動退引擎本子）
 
+# 每個人自己的東西（藥單、三餐時間、回診）：雲端一個圈只有一格，後存的人會把前一個人的蓋掉，
+# App 又會把拿回來的直接寫進自己手機——2026-12-24 排查重現：女兒存藥，媽媽手機的藥單就變成女兒的。
+# 所以這幾把鑰匙只還給「存的那個人」；不是本人存的就不給，手機會留著自己那份。
+FAMILY_STATE_PERSONAL_KEYS = {"meds", "routine", "visit", "visits"}
+
+
+VITALS_LOG_DAYS = 366
+
+
+def _merge_person_vitals(stored, incoming):
+    """同一個人的健康紀錄按日期合併。整份換掉的話，換新手機（只有這幾天）一上傳，雲端的歷史就沒了。"""
+    if not (isinstance(stored, dict) and isinstance(incoming, dict) and isinstance(stored.get("log"), dict)):
+        return incoming
+    log = dict(stored["log"])
+    for day, values in (incoming.get("log") if isinstance(incoming.get("log"), dict) else {}).items():
+        before = log.get(day)
+        log[day] = {**before, **values} if isinstance(before, dict) and isinstance(values, dict) else values
+    return {**incoming, "log": {day: log[day] for day in sorted(log)[-VITALS_LOG_DAYS:]}}
+
+
+def _family_state_reader_person_id(data):
+    """現在是誰在讀：登入的人以伺服器認到的身分為準，不看請求自己寫的。"""
+    identity = REQUEST_DATA_IDENTITY.get() or {}
+    return str(identity.get("personId") or data.get("personId") or data.get("person_id") or "")
+
+
+def _family_state_entry_visible(key, entry, reader_person_id):
+    if key not in FAMILY_STATE_PERSONAL_KEYS:
+        return True
+    owner = str(entry.get("updatedByPersonId") or "")
+    if not owner:
+        # 不知道是誰存的就不給看。例外只有沒接雲端的開發機：那裡存的人和讀的人都沒登入
+        return not reader_person_id and not data_backend().enabled()
+    return owner == reader_person_id
+
+
 def _looks_like_uuid(v):
     try:
         uuid.UUID(str(v))
@@ -1187,11 +1268,25 @@ def family_state_response(data):
         key = data.get("key")
         if key not in FAMILY_STATE_KEYS:
             return {"ok": False, "error": "key_not_allowed"}
+        if key == "visits" and data_backend().enabled():
+            # 雲端桌子沒有 visits 這一格，以前落在主機的暫存檔：兩台主機各記各的、換版就清空，
+            # 舊的那份還會蓋掉手機剛加的回診。回診本來就另存在 /routine-reminders，這裡不再留。
+            return {"ok": True, "key": key, "backend": "routine_reminders"}
+        if key == "safetyContacts" and data_backend().enabled():
+            # 緊急聯絡人只能由本人從 /safety-contacts 改；這裡收的話，同圈的人能把別人的名單清空
+            return {"ok": False, "error": "key_not_allowed"}
         value_to_store = clamp_nested_text(data.get("value"))
         if key == "vitals":
             # 健康數據＝每人一份（7/9 Edward「數據真同步」）：跟既有帳「按人合併」、
             # 絕不整包覆蓋——否則兩支手機互相蓋掉對方的數據。進來的格式 {personId: {..當天摘要..}}。
             incoming = value_to_store if isinstance(value_to_store, dict) else {}
+            backend = data_backend()
+            if backend.enabled() and backend.request_scoped:
+                # 只收自己帳號底下的人：同圈的人可以看你的血壓，不能改你的血壓
+                incoming = {pid: v for pid, v in incoming.items()
+                            if pid == backend.person_id or backend.owns_person_id(pid)}
+                if not incoming:
+                    return {"ok": False, "error": "vitals_person_not_allowed"}
             current = {}
             if use_supabase:
                 try:
@@ -1200,12 +1295,14 @@ def family_state_response(data):
                     if isinstance(ent, dict) and isinstance(ent.get("value"), dict):
                         current = dict(ent["value"])
                 except Exception as e:
+                    if data_backend().enabled() and not is_missing_table_error(e) and "22P02" not in str(e):
+                        raise   # 沒讀到現在有什麼就寫回去，會把全家的數據洗掉；請 App 稍後再送
                     log_fallback_exception("load vitals for merge", e)
             if not current:
                 ent = (_family_state_json_all().get(json_group) or {}).get("vitals") or {}
                 if isinstance(ent.get("value"), dict):
                     current = dict(ent["value"])
-            current.update(incoming)
+            current.update({pid: _merge_person_vitals(current.get(pid), entry) for pid, entry in incoming.items()})
             value_to_store = current
         if use_supabase and key in FAMILY_STATE_SUPABASE_KEYS:
             try:
@@ -1225,24 +1322,29 @@ def family_state_response(data):
                 log_cloud_write_fallback("save family state to Supabase", e)
         allstate = _family_state_json_all()
         g = allstate.setdefault(json_group, {})
-        g[key] = {"value": value_to_store, "updatedAt": now_iso() if "now_iso" in globals() else time.strftime("%Y-%m-%dT%H:%M:%S")}
+        g[key] = {"value": value_to_store, "updatedAt": now_iso() if "now_iso" in globals() else time.strftime("%Y-%m-%dT%H:%M:%S"),
+                  "updatedByPersonId": _family_state_reader_person_id(data)}
         write_json_file(FAMILY_STATE_STORE_PATH, allstate)
         return {"ok": True, "key": key, "backend": "json"}
     merged = {}
     backend_name = "json"
+    reader_person_id = _family_state_reader_person_id(data)
     if use_supabase:
         try:
             remote_state = data_backend().load_family_state_store(family_group_id=group_uuid)
             if remote_state is not None:
                 backend_name = "supabase"
-                merged.update({k: v.get("value") for k, v in remote_state.items() if isinstance(v, dict)})
+                merged.update({k: v.get("value") for k, v in remote_state.items()
+                               if isinstance(v, dict) and _family_state_entry_visible(k, v, reader_person_id)})
         except Exception as e:
             if data_backend().enabled() and not is_missing_table_error(e) and "22P02" not in str(e):
                 raise e
             log_fallback_exception("load family state from Supabase", e)
     allstate = _family_state_json_all()
     for k, v in (allstate.get(json_group) or {}).items():
-        if isinstance(v, dict):
+        if backend_name == "supabase" and k in merged:
+            continue  # 雲端有的就以雲端為準；斷線時留下的舊備份不能蓋掉它
+        if isinstance(v, dict) and _family_state_entry_visible(k, v, reader_person_id):
             merged[k] = v.get("value")
     return {"ok": True, "state": merged, "backend": backend_name}
 
@@ -1936,16 +2038,16 @@ def family_invitations_response(data, client_ip=None, actor=None):
     if action in ("accept", "apply"):
         # 審核制（2026-07-11 Edward）：輸入邀請碼 → 變「申請中」、不直接進圈；要 owner 按通過才加入。
         # 防爆破（P0-3）：同來源猜錯太多次就暫時擋。
-        if invite_rate_limited(client_ip):
+        if invite_rate_limited(client_ip, backend.auth_user_id):
             return {"ok": False, "error": "too_many_attempts"}
         raw_code = str(data.get("shortCode") or data.get("short_code") or data.get("code") or "")
         short_code = "".join(ch for ch in raw_code if ch.isdigit())[-6:]
         if len(short_code) != 6:
-            record_invite_failure(client_ip)
+            record_invite_failure(client_ip, backend.auth_user_id)
             return {"ok": False, "error": "short_code_required"}
         match, _match_backend = find_pending_family_invitation_by_code(short_code)
         if not match:
-            record_invite_failure(client_ip)
+            record_invite_failure(client_ip, backend.auth_user_id)
             return {"ok": False, "error": "invitation_not_found"}
         try:
             exp = str(match.get("expiresAt") or "").replace("Z", "+00:00")
@@ -3289,7 +3391,24 @@ def apns_status():
         }
 
 
+def close_abandoned_calls():
+    """App 斷線、被滑掉時沒辦法自己掛電話，通話帳要靠「45 秒沒心跳就結」收尾；但那支結帳只在有人
+    撥下一通時才跑，沒人撥就一直掛著，分鐘照時鐘算下去（2026-12-24 排查重現：講 2 分鐘扣了 63 分鐘）。
+    借每分鐘都會來敲的送通知排程順手結掉。失敗不影響送通知，下一分鐘會再試。"""
+    try:
+        backend = data_backend()
+        return backend.close_expired_calls() if backend.enabled() else 0
+    except Exception as e:
+        log_fallback_exception("close abandoned calls", e)
+        return None
+
+
 def drain_notification_outbox_response(data=None):
+    result = _drain_notification_outbox(data)
+    return {**result, "closedCalls": close_abandoned_calls()}
+
+
+def _drain_notification_outbox(data=None):
     data = data or {}
     # iPhone 走 Apple、安卓走 Google：一條壞了，另一條照送。壞掉那條的先不領，留在資料庫等修好；
     # 給緊急聯絡人的卡住超過 5 分鐘，alert_if_safety_push_stuck 會告警。
@@ -4767,27 +4886,40 @@ def load_json_app_profile_store():
 
 # 帳號側寫短期快取：normalize_product_event 等熱路徑會在單一請求內反覆讀取，
 # 每次雲端往返 ~1.7s、77 筆事件就滾成兩分鐘。5 秒 TTL 把同批呼叫收斂成一次。
-_APP_PROFILE_CACHE = {"store": None, "ts": 0.0}
+# 快取要記是誰的：以前不分人，5 秒內換一個人來問會拿到上一個人的家人名單（2026-12-24 排查重現）。
+_APP_PROFILE_CACHE = {"store": None, "ts": 0.0, "owner": None}
+_APP_PROFILE_CACHE_LOCK = threading.Lock()
 _APP_PROFILE_TTL = 5.0
 
 
+def _app_profile_cache_owner():
+    identity = REQUEST_DATA_IDENTITY.get() or {}
+    return tuple(str(identity.get(key) or "") for key in ("accountId", "personId", "familyGroupId"))
+
+
+def _remember_app_profile(store):
+    with _APP_PROFILE_CACHE_LOCK:
+        _APP_PROFILE_CACHE.update(store=store, ts=time.time(), owner=_app_profile_cache_owner())
+
+
 def load_app_profile_store():
-    now = time.time()
-    cached = _APP_PROFILE_CACHE["store"]
-    if cached is not None and (now - _APP_PROFILE_CACHE["ts"]) < _APP_PROFILE_TTL:
-        return cached
+    with _APP_PROFILE_CACHE_LOCK:
+        cached = dict(_APP_PROFILE_CACHE)
+    if (cached["store"] is not None and cached["owner"] == _app_profile_cache_owner()
+            and (time.time() - cached["ts"]) < _APP_PROFILE_TTL):
+        return cached["store"]
     try:
         remote_store = data_backend().load_app_profile_store()
         if remote_store:
             store = normalize_app_profile_store(remote_store)
-            _APP_PROFILE_CACHE["store"] = store
-            _APP_PROFILE_CACHE["ts"] = now
+            _remember_app_profile(store)
             return store
     except Exception as e:
         log_fallback_exception("load app profile from Supabase", e)
+        # 雲端沒讀到的這份只是頂著用，不能記進快取：記了，5 秒內再問就會把它當成真的回出去
+        return load_json_app_profile_store()
     store = load_json_app_profile_store()
-    _APP_PROFILE_CACHE["store"] = store
-    _APP_PROFILE_CACHE["ts"] = now
+    _remember_app_profile(store)
     return store
 
 
@@ -4800,8 +4932,7 @@ def save_app_profile_store(data):
     except Exception as e:
         log_cloud_write_fallback("save app profile to Supabase", e)
     write_json_file(APP_PROFILE_STORE_PATH, store)
-    _APP_PROFILE_CACHE["store"] = store  # 存檔後即時更新快取，避免讀到舊值
-    _APP_PROFILE_CACHE["ts"] = time.time()
+    _remember_app_profile(store)  # 存檔後即時更新快取，避免讀到舊值
     return store
 
 
@@ -8053,7 +8184,6 @@ def admin_growth_metrics(data=None):
     }
 
 
-FEEDBACK_PATH = os.environ.get("MUNEA_FEEDBACK_PATH") or os.path.join(HERE, "feedback_store.json")
 
 def feedback_response(data):
     """意見與建議收件箱：type=bug|idea|praise|nps ＋ 分類/內容/分數＋自動情境（版本/方案），供後台篩選整理。
@@ -8095,7 +8225,10 @@ def feedback_response(data):
         write_json_file(FEEDBACK_PATH, items[-5000:])
     try:
         label = {"bug": "🐞問題", "idea": "💡建議", "praise": "❤️稱讚", "nps": "📊NPS", "survey": "📋問卷"}.get(ftype, ftype)
-        summary = (item["category"] + " · " if item["category"] else "") + (f"{item['score']} 分" if item["score"] is not None else (item["text"][:60] or ""))
+        # 隱私頁寫「不含聊天內容和健康數字」。檢舉的家人動態、用戶自己打的意見都可能帶名字和血壓，
+        # 所以 Slack 只說有一則，內容到後台看（2026-12-24 排查）。
+        summary = (item["category"] + " · " if item["category"] else "") + (
+            f"{item['score']} 分" if item["score"] is not None else "內容在後台的意見清單")
         notify.ops("feedback_received", f"{label} {summary}")
     except Exception as notify_error:
         log_fallback_exception("send feedback notification", notify_error)
@@ -9352,6 +9485,12 @@ def normalize_credit_wallet(data=None, wallet_type="purchased", period=None):
     }
 
 
+def trim_credit_transactions(transactions, keep=500):
+    """帳本太長時只丟最舊的扣分鐘紀錄；買過、發過、退過的一筆都不丟（防重複與購買紀錄要靠它）。"""
+    transactions = list(transactions or [])
+    return [tx for tx in transactions[:-keep] if tx.get("type") != "consume"] + transactions[-keep:]
+
+
 def normalize_credits_store(data=None):
     base = default_credits_store()
     data = data or {}
@@ -9371,7 +9510,7 @@ def normalize_credits_store(data=None):
         "personId": str(data.get("personId") or data.get("person_id") or base["personId"]),
         "currencyCode": str(data.get("currencyCode") or data.get("currency_code") or base["currencyCode"]),
         "wallets": wallets,
-        "transactions": list(data.get("transactions") or [])[-500:],
+        "transactions": trim_credit_transactions(data.get("transactions")),
         "ledger": list(data.get("ledger") or [])[-500:],
         "updatedAt": data.get("updatedAt") or data.get("updated_at") or utc_now(),
     }
@@ -9379,6 +9518,7 @@ def normalize_credits_store(data=None):
 
 def load_credits_store():
     backend = data_backend()
+    read_failed = False
     fallback_reason = "primary_disabled" if not backend.enabled() else "primary_unavailable"
     try:
         remote_store = backend.load_credits_store()
@@ -9393,6 +9533,7 @@ def load_credits_store():
             return store
     except Exception as e:
         log_fallback_exception("load credits store from Supabase", e)
+        read_failed = True
     raw_store = read_json_file(CREDITS_STORE_PATH, {})
     store = normalize_credits_store(raw_store)
     record_admin_data_source(
@@ -9404,19 +9545,78 @@ def load_credits_store():
         degraded=True,
         degradation_reason=fallback_reason,
     )
-    return store
+    return {**store, "readFailed": True} if read_failed else store
 
 
 def save_credits_store(data):
     store = normalize_credits_store({**(data or {}), "updatedAt": utc_now()})
+    outcome = {}
     try:
-        remote_store = data_backend().save_credits_store(store)
+        remote_store = data_backend().save_credits_store({**store, "unsaved": (data or {}).get("unsaved")})
         if remote_store:
             store = normalize_credits_store(remote_store)
+            outcome["replayedKeys"] = remote_store.get("replayedKeys") or []
     except Exception as e:
         log_fallback_exception("save credits store to Supabase", e)
+        outcome["writeFailed"] = True
     write_json_file(CREDITS_STORE_PATH, store)
+    return {**store, **outcome}
+
+
+class CreditLedgerUnavailable(RuntimeError):
+    """雲端帳本現在查不到或寫不進：這筆不算入帳，請對方晚點再送。"""
+
+
+CREDITS_WRITE_LOCK = threading.RLock()
+
+
+def credit_write(handler):
+    """動到分鐘帳的動作共用的外框。
+
+    接雲端時靠資料庫的唯一鍵擋重複；沒接雲端（本機檔案）沒有唯一鍵，所以排隊一個一個做。
+    帳本查不到或寫不進就回失敗，不能回成功——App 會把那筆購買結案，付的錢就對不回來了。
+    """
+    @functools.wraps(handler)
+    def run(data):
+        with contextlib.nullcontext() if data_backend().enabled() else CREDITS_WRITE_LOCK:
+            try:
+                return handler(data)
+            except CreditLedgerUnavailable as e:
+                return {"ok": False, "retryable": True, "error": {"code": str(e)}}
+    return run
+
+
+def load_credits_for_write():
+    """要動帳之前讀帳本。雲端讀不到時，本機備份只能拿來看，不能拿來算該發多少、該扣多少。"""
+    store = load_credits_store()
+    if store.get("readFailed"):
+        raise CreditLedgerUnavailable("credit_ledger_unavailable")
     return store
+
+
+def commit_credits(store):
+    """存帳，沒真的寫進去就丟錯。回 (最新帳本, 別的請求已經先記過的編號)。"""
+    store = save_credits_store(store)
+    replayed = store.pop("replayedKeys", None) or []
+    if store.pop("writeFailed", False):
+        raise CreditLedgerUnavailable("credit_ledger_unavailable")
+    return store, replayed
+
+
+def credit_replay(store, key):
+    """這個編號入過帳就回當時的結果，沒有回 None。接雲端時直接用編號查，帳再多筆也查得到。"""
+    if not key:
+        return None
+    key = str(key)[:160]
+    backend = data_backend()
+    if not backend.enabled():
+        return credit_idempotency_response(store, key)
+    try:
+        matches = backend.find_credit_entries(key)
+    except Exception as e:
+        log_fallback_exception("look up credit entry", e)
+        raise CreditLedgerUnavailable("credit_ledger_unavailable") from e
+    return credit_replay_response(load_credits_store(), matches) if matches else None
 
 
 def credit_wallet_summary(store):
@@ -9443,6 +9643,11 @@ def find_credit_wallet(store, wallet_type, period=None):
     return wallet
 
 
+def unsaved_credit_changes(store):
+    """這次動了什麼：雲端存檔只寫這些，不拿整本舊帳蓋回去。"""
+    return store.setdefault("unsaved", {"entries": [], "closedWalletIds": []})
+
+
 def close_included_credit_wallets(store, *, except_period=None, reason="monthly_allowance_expired"):
     """Expire unused subscription allowance while preserving purchased credits."""
     changed = False
@@ -9452,6 +9657,7 @@ def close_included_credit_wallets(store, *, except_period=None, reason="monthly_
         remaining = float(wallet.get("balance") or 0)
         wallet["balance"] = 0
         wallet["status"] = "closed"
+        unsaved_credit_changes(store)["closedWalletIds"].append(wallet.get("id"))
         changed = True
         if remaining > 0:
             append_credit_transaction(
@@ -9501,6 +9707,19 @@ def monthly_allowance_details(billing, now=None):
     }
 
 
+def included_grants_in_period(store, period, *, amount=None, key=None):
+    """這一期的月額度是不是已經用別的編號發過（購買當下、Apple 通知、開 App 補發，三條路編號不同）。"""
+    wallet = next((w for w in store.get("wallets") or [] if w.get("type") == "included_monthly"
+                   and w.get("status") == "active" and w.get("period") == period), None)
+    if not wallet:
+        return []
+    return [
+        tx for tx in store.get("transactions") or []
+        if tx.get("type") == "grant" and tx.get("walletId") == wallet.get("id")
+        and ((amount is not None and float(tx.get("amount") or 0) >= amount) or (key and tx.get("idempotencyKey") == key))
+    ]
+
+
 def ensure_current_monthly_allowance(now=None):
     billing = load_billing_store()
     details = monthly_allowance_details(billing, now=now)
@@ -9517,6 +9736,7 @@ def ensure_current_monthly_allowance(now=None):
         "provider": google_play_store.PROVIDER if billing.get("provider") == google_play_store.PROVIDER else "apple_storekit2",
         "providerTransactionId": details["originalTransactionId"],
         "idempotencyKey": f"subscription-allowance:{details['originalTransactionId']}:{details['period']}",
+        "oncePerPeriod": True,
     })
 
 
@@ -9527,16 +9747,18 @@ def credit_idempotency_response(store, key):
         tx for tx in store.get("transactions", [])
         if tx.get("idempotencyKey") == key or str(tx.get("idempotencyKey") or "").startswith(key + ":")
     ]
-    if matches:
-            return {
-                "ok": True,
-                "idempotentReplay": True,
-                "transactions": matches,
-                "transaction": matches[0],
-                "walletSummary": credit_wallet_summary(store),
-                "credits": store,
-            }
-    return None
+    return credit_replay_response(store, matches) if matches else None
+
+
+def credit_replay_response(store, matches):
+    return {
+        "ok": True,
+        "idempotentReplay": True,
+        "transactions": matches,
+        "transaction": matches[0],
+        "walletSummary": credit_wallet_summary(store),
+        "credits": store,
+    }
 
 
 def append_credit_transaction(store, *, transaction_type, wallet, amount, source, reason, idempotency_key, feature=None, provider=None, provider_transaction_id=None, person_id=None, purchase=None):
@@ -9563,6 +9785,7 @@ def append_credit_transaction(store, *, transaction_type, wallet, amount, source
         # 商店收據上的「買了什麼、何時、付多少」：給使用者自己的購買紀錄頁用（資安檢測交易類）
         tx["purchase"] = purchase
     store.setdefault("transactions", []).append(tx)
+    unsaved_credit_changes(store)["entries"].append({"tx": tx, "wallet": wallet})
     store.setdefault("ledger", []).append({
         "id": f"credit_ledger_{int(time.time() * 1000)}_{len(store.get('ledger', [])) + 1}",
         "eventType": f"credits_{transaction_type}",
@@ -9872,8 +10095,9 @@ def credits_balance_response(data=None):
     }
 
 
+@credit_write
 def credits_grant_response(data):
-    store = load_credits_store()
+    store = load_credits_for_write()
     amount = normalize_credit_amount(data.get("amount") or data.get("credits"))
     if amount <= 0:
         return {"ok": False, "error": {"code": "invalid_credit_amount"}}
@@ -9881,12 +10105,16 @@ def credits_grant_response(data):
     wallet_type = wallet_type if wallet_type in ("included_monthly", "purchased") else "purchased"
     source = data.get("source") or ("included_monthly" if wallet_type == "included_monthly" else "promo")
     idempotency_key = data.get("idempotencyKey") or data.get("idempotency_key")
-    replay = credit_idempotency_response(store, idempotency_key)
+    replay = credit_replay(store, idempotency_key)
     if replay:
         return replay
     period = data.get("period") if wallet_type == "included_monthly" else None
     if wallet_type == "included_monthly":
         period = period or time.strftime("%Y-%m")
+        given = included_grants_in_period(store, period, amount=amount if data.get("oncePerPeriod") else None,
+                                          key=data.get("samePurchaseKey"))
+        if given:
+            return credit_replay_response(store, given)
         close_included_credit_wallets(store, except_period=period)
     wallet = find_credit_wallet(store, wallet_type, period=period)
     if wallet_type == "included_monthly":
@@ -9907,8 +10135,9 @@ def credits_grant_response(data):
         provider_transaction_id=data.get("providerTransactionId") or data.get("provider_transaction_id"),
         purchase=data.get("purchase"),
     )
-    store = save_credits_store(store)
-    return {"ok": True, "transaction": tx, "walletSummary": credit_wallet_summary(store), "credits": store}
+    store, replayed = commit_credits(store)
+    return {"ok": True, "transaction": tx, "walletSummary": credit_wallet_summary(store), "credits": store,
+            **({"idempotentReplay": True} if tx["idempotencyKey"] in replayed else {})}
 
 
 def purchase_history_response(data=None):
@@ -9943,12 +10172,13 @@ def purchase_history_response(data=None):
     }
 
 
+@credit_write
 def credits_refund_response(data):
     """Idempotently claw back an Apple point-pack grant without going negative."""
-    store = load_credits_store()
+    store = load_credits_for_write()
     provider_transaction_id = str(data.get("providerTransactionId") or data.get("provider_transaction_id") or "")
     idempotency_key = str(data.get("idempotencyKey") or data.get("idempotency_key") or f"apple-refund:{provider_transaction_id}")
-    replay = credit_idempotency_response(store, idempotency_key)
+    replay = credit_replay(store, idempotency_key)
     if replay:
         return replay
     original = next((
@@ -9998,7 +10228,7 @@ def credits_refund_response(data):
         ))
         if remaining <= 0:
             break
-    store = save_credits_store(store)
+    store, _replayed = commit_credits(store)
     return {
         "ok": True,
         "matchedOriginalGrant": bool(original),
@@ -10010,12 +10240,13 @@ def credits_refund_response(data):
     }
 
 
+@credit_write
 def credits_refund_reversal_response(data):
     """Restore only credits that this Apple transaction previously clawed back."""
-    store = load_credits_store()
+    store = load_credits_for_write()
     provider_transaction_id = str(data.get("providerTransactionId") or data.get("provider_transaction_id") or "")
     idempotency_key = str(data.get("idempotencyKey") or data.get("idempotency_key") or f"apple-refund-reversed:{provider_transaction_id}")
-    replay = credit_idempotency_response(store, idempotency_key)
+    replay = credit_replay(store, idempotency_key)
     if replay:
         return replay
     prior_refunds = [
@@ -10046,7 +10277,7 @@ def credits_refund_reversal_response(data):
         provider="apple_storekit2",
         provider_transaction_id=provider_transaction_id,
     )
-    store = save_credits_store(store)
+    store, _replayed = commit_credits(store)
     return {
         "ok": True,
         "matchedPriorRefund": True,
@@ -10108,14 +10339,15 @@ def ensure_free_signup_trial(account_id):
     }
 
 
+@credit_write
 def credits_consume_response(data):
     ensure_current_monthly_allowance()
-    store = load_credits_store()
+    store = load_credits_for_write()
     amount = normalize_credit_amount(data.get("amount") or data.get("credits"))
     if amount <= 0:
         return {"ok": False, "error": {"code": "invalid_credit_amount"}}
     idempotency_key = data.get("idempotencyKey") or data.get("idempotency_key")
-    replay = credit_idempotency_response(store, idempotency_key)
+    replay = credit_replay(store, idempotency_key)
     if replay:
         return replay
     now = datetime.now(timezone.utc)
@@ -10183,7 +10415,7 @@ def credits_consume_response(data):
             feature=data.get("feature"),
             person_id=person_id,
         ))
-    store = save_credits_store(store)
+    store, _replayed = commit_credits(store)
     if owner_touched and owner_ctx:
         owner_store = save_json_credit_share_account(owner_ctx["ownerAccountId"], owner_store)
     return {"ok": True, "transactions": transactions, "walletSummary": summary_with_share(), "credits": store}
@@ -10401,7 +10633,7 @@ def admin_grant_credits_response(data, headers=None):
         result = credits_grant_response({
             "amount": amount,
             "walletType": "purchased",
-            "source": "admin_manual",
+            "source": "admin_adjustment",
             "reason": reason,
             "provider": "munea_admin_console",
             "idempotencyKey": "admin-grant:%s:%d" % (account_id, int(time.time() * 1000)),
@@ -10833,8 +11065,67 @@ def _activate_apple_subscription(verified):
             "providerTransactionId": verified.transactionId or verified.originalTransactionId,
             "purchase": purchase_records.apple_purchase(verified),
             "idempotencyKey": f"apple-subscription:{verified.transactionId or verified.originalTransactionId}:{allowance['period']}",
+            # App 購買當下送上來的那次，編號沒有帶期別
+            "samePurchaseKey": f"apple-subscription:{verified.transactionId}",
         })
     return billing, grant
+
+
+def record_apple_revocation(verified, state):
+    """退款／取消退款記一筆 0 分鐘的帳。之後有人重送退款前簽的舊憑證（上面看不出退過款），靠它認出來。"""
+    if not verified.transactionId:
+        return
+    store = load_credits_for_write()
+    tx = append_credit_transaction(
+        store,
+        transaction_type="refund" if state == "revoked" else "refund_reversal",
+        wallet={},
+        amount=0,
+        source="apple_storekit2",
+        reason=f"apple_purchase_{state}",
+        idempotency_key=f"apple-{state}:{verified.transactionId}:{verified.notificationUUID or ''}",
+        provider="apple_storekit2",
+        provider_transaction_id=verified.transactionId,
+    )
+    tx["revocation"] = {
+        "state": state,
+        "transactionId": verified.transactionId,
+        "originalTransactionId": verified.originalTransactionId,
+        "purchaseDate": verified.purchaseDate,
+        "at": verified.signedDate or utc_now(),
+    }
+    commit_credits(store)
+
+
+def apple_purchase_revoked(verified):
+    """這張憑證退過款沒有。同一個訂閱裡，比退款那張更早買的也算（升級後退款，舊的那張不會復活）。
+
+    雲端查不到就丟錯，不當作沒退過。
+    """
+    backend = data_backend()
+    if backend.enabled():
+        try:
+            events = backend.load_purchase_revocations(verified.transactionId)
+        except Exception as e:
+            log_fallback_exception("load purchase revocations", e)
+            raise CreditLedgerUnavailable("purchase_state_unavailable") from e
+    else:
+        events = [tx["revocation"] for tx in load_credits_store().get("transactions") or [] if tx.get("revocation")]
+    earliest = datetime.min.replace(tzinfo=timezone.utc)
+    latest = {}
+    for event in sorted(events, key=lambda item: parse_optional_iso_datetime(item.get("at")) or earliest):
+        latest[event.get("transactionId")] = event   # 先退款又取消退款的，以最後一次為準
+    bought = parse_optional_iso_datetime(verified.purchaseDate)
+    for event in latest.values():
+        if event.get("state") != "revoked":
+            continue
+        if event.get("transactionId") == verified.transactionId:
+            return True
+        refunded_purchase = parse_optional_iso_datetime(event.get("purchaseDate"))
+        if (verified.kind == "subscription" and event.get("originalTransactionId") == verified.originalTransactionId
+                and bought and refunded_purchase and bought <= refunded_purchase):
+            return True
+    return False
 
 
 def apply_verified_apple_notification(verified):
@@ -10855,6 +11146,10 @@ def apply_verified_apple_notification(verified):
         billing = None
         credit_result = None
         event_type = verified.notificationType
+        if event_type in {"REFUND", "REVOKE"}:
+            record_apple_revocation(verified, "revoked")
+        elif event_type == "REFUND_REVERSED":
+            record_apple_revocation(verified, "restored")
         if verified.kind == "points":
             if event_type in {"REFUND", "REVOKE"}:
                 credit_result = credits_refund_response({
@@ -10870,7 +11165,9 @@ def apply_verified_apple_notification(verified):
                 })
         elif verified.kind == "subscription":
             if event_type in APPLE_ACTIVE_NOTIFICATION_TYPES:
-                billing, credit_result = _activate_apple_subscription(verified)
+                # 晚到或重送的「訂閱成功」通知，不能把已經退款的那張再開起來
+                if not apple_purchase_revoked(verified):
+                    billing, credit_result = _activate_apple_subscription(verified)
             elif event_type == "DID_CHANGE_RENEWAL_STATUS":
                 billing = load_billing_store()
                 billing["rawEventRef"] = verified.notificationUUID
@@ -10909,13 +11206,17 @@ def apply_verified_apple_notification(verified):
                 billing = load_billing_store()
                 billing["rawEventRef"] = verified.notificationUUID
                 billing = save_billing_store(expire_billing_store(billing, reason), reconcile=False)
-                credits = load_credits_store()
+                credits = load_credits_for_write()
                 if close_included_credit_wallets(credits, reason=f"apple_{event_type.lower()}"):
-                    save_credits_store(credits)
+                    commit_credits(credits)
                 try:
                     supabase_adapter.make_adapter().remove_external_family_memberships_for_account_unscoped(billing.get("accountId"))
                 except Exception as exc:
                     log_fallback_exception("remove Apple-expired external family memberships", exc)
+
+        if credit_result and not credit_result.get("ok"):
+            # 分鐘帳沒寫成功：回失敗，Apple 會再通知一次；編號一樣，重來不會多給
+            raise CreditLedgerUnavailable((credit_result.get("error") or {}).get("code") or "credit_ledger_unavailable")
 
         append_audit_event({
             "eventType": "apple_server_notification_applied",
@@ -10939,6 +11240,8 @@ def apply_verified_apple_notification(verified):
             "walletSummary": (credit_result or {}).get("walletSummary"),
             "idempotentReplay": bool((credit_result or {}).get("idempotentReplay")),
         }
+    except CreditLedgerUnavailable as exc:
+        return {"ok": False, "retryable": True, "error": {"code": str(exc)}}
     finally:
         REQUEST_DATA_IDENTITY.reset(token)
 
@@ -11053,6 +11356,19 @@ def apple_transaction_response(data, auth_gate=None):
     if claimed_transaction_id and claimed_transaction_id != verified.transactionId:
         return {"ok": False, "verified": False, "error": {"code": "apple_transaction_id_mismatch"}}
 
+    try:
+        revoked = apple_purchase_revoked(verified)
+    except CreditLedgerUnavailable as exc:
+        return {"ok": False, "verified": False, "retryable": True, "error": {"code": str(exc)}}
+    if revoked:
+        append_audit_event({
+            "eventType": "apple_transaction_rejected",
+            "targetTable": "credit_transactions",
+            "details": {"reason": "apple_transaction_revoked", "actorType": "authenticated_user",
+                        "transactionId": verified.transactionId, "productId": verified.productId},
+        })
+        return {"ok": False, "verified": False, "error": {"code": "apple_transaction_revoked"}}
+
     grant, billing = apply_verified_store_purchase(
         verified,
         platform="ios",
@@ -11086,6 +11402,7 @@ def apple_transaction_response(data, auth_gate=None):
         "idempotentReplay": bool((grant or {}).get("idempotentReplay")),
         "walletSummary": (grant or {}).get("walletSummary"),
         "billing": billing,
+        **({"error": grant["error"]} if (grant or {}).get("error") else {}),
     }
 
 
@@ -11128,7 +11445,10 @@ def google_transaction_response(data, auth_gate=None):
     detail = {"transactionId": verified.transactionId, "productId": verified.productId}
     if verified.kind == "points":
         points_key = f"google:{verified.transactionId}"
-        already_granted = bool(credit_idempotency_response(load_credits_store(), points_key))
+        try:
+            already_granted = bool(credit_replay(load_credits_store(), points_key))
+        except CreditLedgerUnavailable as exc:
+            return rejected(str(exc), detail)
         if verified.consumed and not already_granted:
             # Google 說這包已經領過、我們帳上卻沒有：不是這個帳號入的帳，不能再發一次
             return rejected("google_purchase_already_consumed", detail)
@@ -11187,6 +11507,7 @@ def google_transaction_response(data, auth_gate=None):
         "storeFinished": store_finished,
         "walletSummary": (grant or {}).get("walletSummary"),
         "billing": billing,
+        **({"error": grant["error"], "retryable": True} if (grant or {}).get("error") else {}),
     }
 
 
@@ -12348,6 +12669,9 @@ def voice_call_memory_response(data):
     data = data or {}
     scope_token, person = _voice_identity_scope(str(data.get("userId") or "").strip())
     try:
+        if not person and supabase_adapter.make_adapter().configured():
+            # 認不出是誰就不存：存進預設帳號，下一個同樣認不出的人會聽到這通的內容
+            return {"ok": True, "stored": False, "identityResolved": False}
         result = _persist_voice_call_turns_core(
             data.get("turns"), char=data.get("char"),
             voice_session_id=data.get("voiceSessionId"), person_id=person,
@@ -12366,6 +12690,8 @@ def voice_call_recap_response(data):
     data = data or {}
     scope_token, person = _voice_identity_scope(str(data.get("userId") or "").strip())
     try:
+        if not person and supabase_adapter.make_adapter().configured():
+            return {"ok": True, "recapLine": "", "identityResolved": False}
         return {"ok": True,
                 "recapLine": _recent_call_recap_line_core(person_id=person),
                 "identityResolved": bool(person)}
@@ -12939,6 +13265,10 @@ class H(BaseHTTPRequestHandler):
         self.end_headers()
 
     def _json(self, obj):
+        if self.path.split("?", 1)[0] in CLOUD_REQUIRED_PATHS and supabase_adapter.request_saw_unreachable():
+            self._json_error(503, "cloud_unavailable", "Data service is temporarily unavailable",
+                             extra_headers={"Retry-After": 20})
+            return
         self._send(200, "application/json; charset=utf-8", json.dumps(obj, ensure_ascii=False).encode())
 
     def _json_scheduler(self, obj):
@@ -12980,7 +13310,7 @@ class H(BaseHTTPRequestHandler):
                 "time": utc_now(),
                 "runtime": {"concurrency": "threading", "jsonStoreWrites": "atomic", "authRequired": auth_required_mode()},
                 "contracts": ["auth-status", "account-bootstrap", "app-profile", "companion-profile", "person-profile", "persona-context", "entitlements", "credits-balance", "credits-grant", "credits-consume", "apple-transaction", "apple-notifications-v2", "voice-session", "avatar-session", "ai-brain-status", "memory-extract", "memory-retrieve", "conversation-summary", "butler-post-turn", "guardian-evaluate", "perception-topic-plan", "perception-snapshot", "product-event", "visit-summary", "feedback", "family-invitations", "family-members", "family-relays", "safety-contacts", "safety-alert", "consent-records", "routine-reminders", "medication-doses", "push-devices", "notification-inbox", "admin-accounts", "admin-north-star", "admin-usage", "admin-credits", "admin-conversation-summaries", "admin-privacy-requests", "admin-feedback", "admin-safety-events", "admin-audit-events", "admin-voice-diagnostics", "privacy-export", "account-deletion"],
-                "backend": data_backend_status(),
+                "backend": {k: v for k, v in data_backend_status().items() if k in ("provider", "enabled")},  # 不用登入就看得到：不列資料表與設定名稱
                 "notificationPush": apns_status(),
                 "notificationPushAndroid": fcm_service.status(),
                 # 2026-07-29：機器活著不等於她講得出話。今晚額度用完、兩台都啞了，
@@ -13012,13 +13342,15 @@ class H(BaseHTTPRequestHandler):
             path = "/index.html"
         rel = posixpath.normpath(path).lstrip("/")
         full = os.path.normpath(os.path.join(WEB_DIR, rel))
-        if not full.startswith(WEB_DIR) or not os.path.isfile(full):   # 防目錄穿越 + 404
+        # 防目錄穿越；開發用的頁面在雲端也當作沒有（web_surface）
+        if not full.startswith(WEB_DIR) or not os.path.isfile(full) or not web_surface.is_public_file(rel):
             self._send(404, "text/plain; charset=utf-8", b"404"); return
         ext = os.path.splitext(full)[1].lower()
         with open(full, "rb") as f:
             self._send(200, EXT.get(ext, "application/octet-stream"), f.read())
 
     def do_POST(self):
+        supabase_adapter.begin_request()
         scope_token = None
         try:
             # 薄門（正式上線 · 7/9；2026-12-17 改成不只認通行碼）：擋「陌生人拿網址直接來打」的流量。
@@ -13372,7 +13704,7 @@ class H(BaseHTTPRequestHandler):
                 self._json_error(403, "forbidden", "Request is not allowed", e)
         except Exception as e:
             try:
-                notify.alert("engine", getattr(self, "path", "?"), str(e)[:200])
+                notify.alert("engine", getattr(self, "path", "?"), alert_error_text(e))
             except Exception as notify_error:
                 log_fallback_exception("send engine error alert", notify_error)
             self._json_error(500, "internal_error", "Request could not be processed", e)
