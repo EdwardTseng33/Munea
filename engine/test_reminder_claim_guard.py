@@ -121,6 +121,41 @@ class ReminderClaimGuardTests(unittest.TestCase):
         self.assertEqual(v.queue_unfulfilled_claim_cue("t", st, now=1.0), "write_failed")
         self.assertIn("沒有存成功", st["pending_promise_cue"])
 
+    def test_edit_claims_are_detected(self):
+        # 通話裡沒有改、刪提醒的工具：說「改好了」一定是空話（第一句是 12/19 合成通話錄到的）
+        for text in [
+            "我幫你更新時間。",
+            "好，我幫你把提醒改到晚上八點囉。",
+            "沒問題，幫您把血壓藥的提醒取消了。",
+            "提醒時間改好了，你放心。",
+            "好，我幫你改成下午三點回診。",
+        ]:
+            self.assertTrue(v.reminder_edit_claim_in(text), text)
+            st = {"turn_ai_text": text}
+            self.assertEqual(v.queue_unfulfilled_claim_cue("t", st, now=1.0), "edit", text)
+            self.assertIn("改不了也刪不掉原本那一筆", st["pending_promise_cue"])
+
+    def test_edit_offers_declines_and_small_talk_are_not_claims(self):
+        for text in [
+            "要不要我幫你改成晚上八點的提醒？",
+            "這通電話我沒辦法幫你改提醒時間，你自己到 App 點開那一筆就能改。",
+            "請你到用藥提醒裡把時間改好就可以了。",
+            "睡覺時間調整一下，精神會好一點喔。",
+            "天氣變涼了，出門時間可以晚一點。",
+            "醫生如果把藥改了，記得照新的藥袋吃。",
+            "他們把聚餐取消了，真可惜。",
+        ]:
+            self.assertEqual(v.reminder_edit_claim_in(text), "", text)
+
+    def test_edit_claim_after_a_real_write_is_left_alone(self):
+        st = {"turn_ai_text": "好，我幫你改到晚上八點的提醒了。", "turn_reminder_written": True}
+        self.assertEqual(v.queue_unfulfilled_claim_cue("t", st, now=1.0), "")
+
+    def test_edit_cue_gives_a_way_forward(self):
+        cue = v.reminder_edit_cue("幫你更新時間")
+        for part in ("絕對不要唸出這段", "幫你更新時間", "把原本那一筆移除，再加一筆新的", "舊的那筆還在"):
+            self.assertIn(part, cue)
+
     def test_both_turn_endings_call_the_guard(self):
         src = open(os.path.join(HERE, "live_voice_server.py"), encoding="utf-8").read()
         self.assertEqual(src.count("queue_unfulfilled_claim_cue(cid, st)"), 2,
