@@ -66,6 +66,13 @@ final class HealthCheckUITests: XCTestCase {
         let row = munea.webViews.staticTexts.matching(NSPredicate(format: "label IN %@", ["Apple Health", "Apple 健康"])).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 20), "設定頁找不到 Apple 健康\n\(munea.debugDescription)")
         row.tap()
+        // 沒翻到連接頁就再點一次（列剛好被下方分頁列蓋住時，第一下會點空）
+        let title = munea.webViews.staticTexts.matching(NSPredicate(format: "label IN %@", ["Connect a device", "Connect devices", "Connect device", "連接裝置"])).firstMatch
+        if !title.waitForExistence(timeout: 5) {
+            munea.webViews.firstMatch.swipeUp()
+            sleep(1)
+            if row.exists && row.isHittable { row.tap() }
+        }
         sleep(1)
     }
 
@@ -117,12 +124,19 @@ final class HealthCheckUITests: XCTestCase {
     // MARK: 小工具
 
     private func web(_ labels: [String]) -> XCUIElement {
-        munea.webViews.buttons.matching(NSPredicate(format: "label IN %@", labels)).firstMatch
+        // 帶 aria-pressed 的按鈕（連接／解除連接）在系統眼中是「開關」，只找 buttons 會漏掉
+        let kinds: [XCUIElement.ElementType] = [.button, .toggleButton, .toggle, .switch]
+        return munea.webViews.descendants(matching: .any)
+            .matching(NSPredicate(format: "label IN %@ AND elementType IN %@", labels, kinds.map { $0.rawValue })).firstMatch
     }
 
     private func tapWeb(_ labels: [String], timeout: TimeInterval) {
         let button = web(labels)
-        XCTAssertTrue(button.waitForExistence(timeout: timeout), "找不到按鈕 \(labels)\n\(munea.debugDescription)")
+        if !button.waitForExistence(timeout: timeout) {
+            shot("missing-" + labels[0])
+            printScreen("找不到按鈕 \(labels)")
+            XCTFail("找不到按鈕 \(labels)\n\(munea.debugDescription)")
+        }
         button.tap()
     }
 
@@ -139,6 +153,15 @@ final class HealthCheckUITests: XCTestCase {
             sleep(1)
         } while Date() < end
         return nil
+    }
+
+    /// 把畫面上看得到的字印進紀錄：截圖傳不上來時，光看紀錄也知道停在哪一頁（數字全是假的）
+    private func printScreen(_ why: String) {
+        print("HEALTH-CHECK \(why)，畫面上有：")
+        for line in munea.debugDescription.split(separator: "\n") where line.contains("label: '") {
+            let text = line.trimmingCharacters(in: .whitespaces)
+            print("HEALTH-CHECK   " + (text.components(separatedBy: ", 0x").first ?? "") + " " + (text.components(separatedBy: "label: ").last ?? ""))
+        }
     }
 
     private func shot(_ name: String) {

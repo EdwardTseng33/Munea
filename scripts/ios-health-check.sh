@@ -65,6 +65,6 @@ xcodebuild -project "$CHECKER" -scheme HealthCheck -sdk iphonesimulator \
   -derivedDataPath "$WORK/checker" -destination "id=$UDID" -resultBundlePath "$OUT/result.xcresult" \
   test-without-building > "$OUT/test.log" 2>&1 || STATUS=$?
 xcrun xcresulttool export attachments --path "$OUT/result.xcresult" --output-path "$OUT/shots" >/dev/null 2>&1 || echo "screenshots were not exported"
-grep -E "HEALTH-CHECK|error:|Test Case .*(passed|failed)|TEST (SUCCEEDED|EXECUTE SUCCEEDED|EXECUTE FAILED|FAILED)" "$OUT/test.log" | cut -c1-600 | tail -30 || true
+grep -E "HEALTH-CHECK|error:|Test Case .*(passed|failed)|TEST (SUCCEEDED|EXECUTE SUCCEEDED|EXECUTE FAILED|FAILED)" "$OUT/test.log" | cut -c1-600 | tail -120 || true
 [ "$STATUS" -eq 0 ] || { echo "FAIL Apple Health check (see test.log and shots)."; exit 1; }
 echo "PASS Munea reads the same numbers that were written into Apple Health."
