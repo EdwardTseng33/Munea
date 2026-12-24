@@ -151,7 +151,8 @@ class RejectedRowTest(unittest.TestCase):
         _reset_queue()
 
     def test_not_null_rejection_gives_up_first_round_with_code(self):
-        cloud_resync.record_pending("memory_items", {"content": "a"})
+        secret = "他每週二去看孫子"
+        cloud_resync.record_pending("memory_items", {"content": secret})
         err = supabase_adapter.SupabaseRequestError("null", error_kind="http_error", status_code=400, error_code="23502")
         fake = FakeAdapter(request_error=err)
         alerts = []
@@ -164,7 +165,9 @@ class RejectedRowTest(unittest.TestCase):
         self.assertEqual(where, "cloud resync give-up")
         self.assertIn("23502", detail)
         self.assertIn("雲端拒收", detail)
-        self.assertNotIn("a）", detail)  # 不送內容
+        # 不送內容。原本檢查「a）」：待補編號是隨機 16 進位、尾碼剛好是 a 時會誤判（12/24 main 紅燈），改成比對真內容。
+        self.assertNotIn(secret, detail)
+        self.assertNotIn("每週二", detail)
 
     def test_foreign_key_rejection_is_permanent(self):
         err = supabase_adapter.SupabaseRequestError("fk", error_kind="http_error", status_code=409, error_code="23503")
