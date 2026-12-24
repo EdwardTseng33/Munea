@@ -276,6 +276,12 @@
 - **會撞**：#696／#703 也改 `notify.js?v=` 那一行與 `test-notification-platform.js` 版本那一行，合併時留任一新字串。
 - **檔**：`web/src/notify-android.js`（新）、`web/src/notify.js`、`web/index.html`、`web/src/i18n/{zh-TW,en,ja,es}.json`、`android/app/src/main/AndroidManifest.xml`、`android/app/src/main/java/net/munea/app/{MainActivity,NotificationSettingsPlugin}.java`、`android/app/src/main/res/drawable/ic_stat_munea_reminder.xml`（新）、`android/capacitor.settings.gradle`、`android/app/capacitor.build.gradle`、`capacitor.config.json`、`package.json`、`package-lock.json`、`scripts/ios-capacitor-parts-check.sh`、`scripts/test-android-local-notifications.js`（新）、`scripts/test-notification-platform.js`、`scripts/test-i18n-surface-inventory.js`、`docs/I18N-SURFACE-INVENTORY.json`、`scripts/android-reminder-smoke.sh`（新）、`scripts/android-webview-eval.mjs`（新）、`.github/workflows/android-build.yml`、本看板。
 
+### 2026-12-22 蘇菲｜🧪 五十幾支後端測試沒有自動跑過，補一個自動找漏網的檢查（草稿）
+
+- **查到**：`engine/test_*.py` 要自己手動加進清單才會跑，忘了加也沒人知道。沒人排的包括兩個帳號互打（越權）、登出失效、企業席次、後台帳務。12/22 全部跑過一遍，都通過。其中企業席次到期那支沒有執行入口，直接執行是「一條都沒跑就通過」，改用 pytest 跑，18 條過。
+- **做法**：`scripts/run-unlisted-engine-tests.py` 每次現場比對清單，沒人排的由它跑；`smoke.yml` 多一格「沒排進清單的後端測試」。新測試放進 `engine/` 就會被跑到，不必再改 `package.json` 那一行。
+- 只動檢查，不動 App 與主機。
+
 ### 2026-11-18 蘇菲｜🛡️ #728 複審：AI 讀完後長輩又說的話等到第二層的上限、沒判完計次告警、受暴類摘要也套受暴步驟（Draft PR #729 · call-path risk 中：只動亮燈後的背景決定與後台畫面）
 
 - **為什麼**：#728 已合併（6e394f7e）。沙利曼複審留下：🟡「AI 讀完之後長輩又說的話」只等 4 秒就放棄，第二層判讀本身最多要 12 秒；🟡 等不到而擋下只留一行診斷；🟢 後台從對話摘要來的列，標籤有受暴類時步驟還是「聯繫家庭圈指定的人」。
