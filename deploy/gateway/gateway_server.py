@@ -20,6 +20,7 @@ import hmac
 import logging
 import os
 import time
+import uuid
 
 from fastapi import FastAPI, Header, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
@@ -148,6 +149,10 @@ class CallReadyV2Body(BaseModel):
     lease_version: int
     event_id: str
     component: str
+
+
+class CallStateV2Body(BaseModel):
+    lease_version: int
 
 
 class DurableWorkerBody(BaseModel):
@@ -444,6 +449,18 @@ def call_ready_v2(body: CallReadyV2Body, authorization: str = Header(default="")
             call_id=body.call_id, lease_version=body.lease_version,
             component=body.component, event_id=body.event_id,
         )
+    except CallControlError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.post("/v1/internal/calls/{call_id}/state")
+def call_internal_state_v2(call_id: uuid.UUID, body: CallStateV2Body, authorization: str = Header(default=""),
+                           x_munea_admin_token: str = Header(default="")):
+    """語音主機通話中定時來問：這通還算不算數。結束了它就把線關掉。"""
+    _admin_bearer(authorization, x_munea_admin_token)
+    try:
+        return {"ok": True, "state": _durable().call_state(
+            call_id=str(call_id), lease_version=body.lease_version)}
     except CallControlError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
