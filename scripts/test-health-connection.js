@@ -53,6 +53,8 @@ let summaryReads = 0;
 let historyReads = 0;
 let emptySummary = false;   // 模擬「授權過了、但一項都讀不到」
 let summaryThrows = '';     // 模擬讀取整個失敗（要跟「沒資料」分得開）
+let summaryErrors = null;   // 模擬原生端逐項回報的錯誤
+let summaryErrorsKeepValues = false;
 let openedHealthApp = 0;
 global.document = {
   getElementById: id => elements[id] || null,
@@ -74,7 +76,7 @@ window.Capacitor = {
   isNativePlatform: () => true,
   Plugins: { Health: {
     requestAuthorization: async () => ({ granted: true, available: true }),
-    getSummary: async () => { summaryReads += 1; if (summaryThrows) throw new Error(summaryThrows); return emptySummary ? { available: true, fields: [], errors: [] } : { available: true, steps: 1234, fields: ['steps'], errors: [] }; },
+    getSummary: async () => { summaryReads += 1; if (summaryThrows) throw new Error(summaryThrows); if (summaryErrors) return summaryErrorsKeepValues ? { available: true, steps: 1234, fields: ['steps'], errors: summaryErrors } : { available: true, fields: [], errors: summaryErrors }; return emptySummary ? { available: true, fields: [], errors: [] } : { available: true, steps: 1234, fields: ['steps'], errors: [] }; },
     getHistory: async () => { historyReads += 1; return { available: true, days: [] }; },
     openHealthApp: async () => { openedHealthApp += 1; return { opened: true }; },
   } },
@@ -218,6 +220,46 @@ vm.runInThisContext(fs.readFileSync('web/src/health.js', 'utf8'), { filename: 'h
   await new Promise(resolve => setTimeout(resolve, 1));
   assert.strictEqual(MuneaHealth.uiState(), 'off', '沒讀到過又讀失敗，必須是未連接');
   summaryThrows = '';
+
+  // ④之二 2026-12-24 模擬器走真流程抓到：還沒問過授權，開 App 先探一次就被系統回「還沒授權」，
+  //    連接頁於是對第一次來的人顯示一整段英文錯誤。還沒問過＝不是失敗，那一行要空著、收起來。
+  const askedAt = values.get('munea.health.askedAt');
+  const notAsked = ['steps', 'hr', 'spo2', 'bpSys', 'bpDia', 'sleep'].map(k => `${k}: Authorization not determined`);
+  const freshNow = Date.now;
+  Date.now = () => freshNow() + 30000;              // 跳過探測冷卻
+  try {
+    MuneaHealth.disconnect();
+    ['munea.health.disconnectedAt', 'munea.devicesOn', 'munea.health.askedAt'].forEach(k => values.delete(k));
+    summaryErrors = notAsked;
+    let before = summaryReads;
+    await MuneaHealth.refresh({ force: true });
+    await new Promise(resolve => setTimeout(resolve, 1));
+    assert.strictEqual(summaryReads, before + 1, '這一段要真的探過一次才算數');
+    assert.strictEqual(elements.cnHealthReadState.textContent, '', '還沒問過授權，不可以把系統的英文錯誤給人看');
+    assert.strictEqual(elements.cnHealthReadState.hidden, true, '沒有話要說的時候，那一行要整行收起來');
+
+    // 問過了、一項都沒讀到、系統又真的回錯 → 照實說讀取失敗
+    values.set('munea.health.askedAt', '1');
+    values.set('munea.devicesOn', '1');
+    await MuneaHealth.refresh({ force: true });
+    await new Promise(resolve => setTimeout(resolve, 1));
+    assert.ok(/讀取失敗/.test(elements.cnHealthReadState.textContent), '問過之後還讀不到，就要說讀取失敗');
+
+    // 讀到幾項、只有一項出錯 → 講讀到哪幾項，不可以整行變成失敗
+    summaryErrors = ['spo2: temporarily unavailable'];
+    summaryErrorsKeepValues = true;
+    await MuneaHealth.refresh({ force: true });
+    await new Promise(resolve => setTimeout(resolve, 1));
+    assert.ok(/讀到：.*步數/.test(elements.cnHealthReadState.textContent), '有讀到的就要列出來');
+    assert.ok(!/讀取失敗/.test(elements.cnHealthReadState.textContent), '一項出錯不等於整次失敗');
+  } finally {
+    Date.now = freshNow;
+    summaryErrors = null; summaryErrorsKeepValues = false;
+    if (askedAt === undefined) values.delete('munea.health.askedAt'); else values.set('munea.health.askedAt', askedAt);
+  }
+  // 今天還沒走路時，蘋果的步數統計回的是「錯誤：沒有資料」；原生端要當成沒資料，不可以報成讀取失敗
+  assert.match(fs.readFileSync('ios/App/App/HealthPlugin.swift', 'utf8'), /HKError\)\?\.code == \.errorNoData \{ return \}/,
+    '今天還沒有步數不是讀取失敗');
 
   // ⑤ 2026-11-15 Edward 真機回報「我連接了，App 裡卻沒有顯示健康資料」。
   //    重裝後登入當下探一次讀不到（項目還沒開）；他去健康 App 把項目打開再切回來，
