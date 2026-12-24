@@ -487,7 +487,11 @@ class FakeSupabase:
             def do_DELETE(self):
                 self._dispatch("DELETE")
 
-        self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        class Server(ThreadingHTTPServer):
+            # 預設只讓 5 個連線排隊；「同時送八次」的題目在電腦忙的時候會被拒絕連線，看起來像入帳失敗
+            request_queue_size = 128
+
+        self.httpd = Server(("127.0.0.1", 0), Handler)
         threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
         self.url = "http://127.0.0.1:%d" % self.httpd.server_address[1]
         return self
