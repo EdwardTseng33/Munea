@@ -56,15 +56,29 @@ build checker-build.log -project "$CHECKER" -scheme HealthCheck -sdk iphonesimul
   -derivedDataPath "$WORK/checker" build-for-testing
 wait "$BOOT_PID" || { cat "$OUT/boot.txt"; echo "FAIL simulator did not finish booting."; exit 1; }
 
-echo "== install Munea =="
-xcrun simctl install "$UDID" "$WORK/munea/Build/Products/Release-iphonesimulator/App.app"
+walk() { # <第幾次>：叫醒健康服務、裝沐寧、走一遍
+  local n="$1" status=0
+  xcrun simctl launch "$UDID" com.apple.Health >/dev/null 2>&1 || true
+  sleep 15
+  xcrun simctl terminate "$UDID" com.apple.Health >/dev/null 2>&1 || true
+  xcrun simctl install "$UDID" "$WORK/munea/Build/Products/Release-iphonesimulator/App.app"
+  xcodebuild -project "$CHECKER" -scheme HealthCheck -sdk iphonesimulator \
+    -derivedDataPath "$WORK/checker" -destination "id=$UDID" -resultBundlePath "$OUT/result-$n.xcresult" \
+    test-without-building > "$OUT/test-$n.log" 2>&1 || status=$?
+  xcrun xcresulttool export attachments --path "$OUT/result-$n.xcresult" --output-path "$OUT/shots-$n" >/dev/null 2>&1 || echo "screenshots were not exported"
+  grep -E "HEALTH-CHECK|error:|Test Case .*(passed|failed)|TEST (SUCCEEDED|EXECUTE SUCCEEDED|EXECUTE FAILED|FAILED)" "$OUT/test-$n.log" | cut -c1-600 | tail -120 || true
+  return "$status"
+}
 
-echo "== run =="
-STATUS=0
-xcodebuild -project "$CHECKER" -scheme HealthCheck -sdk iphonesimulator \
-  -derivedDataPath "$WORK/checker" -destination "id=$UDID" -resultBundlePath "$OUT/result.xcresult" \
-  test-without-building > "$OUT/test.log" 2>&1 || STATUS=$?
-xcrun xcresulttool export attachments --path "$OUT/result.xcresult" --output-path "$OUT/shots" >/dev/null 2>&1 || echo "screenshots were not exported"
-grep -E "HEALTH-CHECK|error:|Test Case .*(passed|failed)|TEST (SUCCEEDED|EXECUTE SUCCEEDED|EXECUTE FAILED|FAILED)" "$OUT/test.log" | cut -c1-600 | tail -120 || true
-[ "$STATUS" -eq 0 ] || { echo "FAIL Apple Health check (see test.log and shots)."; exit 1; }
+echo "== run 1 =="
+if ! walk 1; then
+  # 編譯要十幾分鐘，走一遍只要幾分鐘：沒過就清空模擬器再走一次，分得出是模擬器卡住還是真的壞了
+  echo "WARN run 1 failed (see test-1.log and shots-1), trying once more on a clean simulator."
+  xcrun simctl shutdown "$UDID" || true
+  xcrun simctl erase "$UDID"
+  xcrun simctl boot "$UDID" || true
+  xcrun simctl bootstatus "$UDID" -b > "$OUT/boot-2.txt" 2>&1
+  echo "== run 2 =="
+  walk 2 || { echo "FAIL Apple Health check failed twice (see test-*.log and shots-*)."; exit 1; }
+fi
 echo "PASS Munea reads the same numbers that were written into Apple Health."

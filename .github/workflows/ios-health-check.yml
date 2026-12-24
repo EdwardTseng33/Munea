@@ -63,5 +63,6 @@ jobs:
           name: ios-health-check-${{ github.run_number }}
           path: |
             ios-health-out/
-            !ios-health-out/result.xcresult
+            !ios-health-out/*.xcresult
+            !ios-health-out/*.xcresult/**
           retention-days: 14

@@ -37,7 +37,16 @@ enum Seeder {
         let systolic = HKQuantityType(.bloodPressureSystolic)
         let diastolic = HKQuantityType(.bloodPressureDiastolic)
         let sleep = HKCategoryType(.sleepAnalysis)
-        try await store.requestAuthorization(toShare: [steps, heart, oxygen, systolic, diastolic, sleep], read: [])
+        // 模擬器剛開機時健康服務還沒醒，授權會直接回「逾時」、畫面根本沒跳出來：隔幾秒再要一次
+        for attempt in 1... {
+            do {
+                try await store.requestAuthorization(toShare: [steps, heart, oxygen, systolic, diastolic, sleep], read: [])
+                break
+            } catch {
+                if attempt >= 4 { throw error }
+                try await Task.sleep(nanoseconds: 3_000_000_000)
+            }
+        }
 
         let now = Date()
         guard now.timeIntervalSince(Calendar.current.startOfDay(for: now)) > 45 * 60 else { throw TooEarly() }

@@ -22,7 +22,11 @@ final class HealthCheckUITests: XCTestCase {
         let raw = munea.webViews.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'not determined' OR label CONTAINS[c] 'couldn\\'t read'")).firstMatch
         XCTAssertFalse(raw.exists, "還沒連接就把系統錯誤秀給人看：\(raw.exists ? raw.label : "")")
         tapWeb(["Connect", "連接"], timeout: 20)
-        allowEverything(in: munea, name: "2-munea-health-sheet")
+        // 授權逾時的話，沐寧會請人再試一次、按鈕變回「連接」：照做再按一次
+        allowEverything(in: munea, name: "2-munea-health-sheet") {
+            let again = self.web(["Connect", "連接"])
+            if again.exists { again.tap() }
+        }
         XCTAssertNotNil(waitWeb(["Disconnect", "解除連接"], timeout: 40), "連接之後按鈕沒有變成「解除連接」")
         shot("3-connected")
 
@@ -82,11 +86,16 @@ final class HealthCheckUITests: XCTestCase {
     /// 系統的健康授權畫面：先「全部打開」，再按最底下那顆送出。
     /// iOS 27 起跟以前不同：全開叫「Select All N Topics」；送出那顆要滑到底才有；只讀不寫的 App 那顆寫「Continue」，
     /// 按下去還有第二頁問「只給最近 30 天，還是全部」，選了「Allow」才會亮。所以送出一律認代號，不認字。
-    private func allowEverything(in app: XCUIApplication, name: String) {
+    private func allowEverything(in app: XCUIApplication, name: String, askAgain: (() -> Void)? = nil) {
         let hosts = [app, XCUIApplication(bundleIdentifier: "com.apple.HealthPrivacyService"), XCUIApplication(bundleIdentifier: "com.apple.springboard")]
         let selectAll = NSPredicate(format: "identifier == 'UIA.Health.AuthSheet.AllCategoryButton' OR label BEGINSWITH 'Select All' OR label IN %@",
                                     ["Turn On All", "Turn on All", "全部開啟", "開啟所有類別", "打開所有類別"])
-        let all = find(selectAll, in: hosts, timeout: 40)
+        var all = find(selectAll, in: hosts, timeout: askAgain == nil ? 150 : 60)
+        if all == nil, let askAgain {
+            shot(name + "-missing")
+            askAgain()
+            all = find(selectAll, in: hosts, timeout: 60)
+        }
         shot(name)
         guard let all else { return XCTFail("沒看到健康授權畫面\n\(app.debugDescription)") }
         all.tap()
