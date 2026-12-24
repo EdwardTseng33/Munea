@@ -50,7 +50,7 @@ jobs:
           docker build -q -f deploy/gateway/Dockerfile -t gateway-under-test deploy/gateway &
           docker pull -q "$ZAP_IMAGE" &
           wait -n; wait -n; wait -n
-          mkdir -p out/{brain0,brain1,gateway,voice,control} && chmod -R a+rwX out
+          mkdir -p out/{brain0,brain1,gateway,voice,web,control} && chmod -R a+rwX out
           {
             echo "commit=$(git rev-parse HEAD)"
             echo "zap=$(docker image inspect --format '{{index .RepoDigests 0}}' "$ZAP_IMAGE")"
@@ -70,6 +70,11 @@ jobs:
             SCAN_PART="$n/2" SCAN_BASE_URL="http://brain$n:8200" \
               python3 scripts/zap/active_scan_server.py openapi "out/brain$n/openapi.json" | tee "out/brain$n/openapi-summary.txt"
           done
+          # 正式機的網頁檔只有管家腦在給：另開一台帶雲端記號的，專打「檔名」（路徑穿越）
+          docker run -d --name web --network room -e GEMINI_API_KEY=dummy -e MUNEA_ADMIN_API_TOKEN="$ADMIN" -e K_SERVICE=munea-brain -e SCAN_WEB=1 \
+            -e SCAN_SRC=/src -v "$PWD:/src:ro" -e PYTHONUTF8=1 -v "$PWD/scripts/zap:/scan:ro" -v "$PWD/out/web:/scan-out" \
+            brain-under-test python /scan/active_scan_server.py serve
+          SCAN_BASE_URL=http://web:8200 python3 scripts/zap/active_scan_server.py web-openapi out/web/openapi.json
           docker run -d --name voice --network room -e GEMINI_API_KEY=dummy -e PYTHONUTF8=1 -v "$PWD/scripts/zap:/scan:ro" \
             -v "$PWD/out/voice:/scan-out" brain-under-test python /scan/active_scan_server.py serve-voice
           SCAN_BASE_URL=http://voice:8200 python3 scripts/zap/active_scan_server.py voice-openapi out/voice/openapi.json
@@ -83,7 +88,7 @@ jobs:
           sleep 8
           docker run --rm --network room brain-under-test python - <<'PY'
           import socket, urllib.request
-          for u in ("brain0:8200/version", "brain1:8200/version", "gateway:8200/health", "voice:8200/healthz"):
+          for u in ("brain0:8200/version", "brain1:8200/version", "gateway:8200/health", "voice:8200/healthz", "web:8200/index.html"):
               print("主機", u, urllib.request.urlopen("http://" + u, timeout=10).status)
           urllib.request.urlopen(urllib.request.Request("http://canary:8200/echo", data=b'{"name":"a"}'), timeout=10)
           try:
@@ -109,10 +114,10 @@ jobs:
           }
           S=$SECONDS
           # 19＝網址參數＋內容＋網址路徑（總機的通話編號、語音主機的檔名都在路徑裡）；3＝預設的前兩種
-          scan control 10 & scan brain0 "$MINUTES" & scan brain1 "$MINUTES" & scan gateway "$MINUTES" 19 & scan voice "$MINUTES" 19 & wait
+          scan control 10 & scan brain0 "$MINUTES" & scan brain1 "$MINUTES" & scan gateway "$MINUTES" 19 & scan voice "$MINUTES" 19 & scan web "$MINUTES" 19 & wait
           echo "minutes=$(( (SECONDS - S) / 60 ))" >> out/tool.txt
           sleep 6
-          for n in brain0 brain1 gateway voice; do
+          for n in brain0 brain1 gateway voice web; do
             docker inspect -f "主機 $n 還活著={{.State.Running}}" "$n" | tee -a out/tool.txt
             # 沒有別人在打的時候重放「SQL 注入」警示，分辨真的還是誤報
             docker run --rm --network room -e ROOM_ADMIN -v "$PWD/scripts/zap:/scan:ro" -v "$PWD/out/$n:/work" \

@@ -30,10 +30,10 @@ if not (caught_sql and caught_xss):
 
 # brain0／brain1＝管家腦（接口分兩份）；gateway＝通話總機；voice＝語音主機
 parts = sorted(os.path.basename(os.path.dirname(p)) for p in glob.glob(os.path.join(out, "*/openapi.json")) if "control" not in p)
-LABEL = {"gateway": "通話總機", "voice": "語音主機"}
+LABEL = {"gateway": "通話總機", "voice": "語音主機", "web": "管家腦的網頁檔"}
 tally = {}
-if len({LABEL.get(p, "管家腦") for p in parts}) < 3:
-    bad.append(f"App 會連的三種自家主機沒有全部掃到：{parts}")
+if len({LABEL.get(p, "管家腦") for p in parts}) < 4:
+    bad.append(f"App 會連的三種自家主機、加上網頁檔，沒有全部掃到：{parts}")
 # 這幾個進不到裡面是有理由的，照實列在報告，不算失敗；不在這張表上的一律要進得去
 REASON = {"/apple/transaction": "要蘋果的簽章", "/apple/notifications": "要蘋果的簽章", "/google/transaction": "要向 Google 查證購買",
           "/dev/page-capture": "雲端主機上是關的（回 404）", "/chat-test": "雲端主機上是關的（回 404）", "/selftest/live": "沒帶自測通行碼一律回 404",
@@ -42,6 +42,24 @@ REASON = {"/apple/transaction": "要蘋果的簽章", "/apple/notifications": "�
           "/quiz-questions": "程式有走完，但固定的 AI 回覆不是它要的格式，改用內建題目",
           "/admin/memory-living-profile": "程式有走完，但固定的 AI 回覆不是它要的格式",
           **dict.fromkeys(("voice /app", "voice /src/version.js", "voice /{file}"), "語音主機在雲端不給網頁檔（回 404）")}   # 只對語音主機成立，別台同名的不算
+
+
+# 理由寫「回 404」的，就真的只能有 404（或送壞格式的 400）；給過別的東西就不准用這個理由帶過
+ONLY_404 = {"/dev/page-capture", "/chat-test", "/selftest/live", "voice /app", "voice /src/version.js", "voice /{file}"}
+# 重放分不出來、由人讀過程式才結案的：（規則, 路徑, 欄位）→（檔案, 函式, 那一行, 為什麼）。那一行不在了就不算數，要重讀
+REVIEWED = {("40018", "/notifications", "limit"): ("engine/supabase_adapter.py", "load_notification_events", "max(1, min(int(limit or 100), 500))",
+                                                    "先轉成整數、夾在 1 到 500 才進查詢，算式與文字都進不去")}
+
+
+def reviewed(rule, uri, param):
+    """這筆有沒有人讀過程式、而且當時看的那一行還在。"""
+    path = re.sub(r"^https?://[^/]+", "", uri).split("?")[0]
+    file, func, line, why = REVIEWED.get((rule, path, param), ("", "", "", ""))
+    if not file:
+        return ""
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../..", file), encoding="utf-8") as f:
+        code = re.search(rf"^    def {func}\(.*?(?=^    def |\Z)", f.read(), re.S | re.M)
+    return why if code and line in code[0] else ""
 
 
 def leaves(name, v):
@@ -69,7 +87,7 @@ def is_bool(op, doc, name):
 
 
 total_fields, untouched, yes_no = 0, [], []
-want, thin, door, shut, err, found, false_alarm, sent, ran = [], [], [], [], {}, [], [], 0, {}
+want, thin, door, shut, err, found, false_alarm, by_hand, sent, ran = [], [], [], [], {}, [], [], [], 0, {}
 limited = {}
 for part in parts:
     cov = load(f"{part}/coverage.json")
@@ -93,13 +111,15 @@ for part in parts:
                 thin.append(w)
             elif inside < need:
                 why = REASON.get(path) or REASON.get(f"{part} {path}")
+                if {path, f"{part} {path}"} & ONLY_404 and not set(got) <= {"404", "404x", "400", "400x"}:
+                    why = ""
                 (shut if why else door).append(f"{w}（{why}）" if why else w)
             fields = wanted(op, doc)
             # 是非題欄位（框架只收 true／false，塞文字一律 422）工具不會去塞，另外列出來
             yes_no += [f"{w} 的 {x}" for x in fields if part == "gateway" and seen.get(path, {}).get(x, 0) < 10 and is_bool(op, doc, x)]
             fields = [x for x in fields if f"{w} 的 {x}" not in yes_no]
             total_fields += len(fields)
-            if part != "voice":           # 每個欄位至少收過 10 種不同的內容，才算真的被攻擊過
+            if part not in ("voice", "web"):   # 每個欄位至少收過 10 種不同的內容，才算真的被攻擊過
                 untouched += [f"{w} 的 {x}" for x in fields if seen.get(path, {}).get(x, 0) < 10]
             if got.get("429", 0) * 5 > sum(got.values()):
                 limited[w] = got["429"]
@@ -108,10 +128,20 @@ for part in parts:
     # 同一個欄位可能同時有好幾種警示：只消掉「重放過的那一種、那一句」，不連帶消掉別的
     cleared = {(r.get("rule"), r["uri"], r["param"], r["attack"]) for r in load(f"{part}/replay.json") if r["same"]}
     for a in alerts(part):
-        if a["pluginid"] in ("6", "40018") and all((a["pluginid"], i["uri"], i.get("param", ""), i.get("attack", "")) in cleared for i in a["instances"]):
-            false_alarm += [f"{i['uri']} 的 {i.get('param', '')}" for i in a["instances"]]
-        else:
-            found.append(a)
+        same, read, left = [], [], []
+        for i in a["instances"] if a["pluginid"] in ("6", "40018") else []:
+            why = reviewed(a["pluginid"], i["uri"], i.get("param", ""))
+            where = f"{i['uri']} 的 {i.get('param', '')}"
+            if (a["pluginid"], i["uri"], i.get("param", ""), i.get("attack", "")) in cleared:
+                same.append(where)
+            elif why:
+                read.append(f"{where}（{why}）")
+            else:
+                left.append(i)
+        false_alarm += same
+        by_hand += read
+        if left or not (same or read):         # 只列還沒交代的那幾筆，已經交代的在上面
+            found.append({**a, "instances": left, "count": len(left)} if left else a)
     rules = {r["id"]: r for r in load(f"{part}/rules.json")}
     done = {i for i, r in rules.items() if r["status"] == "Complete" and r["requests"] > 0}
     # 「存進去再顯示」這條要先由 40016（到處塞記號）、40017（回頭找記號）找到會顯示的地方才有東西可打；
@@ -148,7 +178,9 @@ print(f"- 進不到裡面、有理由的：{len(shut)} 個 {shut}")
 print(f"- 欄位：共 {total_fields} 個，沒有真的被塞過攻擊字串的 {len(untouched)} 個 {untouched[:60]}；另有 {len(yes_no)} 個是非題欄位，框架只收是或否 {yes_no}")
 print(f"- 被「打太快」擋掉兩成以上的接口：{len(limited)} 個 {limited}（密室已關掉這道限制，正式機是開著的）")
 print(f"- 出現過伺服器錯誤（500）的接口：{len(err)} 個 {err}")
-print(f"- 重放後確認是誤報的「SQL 注入」「路徑穿越」警示（交錯各 10 次，遮掉回應裡的時間、隨機編號與簽章後完全相同）：{len(false_alarm)} 筆 {false_alarm}")
+print(f"- 重放看不出差異、判為誤報的「SQL 注入」「路徑穿越」警示（交錯各 10 次，遮掉回應裡的時間、隨機編號與簽章後完全相同）：{len(false_alarm)} 筆 {false_alarm}")
+print(f"- 讀過程式、判定不成立的警示：{len(by_hand)} 筆 {by_hand}")
+print("- 限制：錯誤不外露、回應又固定不變的盲注，用比對回應的方法分不出來；資料庫是模擬的，正式資料庫裡的函式不在這次掃描內")
 print("\n| 注入類規則 | 跑完 | 送出次數 |\n|---|---|---|")
 for rid, (ok, name, n, idle) in sorted(ran.items(), key=lambda x: x[1][1]):
     state = "沒有" if not ok else "沒有可打的對象" if n == 0 else f"是（{'、'.join(idle)} 沒有適用的入口）" if idle else "是"

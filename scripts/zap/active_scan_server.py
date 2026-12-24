@@ -352,7 +352,10 @@ def serve():
             return super()._json_error(status, *a, **k)
 
         def log_request(self, code="-", size="-"):
-            count(f"{self.command} {getattr(self, 'path', '（看不懂的請求）').split('?', 1)[0]}", f"{getattr(code, 'value', code)}{self.refused or ''}")
+            path = getattr(self, "path", "（看不懂的請求）").split("?", 1)[0]
+            if os.environ.get("SCAN_WEB"):          # 專打網頁檔的那台：檔名每次都不同，歸成兩條來數
+                path = "/src/{file}" if path.startswith("/src/") else "/{file}"
+            count(f"{self.command} {path}", f"{getattr(code, 'value', code)}{self.refused or ''}")
 
     server.ThreadingHTTPServer((os.environ.get("SCAN_BIND", "0.0.0.0"), 8200), Counted).serve_forever()
 
@@ -483,6 +486,20 @@ def voice_openapi(out_path):
     print(f"接口 {len(paths)} 個")
 
 
+WEB_PAGES = {"/{file}": "index.html", "/src/{file}": "version.js"}
+
+
+def web_openapi(out_path):
+    """管家腦也負責把 App 與後台的網頁檔給出去（正式機只有它給）。這兩條不在它的接口清單裡，另外開一台專打「檔名」。"""
+    paths = {path: {"get": {"parameters": [{"name": "file", "in": "path", "required": True, "schema": {"type": "string"}, "example": name},
+                                           {"name": "v", "in": "query", "schema": {"type": "string"}, "example": "test"}],
+                            "responses": {"200": {"description": "ok"}}}} for path, name in WEB_PAGES.items()}
+    with open(out_path, "w", encoding="utf-8") as f:
+        json.dump({"openapi": "3.0.0", "info": {"title": "munea-web", "version": "scan"},
+                   "servers": [{"url": os.environ["SCAN_BASE_URL"]}], "paths": paths}, f, ensure_ascii=False, indent=1)
+    print(f"接口 {len(paths)} 個")
+
+
 def serve_voice():
     import asyncio
     sys.path.insert(0, os.path.join(ROOT, "engine"))
@@ -493,13 +510,15 @@ def serve_voice():
     count, real = counter(), lv.process_request_with_selftest
 
     async def counted(connection, request):
-        path, code = request.path.split("?")[0], 500
+        path, code = "/" + request.path.split("?")[0].lstrip("/"), 500      # 主機自己也是先去掉開頭多的斜線
         try:
             response = await real(connection, request)
             code = getattr(response, "status_code", 101)
             return response
         finally:
-            count("GET " + (path if path in VOICE_PAGES else "/{file}"), code)
+            count("GET " + (path if path in VOICE_PAGES else "（開門與健康檢查）" if path in ("/", "/index.html", "/version/", "/healthz/") else "/{file}"), code)
+            if path not in VOICE_PAGES and code == 200:
+                count("GET 給了內容的網址 " + path[:120], code)
 
     lv.process_request_with_selftest = counted
     asyncio.run(lv.main())
@@ -509,7 +528,10 @@ def replay(report, out_path, openapi_path):
     """掃描時很多請求同時在改資料，前後兩次回應不同會被誤認成「條件成立／不成立」。
     這裡在安靜的主機上交錯重放：真、假、原值三種回應每次都一樣，才算誤報。
     有些接口會在回應裡寫「現在幾點」，每秒都不同、跟送什麼無關：先把時間遮掉再比，並把遮掉的樣子留在結果裡。
-    把送進去的字原樣寫回來的接口（例如「誰改的」）也一樣：遮掉自己送的那段字與每次遞增的請求編號再比。"""
+    把送進去的字原樣寫回來的接口（例如「誰改的」）也一樣：遮掉自己送的那段字與每次遞增的請求編號再比。
+    只處理「真假條件」與最弱的「路徑穿越」。「算式」型（送 22-2 跟送 20 一樣）不重放：查不到資料、錯誤又被程式吞掉時，
+    真的洞看起來也會每次都一樣（2026-12-24 沙利曼重現過），一律讀程式結案，寫在 active_scan_summary.py 的 REVIEWED。
+    限制：錯誤不外露、回應又永遠一樣的盲注，用比對回應的方法分不出來；報告要照實寫。"""
     import re
     import urllib.error
     import urllib.request
@@ -518,7 +540,8 @@ def replay(report, out_path, openapi_path):
         doc = json.load(f)
 
     def whole_body(uri):
-        """掃描時送的是「整包欄位、只換其中一個」；只送一個欄位會被當成缺欄位擋掉，看起來就像沒差別。"""
+        """掃描時送的是「整包欄位、只換其中一個」；只送一個欄位會被當成缺欄位擋掉，看起來就像沒差別。
+        回：整包內容、最上層有哪些欄位（含選填的）、網址裡的參數。"""
         path = re.sub(r"^https?://[^/]+", "", uri).split("?")[0]
         for template, ops in doc["paths"].items():
             if re.fullmatch(re.sub(r"\{[^}]+\}", "[^/]+", template), path) and "requestBody" in ops.get("post", {}):
@@ -526,12 +549,43 @@ def replay(report, out_path, openapi_path):
                 if "$ref" in schema:
                     schema = doc["components"]["schemas"][schema["$ref"].rsplit("/", 1)[1]]
                 fill = {"integer": 1, "number": 1, "boolean": True}
-                return {k: v.get("example", fill.get(v.get("type"), "test")) for k, v in schema["properties"].items()
-                        if k in schema.get("required", schema["properties"])}
-        return {}
+                return ({k: v.get("example", fill.get(v.get("type"), "test")) for k, v in schema["properties"].items()
+                         if k in schema.get("required", schema["properties"])}, set(schema["properties"]), re.findall(r"\{([^}]+)\}", template))
+        return {}, set(), []
 
-    def send(uri, param, value):
-        req = urllib.request.Request(uri, data=json.dumps({**whole_body(uri), **({param: value} if param else {})}).encode(), method="POST", headers={
+    def place(uri, param, value):
+        """把攻擊放回掃描時的位置。工具報的欄位名只有最裡面一層（item.id 報成 id、陣列報成 tags[0]），
+        所以每一層同名的都換。放不回去（例如在網址裡）就回 None：主機沒收到攻擊，比了也不算數。"""
+        body, top, in_path = whole_body(uri)
+        m = re.fullmatch(r"(.+)\[(\d+)\]", param)
+        name, at, hits = (m[1], int(m[2]), []) if m else (param, None, [])
+
+        def walk(v):
+            if isinstance(v, list):
+                return [walk(x) for x in v]
+            if not isinstance(v, dict):
+                return v
+            out = {}
+            for k, x in v.items():
+                if k == name and at is None:
+                    hits.append(k)
+                    out[k] = value
+                elif k == name and isinstance(x, list) and at < len(x):
+                    hits.append(k)
+                    out[k] = x[:at] + [value] + x[at + 1:]
+                else:
+                    out[k] = walk(x)
+            return out
+
+        if name in in_path:
+            return None
+        body = walk(body)
+        if hits:
+            return body
+        return {**body, name: value} if at is None and name in top else None
+
+    def send(uri, body):
+        req = urllib.request.Request(uri, data=json.dumps(body).encode(), method="POST", headers={
             "Content-Type": "application/json", "X-Munea-Admin-Token": os.environ.get("ROOM_ADMIN", "")})
         try:
             with urllib.request.urlopen(req, timeout=20) as r:
@@ -549,17 +603,13 @@ def replay(report, out_path, openapi_path):
         # （資料庫名稱、錯誤樣式），拿去重放一定一模一樣，真的洞會被判成誤報——所以其他型一律不重放、留下來人工看。
         info, word = i.get("otherinfo", ""), i.get("attack", "")
         pair = re.findall(r"\[(.*?)\]", info)[:2] if rule == "40018" and "boolean conditions" in info else []
-        if rule == "40018" and "using the expression [" + word + "]" in info and re.fullmatch(r"\d+[-/]\d+", word):
-            # 「算式」型：送 22-2 跟送 20 的結果一樣，就懷疑資料庫幫它算了。真的有算的話，答案是 0 的算式、
-            # 和根本不是數字的字，結果一定不同；三種都一樣，才代表這個欄位沒有被拿去算。
-            pair = [word, "7-7"]
         if rule == "6" and re.fullmatch(r"[\w-]+", word):
             # 「路徑穿越」裡最弱的一種：只是把網址最後一段塞進欄位、結果沒被退，就懷疑它是檔名。
             # 換成同樣長相、但不是任何檔名的字（倒過來寫），回應還是一樣，就代表這個欄位只看格式、沒有去開檔案。
             # 攻擊字串裡有斜線、點點這類真的在走路徑的，不走這條、一律留下來人工看。
             pair = [word, word[::-1]]
         row = {"rule": rule, "uri": i["uri"], "param": i.get("param", ""), "attack": i.get("attack", ""), "same": False}
-        if i["method"] == "POST" and row["param"] and len(pair) == 2:
+        if i["method"] == "POST" and row["param"] and len(pair) == 2 and place(i["uri"], row["param"], word) is not None:
             def mask(v, code, body):
                 # 自己送的那段字要最先遮：它裡面常常就包著一個編號，先遮編號的話這段字就認不出來了
                 for sent in (v, v.strip()):
@@ -575,7 +625,7 @@ def replay(report, out_path, openapi_path):
 
             def ask(v):                 # 連線斷掉（沒收到回應）不是主機的答案：同一句最多再問兩次，一直斷才照實記
                 for _ in range(3):
-                    got = send(i["uri"], row["param"], v)
+                    got = send(i["uri"], place(i["uri"], row["param"], v))
                     if got[0]:
                         break
                 return got
@@ -583,8 +633,11 @@ def replay(report, out_path, openapi_path):
             tried = [(v, ask(v)) for _ in range(10) for v in (pair[0], pair[1], "zqplainz" if rule == "40018" else pair[1])]
             seen = [r for _, r in tried]
             masked = {mask(v, c, b) for v, (c, b) in tried}
-            plain = send(i["uri"], "", None)[0]       # 什麼都不改、原樣送一次：這樣都進不去的話，後面「每次都一樣」只代表每次都被擋
-            row.update(sent=len(seen), untouched=plain, statuses=sorted({c for c, _ in seen}), same=len(masked) == 1 and (plain < 400 or plain >= 500) and plain > 0,
+            # 什麼都不改、原樣送一次：這樣都進不去、或主機已經壞掉的話，後面「每次都一樣」不代表什麼；
+            # 原樣進得去、攻擊卻全部被退或斷線，也是「有差別」。所以兩邊的代碼要一樣，而且要是成功的
+            plain = send(i["uri"], whole_body(i["uri"])[0])[0]
+            codes = {c for c, _ in seen}
+            row.update(sent=len(seen), untouched=plain, statuses=sorted(codes), same=len(masked) == 1 and 0 < plain < 400 and codes == {plain},
                        time_masked=len(set(seen)) != 1, responses=sorted(b.decode("utf-8", "replace")[:600] for _, b in masked)[:3])
             if len(masked) > 1:         # 不一樣就把差在哪一段、各是送什麼時出現的記下來，才判斷得了
                 import difflib
@@ -600,32 +653,51 @@ def replay(report, out_path, openapi_path):
 
 
 def replay_selftest():
-    """重放這段會決定哪些警示算誤報，所以每一輪先拿對照站的真洞考它：真的洞一個都不准被判成誤報（2026-12-23 沙利曼抓到過一次）。"""
+    """重放這段會決定哪些警示算誤報，所以每一輪先拿真的洞考它：真的洞一個都不准被判成誤報，沒有洞的要消得掉。
+    （2026-12-23、12-24 沙利曼各抓到過會放掉真洞的寫法，那幾種都在這裡。）"""
     import tempfile
     import time
     threading.Thread(target=canary, args=("127.0.0.1", 8299), daemon=True).start()
     time.sleep(1)
-    url, d = "http://127.0.0.1:8299/lookup", tempfile.mkdtemp()
-    case = lambda rule, attack, info: {"pluginid": rule, "instances": [{"uri": url, "method": "POST", "param": "name", "attack": attack, "otherinfo": info}]}
-    alerts = [case("40018", "test'", "RDBMS [SQLite] likely, given error message regular expression [\\Qsqlite3.OperationalError\\E] matched by the HTML results."),
-              case("40018", "test' AND '1'='1' -- ", "The page results were successfully manipulated using the boolean conditions [test' AND '1'='1' -- ] and [test' AND '1'='2' -- ]"),
-              case("6", "../../etc/passwd", ""),
-              case("40018", "3-2", "The original page results were successfully replicated using the expression [3-2] as the parameter value")]
-    alerts[-1]["instances"][0]["uri"] = url.replace("/lookup", "/number")
-    with open(os.path.join(d, "report.json"), "w", encoding="utf-8") as f:
-        json.dump({"site": [{"alerts": alerts}]}, f)
-    canary_openapi(os.path.join(d, "openapi.json"))
-    replay(os.path.join(d, "report.json"), os.path.join(d, "replay.json"), os.path.join(d, "openapi.json"))
-    with open(os.path.join(d, "replay.json"), encoding="utf-8") as f:
-        wrong = [r["attack"] for r in json.load(f) if r["same"]]
-    if wrong:
-        raise SystemExit(f"FAIL 重放把真的洞判成誤報：{wrong}")
-    print("PASS 重放沒有把真的洞判成誤報")
+    yes, no, either = "test' AND '1'='1' -- ", "test' AND '1'='2' -- ", "test' OR '1'='1' -- "
+    boolean = lambda a, b: f"The page results were successfully manipulated using the boolean conditions [{a}] and [{b}]"
+    real = [("/lookup", "40018", "name", "test'", "RDBMS [SQLite] likely, given error message regular expression [\\Qsqlite3.OperationalError\\E] matched by the HTML results."),
+            ("/lookup", "40018", "name", yes, boolean(yes, no)),
+            ("/lookup", "6", "name", "../../etc/passwd", ""),
+            ("/safe", "40018", "name", "3-2", "The original page results were successfully replicated using the expression [3-2] as the parameter value"),   # 算式型一律人工看
+            ("/nested", "40018", "id", yes, boolean(yes, either)),                 # 洞在包在裡面的欄位
+            ("/list", "40018", "tags[0]", yes, boolean(yes, either)),              # 洞在陣列裡
+            ("/who/test", "40018", "who", yes, boolean(yes, either)),              # 洞在網址裡：放不回去，不准算誤報
+            ("/safe", "40018", "nobody", yes, boolean(yes, either)),               # 找不到這個欄位
+            ("/refuse", "40018", "name", yes, boolean(yes, either)),               # 原樣進得去、攻擊全被退
+            ("/broken", "40018", "name", yes, boolean(yes, either))]               # 主機已經壞掉，送什麼都一樣
+    safe = [("/safe", "40018", "name", yes, boolean(yes, either)),
+            ("/echo", "40018", "name", ME + " OR 1=1 -- ", boolean(ME + " AND 1=1 -- ", ME + " OR 1=1 -- "))]    # 原樣寫回、裡面還包著編號
+    body = lambda props: {"post": {"requestBody": {"content": {"application/json": {"schema": {"type": "object", "properties": props}}}}}}
+    name = {"name": {"type": "string", "example": "test"}}
+    doc = {"paths": {**{p: body(name) for p in ("/lookup", "/safe", "/refuse", "/broken", "/echo")}, "/who/{who}": body(name),
+                     "/nested": body({"item": {"type": "object", "example": {"id": "test"}}}), "/list": body({"tags": {"type": "array", "example": ["test"]}})}}
+    alerts = [{"pluginid": rule, "instances": [{"uri": "http://127.0.0.1:8299" + path, "method": "POST", "param": param, "attack": attack, "otherinfo": info}]}
+              for path, rule, param, attack, info in real + safe]
+    with tempfile.TemporaryDirectory() as d:
+        report, out, spec = (os.path.join(d, x) for x in ("report.json", "replay.json", "openapi.json"))
+        for path, content in ((report, {"site": [{"alerts": alerts}]}), (spec, doc)):
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(content, f)
+        replay(report, out, spec)
+        with open(out, encoding="utf-8") as f:
+            got = [r["same"] for r in json.load(f)]
+    label = [f"{c[0]} {c[2]} {c[3]}" for c in real + safe]
+    wrong = [x for x, same in zip(label[:len(real)], got) if same]
+    stuck = [x for x, same in zip(label[len(real):], got[len(real):]) if not same]
+    if wrong or stuck or len(got) != len(label):
+        raise SystemExit(f"FAIL 重放把真的洞判成誤報：{wrong}；沒有洞卻消不掉：{stuck}")
+    print(f"PASS 重放沒有把真的洞判成誤報（{len(real)} 種），沒有洞的消得掉（{len(safe)} 種）")
 
 
 def canary(host="0.0.0.0", port=8200):
-    import re
     import sqlite3
+    import urllib.parse
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
     class C(BaseHTTPRequestHandler):
@@ -640,9 +712,14 @@ def canary(host="0.0.0.0", port=8200):
                 name = raw
             if self.path == "/echo":     # 洞一：原樣吐回網頁
                 code, body = 200, f"<html><body><p>hello {name}</p></body></html>"
-            elif self.path == "/number":  # 洞三：數字欄位的算式真的被算（只給重放自測用；照資料庫的反應演，不用真的拼查詢）
-                sums = re.fullmatch(r"(\d+)(?:-(\d+))?", name)
-                code, body = (200, f"<html><body>rows {int(int(sums[1]) - int(sums[2] or 0) == 1)}</body></html>") if sums else (500, "<html><body>no such column</body></html>")
+            elif self.path in ("/nested", "/list", "/safe", "/refuse", "/broken") or self.path.startswith("/who/"):  # 只給重放自測用：照「有洞的資料庫、錯誤被吞掉」的反應演，不真的拼查詢
+                doc = json.loads(raw or "{}")
+                word = {"/nested": (doc.get("item") or {}).get("id"), "/list": (doc.get("tags") or [""])[0]}.get(self.path) or name
+                if self.path.startswith("/who/"):
+                    word = urllib.parse.unquote(self.path[5:])
+                hole = self.path in ("/nested", "/list") or self.path.startswith("/who/")
+                code = 500 if self.path == "/broken" else 422 if self.path == "/refuse" and word != "test" else 200
+                body = f"<html><body>rows {2 if hole and ' OR ' in word else 1}</body></html>"
             else:                         # 洞二：直接把字串拼進資料庫查詢
                 db = sqlite3.connect(":memory:")
                 db.execute("create table people(name text)")
@@ -676,6 +753,6 @@ def canary_openapi(out_path):
 if __name__ == "__main__":
     cmd = sys.argv[1]
     {"openapi": lambda: openapi(sys.argv[2]), "canary-openapi": lambda: canary_openapi(sys.argv[2]),
-     "gateway-openapi": lambda: gateway_openapi(sys.argv[2]), "voice-openapi": lambda: voice_openapi(sys.argv[2]),
+     "gateway-openapi": lambda: gateway_openapi(sys.argv[2]), "voice-openapi": lambda: voice_openapi(sys.argv[2]), "web-openapi": lambda: web_openapi(sys.argv[2]),
      "serve": serve, "serve-gateway": serve_gateway, "serve-voice": serve_voice,
      "replay": lambda: replay(*sys.argv[2:5]), "replay-selftest": replay_selftest, "canary": canary}[cmd]()
