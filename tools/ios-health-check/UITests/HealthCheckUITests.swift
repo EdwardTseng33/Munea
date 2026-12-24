@@ -14,7 +14,7 @@ final class HealthCheckUITests: XCTestCase {
     func testNumbersFromAppleHealthShowUpInMunea() {
         seed(second: false)
 
-        munea.launch()
+        openMunea()
         passIntroAndConsent()
         openConnectPage()
         shot("1-before-connect")
@@ -32,7 +32,7 @@ final class HealthCheckUITests: XCTestCase {
 
         munea.terminate()          // 關掉重開：連接要記得住
         munea.launch()
-        tapWeb(["Status", "狀態"], timeout: 40)
+        tapWeb(["Status", "狀態"], timeout: 90)
         expect(["3,456", "71", "128", "79", "7.5"], step: "4-status-first")
 
         seed(second: true)         // 手錶晚一點又同步一次，切回沐寧數字要跟上
@@ -51,6 +51,27 @@ final class HealthCheckUITests: XCTestCase {
         expectation(for: done, evaluatedWith: state)
         waitForExpectations(timeout: 40)
         XCTAssertEqual(state.label, "SEED DONE")
+    }
+
+    /// 第一次打開沐寧。模擬器剛開機時，顯示網頁的那支系統程式可能一分多鐘才起來（第六次實驗就是空白一片）：
+    /// 先等，還是空白就關掉重開一次，兩次都空白才算打不開。花了幾秒一律印出來，沐寧自己變慢也看得到。
+    private func openMunea() {
+        let firstPage = ["Get started", "開始使用", "Next", "下一步", "Agree and start", "同意，開始使用"]
+        for round in 1...2 {
+            munea.launch()
+            let start = Date()
+            while Date().timeIntervalSince(start) < 120 {
+                if web(firstPage).exists {
+                    print("HEALTH-CHECK Munea first page after \(Int(Date().timeIntervalSince(start)))s (open \(round))")
+                    return
+                }
+                sleep(1)
+            }
+            print("HEALTH-CHECK WARN Munea still blank after 120s (open \(round))")
+            shot("munea-blank-\(round)")
+            munea.terminate()
+        }
+        XCTFail("沐寧打開兩次都是空白")
     }
 
     private func passIntroAndConsent() {
@@ -186,9 +207,21 @@ final class HealthCheckUITests: XCTestCase {
                     if element.exists && (!needsHit || (element.isHittable && element.frame.minX > 4)) { return element }
                 }
             }
+            dismissNotificationPrompt()
             sleep(1)
         } while Date() < end
         return nil
+    }
+
+    /// 「健康」或沐寧要求傳通知的系統詢問會蓋在授權畫面上，底下的按鈕就點不到（第六次實驗第一輪）
+    private func dismissNotificationPrompt() {
+        let alert = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        guard alert.exists, alert.label.contains("Notifications") || alert.label.contains("通知") else { return }
+        let no = alert.buttons.matching(NSPredicate(format: "label IN %@", ["Don't Allow", "Don\u{2019}t Allow", "不允許"])).firstMatch
+        if no.exists {
+            print("HEALTH-CHECK dismissed: \(alert.label)")
+            no.tap()
+        }
     }
 
     /// 把畫面上看得到的字印進紀錄：截圖傳不上來時，光看紀錄也知道停在哪一頁（數字全是假的）

@@ -56,16 +56,19 @@ build checker-build.log -project "$CHECKER" -scheme HealthCheck -sdk iphonesimul
   -derivedDataPath "$WORK/checker" build-for-testing
 wait "$BOOT_PID" || { cat "$OUT/boot.txt"; echo "FAIL simulator did not finish booting."; exit 1; }
 
-walk() { # <第幾次>：叫醒健康服務、裝沐寧、走一遍
+walk() { # <第幾次>：裝沐寧、走一遍
+  # 不先開「健康」App：它會跳通知詢問，蓋住授權畫面。健康服務還沒醒時，假手錶自己會重要授權。
   local n="$1" status=0
-  xcrun simctl launch "$UDID" com.apple.Health >/dev/null 2>&1 || true
-  sleep 15
-  xcrun simctl terminate "$UDID" com.apple.Health >/dev/null 2>&1 || true
   xcrun simctl install "$UDID" "$WORK/munea/Build/Products/Release-iphonesimulator/App.app"
   xcodebuild -project "$CHECKER" -scheme HealthCheck -sdk iphonesimulator \
     -derivedDataPath "$WORK/checker" -destination "id=$UDID" -resultBundlePath "$OUT/result-$n.xcresult" \
     test-without-building > "$OUT/test-$n.log" 2>&1 || status=$?
   xcrun xcresulttool export attachments --path "$OUT/result-$n.xcresult" --output-path "$OUT/shots-$n" >/dev/null 2>&1 || echo "screenshots were not exported"
+  if [ "$status" != 0 ]; then # 沒過才留系統紀錄：分得出是模擬器卡住還是沐寧自己出錯
+    perl -e 'alarm shift; exec @ARGV' 120 xcrun simctl spawn "$UDID" log show --last 6m --style compact \
+      --predicate '(process == "App" OR process CONTAINS "WebContent" OR process == "healthd" OR process == "ReportCrash") AND (messageType == error OR messageType == fault OR process == "App")' \
+      2>/dev/null | tail -n 4000 > "$OUT/device-$n.log" || true
+  fi
   grep -E "HEALTH-CHECK|error:|Test Case .*(passed|failed)|TEST (SUCCEEDED|EXECUTE SUCCEEDED|EXECUTE FAILED|FAILED)" "$OUT/test-$n.log" | cut -c1-600 | tail -120 || true
   return "$status"
 }
@@ -78,6 +81,7 @@ if ! walk 1; then
   xcrun simctl erase "$UDID"
   xcrun simctl boot "$UDID" || true
   xcrun simctl bootstatus "$UDID" -b > "$OUT/boot-2.txt" 2>&1
+  sleep 60 # 剛清空的模擬器開完機還在整理，太早走每一步都慢到逾時
   echo "== run 2 =="
   walk 2 || { echo "FAIL Apple Health check failed twice (see test-*.log and shots-*)."; exit 1; }
 fi
