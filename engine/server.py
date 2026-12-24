@@ -4900,6 +4900,8 @@ def load_app_profile_store():
             return store
     except Exception as e:
         log_fallback_exception("load app profile from Supabase", e)
+        # 雲端沒讀到的這份只是頂著用，不能記進快取：記了，5 秒內再問就會把它當成真的回出去
+        return load_json_app_profile_store()
     store = load_json_app_profile_store()
     _remember_app_profile(store)
     return store

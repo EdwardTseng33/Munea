@@ -116,6 +116,35 @@ class AdminGrantRecordTests(unittest.TestCase):
         self.assertIn(saved[0]["source"], allowed)
 
 
+class CloudTroubleTests(unittest.TestCase):
+    def test_second_read_still_knows_the_cloud_is_down(self):
+        """第一次讀不到時頂著用的備份不能進快取，不然 5 秒內再問會當成真的回出去。"""
+        class Down:
+            def load_app_profile_store(self):
+                supabase_adapter._REQUEST_HEALTH.unreachable = True
+                raise supabase_adapter.SupabaseRequestError("down", error_kind="unreachable")
+        empty = {"store": None, "ts": 0.0, "owner": None}
+        with mock.patch.object(server, "data_backend", return_value=Down()), \
+                mock.patch.object(server, "load_json_app_profile_store", return_value={"familyGroup": {}}), \
+                mock.patch.dict(server._APP_PROFILE_CACHE, empty):
+            for _ in range(2):
+                supabase_adapter.begin_request()
+                server.load_app_profile_store()
+                self.assertTrue(supabase_adapter.request_saw_unreachable())
+        supabase_adapter.begin_request()
+
+    def test_person_without_a_circle_gets_nothing_instead_of_an_error(self):
+        adapter = supabase_adapter.SupabaseAdapter(
+            env={"MUNEA_DATABASE_PROVIDER": "supabase", "SUPABASE_URL": "https://db.example",
+                 "SUPABASE_SERVICE_ROLE_KEY": "k", "MUNEA_SUPABASE_FAMILY_GROUP_ID": "0" * 8 + "-0000-4000-8000-" + "0" * 12},
+            identity={"accountId": "1" * 8 + "-0000-4000-8000-" + "1" * 12,
+                      "personId": "2" * 8 + "-0000-4000-8000-" + "2" * 12, "familyGroupId": ""})
+        with mock.patch.object(supabase_adapter.urllib.request, "urlopen", side_effect=AssertionError("不該送出去")):
+            self.assertEqual(adapter.load_family_activities(), [])
+            self.assertEqual(adapter.load_family_relays(), [])
+            self.assertIsNone(adapter.claim_next_family_relay())
+
+
 class InviteGuessingTests(unittest.TestCase):
     def setUp(self):
         patcher = mock.patch.dict(server._INVITE_ATTEMPTS, {}, clear=True)

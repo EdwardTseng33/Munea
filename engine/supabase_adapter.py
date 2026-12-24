@@ -5623,6 +5623,8 @@ class SupabaseAdapter:
                 "Supabase adapter is not fully configured",
                 error_kind="configuration",
             )
+        if (query or {}).get("family_group_id") == "eq.":
+            return []   # 沒有家人圈的人：空編號配不到任何一列，送出去資料庫只會回格式錯
         # 斷路器：雲端連不上時，20 秒內同一波後續呼叫直接秒退（走本地備份），
         # 不再每次苦等 4 秒逾時。防「單一請求連問十幾次、累加成數分鐘卡死」。
         if _circuit_open():
