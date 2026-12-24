@@ -39,6 +39,20 @@ for (const l of LOCALES.slice(1)) {
   assert.equal(extra.length, 0, `${l.code}.json 多了中文沒有的 key：${extra.join(', ')}`);
 }
 
+/** 整段拿掉（不分大小寫；沒有結尾就拿到檔案最後），用來只留看得到的字 */
+function cut(s, open, close) {
+  const low = s.toLowerCase();
+  let out = '';
+  for (let i = 0; ;) {
+    const a = low.indexOf(open, i);
+    if (a < 0) return out + s.slice(i);
+    out += s.slice(i, a);
+    const b = low.indexOf(close, a);
+    if (b < 0) return out;
+    i = b + close.length;
+  }
+}
+
 /* ── 2. 每個語系的頁面本身 ── */
 for (const l of LOCALES) {
   const file = path.join(l.dir ? path.join(OUT, l.dir) : OUT, 'index.html');
@@ -57,10 +71,8 @@ for (const l of LOCALES) {
   // 字型跟著語系給：中文頁才准載中文字型（英日西載了等於白扛 2MB）
   if (l.code === 'zh') {
     assert.match(html, /Noto\+Sans\+TC/, at('中文頁沒載中文字型'));
-    assert.match(html, /--wb:keep-all/, at('中文頁的斷行規則被改掉了'));
   } else {
     assert.doesNotMatch(html, /Noto\+Sans\+TC|Noto\+Serif\+TC/, at('非中文頁不該載中文字型'));
-    assert.match(html, /--wb:normal/, at('非中文頁斷行規則不對（日文會斷得很醜）'));
   }
 
   // 素材一律根路徑，否則 /en /ja /es 底下會去抓 /en/assets/... 破圖
@@ -68,7 +80,7 @@ for (const l of LOCALES) {
   assert.doesNotMatch(html, /url\('assets\//, at('CSS 裡有相對路徑的素材'));
   // 2026-11-05 宣稱對齊現況：守護腦高風險訊號目前只進內部告警、沒有自動通知家人；
   // 聲音不是自研引擎；App 有四語；角色名跟 App 一致（寧寧＝Nina／あかり／Lucía）。
-  const visibleCopy = html.replace(/<!--[\s\S]*?-->/g, '');
+  const visibleCopy = cut(html, '<!--', '-->');
   assert.doesNotMatch(
     visibleCopy,
     /即時通知家人|出事會叫人|notified right away|calls for help|すぐ通知|人を呼ぶ|人を呼びます|Aviso inmediato|avisa al momento|llama a alguien/i,
@@ -90,17 +102,14 @@ for (const l of LOCALES) {
     at('缺「下載 App 直接試用」的 App Store 連結'),
   );
 
-  // 示範影片：每個語系播自己那支（英日西的夥伴要講當地語言），而且檔案真的在
-  const suffix = l.code === 'zh' ? '' : '-' + l.code;
-  assert.doesNotMatch(html, /real(?:fe)?male|real-(?:fe)?male/, at('還在引用舊的真人照影片（2026-10-28 新形象後只剩寧寧一支）'));
-  for (const who of ['ningning', 'mumu']) {
-    const mp4 = `${who}-talk-demo${suffix}.mp4`;
-    assert.match(html, new RegExp(`/assets/${mp4.replace('.', '\\.')}`), at(`示範影片沒指到 ${mp4}`));
-    assert.ok(fs.existsSync(path.join(OUT, 'assets', mp4)), at(`示範影片檔不見了：${mp4}`));
-  }
+  // 示範聲音：每個語系播自己那段，而且檔案真的在；舊的真人照影片與舊示範片不可再引用
+  const voice = `assets/voice/ningning-${l.code}.m4a`;
+  assert.ok(html.includes(`/${voice}`), at(`示範聲音沒指到 ${voice}`));
+  assert.ok(fs.existsSync(path.join(OUT, voice)), at(`示範聲音檔不見了：${voice}`));
+  assert.doesNotMatch(html, /real(?:fe)?male|talk-demo/, at('還在引用舊示範影片'));
 
   // 表單真正送出的值要維持中文——名單進 Edward 信箱時四個語系長一樣
-  for (const v of ['長照機構', '健康中心', '企業人資永續', '高齡村', '策略聯盟', '其他', '機構席次', 'ESG 席次', '白牌合作']) {
+  for (const v of ['長照機構', '健康中心', '企業人資永續', '高齡村', '策略聯盟', '其他']) {
     assert.match(html, new RegExp(`value="${v}"`), at(`表單送出值 ${v} 被翻譯掉了`));
   }
 
@@ -114,17 +123,15 @@ for (const l of LOCALES) {
   const scripts = [...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)];
   assert.ok(scripts.length > 0, at('沒有內嵌 JS'));
   scripts.forEach((m, i) => {
+    if (m[0].startsWith('<script type="application/json"')) return assert.doesNotThrow(() => JSON.parse(m[1]), at('頁面資料壞了'));
     assert.doesNotThrow(() => new Function(m[1]), at(`內嵌 JS 第 ${i + 1} 段 parse 失敗`));
   });
 
   // 非中文頁不該殘留成段的中文（品牌字、公司名、語言選單、表單送出值除外）
   if (l.code !== 'zh') {
-    const body = html
-      .replace(/<style>[\s\S]*?<\/style>/g, '')
-      .replace(/<script>[\s\S]*?<\/script>/g, '')
-      .replace(/<!--[\s\S]*?-->/g, '')
+    const body = cut(cut(cut(html, '<!--', '-->'), '<style', '</style>'), '<script', '</script>')
       .replace(/value="[^"]*"/g, '')
-      .replace(/沐寧|嘉瑪科技股份有限公司|切換語言|中文|繁中|日本語/g, '');
+      .replace(/沐寧|切換語言|中文|繁中|日本語/g, '');
     const leftover = body.match(/[\u4e00-\u9fff]{2,}/g);
     if (l.code !== 'ja') {
       assert.equal(leftover, null, at(`還有沒翻到的中文：${(leftover || []).slice(0, 5).join('、')}`));

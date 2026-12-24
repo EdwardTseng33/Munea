@@ -9,6 +9,7 @@ import json
 import hashlib
 import os
 import re
+import threading
 import time
 import uuid
 import urllib.error
@@ -72,6 +73,42 @@ class FamilyStateCleanupError(RuntimeError):
         self.cells_removed = int(cells_removed or 0)
 
 
+class CreditKeyTakenError(RuntimeError):
+    """這個交易編號已經記在別的帳號底下（編號在資料庫是全站唯一）。"""
+
+
+# 這幾種錯誤的「訊息」本身就會引用填進來的值（格式不對、太長），只留代碼
+_VALUE_ECHO_ERROR_CODES = ("22",)
+
+
+def safe_error_detail(raw, error_code=None):
+    """資料庫回的錯誤只留代碼和訊息。details／hint 會附上整列內容（藥名、稱呼、記憶），
+    這段文字會進雲端記錄和告警，所以不帶（2026-12-24 排查）。"""
+    try:
+        parsed = json.loads(raw)
+    except (TypeError, ValueError):
+        parsed = None
+    if not isinstance(parsed, dict):
+        # 不是資料庫的格式（閘道、代理的錯誤頁）：裡面不會有我們的資料列，留開頭方便查
+        return str(raw or "")[:120]
+    code = str(error_code or parsed.get("code") or "")
+    if code.startswith(_VALUE_ECHO_ERROR_CODES):
+        return code
+    return " ".join(part for part in (code, str(parsed.get("message") or "")[:160]) if part)
+
+
+# 這一次請求有沒有碰過「資料庫連不上」（每條執行緒各記各的，請求開始時歸零）
+_REQUEST_HEALTH = threading.local()
+
+
+def begin_request():
+    _REQUEST_HEALTH.unreachable = False
+
+
+def request_saw_unreachable():
+    return bool(getattr(_REQUEST_HEALTH, "unreachable", False))
+
+
 def _circuit_open():
     return time.time() < _CIRCUIT["open_until"]
 
@@ -101,9 +138,12 @@ class SupabaseAdapter:
         self.url = (self.env.get("SUPABASE_URL") or "").rstrip("/")
         self.service_key = self.env.get("SUPABASE_SERVICE_ROLE_KEY") or ""
         self.provider = (self.env.get("MUNEA_DATABASE_PROVIDER") or "json").lower()
-        self.account_id = identity.get("accountId") or identity.get("account_id") or self.env.get("MUNEA_SUPABASE_ACCOUNT_ID") or ""
-        self.person_id = identity.get("personId") or identity.get("person_id") or self.env.get("MUNEA_SUPABASE_PERSON_ID") or ""
-        self.family_group_id = identity.get("familyGroupId") or identity.get("family_group_id") or self.env.get("MUNEA_SUPABASE_FAMILY_GROUP_ID") or ""
+        # 環境裡的預設帳號只給「沒有登入身分」的情況用。登入的人缺哪一格就是空的：
+        # 退出家人圈的人以前會掉進預設的示範圈，兩個這樣的人看得到彼此（2026-12-24 排查）。
+        defaults = {} if identity else self.env
+        self.account_id = identity.get("accountId") or identity.get("account_id") or defaults.get("MUNEA_SUPABASE_ACCOUNT_ID") or ""
+        self.person_id = identity.get("personId") or identity.get("person_id") or defaults.get("MUNEA_SUPABASE_PERSON_ID") or ""
+        self.family_group_id = identity.get("familyGroupId") or identity.get("family_group_id") or defaults.get("MUNEA_SUPABASE_FAMILY_GROUP_ID") or ""
         self.auth_user_id = identity.get("authUserId") or identity.get("auth_user_id") or ""
 
     def configured(self):
@@ -146,6 +186,27 @@ class SupabaseAdapter:
             "family_groups",
             {"id": f"eq.{family_group_id}", "account_id": f"eq.{self.account_id}", "select": "id"},
         ))
+
+    def account_in_family_group(self, family_group_id):
+        """這個帳號（任何一個沒刪掉的 person）現在還掛在這個家人圈嗎——有效的 family_memberships。
+
+        跨帳號讀家人圈的門檻：被邀進別人圈的人（免費也可以，7/31 起）靠這一列進門；
+        訂閱過期時 reconcile_billing_expiry 會刪掉外部 membership，刪了就進不來。
+        """
+        if not self.enabled() or not self._is_uuid(family_group_id or "") or not self._is_uuid(self.account_id or ""):
+            return False
+        people = self._select("persons", {
+            "account_id": f"eq.{self.account_id}", "deleted_at": "is.null", "select": "id",
+        }) or []
+        person_ids = [p.get("id") for p in people if self._is_uuid(p.get("id") or "")]
+        if not person_ids:
+            return False
+        return bool(self._first("family_memberships", {
+            "family_group_id": f"eq.{family_group_id}",
+            "person_id": f"in.({','.join(person_ids)})",
+            "select": "id",
+            "limit": "1",
+        }))
 
     def is_account_owner(self):
         """Whether the authenticated, request-scoped user owns this account."""
@@ -415,11 +476,13 @@ class SupabaseAdapter:
             "user_id": f"eq.{self.auth_user_id}",
             "select": "id,account_id,user_id,role,status,created_at,updated_at",
         })
+        person_base = "id,account_id,display_name,relationship,locale,timezone,is_primary_care_recipient,region_code,attributes,created_at,updated_at"
+        person_query = {"id": f"eq.{self.person_id}", "account_id": f"eq.{self.account_id}"}
+        # 本人在個人資料卡填的稱呼、姓名、生日、所在地也是他的資料；欄位還沒建的環境退回原本那組
         person = rows("persons", {
-            "id": f"eq.{self.person_id}",
-            "account_id": f"eq.{self.account_id}",
-            "select": "id,account_id,display_name,relationship,locale,timezone,is_primary_care_recipient,region_code,attributes,created_at,updated_at",
-        })
+            **person_query,
+            "select": person_base + ",profile_name,nickname,birth_year,birth_month,county,district,country",
+        }) or rows("persons", {**person_query, "select": person_base})
         family_memberships = rows("family_memberships", {
             "person_id": f"eq.{self.person_id}",
             "select": "id,account_id,family_group_id,person_id,role,permissions,created_at,updated_at",
@@ -496,6 +559,20 @@ class SupabaseAdapter:
             })
             for key, table in account_tables.items()
         }
+        # 傳出去、收到的家人傳話，還有送過的意見（含附圖）也是本人的資料
+        personal["familyRelays"] = rows("family_relay_messages", {
+            "or": f"(sender_person_id.eq.{self.person_id},recipient_person_id.eq.{self.person_id})",
+            "select": "id,sender_label,recipient_label,content,status,created_at,delivered_at",
+            "order": "created_at.asc",
+            "limit": "5000",
+        })
+        personal["feedback"] = rows("feedback_items", {
+            "account_id": f"eq.{self.account_id}",
+            "person_id": f"eq.{self.person_id}",
+            "select": "id,type,category,content,score,image_data_url,created_at",
+            "order": "created_at.asc",
+            "limit": "1000",
+        })
         account_data["auditEvents"] = rows("audit_events", {
             "account_id": f"eq.{self.account_id}",
             "actor_user_id": f"eq.{self.auth_user_id}",
@@ -528,6 +605,15 @@ class SupabaseAdapter:
         except urllib.error.HTTPError as exc:
             detail = exc.read().decode("utf-8", "replace")[:300]
             raise RuntimeError(f"Supabase Auth user deletion failed: {exc.code} {detail}") from exc
+
+    def close_expired_calls(self):
+        """把超過 45 秒沒心跳的通話結帳收掉（資料庫函式自己鎖、重複叫沒關係）。回收掉幾通。"""
+        result = self._request("POST", "rpc/munea_call_reap_expired", payload={})
+        if isinstance(result, list):
+            result = result[0] if result else 0
+        if isinstance(result, dict):
+            result = result.get("munea_call_reap_expired")
+        return int(result or 0)
 
     def touch_account_last_seen(self, account_id=None):
         """App 開機蓋上線章（免費帳號閒置清理的主要訊號）。
@@ -1106,11 +1192,11 @@ class SupabaseAdapter:
         if not self.enabled():
             return None
         limit = max(1, min(5000, int(limit or 2000)))
-        rows = self._select("feedback_items", {
+        rows = self._select_paged("feedback_items", {
             "select": "*",
             "order": "created_at.desc",
             "limit": str(limit),
-        })
+        }, limit)
         return [self.feedback_row_to_item(row) for row in rows or []]
 
     def load_admin_medication_doses(self, since_date=None, limit=3000):
@@ -1125,7 +1211,7 @@ class SupabaseAdapter:
         }
         if since_date:
             filters["scheduled_date"] = f"gte.{str(since_date)[:10]}"
-        rows = self._select("medication_dose_events", filters)
+        rows = self._select_paged("medication_dose_events", filters, limit)
         return [self.medication_dose_row_to_item(row) for row in rows or []]
 
     def load_admin_wellbeing_signals(self, since_iso=None, limit=5000):
@@ -1142,7 +1228,7 @@ class SupabaseAdapter:
         }
         if since_iso:
             filters["observed_at"] = f"gte.{since_iso}"
-        rows = self._select("wellbeing_signals", filters)
+        rows = self._select_paged("wellbeing_signals", filters, limit)
         signals = [self.wellbeing_row_to_signal(row) for row in rows or []]
         # 後台聚合用：mood 換成英文 key（App 顯示走 load_wellbeing_signals，不經這條，不受影響）。
         for signal in signals:
@@ -1168,11 +1254,11 @@ class SupabaseAdapter:
         if not self.enabled():
             return None
         limit = max(1, min(10000, int(limit or 5000)))
-        rows = self._select("family_memberships", {
+        rows = self._select_paged("family_memberships", {
             "select": "id,account_id,family_group_id,person_id,role,created_at,updated_at",
             "order": "family_group_id.asc,created_at.asc",
             "limit": str(limit),
-        })
+        }, limit)
         return [{
             "id": row.get("id"),
             "accountId": row.get("account_id"),
@@ -1191,7 +1277,7 @@ class SupabaseAdapter:
         filters = {"select": "*", "order": "created_at.desc", "limit": str(limit)}
         if since_iso:
             filters["created_at"] = f"gte.{since_iso}"
-        rows = self._select("family_invitations", filters)
+        rows = self._select_paged("family_invitations", filters, limit)
         return [self.family_invitation_row_to_invitation(row) for row in rows or []]
 
     def load_admin_family_relay_messages(self, since_iso=None, limit=5000):
@@ -1202,7 +1288,7 @@ class SupabaseAdapter:
         filters = {"select": "*", "order": "created_at.desc", "limit": str(limit)}
         if since_iso:
             filters["created_at"] = f"gte.{since_iso}"
-        rows = self._select("family_relay_messages", filters)
+        rows = self._select_paged("family_relay_messages", filters, limit)
         return [self.family_relay_row_to_relay(row) for row in rows or []]
 
     def load_admin_family_activities(self, since_iso=None, limit=3000):
@@ -1213,7 +1299,7 @@ class SupabaseAdapter:
         filters = {"select": "*", "order": "updated_at.desc", "limit": str(limit)}
         if since_iso:
             filters["updated_at"] = f"gte.{since_iso}"
-        rows = self._select("family_activities", filters)
+        rows = self._select_paged("family_activities", filters, limit)
         return [self.family_activity_row_to_activity(row) for row in rows or []]
 
     def load_admin_family_activity_participants(self, since_iso=None, limit=5000):
@@ -1224,7 +1310,7 @@ class SupabaseAdapter:
         filters = {"select": "*", "order": "updated_at.desc", "limit": str(limit)}
         if since_iso:
             filters["updated_at"] = f"gte.{since_iso}"
-        rows = self._select("family_activity_participants", filters)
+        rows = self._select_paged("family_activity_participants", filters, limit)
         return [self.family_activity_participant_row_to_participant(row) for row in rows or []]
 
     def load_admin_family_engagement_events(self, event_names, since_iso=None, limit=5000):
@@ -1243,7 +1329,7 @@ class SupabaseAdapter:
         }
         if since_iso:
             filters["event_time"] = f"gte.{since_iso}"
-        rows = self._select("product_events", filters)
+        rows = self._select_paged("product_events", filters, limit)
         return [self.product_event_row_to_event(row) for row in rows or []]
 
     def load_family_groups_by_ids(self, family_group_ids):
@@ -1275,24 +1361,24 @@ class SupabaseAdapter:
             if fg and ts and (fg not in last_seen or ts > last_seen[fg]):
                 last_seen[fg] = ts
 
-        relay_rows = self._select("family_relay_messages", {
+        relay_rows = self._select_paged("family_relay_messages", {
             "family_group_id": f"in.({id_list})",
             "select": "family_group_id,created_at",
             "order": "created_at.desc",
             "limit": str(limit),
-        }) or []
+        }, limit) or []
         for row in relay_rows:
             _bump(row.get("family_group_id"), row.get("created_at"))
 
         names = [str(name) for name in (event_names or []) if name]
         if names:
-            event_rows = self._select("product_events", {
+            event_rows = self._select_paged("product_events", {
                 "family_group_id": f"in.({id_list})",
                 "event_name": f"in.({','.join(names)})",
                 "select": "family_group_id,event_time",
                 "order": "event_time.desc",
                 "limit": str(limit),
-            }) or []
+            }, limit) or []
             for row in event_rows:
                 _bump(row.get("family_group_id"), row.get("event_time"))
 
@@ -1305,12 +1391,12 @@ class SupabaseAdapter:
         if not self.enabled():
             return None
         limit = max(1, min(10000, int(limit or 5000)))
-        rows = self._select("companion_relationship_states", {
+        rows = self._select_paged("companion_relationship_states", {
             "select": "person_id,account_id,rapport_level,created_at,updated_at",
             "deleted_at": "is.null",
             "order": "updated_at.desc",
             "limit": str(limit),
-        })
+        }, limit)
         return [{
             "personId": row.get("person_id"),
             "accountId": row.get("account_id"),
@@ -1326,12 +1412,12 @@ class SupabaseAdapter:
         if not self.enabled():
             return None
         limit = max(1, min(50000, int(limit or 20000)))
-        rows = self._select("memory_items", {
+        rows = self._select_paged("memory_items", {
             "select": "person_id,account_id,created_at",
             "deleted_at": "is.null",
             "order": "created_at.desc",
             "limit": str(limit),
-        })
+        }, limit)
         return [{
             "personId": row.get("person_id"),
             "accountId": row.get("account_id"),
@@ -1736,16 +1822,43 @@ class SupabaseAdapter:
         if not self.enabled():
             return None
         limit = max(1, min(50000, int(limit or 20000)))
-        rows = self._select("subscription_ledger", {
+        rows = self._select_paged("subscription_ledger", {
             "select": "account_id,status,active_plan,provider,created_at,updated_at",
             "order": "created_at.asc",
-            "limit": str(limit),
-        })
+        }, limit)
         return [{
             "accountId": row.get("account_id"),
             "status": row.get("status") or "inactive",
             "activePlan": row.get("active_plan") or "free",
             "provider": row.get("provider"),
+            "createdAt": row.get("created_at"),
+            "updatedAt": row.get("updated_at"),
+        } for row in rows or []]
+
+    def load_admin_account_ids(self, limit=20000):
+        """後台『啟用漏斗』註冊數：帳號表全部帳號的 id（不篩、不帶個資欄位）。"""
+        if not self.enabled():
+            return None
+        limit = max(1, min(50000, int(limit or 20000)))
+        rows = self._select_paged("accounts", {"select": "id", "order": "created_at.asc"}, limit)
+        return [row.get("id") for row in rows or [] if row.get("id")]
+
+    def load_admin_free_once_wallets(self, limit=20000):
+        """後台『新規則漏斗』：每個帳號註冊送的那一次 5 分鐘（035 起的 free_allowance／free-once 錢包）
+        現在還剩多少。只取漏斗要的欄位；送多少記在 metadata.grant（沒有就由呼叫端用預設 5 分鐘）。"""
+        if not self.enabled():
+            return None
+        limit = max(1, min(50000, int(limit or 20000)))
+        rows = self._select_paged("credit_wallets", {
+            "select": "account_id,balance,metadata,created_at,updated_at",
+            "wallet_type": "eq.free_allowance",
+            "period": "eq.free-once",
+            "order": "created_at.asc",
+        }, limit)
+        return [{
+            "accountId": row.get("account_id"),
+            "balance": row.get("balance"),
+            "grant": (row.get("metadata") or {}).get("grant"),
             "createdAt": row.get("created_at"),
             "updatedAt": row.get("updated_at"),
         } for row in rows or []]
@@ -2243,14 +2356,45 @@ class SupabaseAdapter:
         payload = self.profile_to_person_row(profile)
         if not payload:
             return self.load_person_profile()
-        rows = self._request(
-            "PATCH",
-            "persons",
-            query={"id": f"eq.{self.person_id}", "select": "*"},
-            payload=payload,
-            prefer="return=representation",
-        )
+        try:
+            rows = self._request(
+                "PATCH",
+                "persons",
+                query={"id": f"eq.{self.person_id}", "select": "*"},
+                payload=payload,
+                prefer="return=representation",
+            )
+        except SupabaseRequestError as exc:
+            # 2026-12-02 正式線查到：028_person_country.sql 沒套到東京，persons 沒有 country 欄，
+            # App 每次存個人資料都帶 country（空字串也算）→ PGRST204 → 500，
+            # 名字／暱稱／生日／所在地從 7/31 起一筆都沒上雲。country 是選填欄：
+            # 資料庫還沒有這欄時，拿掉它再存一次，其他欄照樣存進去；套完 028 後自然不再走這條。
+            if not self._is_missing_optional_person_column(exc, payload):
+                raise
+            payload = {k: v for k, v in payload.items() if k not in self.OPTIONAL_PERSON_COLUMNS}
+            if not payload:
+                return self.load_person_profile()
+            rows = self._request(
+                "PATCH",
+                "persons",
+                query={"id": f"eq.{self.person_id}", "select": "*"},
+                payload=payload,
+                prefer="return=representation",
+            )
         return self.person_row_to_profile(rows[0]) if rows else None
+
+    # 後加、可能還沒套到某個環境的 persons 選填欄（缺欄時存檔先略過，不讓整筆失敗）
+    OPTIONAL_PERSON_COLUMNS = ("country",)
+
+    @classmethod
+    def _is_missing_optional_person_column(cls, exc, payload):
+        message = str(exc)
+        if getattr(exc, "error_code", None) != "PGRST204" and "PGRST204" not in message:
+            return False
+        return any(
+            col in payload and f"'{col}' column" in message
+            for col in cls.OPTIONAL_PERSON_COLUMNS
+        )
 
     def bootstrap_account(self, data=None):
         if not self.enabled():
@@ -2267,8 +2411,12 @@ class SupabaseAdapter:
         if existing_member:
             previous_account_id = self.account_id
             previous_person_id = self.person_id
+            previous_family_group_id = self.family_group_id
             try:
                 self.account_id = existing_member.get("account_id") or self.account_id
+                # 家人圈也要換成這個人自己的（或他加入的那一圈）。沒換的話，回來的人拿到的是
+                # 伺服器設定裡預設帳號的家人圈代號、名稱與成員名單。
+                self.family_group_id = (self.resolve_auth_identity(auth_user_id) or {}).get("familyGroupId") or ""
                 person = self._first("persons", {"account_id": f"eq.{self.account_id}", "is_primary_care_recipient": "eq.true", "select": "*"})
                 if person and person.get("id"):
                     self.person_id = person["id"]
@@ -2301,6 +2449,7 @@ class SupabaseAdapter:
             finally:
                 self.account_id = previous_account_id
                 self.person_id = previous_person_id
+                self.family_group_id = previous_family_group_id
 
         account_id = str(uuid.uuid4())
         person_id = str(uuid.uuid4())
@@ -2508,15 +2657,23 @@ class SupabaseAdapter:
             "credit_wallets",
             {"account_id": f"eq.{self.account_id}", "select": "*", "order": "created_at.asc"},
         )
-        transactions = self._select(
-            "credit_transactions",
-            {"account_id": f"eq.{self.account_id}", "select": "*", "order": "created_at.asc", "limit": "500"},
-        )
-        ledger = self._select(
-            "credit_ledger",
-            {"account_id": f"eq.{self.account_id}", "select": "*", "order": "created_at.asc", "limit": "500"},
-        )
-        return self.credits_rows_to_store(wallets, transactions, ledger)
+        transactions = self._newest_credit_rows("credit_transactions")
+        if len(transactions) >= self.CREDIT_ROWS_LIMIT:
+            # 通話一分鐘一筆，講得多的人很快破 500 筆：買過什麼、發過什麼另外撈，不被扣點紀錄擠掉
+            seen = {row.get("id") for row in transactions}
+            others = self._newest_credit_rows("credit_transactions", {"transaction_type": "neq.consume"})
+            transactions = [row for row in others if row.get("id") not in seen] + transactions
+        return self.credits_rows_to_store(wallets, transactions, self._newest_credit_rows("credit_ledger"))
+
+    CREDIT_ROWS_LIMIT = 500
+
+    def _newest_credit_rows(self, table, extra=None):
+        """最近 500 筆，舊的在前。"""
+        rows = self._select(table, {
+            "account_id": f"eq.{self.account_id}", **(extra or {}),
+            "select": "*", "order": "created_at.desc", "limit": str(self.CREDIT_ROWS_LIMIT),
+        })
+        return list(reversed(rows or []))
 
     def load_account_credit_balances(self, account_ids):
         """一次撈多戶的點數餘額 → {accountId: 餘額}（後台名冊的「持有點數」欄用）。
@@ -2639,71 +2796,245 @@ class SupabaseAdapter:
         )
         return result or {}
 
-    def save_credits_store(self, store):
+    def ensure_free_allowance(self):
+        """補建這個週期的免費額度錢包（034 munea_ensure_free_allowance；冪等）。"""
+        result = self._request(
+            "POST",
+            "rpc/munea_ensure_free_allowance",
+            payload={"p_account_id": self.account_id},
+        )
+        return result or {}
+
+    def load_credit_share_status(self):
+        """免費額度＋家人圈共用分鐘的狀態（034 munea_credit_share_status）。
+
+        成員只拿得到自己那一列用量；名字不在這裡（由後端從家人圈顯示名補）。
+        """
         if not self.enabled():
             return None
-        store = store or {}
-        for wallet in store.get("wallets") or []:
-            payload = self.credit_wallet_to_row(wallet)
-            query = {
-                "account_id": f"eq.{self.account_id}",
-                "wallet_type": f"eq.{payload['wallet_type']}",
-                "person_id": f"eq.{payload['person_id']}" if payload.get("person_id") else "is.null",
-                "period": f"eq.{payload['period']}" if payload.get("period") else "is.null",
-                "select": "*",
-            }
-            rows = self._request(
+        return self._request(
+            "POST",
+            "rpc/munea_credit_share_status",
+            payload={
+                "p_account_id": self.account_id,
+                "p_person_id": self.person_id if self._is_uuid(self.person_id) else None,
+            },
+        )
+
+    def save_credits_store(self, store):
+        """把這次新增的帳（store["unsaved"]，由 server 記下）寫進雲端，回最新帳本。
+
+        只寫新的那幾筆，錢包只做加減；不拿讀到時的舊餘額整包蓋回去——通話扣分鐘、另一筆入帳
+        都可能剛好發生在讀跟寫中間。回傳的 replayedKeys＝別的請求已經先記過的編號。
+        """
+        if not self.enabled():
+            return None
+        unsaved = (store or {}).get("unsaved") or {}
+        closed = [str(item) for item in unsaved.get("closedWalletIds") or [] if self._is_uuid(item)]
+        if closed:
+            self._request(
                 "PATCH",
                 "credit_wallets",
-                query=query,
-                payload=payload,
+                query={"account_id": f"eq.{self.account_id}", "id": f"in.({','.join(closed)})",
+                       "status": "eq.active", "select": "id"},
+                payload={"balance": 0, "status": "closed"},
                 prefer="return=representation",
             )
-            if not rows:
-                self._request(
-                    "POST",
-                    "credit_wallets",
-                    query={"select": "*"},
-                    payload=payload,
-                    prefer="return=representation",
-                )
+        replayed = [entry["tx"].get("idempotencyKey") for entry in unsaved.get("entries") or []
+                    if not self._post_credit_entry(entry["tx"], entry.get("wallet") or {})]
+        return {**self.load_credits_store(), "replayedKeys": replayed}
 
-        for tx in store.get("transactions") or []:
-            payload = self.credit_transaction_to_row(tx)
-            idempotency_key = payload.get("idempotency_key")
-            if idempotency_key:
-                existing = self._first(
-                    "credit_transactions",
-                    {"account_id": f"eq.{self.account_id}", "idempotency_key": f"eq.{idempotency_key}", "select": "*"},
-                )
-                if existing:
-                    continue
-            self._request(
+    def find_credit_entries(self, key):
+        """這個交易編號記過沒有：直接用編號查，不靠最近 500 筆。記到一半斷掉的順手做完。"""
+        base = {"account_id": f"eq.{self.account_id}", "select": "*", "order": "created_at.asc", "limit": "20"}
+        rows = self._select("credit_transactions", {**base, "idempotency_key": f"eq.{key}"})
+        if not rows:
+            # 一次動到好幾個錢包的帳，編號是「主編號:序號」
+            rows = [row for row in self._select("credit_transactions", {**base, "idempotency_key": f"like.{key}:*"}) or []
+                    if str(row.get("idempotency_key") or "").startswith(key + ":")]
+        for row in rows:
+            self._settle_credit_entry(row)
+        return [self.credit_transaction_row_to_transaction(row) for row in rows]
+
+    def _post_credit_entry(self, tx, wallet):
+        """記一筆帳：先用交易編號占位，再動錢包。回 True＝這次記的，False＝早就有人記過。
+
+        占位靠 credit_transactions.idempotency_key 的唯一鍵（006）：同一張憑證同時送幾次，只有一個插得進去。
+        占位時標 pending，錢包動完才標 done；中途斷線的話，下次重送會接著做完。
+        """
+        row = self.credit_transaction_to_row(tx)
+        wallet_type = wallet.get("type") or "purchased"
+        row["balance_after"] = None
+        row["metadata"] = {**row["metadata"], "settlement": "pending", "wallet": {
+            "id": wallet.get("id"),
+            "type": wallet_type,
+            "period": wallet.get("period"),
+            "expiresAt": wallet.get("expiresAt"),
+            "personId": self.person_id if wallet_type == "included_monthly" else None,
+        }}
+        keys = [row["idempotency_key"]]
+        if wallet_type == "included_monthly":
+            # 同一支手機換帳號再訂閱，商店給的原始編號會一樣；月額度不能因此領不到，改用帶帳號的編號
+            keys.append(f"{keys[0]}:{self.account_id}")
+        for key in keys:
+            created = self._request(
                 "POST",
                 "credit_transactions",
-                query={"select": "*"},
-                payload=payload,
-                prefer="return=representation",
+                query={"on_conflict": "idempotency_key", "select": "*"},
+                payload={**row, "idempotency_key": key},
+                prefer="resolution=ignore-duplicates,return=representation",
             )
+            claimed = created[0] if created else self._first(
+                "credit_transactions", {"idempotency_key": f"eq.{key}", "select": "*"})
+            if claimed and claimed.get("account_id") == self.account_id:
+                self._settle_credit_entry(claimed)
+                return bool(created)
+        raise CreditKeyTakenError("credit transaction key is recorded under another account")
 
-        for event in store.get("ledger") or []:
-            payload = self.credit_ledger_to_row(event)
-            source_ref = payload.get("source_ref")
-            if source_ref:
-                existing = self._first(
-                    "credit_ledger",
-                    {"account_id": f"eq.{self.account_id}", "source_ref": f"eq.{source_ref}", "select": "*"},
-                )
-                if existing:
-                    continue
-            self._request(
-                "POST",
-                "credit_ledger",
-                query={"select": "*"},
-                payload=payload,
+    def _settle_credit_entry(self, row):
+        """把占了位、還沒動錢包的那筆帳做完；已經做完的（含舊版留下的帳）什麼都不做。"""
+        metadata = row.get("metadata") or {}
+        if metadata.get("settlement") != "pending":
+            return
+        spec = metadata.get("wallet") or {}
+        wallet, balance = None, None
+        if float(row.get("amount") or 0):
+            if row.get("transaction_type") == "expire":
+                wallet, balance = self._find_credit_wallet(spec), 0
+            else:
+                wallet = self._move_credit_wallet(row, spec)
+                balance = wallet.get("balance")
+            self._append_credit_ledger_event(row, wallet, balance)
+        wallet_id = (wallet or {}).get("id")
+        done = {
+            "wallet_id": wallet_id,
+            "balance_after": balance,
+            "metadata": {**metadata, "settlement": "done", "localWalletId": wallet_id or metadata.get("localWalletId")},
+        }
+        self._request("PATCH", "credit_transactions", query={"id": f"eq.{row.get('id')}", "select": "id"},
+                      payload=done, prefer="return=representation")
+        row.update(done)
+
+    def _move_credit_wallet(self, row, spec):
+        """錢包加減，保證同一筆帳只動一次。
+
+        只有「錢包跟我讀到的一模一樣」才寫得進去；剛被別人動過就重讀再算。交易編號跟餘額在同一次
+        更新裡寫進錢包，所以回覆沒收到、或兩個請求同時接手時，看得出這筆動過沒有。
+        """
+        key = row.get("idempotency_key")
+        for _ in range(12):
+            wallet = self._find_credit_wallet(spec) or self._create_credit_wallet(spec)
+            if not wallet:
+                continue
+            metadata = wallet.get("metadata") or {}
+            posted = list(metadata.get("postedKeys") or [])
+            if key in posted:
+                return wallet
+            stamp = wallet.get("updated_at")
+            changed = self._request(
+                "PATCH",
+                "credit_wallets",
+                query={
+                    "id": f"eq.{wallet['id']}",
+                    "account_id": f"eq.{self.account_id}",
+                    "balance": f"eq.{wallet.get('balance')}",
+                    "updated_at": f"eq.{stamp}" if stamp else "is.null",
+                    "select": "*",
+                },
+                payload={**self._credit_wallet_change(row, wallet, spec),
+                         "metadata": {**metadata, "postedKeys": (posted + [key])[-40:]}},
                 prefer="return=representation",
             )
-        return self.load_credits_store()
+            if changed:
+                return changed[0]
+        raise SupabaseRequestError("credit wallet kept changing while posting an entry")
+
+    @staticmethod
+    def _credit_wallet_change(row, wallet, spec):
+        amount, balance = float(row.get("amount") or 0), float(wallet.get("balance") or 0)
+        kind = row.get("transaction_type")
+        if kind == "grant" and wallet.get("wallet_type") == "included_monthly":
+            # 月額度是「這一期給滿」，不是往上加
+            return {"balance": amount, "status": "active", "expires_at": spec.get("expiresAt")}
+        if kind == "consume":
+            amount = -abs(amount)
+        change = {"balance": max(0, round(balance + amount, 4))}
+        return {**change, "status": "active"} if amount > 0 else change
+
+    def _find_credit_wallet(self, spec):
+        base = {"account_id": f"eq.{self.account_id}", "select": "*"}
+        if self._is_uuid(spec.get("id")):
+            wallet = self._first("credit_wallets", {**base, "id": f"eq.{spec['id']}"})
+            if wallet:
+                return wallet
+        return self._first("credit_wallets", {
+            **base,
+            "wallet_type": f"eq.{spec.get('type')}",
+            "person_id": f"eq.{spec['personId']}" if spec.get("personId") else "is.null",
+            "period": f"eq.{spec['period']}" if spec.get("period") else "is.null",
+        })
+
+    def _create_credit_wallet(self, spec):
+        """開一個空錢包；別人同時開好了就回 None，讓呼叫端重找。編號由內容算出來，同時開也只會有一個。"""
+        payload = {
+            **self.credit_wallet_to_row({**spec, "id": None, "balance": 0}),
+            "id": str(uuid.uuid5(uuid.NAMESPACE_URL, "munea-credit-wallet:%s:%s:%s:%s" % (
+                self.account_id, spec.get("type"), spec.get("personId") or "", spec.get("period") or ""))),
+        }
+        try:
+            rows = self._request("POST", "credit_wallets", query={"select": "*"}, payload=payload,
+                                 prefer="return=representation")
+        except SupabaseRequestError as error:
+            if error.status_code != 409:
+                raise
+            return None
+        return rows[0] if rows else None
+
+    def _append_credit_ledger_event(self, row, wallet, balance):
+        existing = self._first("credit_ledger", {
+            "account_id": f"eq.{self.account_id}", "source_ref": f"eq.{row.get('id')}", "select": "id"})
+        if existing:
+            return
+        metadata = row.get("metadata") or {}
+        event = self.credit_ledger_to_row({
+            "eventType": "credits_" + str(metadata.get("typeLabel") or row.get("transaction_type")),
+            "personId": row.get("person_id"),
+            "walletUuid": (wallet or {}).get("id"),
+            "walletId": (wallet or {}).get("id"),
+            "creditTransactionUuid": row.get("id"),
+            "amount": row.get("amount"),
+            "feature": metadata.get("feature"),
+            "sourceRef": row.get("id"),
+        })
+        self._request("POST", "credit_ledger", query={"select": "id"}, payload={**event, "balance_after": balance},
+                      prefer="return=representation")
+
+    REVOCATION_REASONS = ("apple_purchase_revoked", "apple_purchase_restored")
+
+    def load_purchase_revocations(self, transaction_id):
+        """這個帳號的退款／取消退款紀錄。查不到雲端就丟錯，不當作沒退過。"""
+        rows = self._select("credit_transactions", {
+            "account_id": f"eq.{self.account_id}",
+            "reason": f"in.({','.join(self.REVOCATION_REASONS)})",
+            "select": "metadata", "order": "created_at.asc", "limit": "500",
+        })
+        events = [(row.get("metadata") or {}).get("revocation") for row in rows or []]
+        events = [event for event in events if isinstance(event, dict)]
+        if any(event.get("transactionId") == transaction_id for event in events):
+            return events
+        # 舊版處理退款時沒留記號，只在稽核紀錄裡有
+        audits = self._select("audit_events", {
+            "account_id": f"eq.{self.account_id}",
+            "event_type": "eq.apple_server_notification_applied",
+            "details->>transactionId": f"eq.{transaction_id}",
+            "details->>notificationType": "in.(REFUND,REVOKE,REFUND_REVERSED)",
+            "select": "details,created_at", "order": "created_at.asc", "limit": "50",
+        })
+        return events + [{
+            "transactionId": transaction_id,
+            "state": "restored" if (row.get("details") or {}).get("notificationType") == "REFUND_REVERSED" else "revoked",
+            "at": row.get("created_at"),
+        } for row in audits or []]
 
     def load_privacy_requests_store(self):
         if not self.enabled():
@@ -2722,6 +3053,14 @@ class SupabaseAdapter:
             "requests": [self.privacy_row_to_request(row) for row in rows],
             "updatedAt": rows[-1].get("requested_at") if rows else None,
         }
+
+    def load_admin_privacy_requests(self, limit=2000):
+        """後台隱私申請：不篩 account_id，跟其他後台跨帳號頁同一套模式。"""
+        if not self.enabled():
+            return None
+        rows = self._select_paged("privacy_requests", {"select": "*", "order": "requested_at.desc"},
+                                  max(1, min(5000, int(limit or 2000))))
+        return [self.privacy_row_to_request(row) for row in rows or []]
 
     def append_privacy_request(self, req_type, data=None):
         if not self.enabled():
@@ -2775,7 +3114,8 @@ class SupabaseAdapter:
             rows = self._request(
                 "PATCH",
                 "routine_reminders",
-                query={"id": f"eq.{reminder_id}", "select": "*"},
+                # 只認自己帳號的提醒：光靠編號會改到（並搬走）別人的那一筆。
+                query={"id": f"eq.{reminder_id}", "account_id": f"eq.{self.account_id}", "select": "*"},
                 payload=payload,
                 prefer="return=representation",
             )
@@ -2804,7 +3144,8 @@ class SupabaseAdapter:
     def update_routine_reminder(self, reminder_id, patch):
         if not self.enabled() or not reminder_id:
             return None
-        query = {"id": f"eq.{reminder_id}", "select": "*"}
+        # 只認自己帳號的提醒：光靠編號會讀到、改到別人的那一筆。
+        query = {"id": f"eq.{reminder_id}", "account_id": f"eq.{self.account_id}", "select": "*"}
         if not self._is_uuid(reminder_id or ""):
             query = {
                 "account_id": f"eq.{self.account_id}",
@@ -2853,6 +3194,14 @@ class SupabaseAdapter:
         if not self.enabled():
             return None
         payload = self.medication_dose_to_row(item)
+        # 服藥紀錄只掛在自己帳號的提醒底下；不是自己的提醒就不掛（紀錄照存、原編號留在備註）。
+        reminder_id = payload.get("routine_reminder_id")
+        if reminder_id and not self._first(
+            "routine_reminders",
+            {"id": f"eq.{reminder_id}", "account_id": f"eq.{self.account_id}", "select": "id"},
+        ):
+            payload["routine_reminder_id"] = None
+            payload["metadata"] = {**(payload.get("metadata") or {}), "originalReminderId": reminder_id}
         rows = self._request(
             "POST",
             "medication_dose_events",
@@ -2901,6 +3250,64 @@ class SupabaseAdapter:
         )
         return [self.audit_row_to_event(row) for row in rows or []]
 
+    def load_audit_events_by_type(self, event_types, limit=2000):
+        """後台專用：不篩帳號，只撈指定幾種事件（待處理的「處理好了」記號掛在空帳號底下）。"""
+        if not self.enabled():
+            return None
+        names = [str(name) for name in event_types or [] if re.fullmatch(r"[a-z_]+", str(name))]
+        if not names:
+            return []
+        rows = self._select_paged("audit_events", {
+            "event_type": f"in.({','.join(names)})",
+            "select": "*",
+            "order": "created_at.desc",
+        }, max(1, min(5000, int(limit or 2000))))
+        return [self.audit_row_to_event(row) for row in rows or []]
+
+    def append_org_audit_event(self, event, keep_account=False):
+        """機構端稽核專用：account_id 一律寫空值。
+        audit_events 的讀取規則讓「帳號成員讀得到自己帳號底下的紀錄」（001）——機構的判定、備註、
+        誰看過誰，都不能掛在長輩家或照護人員自己家的帳號底下，否則那家人用自己的登入就讀得到。
+        失敗一律往外丟（呼叫端據此判定「寫不進就不算數」）。"""
+        if not self.enabled():
+            return None
+        event = event or {}
+        target_id = event.get("targetId") or event.get("target_id")
+        actor = event.get("actorUserId") or event.get("actor_user_id")
+        account = event.get("accountId") or event.get("account_id")
+        row = {
+            "account_id": account if (keep_account and self._is_uuid(account)) else None,
+            "actor_user_id": actor if self._is_uuid(actor) else None,
+            "event_type": event.get("eventType") or event.get("event_type") or "unknown_event",
+            "target_table": event.get("targetTable") or event.get("target_table"),
+            "target_id": target_id if self._is_uuid(target_id) else None,
+            "details": event.get("details") or {},
+        }
+        rows = self._request("POST", "audit_events", query={"select": "*"}, payload=row, prefer="return=representation")
+        if not rows:
+            raise SupabaseRequestError("org audit insert returned no row", error_kind="write_failed")
+        return self.audit_row_to_event(rows[0])
+
+    def load_org_audit_events(self, client_id, event_types, since_iso=None, limit=5000):
+        """機構端稽核（異常提醒的發出／判定、讀取、同意）：照事件種類＋details.clientId 撈。
+        給 org_alerts 用；不帶 account_id 過濾（一家機構跨很多帳號）。"""
+        if not self.enabled():
+            return None
+        types = [str(t) for t in (event_types or []) if t]
+        if not client_id or not types:
+            return []
+        query = {
+            "select": "*",
+            "event_type": "in.(" + ",".join(types) + ")",
+            "details->>clientId": f"eq.{client_id}",
+            "order": "created_at.asc",
+            "limit": str(max(1, min(20000, int(limit or 5000)))),
+        }
+        if since_iso:
+            query["created_at"] = f"gte.{since_iso}"
+        rows = self._request("GET", "audit_events", query=query)
+        return [self.audit_row_to_event(row) for row in rows or []]
+
     def load_product_events(self, since_iso=None, limit=500):
         if not self.enabled():
             return None
@@ -2915,7 +3322,7 @@ class SupabaseAdapter:
         rows = self._select("product_events", query)
         return [self.product_event_row_to_event(row) for row in rows]
 
-    def load_admin_product_events(self, limit=20000, since_iso=None):
+    def load_admin_product_events(self, limit=20000, since_iso=None, event_name=None):
         """後台看板共用：不篩 account_id，service-role 全表查詢 product_events。
 
         兩種取法，差別在有沒有時間窗：
@@ -2925,7 +3332,7 @@ class SupabaseAdapter:
           最舊那端，不能把剛發生的事截掉。
 
         量體目前還小（表剛開不久），全撈划算；之後量體大了要再依時間分頁，
-        這裡先誠實留一個上限，別無限撈。"""
+        這裡先誠實留一個上限，別無限撈。帶 event_name＝只撈這一種事件。"""
         if not self.enabled():
             return None
         limit = max(1, min(50000, int(limit or 20000)))
@@ -2936,7 +3343,9 @@ class SupabaseAdapter:
         }
         if since_iso:
             query["event_time"] = f"gte.{since_iso}"
-        rows = self._select("product_events", query)
+        if event_name:
+            query["event_name"] = f"eq.{event_name}"     # 只撈這一種（例：安全事件頁只要守護事件，#727）
+        rows = self._select_paged("product_events", query, limit)
         return [self.product_event_row_to_event(row) for row in rows or []]
 
     # ── 機構專區（org_portal）批次查詢：一次撈整組帳號，不是每戶一查 ──
@@ -2946,7 +3355,7 @@ class SupabaseAdapter:
 
     @staticmethod
     def _cohort_in_filter(account_ids):
-        ids = sorted({str(a) for a in (account_ids or []) if a and UUID_RE.match(str(a))})
+        ids = sorted({str(a) for a in (account_ids or []) if a and UUID_RE.fullmatch(str(a))})
         return f"in.({','.join(ids)})" if ids else None
 
     def load_org_cohort_product_events(self, account_ids, since_iso=None, limit=20000):
@@ -3305,6 +3714,41 @@ class SupabaseAdapter:
         })
         return len(rows or [])
 
+    def family_group_owner_account_unscoped(self, family_group_id):
+        """建立這個圈的帳號（family_groups.account_id）。找不到回 None。"""
+        if not self.enabled() or not self._is_uuid(family_group_id or ""):
+            return None
+        group = self._first("family_groups", {"id": f"eq.{family_group_id}", "select": "account_id"}) or {}
+        account_id = group.get("account_id")
+        return account_id if self._is_uuid(account_id or "") else None
+
+    def delete_family_membership_unscoped(self, family_group_id, person_id):
+        """刪掉「某人在某個圈」的成員關係（只刪這一對）。回刪了幾筆。
+
+        誰能刪誰由呼叫端（server.family_membership_response）判斷；這裡只做資料動作。
+        伺服器決定誰看得到誰的健康紀錄，看的就是這張表——刪掉才是真的「不再看得到」。"""
+        if not self.enabled() or not self._is_uuid(family_group_id or "") or not self._is_uuid(person_id or ""):
+            return 0
+        rows = self._request(
+            "DELETE",
+            "family_memberships",
+            query={
+                "family_group_id": f"eq.{family_group_id}",
+                "person_id": f"eq.{person_id}",
+                "select": "id",
+            },
+            prefer="return=representation",
+        )
+        return len(rows or [])
+
+    def own_family_group_id_unscoped(self):
+        """這個帳號自己建立的圈（退出別人的圈之後回到這裡）。"""
+        if not self.enabled():
+            return None
+        group = self._first("family_groups", {"account_id": f"eq.{self.account_id}", "select": "id", "limit": "1"}) or {}
+        group_id = group.get("id")
+        return group_id if self._is_uuid(group_id or "") else None
+
     def add_family_member_after_invitation_unscoped(self, family_group_id, person_id):
         """Attach the authenticated invitee to the inviter's group exactly once."""
         if not self.enabled() or not self._is_uuid(family_group_id or "") or not self._is_uuid(person_id or ""):
@@ -3444,7 +3888,8 @@ class SupabaseAdapter:
         rows = self._request(
             "PATCH",
             "consent_records",
-            query={"id": f"eq.{target_id}", "select": "*"},
+            # 只能撤回自己帳號的同意紀錄。
+            query={"id": f"eq.{target_id}", "account_id": f"eq.{self.account_id}", "select": "*"},
             payload=payload,
             prefer="return=representation",
         )
@@ -3515,7 +3960,8 @@ class SupabaseAdapter:
             rows = self._request(
                 "PATCH",
                 "family_activities",
-                query={"id": f"eq.{activity_id}", "select": "*"},
+                # 只能改自己帳號的活動。
+                query={"id": f"eq.{activity_id}", "account_id": f"eq.{self.account_id}", "select": "*"},
                 payload=payload,
                 prefer="return=representation",
             )
@@ -3551,12 +3997,23 @@ class SupabaseAdapter:
     def save_family_activity_participant(self, activity_id, participant):
         if not self.enabled() or not self._is_uuid(activity_id or ""):
             return None
+        # 活動要是自己帳號的，才能往裡面加人、改參加狀態。
+        if not self._first(
+            "family_activities",
+            {"id": f"eq.{activity_id}", "account_id": f"eq.{self.account_id}", "select": "id"},
+        ):
+            return None
         payload = self.family_activity_participant_to_row(activity_id, participant)
         person_id = payload["person_id"]
         rows = self._request(
             "PATCH",
             "family_activity_participants",
-            query={"family_activity_id": f"eq.{activity_id}", "person_id": f"eq.{person_id}", "select": "*"},
+            query={
+                "family_activity_id": f"eq.{activity_id}",
+                "person_id": f"eq.{person_id}",
+                "account_id": f"eq.{self.account_id}",
+                "select": "*",
+            },
             payload=payload,
             prefer="return=representation",
         )
@@ -3787,6 +4244,14 @@ class SupabaseAdapter:
         })
         rows = None
         if existing:
+            if existing.get("person_id") != payload.get("person_id"):
+                # 同一支手機換人登入：前一位還沒送出去的通知先作廢，不能跳到這一位的手機上（2026-12-23）
+                self._request(
+                    "PATCH", "notification_deliveries",
+                    query={"device_id": f"eq.{existing.get('id')}", "status": "in.(queued,sending,failed)", "select": "id"},
+                    payload={"status": "suppressed", "error_code": "device_changed_owner"},
+                    prefer="return=representation",
+                )
             rows = self._request(
                 "PATCH", "push_devices",
                 query={"id": f"eq.{existing.get('id')}", "select": "*"},
@@ -3795,8 +4260,10 @@ class SupabaseAdapter:
             )
         if not rows:
             rows = self._request(
-                "POST", "push_devices", query={"select": "*"}, payload=payload,
-                prefer="return=representation",
+                # 同一支手機的登記可能同時到兩次（開 App 與登入完成各送一次）：晚到的那次改成更新，不要撞成錯誤。
+                "POST", "push_devices",
+                query={"select": "*", "on_conflict": "token_hash,environment,bundle_id"}, payload=payload,
+                prefer="resolution=merge-duplicates,return=representation",
             )
         return self.push_device_row_to_device(rows[0]) if rows else None
 
@@ -3824,16 +4291,59 @@ class SupabaseAdapter:
         )
         return self.push_device_row_to_device(rows[0]) if rows else None
 
-    def family_group_id_for_person(self, person_id):
-        """這個人掛在哪個家庭圈——緊急聯絡人派送（dispatch_safety_alert）只有 person_id，
-        沒帶 family_group_id 時用這支補（唯讀、service role 本來就不受 RLS 限制，查別人帳號底下的
-        family_memberships 沒問題——這支只回一個 UUID，不洩任何個資）。"""
+    def disable_push_devices_for_person(self):
+        """這個人關掉通知總開關：名下每一支還在收的手機都停。回停了幾支。"""
+        if not self.enabled() or not self.request_scoped:
+            return 0
+        rows = self._request(
+            "PATCH", "push_devices",
+            query={"account_id": f"eq.{self.account_id}", "person_id": f"eq.{self.person_id}",
+                   "invalidated_at": "is.null", "select": "id"},
+            payload={"notifications_enabled": False,
+                     "invalidated_at": time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())},
+            prefer="return=representation",
+        )
+        return len(rows or [])
+
+    def family_group_ids_for_person(self, person_id):
+        """這個人在的每一個家庭圈，新加入的排前面（跟 resolve_auth_identity 同一個順序）。"""
         if not self.enabled() or not self._is_uuid(person_id or ""):
-            return None
-        row = self._first("family_memberships", {
-            "person_id": f"eq.{person_id}", "select": "family_group_id", "limit": "1",
+            return []
+        rows = self._select("family_memberships", {
+            "person_id": f"eq.{person_id}", "select": "family_group_id", "order": "created_at.desc", "limit": "10",
         })
-        return (row or {}).get("family_group_id")
+        return [row["family_group_id"] for row in rows or [] if row.get("family_group_id")]
+
+    def has_overdue_safety_delivery(self, before_iso, after_iso):
+        """有沒有給緊急聯絡人的通知，在這段時間內排進去、到現在還沒送出去（手機已經失效的不算）。
+        更早的已經過期、不會再送，不算「卡住」，不然一筆舊的會讓告警一直響。"""
+        return bool(self._select("notification_deliveries", {
+            "status": "in.(queued,sending,failed)",
+            "and": f"(created_at.lt.{before_iso},created_at.gte.{after_iso})",
+            "select": "id,notification_events!inner(event_type),push_devices!inner(id)",
+            "notification_events.event_type": "eq.health_alert",
+            "push_devices.invalidated_at": "is.null",
+            "push_devices.notifications_enabled": "eq.true",
+            "limit": "1",
+        }))
+
+    def load_safety_notifications(self, since_iso):
+        """後台「安全紀錄」用：聊天警訊給緊急聯絡人的通知有沒有送出去。只回編號、時間、狀態，不回內容。"""
+        rows, page = [], 1000
+        for offset in range(0, 10 * page, page):
+            batch = self._select("notification_events", {
+                "event_type": "eq.health_alert",
+                "metadata->>category": "eq.guardian",
+                "created_at": f"gte.{since_iso}",
+                "select": "actor_person_id,recipient_person_id,metadata,created_at,"
+                          "notification_deliveries(status,error_code)",
+                "order": "created_at.desc,id",
+                "limit": str(page), "offset": str(offset),
+            }) or []
+            rows += batch
+            if len(batch) < page:
+                break
+        return rows
 
     def person_label(self, person_id):
         """緊急聯絡人通知文案要怎麼稱呼這位長輩——本人填過的稱呼/名稱優先，沒填就退到
@@ -3973,15 +4483,40 @@ class SupabaseAdapter:
             )
         return self.notification_event_row_to_event(rows[0]) if rows else None
 
-    def claim_notification_deliveries(self, limit=50):
+    def claim_notification_deliveries(self, limit=50, channels=("apns",)):
         if not self.enabled():
             return None
-        rows = self._request(
-            "POST", "rpc/claim_notification_deliveries",
-            payload={"p_limit": max(1, min(int(limit or 50), 200))},
-            prefer="return=representation",
-        )
-        return rows or []
+        payload = {"p_limit": max(1, min(int(limit or 50), 200))}
+        try:
+            rows = self._request(
+                "POST", "rpc/claim_notification_deliveries",
+                payload={**payload, "p_channels": list(channels)},
+                prefer="return=representation",
+            )
+        except SupabaseRequestError as error:
+            # 資料庫還沒套 037（不認得 p_channels）：裡面只會有 iPhone 的，照舊領，不能讓 iPhone 的推播跟著停。
+            if error.error_code != "PGRST202":
+                raise
+            if "apns" not in channels:
+                return []
+            rows = self._request(
+                "POST", "rpc/claim_notification_deliveries", payload=payload,
+                prefer="return=representation",
+            )
+        rows = rows or []
+        # 領件函式沒帶收件人，分類開關就查不到是誰的設定（2026-12-23 補查一次）。給緊急聯絡人的不看設定，不用查。
+        # 查不到就不補，呼叫端一律放行。
+        ids = {r.get("event_id") for r in rows if r.get("event_type") != "health_alert" and self._is_uuid(r.get("event_id") or "")}
+        if ids:
+            try:
+                owners = {e.get("id"): e.get("recipient_person_id") for e in self._select("notification_events", {
+                    "id": "in.(%s)" % ",".join(sorted(ids)), "select": "id,recipient_person_id"}) or []}
+            except Exception:
+                owners = {}
+            for row in rows:
+                if owners.get(row.get("event_id")):
+                    row["recipient_person_id"] = owners[row["event_id"]]
+        return rows
 
     def complete_notification_delivery(self, delivery_id, status, apns_id=None,
                                        error_code=None, error_detail=None, retry_after_seconds=None):
@@ -4013,12 +4548,18 @@ class SupabaseAdapter:
         person_payload = self.family_member_to_person_row(member)
         member_id = member.get("id")
         existing = self._find_family_membership(member_id, family_group_id)
-        person_id = (existing or {}).get("person_id") or (member_id if self._is_uuid(member_id or "") else None)
+        person_id = (existing or {}).get("person_id")
+        # 帶進來的編號要是自己帳號底下的人才認；別的帳號的人不能被改名、更不能被搬進自己的帳號。
+        if not person_id and self._is_uuid(member_id or "") and self._first(
+            "persons",
+            {"id": f"eq.{member_id}", "account_id": f"eq.{self.account_id}", "select": "id"},
+        ):
+            person_id = member_id
         if person_id:
             person_rows = self._request(
                 "PATCH",
                 "persons",
-                query={"id": f"eq.{person_id}", "select": "*"},
+                query={"id": f"eq.{person_id}", "account_id": f"eq.{self.account_id}", "select": "*"},
                 payload=person_payload,
                 prefer="return=representation",
             )
@@ -4068,7 +4609,12 @@ class SupabaseAdapter:
             person_rows = self._request(
                 "PATCH",
                 "persons",
-                query={"id": f"eq.{existing.get('person_id')}", "select": "*"},
+                # 家人圈裡別的帳號的人，名字與基本資料只有他自己能改。
+                query={
+                    "id": f"eq.{existing.get('person_id')}",
+                    "account_id": f"eq.{self.account_id}",
+                    "select": "*",
+                },
                 payload=person_payload,
                 prefer="return=representation",
             )
@@ -4263,7 +4809,7 @@ class SupabaseAdapter:
         if any(key in patch for key in ("displayName", "display_name")):
             person_payload["display_name"] = (patch.get("displayName") or patch.get("display_name") or "Family member")[:80]
         if "relationship" in patch:
-            person_payload["relationship"] = patch.get("relationship") or "family"
+            person_payload["relationship"] = str(patch.get("relationship") or "family").strip()[:40] or "family"
         if "role" in patch:
             membership_payload["role"] = self._normalize_family_member_role(patch.get("role"))
         if "permissions" in patch:
@@ -4278,7 +4824,10 @@ class SupabaseAdapter:
             "id": permissions.get("originalMemberId") or row.get("person_id") or person.get("id") or "",
             "personId": row.get("person_id") or person.get("id") or "",
             "role": row.get("role") or "family_contact",
-            "displayName": person.get("display_name") or "Family member",
+            # display_name 在本人的帳號裡存的是陪伴角色名（開戶時帶的），兩個人都叫寧寧就分不出誰；
+            # 名單要顯示本人自己填的名字，沒填才退回去（跟家人傳話同一套順序）。
+            "displayName": (person.get("profile_name") or person.get("nickname")
+                            or person.get("display_name") or "Family member"),
             "relationship": person.get("relationship") or "family",
             "permissions": permissions,
             "createdAt": row.get("created_at"),
@@ -4338,7 +4887,7 @@ class SupabaseAdapter:
             "account_id": self.account_id,
             "person_id": self.person_id,
             "auth_user_id": self.auth_user_id,
-            "platform": "ios",
+            "platform": "android" if device.get("platform") == "android" else "ios",
             "environment": environment,
             "bundle_id": str(device.get("bundleId") or device.get("bundle_id") or "net.munea.app")[:160],
             "token": token,
@@ -4509,7 +5058,9 @@ class SupabaseAdapter:
     def credit_wallet_to_row(self, wallet):
         wallet = wallet or {}
         wallet_type = wallet.get("type") or wallet.get("walletType") or wallet.get("wallet_type") or "purchased"
-        if wallet_type not in {"included_monthly", "purchased"}:
+        # free_allowance＝免費額度錢包（034）。不認得就降成 purchased 的話，存檔時會在 purchased
+        # 底下多建一個同餘額的錢包（等於憑空多送點數），所以這裡一定要認得它。
+        if wallet_type not in {"included_monthly", "purchased", "free_allowance"}:
             wallet_type = "purchased"
         return {
             "account_id": self.account_id,
@@ -4523,15 +5074,25 @@ class SupabaseAdapter:
             "metadata": wallet.get("metadata") or {},
         }
 
+    # 資料庫 006 的白名單。寫名單外的值整筆會被退回，防重複的編號就留不下來，所以換成最接近的、原名另存。
+    CREDIT_TYPES = ("grant", "consume", "expire", "refund", "reversal", "adjustment")
+    CREDIT_TYPE_ALIASES = {"refund_reversal": "reversal"}
+    CREDIT_SOURCES = ("included_monthly", "apple_iap", "revenuecat", "promo", "admin_adjustment",
+                      "refund_reversal", "b2b_contract", "system")
+    CREDIT_SOURCE_ALIASES = {"admin_manual": "admin_adjustment", "apple_storekit2": "apple_iap"}
+
     def credit_transaction_to_row(self, tx):
         tx = tx or {}
-        tx_type = tx.get("type") or tx.get("transactionType") or tx.get("transaction_type") or "adjustment"
+        type_label = tx.get("type") or tx.get("transactionType") or tx.get("transaction_type") or "adjustment"
+        tx_type = type_label if type_label in self.CREDIT_TYPES else self.CREDIT_TYPE_ALIASES.get(type_label, "adjustment")
+        source_label = tx.get("source") or "system"
+        source = source_label if source_label in self.CREDIT_SOURCES else self.CREDIT_SOURCE_ALIASES.get(source_label, "system")
         return {
             "account_id": self.payload_account_id(tx.get("accountId") or tx.get("account_id")),
             "person_id": tx.get("personId") or tx.get("person_id") or self.person_id,
             "wallet_id": tx.get("walletUuid") or tx.get("wallet_uuid"),
             "transaction_type": tx_type,
-            "source": tx.get("source") or "system",
+            "source": source,
             "amount": tx.get("amount") or 0,
             "balance_after": tx.get("balanceAfter") or tx.get("balance_after"),
             "provider": tx.get("provider"),
@@ -4542,6 +5103,11 @@ class SupabaseAdapter:
                 "localWalletId": tx.get("walletId"),
                 "walletType": tx.get("walletType"),
                 "feature": tx.get("feature"),
+                # 商店收據上的商品／時間／金額（購買紀錄頁用）；沒有就不寫這格
+                **({"purchase": tx.get("purchase")} if isinstance(tx.get("purchase"), dict) else {}),
+                **({"revocation": tx.get("revocation")} if isinstance(tx.get("revocation"), dict) else {}),
+                **({"typeLabel": type_label} if type_label != tx_type else {}),
+                **({"sourceLabel": source_label} if source_label != source else {}),
             },
         }
 
@@ -4554,6 +5120,12 @@ class SupabaseAdapter:
             event_type = "credits_consumed"
         elif event_type == "credits_expire":
             event_type = "credits_expired"
+        elif event_type == "credits_refund":
+            event_type = "credits_refunded"
+        elif event_type in ("credits_refund_reversal", "credits_reversal"):
+            event_type = "credits_reversed"
+        elif event_type == "credits_adjustment":
+            event_type = "admin_adjusted"
         return {
             "account_id": self.payload_account_id(event.get("accountId") or event.get("account_id")),
             "person_id": event.get("personId") or event.get("person_id") or self.person_id,
@@ -4590,7 +5162,8 @@ class SupabaseAdapter:
             "currencyCode": row.get("currency_code") or "MUNEA_CREDIT",
             "expiresAt": row.get("expires_at"),
             "status": row.get("status") or "active",
-            "metadata": row.get("metadata") or {},
+            # postedKeys 是入帳防重複用的內部記號，不往外帶
+            "metadata": {key: value for key, value in (row.get("metadata") or {}).items() if key != "postedKeys"},
         }
 
     @staticmethod
@@ -4599,18 +5172,20 @@ class SupabaseAdapter:
         metadata = row.get("metadata") or {}
         return {
             "id": row.get("id") or "",
-            "type": row.get("transaction_type") or "adjustment",
+            "type": metadata.get("typeLabel") or row.get("transaction_type") or "adjustment",
             "walletId": metadata.get("localWalletId") or row.get("wallet_id"),
             "walletType": metadata.get("walletType"),
             "amount": float(row.get("amount") or 0),
             "balanceAfter": float(row.get("balance_after") or 0),
-            "source": row.get("source") or "system",
+            "source": metadata.get("sourceLabel") or row.get("source") or "system",
             "reason": row.get("reason") or "",
             "feature": metadata.get("feature"),
             "provider": row.get("provider"),
             "providerTransactionId": row.get("provider_transaction_id"),
             "idempotencyKey": row.get("idempotency_key"),
             "createdAt": row.get("created_at"),
+            **({"purchase": metadata.get("purchase")} if isinstance(metadata.get("purchase"), dict) else {}),
+            **({"revocation": metadata.get("revocation")} if isinstance(metadata.get("revocation"), dict) else {}),
         }
 
     @staticmethod
@@ -4664,8 +5239,15 @@ class SupabaseAdapter:
         actor_user_id = event.get("actorUserId") or event.get("actor_user_id")
         if not self._is_uuid(actor_user_id):
             actor_user_id = None
+        # 2026-11-21：沒有帳號的系統事件（蘋果伺服器通知被拒、後台補點數…）在 server.normalize_audit_event
+        # 會被填成 "local-demo-account"，資料庫的帳號欄只收 uuid → 400 22P02、整筆退本機暫存檔、雲端沒存到。
+        # 不是 uuid 的帳號值一律當「沒給」：走原本的預設（請求身分的帳號／服務帳號）；連預設都不是 uuid 才寫空值。
+        account_id = event.get("accountId") or event.get("account_id")
+        account_id = self.payload_account_id(account_id if self._is_uuid(account_id) else None)
+        if not self._is_uuid(account_id):
+            account_id = None
         return {
-            "account_id": self.payload_account_id(event.get("accountId") or event.get("account_id")),
+            "account_id": account_id,
             "actor_user_id": actor_user_id,
             "event_type": event.get("eventType") or event.get("event_type") or "unknown_event",
             "target_table": event.get("targetTable") or event.get("target_table"),
@@ -5392,15 +5974,39 @@ class SupabaseAdapter:
     def _select(self, table, query):
         return self._request("GET", table, query=query)
 
+    # 雲端資料庫一次最多只回 1000 列（PostgREST max-rows），超過的直接被截掉、不報錯。
+    # 2026-12-02 查到：後台『成長與黏著』由舊到新撈事件，永遠只拿到最早 1000 筆（停在 7/30），
+    # 之後四個月的事件全沒進視野。後台跨帳號的大表一律走這支，一頁一頁撈到 limit 或撈完為止。
+    SELECT_PAGE_SIZE = 1000
+
+    def _select_paged(self, table, query, limit):
+        limit = max(1, int(limit or self.SELECT_PAGE_SIZE))
+        rows = []
+        offset = 0
+        while len(rows) < limit:
+            page_size = min(self.SELECT_PAGE_SIZE, limit - len(rows))
+            page_query = dict(query or {})
+            page_query["limit"] = str(page_size)
+            page_query["offset"] = str(offset)
+            page = self._select(table, page_query) or []
+            rows.extend(page)
+            if len(page) < page_size:
+                break
+            offset += len(page)
+        return rows
+
     def _request(self, method, table, query=None, payload=None, prefer=None):
         if not self.enabled():
             raise SupabaseRequestError(
                 "Supabase adapter is not fully configured",
                 error_kind="configuration",
             )
+        if (query or {}).get("family_group_id") == "eq.":
+            return []   # 沒有家人圈的人：空編號配不到任何一列，送出去資料庫只會回格式錯
         # 斷路器：雲端連不上時，20 秒內同一波後續呼叫直接秒退（走本地備份），
         # 不再每次苦等 4 秒逾時。防「單一請求連問十幾次、累加成數分鐘卡死」。
         if _circuit_open():
+            _REQUEST_HEALTH.unreachable = True
             raise SupabaseRequestError(
                 "Supabase circuit open: recent connection failure, using local fallback",
                 error_kind="unreachable",
@@ -5433,7 +6039,7 @@ class SupabaseAdapter:
             except urllib.error.HTTPError as e:
                 # HTTP 層有明確快速回應（如缺表 404）：不觸發斷路器（本來就快）、也不重試，視為連線成功可用
                 _reset_circuit()
-                detail = e.read().decode("utf-8", "replace")[:300]
+                detail = e.read().decode("utf-8", "replace")
                 error_code = None
                 try:
                     parsed_detail = json.loads(detail)
@@ -5455,7 +6061,7 @@ class SupabaseAdapter:
                 else:
                     error_kind = "http_error"
                 raise SupabaseRequestError(
-                    f"Supabase {method} {table} failed: {e.code} {detail}",
+                    f"Supabase {method} {table} failed: {e.code} {safe_error_detail(detail, error_code)}",
                     error_kind=error_kind,
                     status_code=e.code,
                     error_code=error_code,
@@ -5466,12 +6072,14 @@ class SupabaseAdapter:
                     continue
                 # 連線層失敗（逾時 / 連不上 / 被重置）：開啟斷路器，讓同批後續呼叫秒退
                 _trip_circuit()
+                _REQUEST_HEALTH.unreachable = True
                 raise SupabaseRequestError(f"Supabase {method} {table} unreachable: {type(e).__name__}", error_kind="unreachable") from e
         raise SupabaseRequestError(f"Supabase {method} {table} retry loop exhausted", error_kind="unreachable")
 
     @staticmethod
     def _is_uuid(value):
-        return bool(value and UUID_RE.match(value))
+        # 非字串（數字、dict）直接不是 uuid，別讓 re.match 丟 TypeError
+        return bool(isinstance(value, str) and value and UUID_RE.fullmatch(value))
 
 
 def make_adapter(env=None, identity=None):

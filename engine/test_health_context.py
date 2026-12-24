@@ -166,6 +166,11 @@ def test_medication():
     check("今天沒排藥 → 不講（不無中生有）", hc.summarize_medication([], "2026-07-17") == "")
 
 
+def test_medication_pending_names_the_real_slot_field():
+    doses = [{"scheduledDate": "2026-07-17", "status": "scheduled", "slot": "晚餐後"}]   # 資料庫存的欄位叫 slot
+    check("用藥：還沒到時間的那次講得出是哪一餐", "晚餐後" in hc.summarize_medication(doses, "2026-07-17"))
+
+
 def test_medication_missed():
     doses = [
         {"scheduledDate": "2026-07-17", "status": "taken", "slotLabel": "早上"},
@@ -249,6 +254,7 @@ def main():
     test_baseline_not_faked_when_thin()
     test_sleep_and_stale_reading()
     test_medication()
+    test_medication_pending_names_the_real_slot_field()
     test_medication_missed()
     test_mood_reuses_existing_trend()
     test_no_clinical_judgement_in_facts()

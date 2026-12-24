@@ -18,7 +18,9 @@ from google.genai import types
 
 _KEY = os.environ.get("GEMINI_API_KEY")
 _client = genai.Client(api_key=_KEY) if _KEY else None
-MODEL = "gemini-2.5-flash"
+import gemini_models
+
+MODEL = gemini_models.TEXT_MODEL  # 2.5-flash 12/1 停用（見 gemini_models.py）
 
 TIERS = {"core", "long", "recent", "today"}
 TYPES = {
@@ -48,21 +50,37 @@ def _user_text(history):
     )
 
 
+class ExtractResult(list):
+    """萃取結果（照樣當 list 用），多帶一個 ran_ok：
+    True＝模型有好好回答（包含「這通沒有值得記的事」→ 空清單）；False＝沒跑成（沒有鑰匙、兩次都失敗）。
+    為什麼要分：2026-12-15 成對通話考題抓到——以前兩種都回空清單，呼叫端分不出來，一律退回關鍵字版，
+    而關鍵字版是把「整段對話原文」當一條記憶存。結果只要一通電話沒講到新鮮事（早安、還好），
+    整通逐字稿（連她自己講的話）就被存成一條記憶，還可能把真的那條蓋掉。"""
+
+    def __init__(self, items=(), ran_ok=True):
+        super().__init__(items)
+        self.ran_ok = ran_ok
+
+
 def extract(history):
-    """history: [{'role':'user'|'model','text':..}] → 記憶候選 list（只含長輩的事實）。"""
+    """history: [{'role':'user'|'model','text':..}] → 記憶候選 list（只含長輩的事實）。
+    回傳 ExtractResult：空清單時看 .ran_ok 分辨「沒有值得記的」還是「沒跑成」。"""
     if not _client:
-        return []
+        return ExtractResult(ran_ok=False)
     user_text = _user_text(history)
     if not user_text.strip():
-        return []
+        return ExtractResult(ran_ok=True)   # 對方整通沒說話：沒有東西可記，不是失敗
     items = None
-    for _ in range(2):  # 記憶萃取失敗＝長輩講的話沒被記住，值得重試一次再放棄
+    # 記憶萃取失敗＝長輩講的話沒被記住，值得重試一次再放棄。
+    # 2026-11-18：3.5-flash-lite 只設 JSON 回傳格式時，約 1.5% 回來的 JSON 是壞的（另一工作階段實測）——
+    # 第二次改用備援模型重問，不是同一顆再丟一次。
+    for model in (gemini_models.TEXT_MODELS * 2)[:2]:
         try:
             r = _client.models.generate_content(
-                model=MODEL,
+                model=model,
                 contents=[types.Content(role="user", parts=[types.Part(text="長輩說的話：\n" + user_text)])],
                 config=types.GenerateContentConfig(
-                    system_instruction=_SYS, temperature=0.2, response_mime_type="application/json"
+                    system_instruction=_SYS, response_mime_type="application/json"
                 ),
             )
             items = json.loads(r.text)
@@ -70,8 +88,8 @@ def extract(history):
         except Exception:
             items = None
     if items is None:
-        return []
-    out = []
+        return ExtractResult(ran_ok=False)
+    out = ExtractResult(ran_ok=True)
     for it in (items if isinstance(items, list) else []):
         content = (it.get("content") or "").strip()
         if not content:
@@ -134,16 +152,49 @@ def _age_days(ts, now):
         return None
 
 
+RETRIEVE_EMBED_WORKERS = int(os.environ.get("MUNEA_RETRIEVE_EMBED_WORKERS", "8"))
+RETRIEVE_EMBED_BUDGET_S = float(os.environ.get("MUNEA_RETRIEVE_EMBED_BUDGET_S", "5"))
+
+
+def _prefetch_embeddings(texts, budget_s=None):
+    """把還沒算過的記憶一起送去算（同時 8 條），最多等 budget_s 秒。
+    12/04 正式線：主機剛換版時快取是空的，200 條記憶一條等完才送下一條＝29 秒。
+    沒趕上的這次就不參與比對（下次快取暖了就有）；不會讓整個請求卡住。"""
+    if not _client:
+        return
+    budget_s = RETRIEVE_EMBED_BUDGET_S if budget_s is None else budget_s
+    missing = []
+    seen = set()
+    for text in texts:
+        text = (text or "").strip()
+        if not text or text in seen or ("RETRIEVAL_DOCUMENT", text) in _embed_cache:
+            continue
+        seen.add(text)
+        missing.append(text)
+    if not missing:
+        return
+    from concurrent.futures import ThreadPoolExecutor, wait
+    pool = ThreadPoolExecutor(max_workers=max(1, min(RETRIEVE_EMBED_WORKERS, len(missing))))
+    try:
+        futures = [pool.submit(_embed, text) for text in missing]
+        wait(futures, timeout=budget_s)
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
+
+
 def retrieve(query, items, limit=5):
     """語意召回：用「意思」找回相關記憶（本機版，之後一鍵換 pgvector）。
     分數 = 語意相似度 × 重要性加權。回傳 top-K，含 _score/_sim 供驗證。"""
     qv = _embed(query, task_type="RETRIEVAL_QUERY")
     if qv is None:
         return []
+    items = list(items or [])
+    _prefetch_embeddings([it.get("content") for it in items])
     now = datetime.datetime.now(datetime.timezone.utc)
     scored = []
-    for it in items or []:
-        vec = _embed(it.get("content"))
+    for it in items:
+        # 只用已經算好的；沒趕上的跳過，不在這裡一條條補算（那正是 29 秒的來源）。
+        vec = _embed_cache.get(("RETRIEVAL_DOCUMENT", (it.get("content") or "").strip()))
         if vec is None:
             continue
         sim = _cosine(qv, vec)
@@ -204,16 +255,21 @@ def reconcile(candidates, existing):
         f"- id={it.get('id')} ({it.get('type')}) {it.get('content')}" for it in relevant.values()
     )
     prompt = f"新萃取的候選事實：\n{cand_txt}\n\n既有記憶：\n{exist_txt}"
-    try:
-        r = _client.models.generate_content(
-            model=MODEL,
-            contents=[types.Content(role="user", parts=[types.Part(text=prompt)])],
-            config=types.GenerateContentConfig(
-                system_instruction=_RECONCILE_SYS, temperature=0.1, response_mime_type="application/json"
-            ),
-        )
-        decisions = (json.loads(r.text) or {}).get("decisions", [])
-    except Exception:
+    decisions = None
+    for model in gemini_models.TEXT_MODELS:  # JSON 偶爾壞掉：換備援模型再問一次
+        try:
+            r = _client.models.generate_content(
+                model=model,
+                contents=[types.Content(role="user", parts=[types.Part(text=prompt)])],
+                config=types.GenerateContentConfig(
+                    system_instruction=_RECONCILE_SYS, response_mime_type="application/json"
+                ),
+            )
+            decisions = (json.loads(r.text) or {}).get("decisions", [])
+            break
+        except Exception:
+            decisions = None
+    if decisions is None:
         return {"add": candidates, "supersede": [], "noop": []}
 
     add, supersede, noop = [], [], []
@@ -334,16 +390,21 @@ def build_living_profile(items):
     digest = "\n\n".join(lines)
     if not digest.strip():
         return {}
-    try:
-        r = _client.models.generate_content(
-            model=MODEL,
-            contents=[types.Content(role="user", parts=[types.Part(text="這位長輩的記憶：\n" + digest)])],
-            config=types.GenerateContentConfig(
-                system_instruction=_PROFILE_SYS, temperature=0.4, response_mime_type="application/json"
-            ),
-        )
-        profile = json.loads(r.text)
-    except Exception:
+    profile = None
+    for model in gemini_models.TEXT_MODELS:  # JSON 偶爾壞掉：換備援模型再問一次
+        try:
+            r = _client.models.generate_content(
+                model=model,
+                contents=[types.Content(role="user", parts=[types.Part(text="這位長輩的記憶：\n" + digest)])],
+                config=types.GenerateContentConfig(
+                    system_instruction=_PROFILE_SYS, response_mime_type="application/json"
+                ),
+            )
+            profile = json.loads(r.text)
+            break
+        except Exception:
+            profile = None
+    if profile is None:
         return {}
     if not isinstance(profile, dict):
         return {}

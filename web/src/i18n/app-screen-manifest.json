@@ -26,7 +26,7 @@
     "home": [
       "home.greetingEvening",
       "home.startChat",
-      "home.todayTogether",
+      "home.todayPlan",
       "home.profilePromptTitle",
       "home.profilePromptBody",
       "home.profilePromptAction",
@@ -37,11 +37,13 @@
       "status.today",
       "status.past7Days",
       "status.past30Days",
-      "status.moodMonitoring",
-      "status.healthData",
+      "status.stepsToday",
+      "status.recent7Days",
+      "status.seeWeek",
       "status.medication",
-      "status.recordMood",
-      "health.steps",
+      "status.moodMonitoring",
+      "status.average",
+      "status.manageDevices",
       "health.sleep"
     ],
     "chat-idle": [
@@ -91,6 +93,10 @@
       "voice.runtime.degradedBody",
       "voice.call.microphoneBlockedTitle",
       "voice.call.microphoneBlockedNote",
+      "voice.call.audioRestartTitle",
+      "voice.call.audioRestartNote",
+      "voice.call.backgroundEndedTitle",
+      "voice.call.backgroundEndedNote",
       "voice.fallback"
     ],
     "family": [
@@ -104,13 +110,16 @@
     ],
     "settings": [
       "settings.title",
-      "settings.section.account",
       "settings.section.billing",
-      "settings.section.accountFamily",
-      "settings.section.companion",
-      "settings.section.healthSafety",
+      "settings.section.reminders",
+      "settings.section.familyCompanion",
+      "settings.section.healthData",
+      "settings.section.accountPrivacy",
       "settings.section.experience",
       "settings.section.about",
+      "settings.moreSettings",
+      "settings.aboutMunea",
+      "settings.aboutMuneaSubtitle",
       "settings.profile",
       "settings.profileSubtitle",
       "settings.careCircle",
@@ -179,7 +188,7 @@
       "data.description",
       "data.export",
       "data.delete",
-      "data.policyHint"
+      "data.deleteHint"
     ],
     "font": [
       "font.title",

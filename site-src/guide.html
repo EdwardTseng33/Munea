@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<!-- ⚠ 這是「指南文章」版型。文章本體在 site-src/guides/<語系>/<slug>.md，跑 `npm run site:build` 產生。 -->
+<html lang="{{meta.htmlLang}}">
+<head>
+{{>head}}<meta property="article:published_time" content="{{g.published}}">
+<meta property="article:modified_time" content="{{g.updated}}">
+<script type="application/ld+json">{{g.jsonLd}}</script>
+<link rel="stylesheet" href="/guide.css?v={{meta.v}}">
+</head>
+<body class="page guide">
+{{>header}}
+<main id="main" class="g-main">
+  <article class="g-article">
+    <nav class="g-crumb" aria-label="{{guide.crumbLabel}}"><a href="{{meta.home}}">{{guide.crumbHome}}</a><span aria-hidden="true">›</span><a href="{{meta.guideIndex}}">{{guide.navIndex}}</a></nav>
+    <h1>{{g.title}}</h1>
+    <p class="g-meta"><span>{{guide.byline}}</span><span aria-hidden="true">·</span><span>{{guide.updatedLabel}} <time datetime="{{g.updated}}">{{g.updatedText}}</time></span><span aria-hidden="true">·</span><span>{{g.readText}}</span></p>
+    {{g.toc}}
+    <div class="g-body">
+{{g.body}}
+    </div>
+    <aside class="g-cta" aria-label="{{guide.ctaLabel}}"><div><b>{{guide.ctaTitle}}</b><p>{{guide.ctaP}}</p></div>{{cta.tagOpen}} aria-label="{{a11y.download}}">{{cta.big}}{{cta.tagClose}}</aside>
+
+    <p class="g-disc">{{guide.disclaimer}}</p>
+  </article>
+
+  {{g.related}}
+</main>
+{{>footer}}</body>
+</html>

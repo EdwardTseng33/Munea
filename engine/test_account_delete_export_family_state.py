@@ -111,6 +111,12 @@ class FakeSupabase:
         for key, cond in (query or {}).items():
             if key in self.IGNORED_QUERY_KEYS:
                 continue
+            if key == "or" and cond.startswith("(") and cond.endswith(")"):
+                # 「其中一個符合就算」：(欄位.eq.值,欄位.eq.值)，每一段照原本的規則比
+                parts = [part.split(".", 1) for part in cond[1:-1].split(",")]
+                if not any(self._matches(row, {column: rule}) for column, rule in parts):
+                    return False
+                continue
             value = row.get(key)
             if cond.startswith("eq."):
                 if str(value) != cond[3:]:
@@ -836,6 +842,15 @@ class MemberExportsDataTests(unittest.TestCase):
             self.assertNotIn(marker, dumped)
         for entry in self.entries(package):
             self.assertIn(entry["stateKey"], ("vitals", "safetyContacts", "circle"))   # 整家共用的清單不放
+
+    def test_export_carries_only_relays_i_sent_or_received(self):
+        db = build_db(with_circle_c=True)
+        db.seed("family_relay_messages",
+                {"sender_person_id": PERSON_B, "recipient_person_id": PERSON_A, "content": "B-RELAY-SENT"},
+                {"sender_person_id": PERSON_A, "recipient_person_id": PERSON_B, "content": "B-RELAY-RECEIVED"},
+                {"sender_person_id": PERSON_A, "recipient_person_id": PERSON_C, "content": "A-TO-C-RELAY"})
+        relays = [r["content"] for r in self.export_b(db)["personalData"]["familyRelays"] if r.get("content")]
+        self.assertEqual(sorted(relays), ["B-RELAY-RECEIVED", "B-RELAY-SENT"])
 
     def test_export_covers_every_circle_the_person_is_in(self):
         package = self.export_b(build_db(with_circle_c=True))

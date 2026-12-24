@@ -51,17 +51,34 @@ gcloud_run() {
 resolve_gcloud
 
 WHAT="${1:-}"
-# 語音模型（2026-11-13）：第二個參數可選 31｜38，不給＝31（現役）。
+# 語音模型（2026-11-13 立、2026-12-02 改）：第二個參數可選 31｜38，不給＝38。
+# 11/16 起正式已是 3.8；以前不給＝31，忘了帶參數就會悄悄退回舊模型（只靠筆記提醒擋不住）。
 # 3.1 最早 2026-11-17 被 Google 關閉，換 3.8 用這個參數明確切，不靠環境變數夾帶。
-VOICE_ENGINE="${2:-31}"
+# 2026-12-15：加 4＝gemini-4-live（3.8 的官方接替者、同價）。
+# 2026-12-16：正式線 12/15 20:35 已切到 4（Edward「開始換吧」），預設跟著改成 4——
+#   跟 12/02 同一個教訓：預設值要等於正式線在跑的模型，不然忘了帶參數就悄悄退回舊模型。
+#   要退回 3.8 請明確帶 38。
+VOICE_ENGINE="${2:-4}"
 case "$VOICE_ENGINE" in
-  31|38) ;;
-  *) echo "⛔ 語音模型參數只能是 31 或 38"; exit 1 ;;
+  31|38|4) ;;
+  *) echo "⛔ 語音模型參數只能是 31、38 或 4"; exit 1 ;;
+esac
+# 試聽開關（2026-12-04）：第三個參數可選 agent｜server｜agent-server，不給＝兩個都清空
+#   （現行說明書；查詢方式回到服務上原本的 MUNEA_VOICE_LIVE_LOOKUP 設定——有設 1 就是她自己查，沒設就是不查）。
+#   agent＝新版三層說明書（只繁中）；server＝系統代查。只有測試機有；prod-deploy.sh 沒有這個參數。
+# 每次部署都把兩個值明講出來（不給就寫成空白），不讓上一版的設定黏在服務上、悄悄帶到下一版。
+VOICE_TRIAL="${3:-}"
+case "$VOICE_TRIAL" in
+  "")           VOICE_PROMPT_STYLE="";      VOICE_SEARCH_MODE="" ;;
+  agent)        VOICE_PROMPT_STYLE="agent"; VOICE_SEARCH_MODE="" ;;
+  server)       VOICE_PROMPT_STYLE="";      VOICE_SEARCH_MODE="server" ;;
+  agent-server) VOICE_PROMPT_STYLE="agent"; VOICE_SEARCH_MODE="server" ;;
+  *) echo "⛔ 試聽開關只能是 agent、server、agent-server，或不給"; exit 1 ;;
 esac
 case "$WHAT" in
   brain) SVC="munea-brain-staging" ;;
   voice) SVC="munea-voice-staging" ;;
-  *) echo "用法：bash deploy/cloudrun/canary-deploy.sh brain|voice"; exit 1 ;;
+  *) echo "用法：bash deploy/cloudrun/canary-deploy.sh brain|voice [4|38|31] [agent|server|agent-server]"; exit 1 ;;
 esac
 
 # 薄門通行碼：App 帶這把碼才進得來門
@@ -95,7 +112,7 @@ if [ "$WHAT" = "brain" ]; then
   gcloud_run run deploy "$SVC" --source "$TMP" --clear-base-image --region "$REGION" --project "$PROJECT" \
     --no-traffic --tag "$TAG" \
     --update-secrets "GEMINI_API_KEY=munea-gemini-key-staging:latest,SUPABASE_SERVICE_ROLE_KEY=munea-supabase-service-staging:latest,MUNEA_ADMIN_API_TOKEN=munea-admin-token-staging:latest,MUNEA_ADMIN_PASSWORD=munea-admin-password:latest,MUNEA_VOICE_BRAIN_SECRET=munea-voice-brain-secret:latest,MUNEA_APNS_PRIVATE_KEY=munea-apns-private-key:latest,MUNEA_GATEWAY_ADMIN_KEY=munea-gateway-admin-key:latest" \
-    --update-env-vars "^|^MUNEA_APP_KEY=$KEY|MUNEA_APNS_KEY_ID=59QVAHNMZP|MUNEA_APNS_TEAM_ID=V77L5245MR|MUNEA_DATABASE_PROVIDER=supabase|MUNEA_ENV_NAME=staging|MUNEA_RELEASE_VERSION=$RELEASE_VERSION|MUNEA_RELEASE_COMMIT=$RELEASE_COMMIT|MUNEA_REQUIRE_AUTH=1|MUNEA_ENABLE_DEV_AUTH_BYPASS=false|MUNEA_ADMIN_EMAIL=edwardt0303@gmail.com|MUNEA_CALL_CONTROL_URL=https://munea-call-control-fiu65jd4da-de.a.run.app|SUPABASE_URL=https://fespbkdwafueyonppzwq.supabase.co|SUPABASE_PUBLISHABLE_KEY=sb_publishable_fP-PoA531waoIOmxl8tsWg_kCeZQD0e|MUNEA_SUPABASE_ACCOUNT_ID=11111111-1111-4111-8111-111111111111|MUNEA_SUPABASE_PERSON_ID=22222222-2222-4222-8222-222222222222|MUNEA_SUPABASE_FAMILY_GROUP_ID=33333333-3333-4333-8333-333333333333" \
+    --update-env-vars "^|^MUNEA_APP_KEY=$KEY|MUNEA_APNS_KEY_ID=59QVAHNMZP|MUNEA_APNS_TEAM_ID=V77L5245MR|MUNEA_FCM_PROJECT_ID=$PROJECT|MUNEA_DATABASE_PROVIDER=supabase|MUNEA_ENV_NAME=staging|MUNEA_RELEASE_VERSION=$RELEASE_VERSION|MUNEA_RELEASE_COMMIT=$RELEASE_COMMIT|MUNEA_REQUIRE_AUTH=1|MUNEA_ENABLE_DEV_AUTH_BYPASS=false|MUNEA_ADMIN_EMAIL=edwardt0303@gmail.com|MUNEA_CALL_CONTROL_URL=https://munea-call-control-fiu65jd4da-de.a.run.app|SUPABASE_URL=https://fespbkdwafueyonppzwq.supabase.co|SUPABASE_PUBLISHABLE_KEY=sb_publishable_fP-PoA531waoIOmxl8tsWg_kCeZQD0e|MUNEA_SUPABASE_ACCOUNT_ID=11111111-1111-4111-8111-111111111111|MUNEA_SUPABASE_PERSON_ID=22222222-2222-4222-8222-222222222222|MUNEA_SUPABASE_FAMILY_GROUP_ID=33333333-3333-4333-8333-333333333333" \
     --memory 1Gi --min-instances 0 --max-instances 2 --concurrency 40 --allow-unauthenticated --quiet
 else
   echo "== 部署 ${SVC}（語音橋・--no-traffic + --tag=${TAG}，不影響 staging 預設流量）=="
@@ -103,7 +120,7 @@ else
     --no-traffic --tag "$TAG" \
     --update-secrets "GEMINI_API_KEY=munea-gemini-key-staging:latest,MUNEA_GATEWAY_ADMIN_KEY=munea-gateway-admin-key:latest,MUNEA_CALL_TOKEN_SECRET=munea-call-token-secret:latest,MUNEA_VOICE_BRAIN_SECRET=munea-voice-brain-secret:latest" \
     --remove-env-vars "MUNEA_VOICE_EXPLICIT_TURN_TAIL_MS,MUNEA_VERTEX_LOCATION,MUNEA_VOICE_MODEL_OVERRIDE" \
-    --update-env-vars "MUNEA_SERVICE=voice,MUNEA_APP_KEY=$KEY,MUNEA_ENV_NAME=staging,MUNEA_RELEASE_VERSION=$RELEASE_VERSION,MUNEA_RELEASE_COMMIT=$RELEASE_COMMIT,MUNEA_CALL_CONTROL_URL=https://munea-call-control-fiu65jd4da-de.a.run.app,MUNEA_CALL_CONTROL_REQUIRED=$VOICE_CALL_CONTROL_REQUIRED,MUNEA_CALL_PROTOCOL_REQUIRED=3,MUNEA_VOICE_FACE_DIRECT=1,MUNEA_VOICE_ALLOW_LEGACY_LOCALE_CONTEXT=$VOICE_ALLOW_LEGACY_LOCALE_CONTEXT,MUNEA_VOICE_ENGINE=$VOICE_ENGINE,MUNEA_VOICE_SHARD_ID=gemini-live-asia-east1-01,MUNEA_BRAIN_INTERNAL_URL=https://munea-brain-staging-fiu65jd4da-de.a.run.app" \
+    --update-env-vars "MUNEA_SERVICE=voice,MUNEA_APP_KEY=$KEY,MUNEA_ENV_NAME=staging,MUNEA_RELEASE_VERSION=$RELEASE_VERSION,MUNEA_RELEASE_COMMIT=$RELEASE_COMMIT,MUNEA_CALL_CONTROL_URL=https://munea-call-control-fiu65jd4da-de.a.run.app,MUNEA_CALL_CONTROL_REQUIRED=$VOICE_CALL_CONTROL_REQUIRED,MUNEA_CALL_PROTOCOL_REQUIRED=3,MUNEA_VOICE_FACE_DIRECT=1,MUNEA_VOICE_ALLOW_LEGACY_LOCALE_CONTEXT=$VOICE_ALLOW_LEGACY_LOCALE_CONTEXT,MUNEA_VOICE_ENGINE=$VOICE_ENGINE,MUNEA_VOICE_SHARD_ID=gemini-live-asia-east1-01,MUNEA_BRAIN_INTERNAL_URL=https://munea-brain-staging-fiu65jd4da-de.a.run.app,MUNEA_VOICE_PROMPT_STYLE=$VOICE_PROMPT_STYLE,MUNEA_VOICE_SEARCH_MODE=$VOICE_SEARCH_MODE" \
     --timeout 3600 --session-affinity --memory 1Gi --min-instances 0 --max-instances 2 --concurrency 20 \
     --allow-unauthenticated --quiet
 fi

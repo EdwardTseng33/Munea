@@ -33,6 +33,30 @@ public class ExportPlugin: CAPPlugin, CAPBridgedPlugin {
     private var renderer: WKWebView?
     private var pendingCall: CAPPluginCall?
 
+    /// 就診摘要是健康資料：只在分享當下放在這個暫存夾，分享完就刪（資安檢測 4.1.2.3.5）。
+    /// 分享到一半 App 被關掉的那種殘留，下次開 App 或下次匯出時一起清。
+    private static var exportDirectory: URL {
+        FileManager.default.temporaryDirectory.appendingPathComponent("munea-export", isDirectory: true)
+    }
+
+    private static func removeExportedFiles() {
+        try? FileManager.default.removeItem(at: exportDirectory)
+    }
+
+    /// 1.0.76（含）以前的 PDF 直接放在暫存資料夾最上層、分享完沒刪，升級後第一次開啟時清掉。
+    private static func removeLegacyExportedFiles() {
+        let manager = FileManager.default
+        let files = (try? manager.contentsOfDirectory(at: manager.temporaryDirectory, includingPropertiesForKeys: nil)) ?? []
+        for file in files where file.pathExtension.lowercased() == "pdf" {
+            try? manager.removeItem(at: file)
+        }
+    }
+
+    override public func load() {
+        Self.removeExportedFiles()
+        Self.removeLegacyExportedFiles()
+    }
+
     @objc func sharePdf(_ call: CAPPluginCall) {
         let html = call.getString("html") ?? ""
         // 檔名會出現在分享面板與「檔案」App 裡，讓長輩認得出這是什麼
@@ -141,10 +165,11 @@ extension ExportPlugin: WKNavigationDelegate {
                         error
                     )
                 case .success(let data):
-                    let url = FileManager.default.temporaryDirectory
-                        .appendingPathComponent("\(filename).pdf")
+                    let url = Self.exportDirectory.appendingPathComponent("\(filename).pdf")
                     do {
-                        try data.write(to: url, options: .atomic)
+                        Self.removeExportedFiles()
+                        try FileManager.default.createDirectory(at: Self.exportDirectory, withIntermediateDirectories: true)
+                        try data.write(to: url, options: [.atomic, .completeFileProtectionUnlessOpen])
                     } catch {
                         self.cleanup()
                         pending.reject(
@@ -165,6 +190,9 @@ extension ExportPlugin: WKNavigationDelegate {
                         pop.permittedArrowDirections = []
                     }
                     sheet.completionWithItemsHandler = { activity, completed, _, _ in
+                        // 傳完、或整個面板被關掉（activity 是 nil）才刪；點進某個管道又取消時，
+                        // 面板還開著、他可能改選別的，檔案要留著。
+                        if completed || activity == nil { Self.removeExportedFiles() }
                         // 只回報「有沒有完成、用了哪個管道」——**不回報傳給了誰**。
                         // 那是健康資料的去向，不該進我們的紀錄。
                         pending.resolve([

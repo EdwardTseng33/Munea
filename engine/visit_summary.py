@@ -26,6 +26,7 @@
 """
 
 import datetime
+import math
 
 import health_context
 
@@ -58,7 +59,7 @@ def _parse_day(value):
     """吃 'YYYY-MM-DD' 或 ISO 時間戳，回 date；壞資料回 None（不炸、不猜）。"""
     if not value:
         return None
-    text = str(value)[:10]
+    text = health_context.local_day_text(value)
     try:
         return datetime.date(int(text[0:4]), int(text[5:7]), int(text[8:10]))
     except (ValueError, IndexError):
@@ -110,6 +111,31 @@ def symptom_events(memories, start, end):
     return out
 
 
+def _numeric_log(health_log):
+    """數字存成文字（"99"）時轉回數字；轉不了的丟掉那一格。一格壞掉不能讓整份摘要打不開。"""
+    if not isinstance(health_log, dict):
+        return {}
+    out = {}
+    for day, row in health_log.items():
+        if not isinstance(row, dict):
+            continue
+        clean = dict(row)
+        for field in health_context.FIELD_LABEL:
+            value = clean.get(field)
+            if value is None or (isinstance(value, (int, float)) and not isinstance(value, bool)):
+                continue
+            try:
+                number = float(value) if isinstance(value, str) else None
+            except ValueError:
+                number = None
+            if number is None or not math.isfinite(number):
+                clean.pop(field)
+            else:
+                clean[field] = number
+        out[day] = clean
+    return out
+
+
 def vital_events(health_log, start, end):
     """在家量測裡「跟他自己平常不一樣」的日子 → 時間軸事件（來源＝機器量的）。
 
@@ -144,6 +170,8 @@ def vital_events(health_log, start, end):
             out.append({
                 "date": _iso(day), "kind": "vital", "source": "量測",
                 "text": f"血壓 {int(sys_v)}/{int(dia_v)}", "detail": detail,
+                "field": "bp", "value": f"{int(sys_v)}/{int(dia_v)}",
+                "usual": f"{int(sys_base)}/{int(dia_base)}" if sys_base and dia_base else "",
             })
 
         for field in ("hr", "spo2", "sleepHours", "steps"):
@@ -158,7 +186,44 @@ def vital_events(health_log, start, end):
             out.append({
                 "date": _iso(day), "kind": "vital", "source": "量測",
                 "text": f"{label} {health_context._fmt(value, field)}", "detail": detail,
+                "field": field, "value": _plain_number(value, field),
+                "usual": _plain_number(baseline, field) if baseline else "",
             })
+    return out
+
+
+def _plain_number(value, field):
+    """只有數字、不帶單位與文字。App 介面不是中文時，拿這個自己組句（2026-12-20）。"""
+    return f"{value:.1f}" if field == "sleepHours" else str(int(round(value)))
+
+
+def vital_facts(health_log, end):
+    """跟 health_context.summarize_vitals 同一批事實，但只給欄位與數字、不組句子。
+
+    為什麼要多這份：那邊的句子是中文（寧寧講話也用它），英文、日文介面的就診摘要直接印出來就是中文。
+    兩邊取值規則一定要一樣——test_visit_summary 逐條比對，改一邊沒改另一邊會被擋。
+    """
+    out = []
+    if not isinstance(health_log, dict) or not health_log:
+        return out
+    bp_day, sys_v = health_context._latest_day_with(health_log, "bpSys")
+    _, dia_v = health_context._latest_day_with(health_log, "bpDia")
+    if sys_v and dia_v:
+        sys_base, _ = health_context.baseline_and_recent(health_log, "bpSys")
+        dia_base, _ = health_context.baseline_and_recent(health_log, "bpDia")
+        out.append({
+            "field": "bp", "value": f"{int(sys_v)}/{int(dia_v)}", "date": str(bp_day or ""),
+            "usual": f"{int(sys_base)}/{int(dia_base)}" if sys_base and dia_base else "",
+        })
+    for field in ("hr", "spo2", "sleepHours", "steps"):
+        day, latest = health_context._latest_day_with(health_log, field)
+        if latest is None:
+            continue
+        baseline, _ = health_context.baseline_and_recent(health_log, field)
+        out.append({
+            "field": field, "value": _plain_number(latest, field), "date": str(day or ""),
+            "usual": _plain_number(baseline, field) if baseline else "",
+        })
     return out
 
 
@@ -177,7 +242,9 @@ def medication_summary(doses, start, end):
         day = _parse_day(dose.get("scheduledDate"))
         if day is None or day < start or day > end:
             continue
-        name = str(dose.get("medName") or dose.get("name") or "").strip() or "藥"
+        # 資料庫與 App 給的欄位叫 medicationName。2026-12-20 前這裡只讀 medName，
+        # 每一種藥都變成「藥」、全部併成一筆，醫生看不出是哪一種沒吃。
+        name = str(dose.get("medicationName") or dose.get("medName") or dose.get("name") or "").strip() or "藥"
         row = by_name.setdefault(name, {"name": name, "scheduled": 0, "taken": 0, "missed": 0})
         row["scheduled"] += 1
         status = dose.get("status")
@@ -203,6 +270,7 @@ def medication_events(medication, start, end):
             "date": _iso(end), "kind": "med", "source": "用藥紀錄",
             "text": f"{row['name']} 這段期間漏吃 {row['missed']} 次",
             "detail": f"共排 {row['scheduled']} 次",
+            "name": row["name"], "missed": row["missed"], "scheduled": row["scheduled"],
         })
     return out
 
@@ -243,6 +311,7 @@ def build(period_days=DEFAULT_PERIOD, memories=None, health_log=None, doses=None
     if period_days not in PERIOD_DAYS:
         period_days = DEFAULT_PERIOD
     start, end = period_bounds(period_days, today)
+    health_log = _numeric_log(health_log)
 
     medication = medication_summary(doses, start, end)
     events = (
@@ -261,6 +330,9 @@ def build(period_days=DEFAULT_PERIOD, memories=None, health_log=None, doses=None
         "timeline": timeline,
         "timelineOmitted": omitted,
         "vitals": vitals.get("facts", []),
+        # 同一批事實的純數字版：App 介面不是中文時自己組句，不直接印上面那些中文句子
+        "vitalFacts": vital_facts(health_log or {}, end),
+        "baselineDays": health_context.BASELINE_WINDOW,
         "medication": medication,
         # 這句一定要跟著資料走：60 天的摘要裡「平常」仍是近兩週的平常，
         # 不標的話醫師會以為那是整段期間的平均值。

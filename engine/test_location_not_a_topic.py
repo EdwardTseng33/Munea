@@ -195,7 +195,8 @@ def test_native_search_instructions_do_not_contradict():
         check("不會同時說她沒辦法查（自相矛盾）", "你沒有辦法上網查東西" not in inst)
         check("不再宣稱伺服器會替她播過場句",
               "Voice 伺服器會先替你播放" not in inst)
-        check("改成叫她自己講那句過場話", "先用一句很短的話告訴他你在查" in inst)
+        # 2026-12-04：#784 瘦身把這句縮成「查前用一句短話說你在查」，檢查字句當時漏改。
+        check("改成叫她自己講那句過場話", "查前用一句短話說你在查" in inst)
         check("只能用講的：不准唸網址", "不要唸網址" in inst)
         check("不准把搜尋動作唸出來（7/28 真機 1/5 機率洩漏）",
               "不要把自己正在做的動作講出來" in inst)
@@ -205,7 +206,8 @@ def test_native_search_instructions_do_not_contradict():
               "「我看一下喔」" not in inst)
         check("釘明查東西是上網查、不是用眼睛看",
               "不是「用眼睛看」" in inst)
-        check("不准叫他把東西拿來給你看", "拿來給你看" in inst)
+        # 2026-12-04：同上——這條規矩現在只留在通話契約那段（「拿給我看」），不再重複一次。
+        check("不准叫他把東西拿來給你看", "「拿給我看」" in inst)
     finally:
         os.environ.pop("MUNEA_VOICE_LIVE_LOOKUP", None)
         importlib.reload(lv)

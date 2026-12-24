@@ -197,9 +197,7 @@ const requiredUsageDescriptionKeys = [
   'NSMicrophoneUsageDescription',
   'NSCameraUsageDescription',
   'NSPhotoLibraryUsageDescription',
-  'NSSpeechRecognitionUsageDescription',
   'NSUserNotificationsUsageDescription',
-  'NSLocalNetworkUsageDescription',
   'NSHealthShareUsageDescription',
   'NSHealthUpdateUsageDescription',
 ];

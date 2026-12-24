@@ -14,8 +14,11 @@
  *   四個真網址＋hreflang 互指，四個語系才各自有搜尋價值。
  *
  * 用法：node site-src/build.mjs
+ *      node site-src/build.mjs --check   # 不寫檔，只比對：app-site 的成品跟原稿不一致就失敗
+ *        （2026-12-20：有人只改成品沒改原稿，發佈時被原稿蓋回舊文字）
  */
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { loadGuides, esc } from './guides.mjs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -24,33 +27,64 @@ const OUT = join(SRC, '..', 'app-site');
 
 const config = JSON.parse(readFileSync(join(SRC, 'config.json'), 'utf8'));
 
-/** 要產生的頁面：首頁＋「給照護機構」短頁（2026-11-05 Edward：官網與 B2B 分開，官網只開一頁介紹機構方案）。
- *  slug＝語系資料夾底下的子路徑；網址一律不帶尾斜線（/for-organizations、/en/for-organizations）。 */
+/** 要產生的頁面。slug＝語系資料夾底下的子路徑；網址一律不帶尾斜線（/pricing、/en/pricing）。
+ *  2026-12-23 首頁只留「她陪媽媽過一天」，功能、價格、常見問題各自一頁（Edward：不要過度飽滿、內容雜訊太多）。
+ *  「給照護機構」短頁：2026-11-05 Edward 拍板官網與 B2B 分開，官網只開一頁介紹機構方案。
+ *  color＝該頁底色（也給手機瀏覽器的網址列用）。 */
 const PAGES = [
-  { id: 'home', template: 'index.html', slug: '' },
-  { id: 'org', template: 'org.html', slug: 'for-organizations' },
+  { id: 'home', template: 'index.html', slug: '', color: '#BADDD6', title: 'page.title', desc: 'page.description', ogTitle: 'og.title', ogDesc: 'og.description', priority: '1.0' },
+  { id: 'features', template: 'features.html', slug: 'features', color: '#BADDD6', title: 'featp.title', desc: 'featp.desc', priority: '0.8' },
+  { id: 'pricing', template: 'pricing.html', slug: 'pricing', color: '#F8E9A8', title: 'pricep.title', desc: 'pricep.desc', priority: '0.8' },
+  { id: 'faq', template: 'faq.html', slug: 'faq', color: '#E6DFF8', title: 'faqp.title', desc: 'faqp.desc', priority: '0.8' },
+  { id: 'org', template: 'org.html', slug: 'for-organizations', color: '#D9E7F2', title: 'org.title', desc: 'org.description', ogTitle: 'org.ogTitle', ogDesc: 'org.ogDescription', priority: '0.7' },
 ];
+/** 樣式與程式的版號：改了 app-site/*.css 或 *.js 就加一，回訪的人才拿得到新的 */
+const ASSET_VERSION = '20';
+/** 首頁與功能頁「聽她說話」的字幕與嘴型（tools/ningning-rig/site_voice.py 產生） */
+const VOICE = JSON.parse(readFileSync(join(SRC, 'voice.json'), 'utf8'));
+const MOODS = ['happy', 'pleasant', 'calm', 'low', 'anxious', 'angry'];
+const inJson = (data) => JSON.stringify(data).replace(/</g, '\\u003c');
+const voiceOf = (who, code) => ({ src: `/assets/voice/${who}-${code}.m4a`, ...VOICE[who][code] });
+const homeData = (dict, code) => inJson({
+  voice: { ningning: voiceOf('ningning', code) },
+  moods: MOODS.map((m) => ({ name: dict[`mood.${m}.name`], say: dict[`mood.${m}.say`] })),
+});
+const voiceData = (code) => inJson({ voice: { ningning: voiceOf('ningning', code), mumu: voiceOf('mumu', code) } });
 
-/* 字型是這個頁面最重的一塊（中文字型一套就近 2MB）。
- * 中文頁才需要 Noto Sans/Serif TC；英日西頁只要 Poppins，
- * 標誌裡那兩個中文字交給系統字型就好 —— 光這一刀，非中文頁少扛約 2MB。 */
-const LATIN_ONLY = 'family=Poppins:wght@400;500;600;700';
-// 中文字型一種粗細就約 500KB（Google 會切成上百個小塊丟給瀏覽器）。
-// 原本載了 Sans 四種＋Serif 三種＝七套，光字型就近 2MB。
-// 中文只留「內文 400 ＋ 標題 700」、襯線只留 600；
-// 樣式表裡寫 500/600 的地方由瀏覽器就近取用，中文字看不出差別。
-const WITH_TC =
-  'family=Poppins:wght@400;500;600;700' +
-  '&family=Noto+Sans+TC:wght@400;700' +
-  '&family=Noto+Serif+TC:wght@600';
-const fontLink = (families) =>
-  `<link href="https://fonts.googleapis.com/css2?${families}&display=swap" rel="stylesheet">`;
+/* 2026-12-23：每頁只跟 Google 要「這一頁用到的那些字」（&text=），一個檔、約 130KB、一次到齊。
+ * 之前整套中文字拆成一百多個小檔、各自到各自換，第一次來的人會看到同一句標題裡有粗有細。
+ * 產生頁面時最後才知道用了哪些字，所以先放 PAGE_CHARS 佔位，寫檔前由 withFonts() 換掉。
+ *
+ * 同一頁的中文、英文、數字用同一套字（Edward 12/18 文字規範），所以每個語系只載一套 Noto Sans；
+ * 三種粗細共用同一份可變字型檔，不會多下載。Poppins 只有標誌「Munea」那五個字用到，只要那五個字。
+ * 標題一律粗黑體、不用襯線（11/20）。 */
+const LOGO_FONT = 'family=Poppins:wght@700&text=Munea';
+const LATIN_ONLY = 'family=Noto+Sans:wght@400;500;700';
+const WITH_JP = 'family=Noto+Sans+JP:wght@400;500;700&text=PAGE_CHARS';
+const WITH_TC = 'family=Noto+Sans+TC:wght@400;500;700&text=PAGE_CHARS';
+const ASCII = String.fromCharCode(...Array.from({ length: 94 }, (_, i) => i + 33));
+const withFonts = (html) => {
+  const chars = [...new Set(html)].filter((c) => c.codePointAt(0) > 160).sort().join('');
+  return html.replaceAll('PAGE_CHARS', encodeURIComponent(ASCII + chars).replace(/'/g, '%27'));
+};
+/* 2026-11-18：字型不擋第一次畫面（原本同步載入，慢網路下中文首頁 4.7 秒才畫出第一個字；拿掉後 2.3 秒）。
+ * 先用系統字型畫出來、檔案到了整頁一起換（swap）。中日文每個字一樣寬，換字不會改變斷行、版面不跳。 */
+const fontLink = (family) => {
+  const urls = [
+    `https://fonts.googleapis.com/css2?${LOGO_FONT}&display=swap`,
+    `https://fonts.googleapis.com/css2?${family}&display=swap`,
+  ];
+  return (
+    urls.map((u) => `<link rel="preload" as="style" href="${u}" onload="this.onload=null;this.rel='stylesheet'">`).join('\n') +
+    `\n<noscript>${urls.map((u) => `<link rel="stylesheet" href="${u}">`).join('')}</noscript>`
+  );
+};
 
 /** 語系設定：dir = 產出的資料夾（中文放根目錄）  */
 const LOCALES = [
   { code: 'zh', dir: '', htmlLang: 'zh-Hant-TW', hreflang: 'zh-Hant', ogLocale: 'zh_TW', fonts: WITH_TC },
   { code: 'en', dir: 'en', htmlLang: 'en', hreflang: 'en', ogLocale: 'en_US', fonts: LATIN_ONLY },
-  { code: 'ja', dir: 'ja', htmlLang: 'ja', hreflang: 'ja', ogLocale: 'ja_JP', fonts: LATIN_ONLY },
+  { code: 'ja', dir: 'ja', htmlLang: 'ja', hreflang: 'ja', ogLocale: 'ja_JP', fonts: WITH_JP },
   { code: 'es', dir: 'es', htmlLang: 'es', hreflang: 'es', ogLocale: 'es_ES', fonts: LATIN_ONLY },
 ];
 
@@ -77,11 +111,8 @@ function langMenu(active, slug = '') {
   return LOCALES.map((l) => {
     const label = config.langLabels[l.code];
     const cls = l.code === active ? 'lang-opt is-active' : 'lang-opt';
-    const sel = l.code === active ? 'true' : 'false';
-    return (
-      `<a class="${cls}" role="option" aria-selected="${sel}" hreflang="${l.hreflang}" ` +
-      `href="${urlFor(l.dir, slug)}"><span class="tick"></span>${label.native}<span class="sub">${label.short}</span></a>`
-    );
+    const cur = l.code === active ? ' aria-current="true"' : '';
+    return `<a class="${cls}"${cur} hreflang="${l.hreflang}" lang="${l.htmlLang}" href="${urlFor(l.dir, slug)}">${label.native}</a>`;
   }).join('\n          ');
 }
 
@@ -98,10 +129,18 @@ function ogAlternates(active) {
     .join('\n');
 }
 
-/** 把 {{key}} 換成該語系的字。找不到的 key 一律報錯，不靜默漏字。 */
+/** 標題分行：文案表裡用 | 分行，產出一行一個 <span><i>（首頁換幕時一行一行滑上來） */
+const lines = (text) => text.split('|').map((t) => `<span><i>${t.trim()}</i></span>`).join('');
+
+/** 把 {{key}} 換成該語系的字；{{>name}} 帶入 parts/name.html；{{lines:key}} 分行。找不到的 key 一律報錯，不靜默漏字。 */
 function render(tpl, dict, localeCode) {
   const missing = new Set();
-  const out = tpl.replace(/\{\{([a-zA-Z0-9_.]+)\}\}/g, (_, key) => {
+  const whole = tpl.replace(/\{\{>([a-z-]+)\}\}/g, (_, name) => readFileSync(join(SRC, 'parts', `${name}.html`), 'utf8').replace(/\r\n/g, '\n'));
+  const out = whole.replace(/\{\{lines:([a-zA-Z0-9_.]+)\}\}/g, (_, key) => {
+    if (Object.prototype.hasOwnProperty.call(dict, key)) return lines(dict[key]);
+    missing.add(key);
+    return '';
+  }).replace(/\{\{([a-zA-Z0-9_.]+)\}\}/g, (_, key) => {
     if (Object.prototype.hasOwnProperty.call(dict, key)) return dict[key];
     missing.add(key);
     return '';
@@ -120,9 +159,8 @@ function ctaVars(dict) {
   if (live) {
     return {
       'cta.href': config.appStoreUrl,
-      'cta.tagOpen': `<a class="btn btn-appstore" href="${config.appStoreUrl}" target="_blank" rel="noopener"`,
+      'cta.tagOpen': `<a class="btn" href="${config.appStoreUrl}" target="_blank" rel="noopener"`,
       'cta.tagClose': '</a>',
-      'cta.small': dict['cta.onAppStore'],
       'cta.big': dict['cta.freeDownload'],
       'cta.navLabel': dict['cta.freeDownload'],
       'cta.navHref': config.appStoreUrl,
@@ -132,9 +170,8 @@ function ctaVars(dict) {
   }
   return {
     'cta.href': '#download',
-    'cta.tagOpen': '<a class="btn btn-appstore is-soon" href="#download"',
+    'cta.tagOpen': '<a class="btn is-soon" href="#download"',
     'cta.tagClose': '</a>',
-    'cta.small': dict['cta.comingSoonSmall'],
     'cta.big': dict['cta.comingSoonBig'],
     'cta.navLabel': dict['cta.comingSoonBig'],
     'cta.navHref': '#download',
@@ -165,6 +202,72 @@ function faqJsonLd(dict, localeCode, htmlLang) {
   return JSON.stringify(data).replace(/</g, '\\u003c');
 }
 
+/** 常見問題的頁面 HTML（跟 faqJsonLd 同一份資料；第一題預設展開） */
+function faqHtml(dict) {
+  const items = [];
+  for (let i = 1; Object.prototype.hasOwnProperty.call(dict, `faq.${i}.q`); i++) {
+    items.push(
+      `      <details class="faq-item"${i === 1 ? ' open' : ''}>\n` +
+      `        <summary><span>${dict[`faq.${i}.q`]}</span><i aria-hidden="true"></i></summary>\n` +
+      `        <p class="fa">${dict[`faq.${i}.a`]}</p>\n` +
+      `      </details>`
+    );
+  }
+  return items.join('\n');
+}
+
+/* ── 指南：有文章的語系才產生（西文暫無） ── */
+const GUIDES = Object.fromEntries(LOCALES.map((l) => [l.code, loadGuides(SRC, l.code)]));
+const hasGuides = (code) => GUIDES[code].length > 0;
+const guideUrl = (l, slug = '') => urlFor(l.dir, slug ? `guide/${slug}` : 'guide');
+/** 首頁「指南」區塊挑哪三篇（照搜尋字研究的優先序；沒列到就取最新三篇） */
+const FEATURED = {
+  zh: ['topics-to-talk-with-elderly-parents', 'iphone-medication-reminder-for-parents', 'parents-living-alone-7-things'],
+  en: ['ai-companion-for-seniors', 'check-in-on-elderly-parent-living-alone', 'elliq-alternatives'],
+  ja: ['mimamori-app-guide', 'ai-hanashiaite-elderly', 'talking-with-elderly-parents-far-away'],
+};
+function featured(code) {
+  const all = GUIDES[code];
+  const pick = (FEATURED[code] || []).map((s) => all.find((g) => g.slug === s)).filter(Boolean);
+  for (const g of all) if (pick.length < 3 && !pick.includes(g)) pick.push(g);
+  return pick.slice(0, 3);
+}
+/** 「50 個話題」的數字跟量詞不拆兩行 */
+const titleHtml = (t) => esc(t).replace(/(\d) (?=[\u4e00-\u9fff])/g, '$1&nbsp;');
+const guideCard = (l, g, dict) =>
+  `        <a class="g-card" href="${guideUrl(l, g.slug)}"><b>${titleHtml(g.title)}</b><span>${esc(g.description)}</span>` +
+  (dict ? `<small>${dict['guide.read'].replace('{n}', g.readingMinutes)}</small>` : '') + `</a>`;
+
+const CHECK = process.argv.includes('--check');
+const stale = [];
+const norm = (t) => t.replace(/\r\n/g, '\n');
+function emit(file, raw) {
+  const text = withFonts(raw);
+  if (!CHECK) return writeFileSync(file, text, 'utf8');
+  if (!existsSync(file) || norm(readFileSync(file, 'utf8')) !== norm(text)) stale.push(file);
+}
+
+/** 中文的隱私、條款、客服是手寫頁：內文不碰，只把頁首、頁尾換成跟全站同一組 */
+const DOC_PAGES = ['privacy', 'terms', 'support'];
+function docChrome(vars, code) {
+  for (const name of DOC_PAGES) {
+    const file = join(OUT, `${name}.html`);
+    const part = (p) => render(`{{>${p}}}`, { ...vars, 'meta.langMenu': '' }, code).trimEnd();
+    // 語言選單在這三頁改連到同一份文件的其他語言版
+    const menu = LOCALES.map((l) => {
+      const cur = l.code === 'zh' ? ' aria-current="true"' : '';
+      return `<a class="lang-opt"${cur} hreflang="${l.hreflang}" lang="${l.htmlLang}" href="${l.code === 'zh' ? `/${name}` : `/legal/${l.code}/${name}.html`}">${config.langLabels[l.code].native}</a>`;
+    }).join('\n          ');
+    const head = part('header').replace(/(<div class="lang-menu">\s*)[\s\S]*?(\s*<\/div>)/, (_, a, z) => a + menu + z);
+    const src = norm(readFileSync(file, 'utf8'));
+    const text = src
+      .replace(/(<body>\n)[\s\S]*?(\n+<main)/, (_, a, z) => `${a}${head}${z}`)
+      .replace(/<footer>[\s\S]*?(?=\n?<\/body>)/, () => part('footer'));
+    if (text === src) continue;
+    if (CHECK) stale.push(file); else writeFileSync(file, text, 'utf8');
+  }
+}
+
 let built = 0;
 for (const l of LOCALES) {
   const dict = JSON.parse(readFileSync(join(SRC, 'i18n', `${l.code}.json`), 'utf8'));
@@ -172,8 +275,8 @@ for (const l of LOCALES) {
   const vars = {
     ...dict,
     ...ctaVars(dict),
-    // 示範影片：中文用原檔名，英日西各播自己那支（同一位夥伴、講當地語言）
-    'meta.demoSuffix': l.code === 'zh' ? '' : '-' + l.code,
+    // App 畫面截圖：中文用原檔名，英日各放自己語言的畫面；西文沒有自己的截圖、沿用中文那張
+    'meta.shotSuffix': ['en', 'ja'].includes(l.code) ? '-' + l.code : '',
     // 條款／隱私／客服：三語版本早就做好了（app-site/legal/{en,ja,es}/），
     // 但四個語系的頁尾一直都連到中文版。這裡讓每個語系連自己那一份。
     // 中文走 /privacy 這種乾淨網址（主機有轉址規則），其他語系直接指檔案。
@@ -194,25 +297,123 @@ for (const l of LOCALES) {
     'meta.appStoreUrl': config.appStoreUrl,
     'meta.facebookUrl': config.facebookUrl,
     'meta.faqJsonLd': faqJsonLd(dict, l.code, l.htmlLang),
+    'meta.faqHtml': faqHtml(dict),
+    'meta.guideIndex': guideUrl(l),
+    'meta.footGuide': hasGuides(l.code) ? `<a href="${guideUrl(l)}">${dict['guide.navIndex']}</a>` : '',
+    'meta.v': ASSET_VERSION,
+    'meta.homeData': homeData(dict, l.code),
+    'meta.voiceData': voiceData(l.code),
+    'meta.featuresUrl': urlFor(l.dir, 'features'),
+    'meta.pricingUrl': urlFor(l.dir, 'pricing'),
+    'meta.faqUrl': urlFor(l.dir, 'faq'),
     // 首頁／「給照護機構」頁互連用的網址（同語系）
     'meta.home': urlFor(l.dir),
     'meta.orgUrl': urlFor(l.dir, 'for-organizations'),
     'meta.b2bLocaleUrl': b2bUrlFor(l.dir),
   };
+  if (l.code === 'zh') docChrome(vars, l.code);
 
   for (const page of PAGES) {
     const template = readFileSync(join(SRC, page.template), 'utf8');
     const html = render(template, {
       ...vars,
+      'p.title': dict[page.title],
+      'p.description': dict[page.desc],
+      'p.ogTitle': dict[page.ogTitle || page.title],
+      'p.ogDescription': dict[page.ogDesc || page.desc],
+      'p.color': page.color,
       'meta.canonical': urlFor(l.dir, page.slug),
       'meta.hreflang': hreflangBlock(page.slug),
       'meta.langMenu': langMenu(l.code, page.slug),
     }, `${l.code}/${page.id}`);
     const dir = join(l.dir ? join(OUT, l.dir) : OUT, page.slug);
     mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, 'index.html'), html, 'utf8');
+    emit(join(dir, 'index.html'), html, 'utf8');
     const shown = '/' + [l.dir, page.slug].filter(Boolean).join('/');
     console.log(`  ✓ ${shown}  ${(html.length / 1024).toFixed(0)}KB  (${l.htmlLang})`);
+  }
+
+  if (hasGuides(l.code)) {
+    const guideLocales = LOCALES.filter((x) => hasGuides(x.code));
+    const homeMenu = langMenu(l.code, '');
+    const idxHreflang = [
+      ...guideLocales.map((x) => `<link rel="alternate" hreflang="${x.hreflang}" href="${guideUrl(x)}">`),
+      `<link rel="alternate" hreflang="x-default" href="${guideUrl(LOCALES[0])}">`,
+    ].join('\n');
+    const org = { '@type': 'Organization', '@id': `${SITE}/#organization`, name: '沐寧 Munea', url: `${SITE}/`, logo: `${SITE}/assets/paining-logo.png` };
+    const crumbs = (items) => ({ '@type': 'BreadcrumbList', itemListElement: items.map((it, k) => ({ '@type': 'ListItem', position: k + 1, name: it[0], item: it[1] })) });
+    const ld = (graph) => JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }).replace(/</g, '\\u003c');
+
+    for (const g of GUIDES[l.code]) {
+      const canonical = guideUrl(l, g.slug);
+      const toc = g.toc.length >= 3
+        ? `<nav class="g-toc" aria-label="${dict['guide.tocTitle']}"><b>${dict['guide.tocTitle']}</b><ol>${g.toc.map((t) => `<li><a href="#${t.id}">${esc(t.text)}</a></li>`).join('')}</ol></nav>`
+        : '';
+      const related = g.related.length
+        ? `<section class="g-related" aria-label="${dict['guide.related']}"><h2>${dict['guide.related']}</h2><div class="g-list">\n${g.related.map((s) => GUIDES[l.code].find((x) => x.slug === s)).filter(Boolean).map((x) => guideCard(l, x, dict)).join('\n')}\n</div></section>`
+        : '';
+      const graph = [
+        org,
+        {
+          '@type': 'Article', '@id': `${canonical}#article`, headline: g.title, description: g.description,
+          inLanguage: l.htmlLang, datePublished: g.published, dateModified: g.updated,
+          author: { '@type': 'Organization', name: dict['guide.byline'], url: `${SITE}/` },
+          publisher: { '@id': `${SITE}/#organization` }, mainEntityOfPage: canonical, image: `${SITE}/assets/og-image.jpg`,
+        },
+        crumbs([[dict['guide.crumbHome'], urlFor(l.dir)], [dict['guide.navIndex'], guideUrl(l)], [g.title, canonical]]),
+      ];
+      if (g.faq.length) {
+        graph.push({ '@type': 'FAQPage', mainEntity: g.faq.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a.join(' ') } })) });
+      }
+      const fmtDate = (d) => (l.code === 'en' ? new Date(d + 'T00:00:00Z').toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' }) : d.replace(/-/g, '/'));
+      const html = render(readFileSync(join(SRC, 'guide.html'), 'utf8'), {
+        ...vars,
+        'g.title': titleHtml(g.title),
+        'p.title': esc(`${g.title}｜${dict['guide.siteSuffix']}`),
+        'p.description': esc(g.description),
+        'p.ogTitle': esc(g.title),
+        'p.ogDescription': esc(g.description),
+        'p.color': '#F7F7F3',
+        'meta.canonical': canonical,
+        'meta.hreflang': '',
+        'meta.langMenu': homeMenu,
+        'g.published': g.published,
+        'g.updated': g.updated,
+        'g.updatedText': fmtDate(g.updated),
+        'g.readText': dict['guide.read'].replace('{n}', g.readingMinutes),
+        'g.toc': toc,
+        'g.body': g.html,
+        'g.related': related,
+        'g.jsonLd': ld(graph),
+      }, `${l.code}/guide/${g.slug}`);
+      const gdir = join(l.dir ? join(OUT, l.dir) : OUT, 'guide', g.slug);
+      mkdirSync(gdir, { recursive: true });
+      emit(join(gdir, 'index.html'), html, 'utf8');
+    }
+
+    const idx = render(readFileSync(join(SRC, 'guide-index.html'), 'utf8'), {
+      ...vars,
+      'p.title': dict['guide.indexTitle'],
+      'p.description': dict['guide.indexDesc'],
+      'p.ogTitle': dict['guide.indexTitle'],
+      'p.ogDescription': dict['guide.indexDesc'],
+      'p.color': '#F7F7F3',
+      'meta.canonical': guideUrl(l),
+      'meta.hreflang': idxHreflang,
+      'meta.langMenu': homeMenu,
+      // 列表順序：搜尋字研究的優先三篇在前，其他照日期
+      'g.cards': [...featured(l.code), ...GUIDES[l.code].filter((g) => !featured(l.code).includes(g))].map((g) => guideCard(l, g, dict)).join('\n'),
+      'g.jsonLd': ld([
+        org,
+        { '@type': 'CollectionPage', '@id': `${guideUrl(l)}#page`, name: dict['guide.indexH1'], description: dict['guide.indexDesc'], inLanguage: l.htmlLang, url: guideUrl(l),
+          hasPart: GUIDES[l.code].map((g) => ({ '@type': 'Article', headline: g.title, url: guideUrl(l, g.slug) })) },
+        crumbs([[dict['guide.crumbHome'], urlFor(l.dir)], [dict['guide.navIndex'], guideUrl(l)]]),
+      ]),
+    }, `${l.code}/guide`);
+    const idir = join(l.dir ? join(OUT, l.dir) : OUT, 'guide');
+    mkdirSync(idir, { recursive: true });
+    emit(join(idir, 'index.html'), idx, 'utf8');
+    console.log(`  ✓ /${[l.dir, 'guide'].filter(Boolean).join('/')}  ${GUIDES[l.code].length} 篇`);
   }
   built++;
 }
@@ -220,8 +421,10 @@ for (const l of LOCALES) {
 /* ── sitemap：四個語系全列，每筆帶 hreflang 互指 ── */
 // 法律頁的正本網址在 app.munea.net（蘋果登記的），不混進 munea.net 的網站地圖
 const legalPages = [];
-// 方案頁（智慧取藥櫃・居家給藥機）——舊站就有、本尊也在 munea.net，要列進來
-const extraPages = ['solutions.html'];
+// 2026-11-18：solutions.html（舊定位：取藥櫃／藥師把關）已 301 轉到 /for-organizations，原檔封存在 site-src/_archive/
+const extraPages = [];
+// lastmod 要是真的修改日——每次產生都寫今天，Google 會判定這欄不可信而整欄忽略
+const SITE_UPDATED = config.siteUpdated;
 const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
 ${PAGES.flatMap((page) =>
@@ -230,18 +433,29 @@ ${PAGES.flatMap((page) =>
     <loc>${urlFor(l.dir, page.slug)}</loc>
 ${LOCALES.map((a) => `    <xhtml:link rel="alternate" hreflang="${a.hreflang}" href="${urlFor(a.dir, page.slug)}"/>`).join('\n')}
     <xhtml:link rel="alternate" hreflang="x-default" href="${urlFor('', page.slug)}"/>
-    <changefreq>${page.slug ? 'monthly' : 'weekly'}</changefreq><priority>${page.slug ? '0.7' : '1.0'}</priority>
+    <lastmod>${SITE_UPDATED}</lastmod><changefreq>monthly</changefreq><priority>${page.priority}</priority>
   </url>`
   )
 ).join('\n')}
+${LOCALES.filter((l) => hasGuides(l.code)).map((l) => {
+  const alts = LOCALES.filter((x) => hasGuides(x.code));
+  const latest = GUIDES[l.code].map((g) => g.updated).sort().pop();
+  return `  <url>
+    <loc>${guideUrl(l)}</loc>
+${alts.map((a) => `    <xhtml:link rel="alternate" hreflang="${a.hreflang}" href="${guideUrl(a)}"/>`).join('\n')}
+    <xhtml:link rel="alternate" hreflang="x-default" href="${guideUrl(alts[0])}"/>
+    <lastmod>${latest}</lastmod><changefreq>weekly</changefreq><priority>0.8</priority>
+  </url>
+${GUIDES[l.code].map((g) => `  <url><loc>${guideUrl(l, g.slug)}</loc><lastmod>${g.updated}</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>`).join('\n')}`;
+}).join('\n')}
 ${[...extraPages, ...legalPages]
   .map((p) => `  <url><loc>${SITE}/${p}</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>`)
   .join('\n')}
 </urlset>
 `;
-writeFileSync(join(OUT, 'sitemap.xml'), sitemap, 'utf8');
+emit(join(OUT, 'sitemap.xml'), sitemap, 'utf8');
 
-console.log(`  ✓ sitemap.xml（${LOCALES.length} 語系 + ${legalPages.length} 條款頁）`);
+console.log(`  ✓ sitemap.xml（${LOCALES.length} 語系＋指南 ${Object.values(GUIDES).reduce((n, g) => n + g.length, 0)} 篇）`);
 console.log(
   `\n完成：${built} 個語系。下載鍵狀態＝${config.appStoreUrl ? 'App Store 正式連結' : '即將上架（App 尚未過審）'}\n`
 );
@@ -254,4 +468,34 @@ for (const l of LOCALES) for (const page of PAGES) {
     console.error(`✗ ${p} 還有沒換掉的標記：${leftover.slice(0, 5).join(', ')}`);
     process.exitCode = 1;
   }
+}
+
+/* ── 保險絲：指南文章裡的站內連結必須指到真的有產生的頁面 ──
+ * 2026-11-18 第二輪評分抓到英文指南寫成 /guides/en/...（實際是 /en/guide/...），4 條全 404。 */
+{
+  const { existsSync: exists } = await import('node:fs');
+  const broken = [];
+  for (const l of LOCALES) {
+    for (const g of GUIDES[l.code]) {
+      for (const m of g.html.matchAll(/href="(\/[^"#?]*)/g)) {
+        const p = m[1].replace(/\/$/, '');
+        const target = join(OUT, p);
+        if (!(exists(join(target, 'index.html')) || exists(target) || exists(target + '.html'))) {
+          broken.push(`${l.code}/${g.slug} → ${m[1]}`);
+        }
+      }
+    }
+  }
+  if (broken.length) {
+    console.error(`✗ 指南裡有 ${broken.length} 條站內連結指到不存在的頁面：\n  ` + broken.join('\n  '));
+    process.exitCode = 1;
+  }
+}
+
+if (CHECK) {
+  if (stale.length) {
+    console.error(`⛔ ${stale.length} 頁成品跟原稿不一致。要改官網請改 site-src/，再跑 npm run site:build：\n  ` + stale.join('\n  '));
+    process.exit(1);
+  }
+  console.log('✅ 官網成品跟原稿一致');
 }

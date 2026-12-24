@@ -414,6 +414,45 @@ class LocalizationTests(unittest.TestCase):
         )
         self.assertEqual(localization.canonicalize_transcription("hello world", "en"), "hello world")
 
+    def test_transcription_keeps_taiwan_wording(self):
+        # 2026-12-15 正式通話字幕出現「你有個可以說話的物件」「家人朋友給你的支援」
+        # 「隨時線上的物件」——舊的轉換連詞一起換，把本來就對的台灣用詞換掉了。
+        # 逐字稿只轉字形：本來就是台灣繁體的句子，進去什麼樣出來就什麼樣。
+        for sentence in (
+            "可以說話的對象",
+            "家人朋友給你的支持",
+            "隨時在線",
+            "在線上",
+            "你有個可以說話的對象",
+            "隨時在線的對象",
+            "去給醫生檢查看看",
+            "這次的檢查項目有哪些",
+            "打開手機看一下",
+            "有沒有什麼好消息",
+            "把文件帶去掛號櫃檯",
+            "血壓的數據我幫你記下來",
+        ):
+            with self.subTest(sentence=sentence):
+                self.assertEqual(localization.canonicalize_transcription(sentence), sentence)
+                self.assertEqual(
+                    localization.reconcile_context_transcription(sentence, ["寧寧"]),
+                    sentence,
+                )
+
+    def test_transcription_still_converts_simplified_characters(self):
+        # 供應商偶爾吐簡體字：字形照樣轉成台灣繁體，但講的是什麼詞就留什麼詞。
+        cases = (
+            ("可以说话的对象", "可以說話的對象"),
+            ("家人朋友给你的支持", "家人朋友給你的支持"),
+            ("随时在线", "隨時在線"),
+            ("我头发白了，里面还有药", "我頭髮白了，裡面還有藥"),
+            ("血压有点高，一定要马上跟我说", "血壓有點高，一定要馬上跟我說"),
+            ("一定要馬上跟我说", "一定要馬上跟我說"),
+        )
+        for source, expected in cases:
+            with self.subTest(source=source):
+                self.assertEqual(localization.canonicalize_transcription(source), expected)
+
     def test_asr_name_aliases_require_active_call_context(self):
         self.assertEqual(
             localization.reconcile_context_transcription("我叫阿紅", ["阿宏"]),

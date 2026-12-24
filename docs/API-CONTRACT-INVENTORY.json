@@ -11,8 +11,8 @@
     "Voice /chat-test must fail closed in managed cloud environments and requires MUNEA_ENABLE_CHAT_TEST=1 elsewhere."
   ],
   "routeCounts": {
-    "brain": 114,
-    "gateway": 23,
+    "brain": 127,
+    "gateway": 24,
     "voice": 4
   },
   "routes": [
@@ -203,6 +203,34 @@
       "surface": "brain",
       "method": "POST",
       "path": "/admin/daily-briefing",
+      "auth": "operator",
+      "criticality": "high",
+      "idempotency": "operation-defined",
+      "rateLimit": "none",
+      "pii": "account",
+      "envelope": "json-object",
+      "tests": [
+        "scripts/admin-smoke.ps1"
+      ]
+    },
+    {
+      "surface": "brain",
+      "method": "POST",
+      "path": "/admin/enterprise/alerts/export",
+      "auth": "operator",
+      "criticality": "high",
+      "idempotency": "operation-defined",
+      "rateLimit": "none",
+      "pii": "account",
+      "envelope": "json-object",
+      "tests": [
+        "scripts/admin-smoke.ps1"
+      ]
+    },
+    {
+      "surface": "brain",
+      "method": "POST",
+      "path": "/admin/enterprise/alerts/refresh",
       "auth": "operator",
       "criticality": "high",
       "idempotency": "operation-defined",
@@ -497,6 +525,20 @@
       "surface": "brain",
       "method": "POST",
       "path": "/admin/growth-metrics",
+      "auth": "operator",
+      "criticality": "high",
+      "idempotency": "operation-defined",
+      "rateLimit": "none",
+      "pii": "account",
+      "envelope": "json-object",
+      "tests": [
+        "scripts/admin-smoke.ps1"
+      ]
+    },
+    {
+      "surface": "brain",
+      "method": "POST",
+      "path": "/admin/inbox/mark",
       "auth": "operator",
       "criticality": "high",
       "idempotency": "operation-defined",
@@ -905,7 +947,8 @@
       "pii": "billing",
       "envelope": "json-object",
       "tests": [
-        "scripts/test_call_control.py"
+        "scripts/test_call_control.py",
+        "engine/test_family_shared_minutes.py"
       ]
     },
     {
@@ -919,7 +962,8 @@
       "pii": "billing",
       "envelope": "json-object",
       "tests": [
-        "scripts/test_call_control_sql.py"
+        "scripts/test_call_control_sql.py",
+        "engine/test_family_shared_minutes.py"
       ]
     },
     {
@@ -988,7 +1032,8 @@
       "envelope": "json-object",
       "tests": [
         "scripts/test-store-verification.js",
-        "engine/test_subscription_expiry.py"
+        "engine/test_subscription_expiry.py",
+        "engine/test_family_shared_minutes.py"
       ]
     },
     {
@@ -1042,6 +1087,20 @@
     {
       "surface": "brain",
       "method": "POST",
+      "path": "/family/membership",
+      "auth": "user",
+      "criticality": "high",
+      "idempotency": "operation-defined",
+      "rateLimit": "none",
+      "pii": "account",
+      "envelope": "json-object",
+      "tests": [
+        "engine/test_family_membership.py"
+      ]
+    },
+    {
+      "surface": "brain",
+      "method": "POST",
       "path": "/family/state",
       "auth": "user",
       "criticality": "high",
@@ -1062,6 +1121,21 @@
       "pii": "account",
       "envelope": "json-object",
       "tests": []
+    },
+    {
+      "surface": "brain",
+      "method": "POST",
+      "path": "/google/transaction",
+      "auth": "user",
+      "criticality": "critical",
+      "idempotency": "provider-or-operation-key",
+      "rateLimit": "none",
+      "pii": "billing",
+      "envelope": "json-object",
+      "tests": [
+        "engine/test_google_play_store.py",
+        "scripts/test-store-verification-android.js"
+      ]
     },
     {
       "surface": "brain",
@@ -1178,6 +1252,48 @@
     {
       "surface": "brain",
       "method": "POST",
+      "path": "/org/alert/mark",
+      "auth": "user",
+      "criticality": "high",
+      "idempotency": "operation-defined",
+      "rateLimit": "none",
+      "pii": "health",
+      "envelope": "json-object",
+      "tests": [
+        "engine/test_org_alerts.py"
+      ]
+    },
+    {
+      "surface": "brain",
+      "method": "POST",
+      "path": "/org/alerts",
+      "auth": "user",
+      "criticality": "high",
+      "idempotency": "operation-defined",
+      "rateLimit": "none",
+      "pii": "health",
+      "envelope": "json-object",
+      "tests": [
+        "engine/test_org_alerts.py"
+      ]
+    },
+    {
+      "surface": "brain",
+      "method": "POST",
+      "path": "/org/audit",
+      "auth": "user",
+      "criticality": "high",
+      "idempotency": "operation-defined",
+      "rateLimit": "none",
+      "pii": "account",
+      "envelope": "json-object",
+      "tests": [
+        "engine/test_org_alerts.py"
+      ]
+    },
+    {
+      "surface": "brain",
+      "method": "POST",
       "path": "/org/elder/care-week",
       "auth": "user",
       "criticality": "high",
@@ -1229,6 +1345,34 @@
       "envelope": "json-object",
       "tests": [
         "engine/test_org_api.py"
+      ]
+    },
+    {
+      "surface": "brain",
+      "method": "POST",
+      "path": "/org/settings",
+      "auth": "user",
+      "criticality": "high",
+      "idempotency": "operation-defined",
+      "rateLimit": "none",
+      "pii": "account",
+      "envelope": "json-object",
+      "tests": [
+        "engine/test_org_alerts.py"
+      ]
+    },
+    {
+      "surface": "brain",
+      "method": "POST",
+      "path": "/org/settings/save",
+      "auth": "user",
+      "criticality": "high",
+      "idempotency": "operation-defined",
+      "rateLimit": "none",
+      "pii": "account",
+      "envelope": "json-object",
+      "tests": [
+        "engine/test_org_alerts.py"
       ]
     },
     {
@@ -1330,6 +1474,20 @@
       "pii": "account",
       "envelope": "json-object",
       "tests": []
+    },
+    {
+      "surface": "brain",
+      "method": "POST",
+      "path": "/purchases/history",
+      "auth": "user",
+      "criticality": "standard",
+      "idempotency": "operation-defined",
+      "rateLimit": "none",
+      "pii": "billing",
+      "envelope": "json-object",
+      "tests": [
+        "engine/test_purchase_records.py"
+      ]
     },
     {
       "surface": "brain",
@@ -1475,6 +1633,21 @@
     {
       "surface": "brain",
       "method": "POST",
+      "path": "/voice/guardian-event",
+      "auth": "internal",
+      "criticality": "critical",
+      "idempotency": "operation-defined",
+      "rateLimit": "none",
+      "pii": "conversation",
+      "envelope": "json-object",
+      "tests": [
+        "engine/test_voice_guardian_brain_route.py",
+        "engine/test_safety_contacts_notify.py"
+      ]
+    },
+    {
+      "surface": "brain",
+      "method": "POST",
       "path": "/voice/health-context",
       "auth": "internal",
       "criticality": "critical",
@@ -1499,6 +1672,20 @@
       "envelope": "json-object",
       "tests": [
         "engine/test_health_followup.py"
+      ]
+    },
+    {
+      "surface": "brain",
+      "method": "POST",
+      "path": "/voice/reply-context",
+      "auth": "internal",
+      "criticality": "critical",
+      "idempotency": "operation-defined",
+      "rateLimit": "none",
+      "pii": "health",
+      "envelope": "json-object",
+      "tests": [
+        "engine/test_voice_reply_context.py"
       ]
     },
     {
@@ -1796,6 +1983,21 @@
       "surface": "gateway",
       "method": "POST",
       "path": "/v1/internal/calls/{call_id}/release",
+      "auth": "operator",
+      "criticality": "critical",
+      "idempotency": "required-event",
+      "rateLimit": "none",
+      "pii": "operations",
+      "envelope": "json-object",
+      "tests": [
+        "scripts/test_gateway_http.py",
+        "scripts/test_call_control.py"
+      ]
+    },
+    {
+      "surface": "gateway",
+      "method": "POST",
+      "path": "/v1/internal/calls/{call_id}/state",
       "auth": "operator",
       "criticality": "critical",
       "idempotency": "required-event",

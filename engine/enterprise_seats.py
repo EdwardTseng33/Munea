@@ -1446,7 +1446,10 @@ def import_commit(client_id, rows, actor="admin", confirm_over_quota=False):
 # ---- 後台總覽（3.1 企業客戶列表 + 3.4 單一公司明細）----
 
 def _seat_counts_for_client(client_id):
-    seats = list_seats(client_id=client_id)
+    return _seat_counts(list_seats(client_id=client_id))
+
+
+def _seat_counts(seats):
     counts = {"pending": 0, "waiting": 0, "active": 0, "grace": 0, "released": 0}
     for s in seats:
         status = s.get("status") or "pending"
@@ -1471,7 +1474,8 @@ def _client_status_light(client, overdue_days):
 
 
 def _client_billing_snapshot(client_id):
-    """唯讀彙總：累計欠款（未 paid/invoiced/void 的請款單金額加總）、最大逾期天數。
+    """唯讀彙總：累計欠款（已寄出、還沒收到錢的請款單金額加總）、最大逾期天數。
+    草稿還沒寄給對方、0 元的單沒有錢要收，都不算欠款（跟 enterprise_billing.compute_outstanding_total 同一個定義）。
     寫入（產出請款單、標已寄出或已入帳）屬 engine/enterprise_billing.py 的責任。
     Supabase 未啟用時退到本地備援檔（同 client_latest_invoice 的理由）。"""
     backend = _backend()
@@ -1490,9 +1494,10 @@ def _client_billing_snapshot(client_id):
     today = datetime.now(timezone.utc).date()
     for inv in invoices:
         status = inv.get("status")
-        if status in ("paid", "invoiced", "void"):
+        amount = _safe_number(inv.get("totalTwd"))
+        if status not in ("issued", "sent") or inv.get("paidAt") or amount <= 0:
             continue
-        outstanding += _safe_number(inv.get("totalTwd"))
+        outstanding += amount
         due_date = inv.get("dueDate")
         if due_date:
             try:
@@ -1509,7 +1514,9 @@ def clients_overview(query=None, status=None):
     clients = list_clients(query=query, status=status)
     overview = []
     for client in clients:
-        counts = _seat_counts_for_client(client["id"])
+        seats = list_seats(client_id=client["id"])
+        counts = _seat_counts(seats)
+        codes = redeem_code_stats(seats)
         billing = _client_billing_snapshot(client["id"])
         estimated_monthly = counts["active"] * _safe_number(client.get("unitPriceTwd"))
         overview.append({
@@ -1523,8 +1530,52 @@ def clients_overview(query=None, status=None):
             "estimatedMonthlyTwd": round(estimated_monthly, 2),
             "overdueDays": billing["overdueDays"],
             "outstandingTwd": round(billing["outstandingTwd"], 2),
+            "codes": codes,
         })
     return overview
+
+
+def redeem_code_stats(seats):
+    """一家機構的開通碼用到哪（後台『開通碼總覽』，2026-12-02）：發了幾組、幾組已有人開通、
+    幾組還沒人用、幾組已收回，最近一次開通是什麼時候。只算有開通碼的席次（Email 邀請的不算）。"""
+    stats = {"issued": 0, "redeemed": 0, "unused": 0, "released": 0, "lastRedeemedAt": None}
+    for seat in seats or []:
+        if not seat.get("redeemCode"):
+            continue
+        stats["issued"] += 1
+        status = seat.get("status") or "pending"
+        if status == "released":
+            stats["released"] += 1
+        elif seat.get("redeemedAt") or seat.get("accountId"):
+            stats["redeemed"] += 1
+        else:
+            stats["unused"] += 1
+        when = seat.get("redeemedAt")
+        if when and (stats["lastRedeemedAt"] is None or str(when) > str(stats["lastRedeemedAt"])):
+            stats["lastRedeemedAt"] = when
+    return stats
+
+
+def recent_code_redemptions(clients_overview_rows, limit=8):
+    """全平台最近幾次開通（給後台總覽）：只回公司名、據點、時間、碼的末兩碼——
+    不回長輩姓名電話、不回完整開通碼（後台畫面截圖外流也不會被拿去用）。"""
+    names = {c.get("id"): c.get("name") for c in clients_overview_rows or []}
+    items = []
+    for seat in list_seats():
+        client_id = seat.get("enterpriseClientId")
+        if client_id not in names or not seat.get("redeemCode") or not seat.get("redeemedAt"):
+            continue
+        code = str(seat.get("redeemCode") or "")
+        items.append({
+            "clientId": client_id,
+            "clientName": names.get(client_id),
+            "siteLabel": seat.get("siteLabel"),
+            "redeemedAt": seat.get("redeemedAt"),
+            "codeTail": code[-2:] if len(code) >= 2 else "",
+            "status": seat.get("status"),
+        })
+    items.sort(key=lambda x: str(x.get("redeemedAt") or ""), reverse=True)
+    return items[:max(1, int(limit or 8))]
 
 
 def client_detail(client_id):

@@ -50,7 +50,20 @@ for relative_path in \
   "admin.html" \
   "flashhead-live-test.html" \
   "src/admin.js" \
-  "src/admin.css"   "flashhead"; do
+  "src/admin.css" \
+  "org.html" \
+  "src/org.js" \
+  "src/org.css" \
+  "flashhead" \
+  "selftest.html" \
+  "live-voice-test.html" \
+  "demo-face-local.html" \
+  "org-portal.html" \
+  "src/admin-i18n.js" \
+  "src/i18n/admin-en.json" \
+  "src/i18n/admin-ja.json" \
+  "src/i18n/admin-es.json" \
+  "demo-assets"; do
   rm -rf "$ROOT/ios/App/App/public/$relative_path"
 done
 
@@ -58,13 +71,30 @@ for relative_path in \
   "admin.html" \
   "flashhead-live-test.html" \
   "src/admin.js" \
-  "src/admin.css"   "flashhead"; do
+  "src/admin.css" \
+  "org.html" \
+  "src/org.js" \
+  "src/org.css" \
+  "flashhead" \
+  "selftest.html" \
+  "live-voice-test.html" \
+  "demo-face-local.html" \
+  "org-portal.html" \
+  "src/admin-i18n.js" \
+  "src/i18n/admin-en.json" \
+  "src/i18n/admin-ja.json" \
+  "src/i18n/admin-es.json" \
+  "demo-assets"; do
   if [ -e "$ROOT/ios/App/App/public/$relative_path" ]; then
     echo "FAIL non-App web tool remained in the iOS bundle: $relative_path"
     exit 1
   fi
 done
 echo "PASS cloud admin, FlashHead test page and legacy real-person face assets (flashhead/) excluded from the iOS bundle."
+
+# 2026-12-23：開發註解、內部紀錄不跟著安裝檔出門。只刪註解，程式逐字比對過、行號不變。
+echo "== Strip developer comments and internal records from the bundled web assets =="
+node "$ROOT/scripts/clean-app-bundle.js" "$ROOT/ios/App/App/public"
 
 # Finder and cloud-provider metadata can invalidate Apple code signatures.
 xattr -cr "$ROOT/ios/App/App"

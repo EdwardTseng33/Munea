@@ -50,6 +50,9 @@ class VerifiedAppleTransaction:
     expiresDate: str | None = None
     purchaseDate: str | None = None
     originalPurchaseDate: str | None = None
+    # 收據上的實付金額（千分之一元的整數）與幣別；舊收據或 Apple 沒給就是空的
+    price: int | None = None
+    currency: str = ""
 
     def to_dict(self):
         return asdict(self)
@@ -72,6 +75,9 @@ class VerifiedAppleNotification:
     expiresDate: str | None = None
     purchaseDate: str | None = None
     originalPurchaseDate: str | None = None
+    # 收據上的實付金額（千分之一元的整數）與幣別；舊收據或 Apple 沒給就是空的
+    price: int | None = None
+    currency: str = ""
     revocationDate: str | None = None
     willRenew: bool | None = None
     gracePeriodExpiresDate: str | None = None
@@ -209,11 +215,26 @@ def verify_notification(signed_payload, verifiers=None):
         expiresDate=_millis_to_iso(getattr(transaction, "expiresDate", None)),
         purchaseDate=_millis_to_iso(getattr(transaction, "purchaseDate", None)),
         originalPurchaseDate=_millis_to_iso(getattr(transaction, "originalPurchaseDate", None)),
+        price=_receipt_price(transaction),
+        currency=_receipt_currency(transaction),
         revocationDate=_millis_to_iso(getattr(transaction, "revocationDate", None)),
         willRenew=will_renew,
         gracePeriodExpiresDate=_millis_to_iso(getattr(renewal, "gracePeriodExpiresDate", None)),
         status=getattr(data, "rawStatus", None) if data else None,
     )
+
+
+def _receipt_price(payload):
+    """Apple 收據的 price 是千分之一元的整數；不是整數就當作沒有。"""
+    value = getattr(payload, "price", None)
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        return None
+    return value
+
+
+def _receipt_currency(payload):
+    value = str(getattr(payload, "currency", "") or "").strip().upper()
+    return value if len(value) == 3 and value.isalpha() else ""
 
 
 def verify_transaction(signed_transaction, expected_auth_user_id, verifiers=None):
@@ -273,4 +294,6 @@ def verify_transaction(signed_transaction, expected_auth_user_id, verifiers=None
         expiresDate=_millis_to_iso(getattr(decoded, "expiresDate", None)),
         purchaseDate=_millis_to_iso(getattr(decoded, "purchaseDate", None)),
         originalPurchaseDate=_millis_to_iso(getattr(decoded, "originalPurchaseDate", None)),
+        price=_receipt_price(decoded),
+        currency=_receipt_currency(decoded),
     )

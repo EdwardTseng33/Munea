@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<!-- ⚠ 這是「指南列表」版型。跑 `npm run site:build` 產生 /guide、/en/guide、/ja/guide。 -->
+<html lang="{{meta.htmlLang}}">
+<head>
+{{>head}}<script type="application/ld+json">{{g.jsonLd}}</script>
+<link rel="stylesheet" href="/guide.css?v={{meta.v}}">
+</head>
+<body class="page guide">
+{{>header}}
+<main id="main" class="g-main">
+  <section class="g-hero">
+    <div class="wrap">
+      <nav class="g-crumb" aria-label="{{guide.crumbLabel}}"><a href="{{meta.home}}">{{guide.crumbHome}}</a><span aria-hidden="true">›</span><span>{{guide.navIndex}}</span></nav>
+      <h1>{{guide.indexH1}}</h1>
+      <p class="g-hero-sub">{{guide.indexSub}}</p>
+    </div>
+  </section>
+  <section class="g-index">
+    <div class="wrap">
+      <div class="g-list">
+{{g.cards}}
+      </div>
+      <p class="g-disc">{{guide.disclaimer}}</p>
+    </div>
+  </section>
+</main>
+{{>footer}}</body>
+</html>

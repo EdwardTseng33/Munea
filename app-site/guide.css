@@ -1,0 +1,59 @@
+/* ============ 沐寧官網 · 指南（文章與列表）============
+ * 共用 site.css 的頁首頁尾與顏色；這裡只管文章排版。一欄、行長 34–40 個中文字、行高寬鬆。 */
+.g-main{padding:128px 0 0}
+.g-article{max-width:760px;margin:0 auto;padding:0 24px}
+.g-crumb{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:20px;font-size:16px}
+.g-crumb a{display:inline-flex;align-items:center;min-height:44px;text-decoration:underline;text-underline-offset:4px}
+.g-article h1,.g-hero h1{font-size:clamp(32px,4.6vw,50px);line-height:1.34;letter-spacing:-.01em;text-wrap:balance}
+html:lang(zh-Hant) .g-article h1,html:lang(ja) .g-article h1,html:lang(zh-Hant) .g-card b,html:lang(ja) .g-card b{word-break:keep-all;overflow-wrap:anywhere}
+html:lang(ja) .g-article h1{word-break:auto-phrase}
+.g-meta{display:flex;flex-wrap:wrap;gap:4px 10px;margin:20px 0 32px;font-size:16px;color:#4F4B57}
+.g-toc{margin-bottom:40px;padding:28px 32px;border-radius:32px;background:#E7F0B9}
+.g-toc b{display:block;margin-bottom:8px;font-size:18px}
+.g-toc ol{display:grid;gap:2px;list-style:none}
+.g-toc a{display:inline-block;padding:6px 0;font-size:17px;line-height:1.6}
+.g-toc a:hover{text-decoration:underline;text-underline-offset:4px}
+.g-body{font-size:18px;line-height:1.95}
+html:lang(en) .g-body,html:lang(es) .g-body{line-height:1.8}
+.g-body>p:first-child{font-size:20px}
+.g-body p{margin:0 0 1.15em}
+.g-body h2{margin:2.2em 0 .7em;font-size:clamp(24px,3vw,30px);line-height:1.45;scroll-margin-top:32px;text-wrap:balance}
+.g-body h3{margin:1.6em 0 .5em;font-size:20px;font-weight:700;line-height:1.5;scroll-margin-top:32px}
+.g-body ul,.g-body ol{display:grid;gap:.45em;margin:0 0 1.2em;padding-left:1.4em}
+.g-body a{text-decoration:underline;text-decoration-thickness:2px;text-decoration-color:#8FC4BA;text-underline-offset:4px;overflow-wrap:anywhere}
+.g-body a:hover{text-decoration-color:currentColor}
+.g-body blockquote{margin:1.6em 0;padding:24px 28px;border-radius:28px;background:#F8E9A8}
+.g-body blockquote p:last-child{margin:0}
+.g-table{overflow-x:auto;margin:1.4em 0 1.8em;border-radius:28px;background:#fff;-webkit-overflow-scrolling:touch}
+.g-table table{width:100%;min-width:560px;border-collapse:collapse;font-size:16px;line-height:1.65}
+.g-table th,.g-table td{padding:14px 20px;text-align:left;vertical-align:top;border-top:1px solid #EDECE6}
+.g-table tr:first-child th{border-top:0;background:#EDECE6;white-space:nowrap}
+.g-cta{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:24px;margin:48px 0 20px;padding:36px;border-radius:40px;background:#BADDD6}
+.g-cta>div{flex:1 1 300px}
+.g-cta b{font-size:22px;line-height:1.5}
+.g-cta p{margin-top:8px;font-size:16px}
+.g-disc{font-size:16px;color:#4F4B57}
+.g-related,.g-index{max-width:1200px;margin:88px auto 0;padding:0 24px 120px}
+.page .g-related h2{margin-bottom:24px;font-size:30px}
+.g-index{margin-top:0}
+.g-hero{max-width:1200px;margin:0 auto;padding:0 24px 40px}
+.g-hero-sub{max-width:680px;margin-top:16px;font-size:19px}
+.g-list{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+.g-card{display:flex;flex-direction:column;gap:12px;padding:32px;border-radius:36px;background:var(--c)}
+.g-card:nth-child(6n+1){--c:#F8E9A8}.g-card:nth-child(6n+2){--c:#BADDD6}.g-card:nth-child(6n+3){--c:#DDD5F5}.g-card:nth-child(6n+4){--c:#E7F0B9}.g-card:nth-child(6n+5){--c:#F7E2DA}.g-card:nth-child(6n+6){--c:#D9E7F2}
+.g-card b{font-size:21px;line-height:1.5;text-wrap:balance}
+.g-card:hover b{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:5px}
+.g-card span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:16px}
+.g-card small{margin-top:auto;font-size:16px;font-weight:500}
+.g-index .g-disc{max-width:760px;margin-top:32px}
+@media(max-width:860px){
+  .g-main{padding-top:92px}
+  .g-list{grid-template-columns:1fr;gap:12px}
+  .g-article{padding:0 20px}
+  .g-toc,.g-cta{padding:24px;border-radius:28px}
+  .g-cta .btn{width:100%}
+  .g-card{padding:28px}
+  .g-related,.g-index{padding:0 12px 88px}
+  .g-hero{padding:0 20px 32px}
+}
+@media print{.top,footer,.g-cta,.g-related,.skip{display:none!important}.g-main{padding:0}.g-body{font-size:12pt}}

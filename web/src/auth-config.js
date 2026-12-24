@@ -2,7 +2,6 @@
 window.MUNEA_SUPABASE_CONFIG = {
   url: 'https://fespbkdwafueyonppzwq.supabase.co',
   publishableKey: 'sb_publishable_fP-PoA531waoIOmxl8tsWg_kCeZQD0e',
-  sdkUrl: 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm',
   redirectTo: new URL('index.html', window.location.href).toString(),
   nativeRedirectTo: 'munea://auth/callback',
   environment: 'production-tokyo',

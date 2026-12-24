@@ -10,10 +10,22 @@
       "launchShowDuration": 20000,
       "launchAutoHide": true,
       "launchFadeOutDuration": 300,
-      "backgroundColor": "#F4F0E8",
+      "backgroundColor": "#F7F7F3",
       "androidSplashResourceName": "splash",
       "androidScaleType": "CENTER",
       "showSpinner": false
+    },
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_munea_reminder",
+      "iconColor": "#3AA8A0"
     }
+  },
+  "ios": {
+    "backgroundColor": "#F7F7F3",
+    "includePlugins": [
+      "@capacitor/app",
+      "@capacitor/browser",
+      "@capacitor/splash-screen"
+    ]
   }
 }

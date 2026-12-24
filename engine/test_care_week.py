@@ -102,7 +102,10 @@ def test_anomaly_no_contact():
 
 def test_anomaly_guardian():
     a = cw.detect_anomalies(_week(summaries=[_call("2026-10-13")], events=[_ev("2026-10-11", "high", ["protection_event"])]))
-    assert [x["type"] for x in a] == ["guardian"] and "高風險燈" in a[0]["fact"]
+    assert [x["type"] for x in a] == ["guardian"] and "提到需要馬上關心的事" in a[0]["fact"]
+    # 不講不一定是真的話、不露內部用語與英文等級（#717）
+    assert "即時通知" not in a[0]["fact"] and "守護腦" not in a[0]["fact"] and "high" not in a[0]["fact"]
+    assert "原句" not in a[0]["suggestion"]
 
 
 def test_render_text_is_fact_only():
@@ -183,7 +186,7 @@ def test_guardian_alarm_ignores_medium():
     assert cw.detect_anomalies(w) == []
     w2 = _week(summaries=[_call("2026-10-13")], events=[_ev("2026-10-10", "critical", ["self_harm_crisis"])])
     a = cw.detect_anomalies(w2)
-    assert [x["type"] for x in a] == ["guardian"] and "critical×1" in a[0]["fact"]
+    assert [x["type"] for x in a] == ["guardian"] and "緊急 1 次" in a[0]["fact"]
 
 
 def test_signals_outside_period_and_baseline_are_ignored():
@@ -232,6 +235,24 @@ def test_org_report_keeps_input_order_and_counts_each_type():
     assert [p["week"]["personId"] for p in r["people"]] == ["p3", "p1", "p2"]  # 不排名、不重排
     t = r["totals"]
     assert (t["people"], t["withAnomaly"], t["noContact"], t["guardian"], t["moodDrop"]) == (3, 2, 1, 1, 0)
+
+
+def test_early_morning_call_counts_on_the_taiwan_day():
+    """台灣早上 6:30 通話，資料庫存的是前一天 22:30（世界標準時間）；要算在當天（2026-12-20）。"""
+    w = cw.build_person_week({"id": "p1"}, [], [{"createdAt": "2026-10-12T22:30:00+00:00"}], [], today=TODAY)
+    assert w["contact"]["daysWithCall"] == ["2026-10-13"], w["contact"]
+    assert w["contact"]["daysSinceLastCall"] == 0
+
+
+def test_every_anomaly_also_carries_plain_data_for_other_languages():
+    """守護提醒的句子是中文；App 介面是英文、日文時用 factData 自己組句，少帶一種就會冒出中文（2026-12-20）。"""
+    low = cw.build_person_week({"id": "p1"}, [], [_call("2026-10-09")], [_ev("2026-10-12", "high", ["x"])], today=TODAY)
+    codes = {a["factData"]["code"] for a in cw.detect_anomalies(low)}
+    assert {"noContact", "urgentConcern"} <= codes, codes
+    empty = cw.build_person_week({"id": "p2"}, [], [], [], today=TODAY)
+    assert [a["factData"]["code"] for a in cw.detect_anomalies(empty)] == ["noCallsAtAll"]
+    assert cw._low_streak_data(["2026-10-10", "2026-10-11", "2026-10-12"], 2)["code"] == "lowMoodDays"
+    assert cw._low_streak_data(["2026-10-08", "2026-10-10", "2026-10-12"], 2)["code"] == "lowMoodRecords"
 
 
 def test_forbidden_words_list_covers_judgement_and_causality():

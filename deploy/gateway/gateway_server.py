@@ -20,6 +20,7 @@ import hmac
 import logging
 import os
 import time
+import uuid
 
 from fastapi import FastAPI, Header, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
@@ -29,7 +30,8 @@ from call_control_store import CallControlAuthError, CallControlError, SupabaseC
 from gateway_core import Gateway, VoicePool
 from locale_context_claims import build_verified_locale_context, locale_context_call_claims
 
-app = FastAPI(title="munea-chat-gateway")
+# FastAPI 預設會把 /docs、/redoc、/openapi.json 公開：任何人都看得到管理用入口的名字與欄位。App 用不到，關掉（資安檢測，2026-12-23）。
+app = FastAPI(title="munea-chat-gateway", docs_url=None, redoc_url=None, openapi_url=None)
 logger = logging.getLogger("munea.gateway")
 _CORS_ORIGINS = [x.strip() for x in os.environ.get(
     "MUNEA_GATEWAY_CORS_ORIGINS",
@@ -74,6 +76,13 @@ DURABLE = SupabaseCallStore.from_env()
 # heartbeat must never flip it back online. Kept in sync with the same set in
 # monitor.py and deploy/runpod-avatar/runpod_backup.py.
 TERMINAL_WORKER_STATUSES = frozenset({"terminated", "stopped", "exited", "disabled"})
+
+
+def _one_line(value, limit):
+    """寫進記錄之前把換行與控制字元換成空白：對方送來的字不能在記錄裡假造出另一行。"""
+    text = str(value or "").replace("\r\n", " ").replace("\n", " ").replace("\r", " ")
+    text = "".join(ch if ch.isprintable() else " " for ch in text)
+    return text[:limit]
 
 
 def _client_ok(key):
@@ -140,6 +149,10 @@ class CallReadyV2Body(BaseModel):
     lease_version: int
     event_id: str
     component: str
+
+
+class CallStateV2Body(BaseModel):
+    lease_version: int
 
 
 class DurableWorkerBody(BaseModel):
@@ -220,7 +233,9 @@ def _admin_bearer(authorization: str, x_munea_admin_token: str) -> None:
     if authorization.lower().startswith("bearer "):
         supplied = authorization[7:].strip()
     supplied = supplied or x_munea_admin_token.strip()
-    if not _ADMIN_GATE or supplied != _ADMIN_GATE:
+    if not _ADMIN_GATE or not supplied or not hmac.compare_digest(
+        supplied.encode("utf-8"), _ADMIN_GATE.encode("utf-8")
+    ):
         raise HTTPException(status_code=403, detail="admin token required")
 
 
@@ -303,7 +318,9 @@ def health(key: str = "", authorization: str = Header(default="")):
         try:
             durable_snapshot = DURABLE.snapshot()
         except CallControlError as exc:
-            durable_error = str(exc)
+            logger.warning("gateway_health_storage_unavailable: %s", _one_line(exc, 300))
+            # 資料庫的原始錯誤只給管理身分看；其他人只知道「資料庫現在不通」
+            durable_error = str(exc) if admin_ok else "storage_unavailable"
     durable_ready = DURABLE is not None and durable_snapshot is not None
     client_gate_ok = bool(key) and _client_ok(key)
     if user_ok and not admin_ok and not client_gate_ok:
@@ -354,7 +371,7 @@ def calls_v2(body: CallRequestV2Body, authorization: str = Header(default="")):
     user = _authenticate_user(store, authorization)
     logger.info(
         "call_client_identity app_version=%s app_build=%s client_protocol=%s",
-        str(body.app_version)[:24], str(body.app_build)[:24], int(body.client_protocol or 0),
+        _one_line(body.app_version, 24), _one_line(body.app_build, 24), int(body.client_protocol or 0),
     )
     try:
         result = store.request_call(
@@ -436,6 +453,18 @@ def call_ready_v2(body: CallReadyV2Body, authorization: str = Header(default="")
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
+@app.post("/v1/internal/calls/{call_id}/state")
+def call_internal_state_v2(call_id: uuid.UUID, body: CallStateV2Body, authorization: str = Header(default=""),
+                           x_munea_admin_token: str = Header(default="")):
+    """語音主機通話中定時來問：這通還算不算數。結束了它就把線關掉。"""
+    _admin_bearer(authorization, x_munea_admin_token)
+    try:
+        return {"ok": True, "state": _durable().call_state(
+            call_id=str(call_id), lease_version=body.lease_version)}
+    except CallControlError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
 @app.post("/v1/internal/calls/{call_id}/release")
 def call_internal_release_v2(call_id: str, body: CallLeaseV2Body,
                              authorization: str = Header(default=""),
@@ -454,7 +483,7 @@ def call_internal_release_v2(call_id: str, body: CallLeaseV2Body,
         # the 45-second reaper remains the authority that ends/bills the call.
         logger.warning(
             "call_component_release_deferred call_id=%s component=%s reason=%s",
-            call_id, component, str(body.reason)[:80],
+            _one_line(call_id, 80), component, _one_line(body.reason, 80),
         )
         return {
             "ok": True,

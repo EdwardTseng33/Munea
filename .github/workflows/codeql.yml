@@ -1,0 +1,75 @@
+# 程式自動掃描（CodeQL）：送第三方源碼檢測前，先自己掃一輪找寫法上的安全問題。
+#
+# 為什麼要有這支（2026-12-02）：
+#   每月的弱點掃描（security-scan.yml）看的是「用到的套件」和「有沒有夾帶鑰匙」，
+#   看不到我們自己寫的程式有沒有注入、路徑穿越這類問題。這支補那一塊。
+#   結果進 GitHub 的 Security → Code scanning，只有有寫入權的人看得到。
+#   這支不擋合併；高風險的結果另開修補單處理。
+#
+# 什麼時候跑：改到程式的合併單、主線有新內容、或手動。沒有排定期（每月例行掃描另有 security-scan.yml）。
+name: codeql
+
+on:
+  pull_request:
+    paths:
+      - "engine/**"
+      - "web/src/**"
+      - "web/*.html"
+      - "deploy/**"
+      - "scripts/**"
+      - "munea-b2b/**"
+      - ".github/workflows/codeql.yml"
+  push:
+    branches: [main]
+    paths:
+      - "engine/**"
+      - "web/src/**"
+      - "web/*.html"
+      - "deploy/**"
+      - "scripts/**"
+      - "munea-b2b/**"
+      - ".github/workflows/codeql.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: codeql-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyze:
+    name: 程式自動掃描（${{ matrix.language }}）
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [javascript-typescript, python]
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: 準備掃描
+        uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+          queries: security-extended
+          config: |
+            paths-ignore:
+              - node_modules
+              - android
+              - ios
+              - design-import
+              - ds-bundle
+              - .design-sync
+              - "**/*.min.js"
+
+      - name: 掃描並上傳結果
+        uses: github/codeql-action/analyze@v4
+        with:
+          category: "/language:${{ matrix.language }}"

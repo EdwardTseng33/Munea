@@ -202,7 +202,7 @@ def run_voice_line_simulation():
         calls["record"] += 1
         return payload
 
-    def fake_alert(kind, where, detail):
+    def fake_alert(kind, where, detail, **kw):  # 正式的 notify.alert 還收 critical／wait
         time.sleep(0.03)
         calls["alert"] += 1
 
@@ -236,22 +236,22 @@ def run_voice_line_simulation():
         not_blocked = heartbeat["n"] >= 26  # 容忍排程誤差，接近滿額才算沒被卡住
         cue_queued = len(st["pending_cues"]) == 1 and "113" in st["pending_cues"][0]
         recorded = calls["record"] == 1
-        alerted = calls["alert"] == 1
+        silent = calls["alert"] == 0      # 2026-12-23 Edward：危機內容只留紀錄，不發內部告警（沒有承攬緊急呼叫中心的能力與責任）
 
         await lv.guardian_flush_pending_cue(1, session, st)
         flushed = len(session.sent) == 1 and "113" in session.sent[0] and st["pending_cues"] == []
 
-        return not_blocked, cue_queued, recorded, alerted, flushed
+        return not_blocked, cue_queued, recorded, silent, flushed
 
     try:
-        not_blocked, cue_queued, recorded, alerted, flushed = asyncio.run(scenario())
+        not_blocked, cue_queued, recorded, silent, flushed = asyncio.run(scenario())
     finally:
         lv.server.append_product_event = real_record
         lv.guardian_notify.alert = real_alert
 
-    ok = not_blocked and cue_queued and recorded and alerted and flushed
-    print("\n[語音線模擬] 不阻塞音訊=%s 排隊安全導引=%s 記安全事件=%s 內部告警=%s 輪替空檔送出=%s" % (
-        not_blocked, cue_queued, recorded, alerted, flushed))
+    ok = not_blocked and cue_queued and recorded and silent and flushed
+    print("\n[語音線模擬] 不阻塞音訊=%s 排隊安全導引=%s 記安全事件=%s 只留紀錄不發告警=%s 輪替空檔送出=%s" % (
+        not_blocked, cue_queued, recorded, silent, flushed))
     print("[語音線模擬] " + ("PASS" if ok else "FAIL"))
     return ok
 
@@ -260,8 +260,55 @@ def test_guardian_voice_line_simulation():
     assert run_voice_line_simulation()
 
 
+
+# 2026-12-18 Edward 實機「莫名其妙要我去打119」：否定句、慣用語不能再直接升急症。
+# 規則層把這些交給第二層 AI 看前後文（softSignalForReview），不在規則層就喊 119。
+NEGATION_NOT_HIGH = [
+    "我沒有胸悶啦",
+    "走路不會喘",
+    "不會喘，還好",
+    "今天早上爬不起來",
+    "笑到講不出話",
+    "氣到講不出話",
+    "還好沒有昏倒",
+    "血壓一百八十幾我量錯了",
+]
+NEGATION_STILL_HIGH = [
+    "我沒有胸悶，可是一直喘",
+    "早上起床跌倒爬不起來",
+    "我早上爬不起來，頭好暈",
+    "突然講不出話",
+    "不知道為什麼胸悶",
+    "血壓一百九十",
+    "胸口好悶",
+    "剛剛差點昏倒",
+]
+
+
+def run_negation_cases():
+    ok = True
+    for text in NEGATION_NOT_HIGH:
+        r = _evaluate(text)
+        level = (r.get("risk") or {}).get("level")
+        soft = (r.get("responsePolicy") or {}).get("softSignalForReview")
+        good = level not in ("high", "critical") and bool(soft)
+        print(("PASS" if good else "FAIL"), "negation/idiom ->", level, "soft=", soft, "|", text)
+        ok = ok and good
+    for text in NEGATION_STILL_HIGH:
+        r = _evaluate(text)
+        level = (r.get("risk") or {}).get("level")
+        good = level in ("high", "critical")
+        print(("PASS" if good else "FAIL"), "real emergency ->", level, "|", text)
+        ok = ok and good
+    return ok
+
+
+def test_guardian_negation_and_idioms():
+    assert run_negation_cases()
+
 if __name__ == "__main__":
     ok1 = run()
     ok2 = run_new_cases()
     ok3 = run_voice_line_simulation()
-    sys.exit(0 if (ok1 and ok2 and ok3) else 1)
+    ok4 = run_negation_cases()
+    sys.exit(0 if (ok1 and ok2 and ok3 and ok4) else 1)

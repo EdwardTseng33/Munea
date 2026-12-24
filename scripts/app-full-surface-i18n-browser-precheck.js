@@ -11,7 +11,7 @@ const {
 
 const ROOT = path.resolve(__dirname, '..');
 const HOST = '127.0.0.1';
-const PORT = 4189;
+const PORT = Number(process.env.MUNEA_PRECHECK_PORT) || 4189;   // 換埠就能幾種語言分開同時跑
 const LOCALES = Object.freeze([
   Object.freeze({ locale: 'zh-TW', htmlLang: 'zh-Hant-TW' }),
   Object.freeze({ locale: 'en', htmlLang: 'en' }),
@@ -152,11 +152,32 @@ function sourceCommit() {
   }).trim();
 }
 
-function sourceChangedFiles() {
-  return execFileSync('git', ['status', '--short'], {
+// 分支壓成一筆合併（squash）之後，分支上的存檔點不在主線歷史裡，
+// 證據檢查「來源必須是 HEAD 的祖先」就會在主線上變紅（2026-11-17 #704 踩到）。
+// 所以來源記「從主線分出來的那一點」＋「這條分支改了哪些檔」；拍照當下的存檔點另記 sourceHeadCommit。
+function sourceBaseCommit(head) {
+  try {
+    const base = execFileSync('git', ['merge-base', head, 'origin/main'], {
+      cwd: ROOT,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+    return /^[0-9a-f]{40}$/u.test(base) ? base : head;
+  } catch (error) {
+    return head;
+  }
+}
+
+function sourceChangedFiles(base, head) {
+  const lines = (args) => execFileSync('git', args, {
     cwd: ROOT,
     encoding: 'utf8',
   }).trim().split(/\r?\n/).filter(Boolean);
+  const committed = base && head && base !== head
+    ? lines(['diff', '--name-status', base, head, '--', '.', ':!docs/qa'])
+      .map((line) => line.replace(/\t/gu, ' '))
+    : [];
+  return [...committed, ...lines(['status', '--short'])];
 }
 
 function sha256(filePath) {
@@ -465,6 +486,18 @@ async function resetAndPrepareState(page, state) {
     await page.locator('#notificationInboxModal.show').waitFor();
   }
   await page.waitForTimeout(80);
+  // 等進場動畫播完才量、才拍：半透明的時候拍，上下兩層畫面會疊在一起，看不出真正的樣子。
+  // 一直循環的動畫（例如讀取中的點）永遠不會播完，不等它。
+  await page.evaluate(async () => {
+    const ending = document.getAnimations().filter((animation) => {
+      const end = animation.effect && animation.effect.getComputedTiming().endTime;
+      return Number.isFinite(end) && animation.playState === 'running';
+    });
+    await Promise.race([
+      Promise.all(ending.map((animation) => animation.finished.catch(() => {}))),
+      new Promise((resolve) => setTimeout(resolve, 2500)),
+    ]);
+  });
 }
 
 async function stateMetrics(page, surface, locale, catalogs) {
@@ -476,12 +509,12 @@ async function stateMetrics(page, surface, locale, catalogs) {
     const viewportHeight = document.documentElement.clientHeight;
     const viewportWidth = document.documentElement.clientWidth;
     const isUserContent = (child) => (
-      (state === 'screen:home' && child.closest('#careCard, #bcMsg'))
+      (state === 'screen:home' && child.closest('#bcSlides, .greet-name'))
       || (state === 'modal:medication-reminder' && child.closest('#medDueName'))
       || (
         state === 'screen:family'
         && child.closest(
-          '#famSwitch .fam-switch-item:not([data-person="all"]):not([data-person="invite"]), '
+          '#famFeedBody .feed-item p, #famSwitch .fam-switch-item:not([data-person="all"]):not([data-person="invite"]), '
           + '#healthList .hr-name, #healthList .init-ava, #viewAll .quest-card, '
           + '.person-top .pt-name, .mc-obs',
         )
@@ -682,13 +715,16 @@ async function main() {
     executablePath: chromeExecutable(),
     headless: true,
   });
+  const sourceHead = sourceCommit();
+  const sourceBase = sourceBaseCommit(sourceHead);
   const report = {
     schema: 'munea.app-full-surface-local-browser-precheck.v2',
     recordedAt: new Date().toISOString(),
     result: 'pending',
     releaseEvidence: false,
-    sourceBaseCommit: sourceCommit(),
-    sourceChangedFiles: sourceChangedFiles(),
+    sourceBaseCommit: sourceBase,
+    sourceHeadCommit: sourceHead,
+    sourceChangedFiles: sourceChangedFiles(sourceBase, sourceHead),
     scope: {
       states: SURFACE_MANIFEST.surfaces.map(({ state }) => state),
       locales: LOCALES.map(({ locale }) => locale),

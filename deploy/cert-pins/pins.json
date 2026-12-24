@@ -1,0 +1,18 @@
+{
+  "_說明": "App 憑證綁定（資安檢測 L3 4.1.4.2.2）的唯一來源。改這裡之後跑 python3 scripts/check-cert-pins.py --write 同步 Android／iOS 三處，再跑 --live 對真主機驗。綁的是根憑證機構（CA）的公鑰，不是單一張伺服器憑證：主機換證不用改 App，只有換了發證的 CA 才要改。Google 登入、字型、天氣、數位人供應商不綁（鑒真 12/18：Google 登入不建議綁）。",
+  "hosts": [
+    {"host": "munea-brain-491603544409.asia-east1.run.app", "subdomains": false, "why": "大腦 API（App 內網頁 fetch）"},
+    {"host": "munea-voice-491603544409.asia-east1.run.app", "subdomains": false, "why": "語音通話（App 內網頁 WebSocket）"},
+    {"host": "munea-call-control-fiu65jd4da-de.a.run.app", "subdomains": false, "why": "通話控制"},
+    {"host": "fespbkdwafueyonppzwq.supabase.co", "subdomains": false, "why": "帳號登入與資料（supabase-js 走 fetch）"},
+    {"host": "munea.net", "subdomains": true, "why": "自家網站與子網域"}
+  ],
+  "pins": [
+    {"name": "GTS Root R1", "sha256": "hxqRlPTu1bMS/0DITB1SSu0vd4u/8l8TjPgfaAp63Gc="},
+    {"name": "GTS Root R3", "sha256": "QXnt2YHvdHR3tJYmQIr0Paosp6t/nggsEGD4QJZ3Q0g="},
+    {"name": "GTS Root R4", "sha256": "mEflZT5enoR1FuXLgYYGqnVEoZvmf9c2bVBpiOjYQ0c="},
+    {"name": "GlobalSign ECC Root CA - R4", "sha256": "CLOmM1/OXvSPjw5UOYbAf9GKOxImEp9hhku9W90fHMk="},
+    {"name": "ISRG Root X1", "sha256": "C5+lpZ7tcVwmwQIMcRtPbsQtWLABXhQzejna0wHFr8M="},
+    {"name": "ISRG Root X2", "sha256": "diGVwiVYbubAI3RW4hB9xU8e/CH2GnkuvVFZE8zmgzI="}
+  ]
+}

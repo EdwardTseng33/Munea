@@ -76,8 +76,13 @@ function Invoke-PythonBlock {
     [string]$Code
   )
 
-  $tempPath = Join-Path ([System.IO.Path]::GetTempPath()) ("munea-smoke-" + [System.Guid]::NewGuid().ToString("N") + ".py")
+  # 2026-12-23: Python looks for modules next to the script first. Writing blocks straight into the
+  # shared TEMP root let another job's leftover copy.py shadow the standard library. Use a fresh,
+  # empty folder per block and remove it afterwards.
+  $tempDir = Join-Path ([System.IO.Path]::GetTempPath()) ("munea-smoke-" + [System.Guid]::NewGuid().ToString("N"))
+  $tempPath = Join-Path $tempDir "block.py"
   try {
+    New-Item -ItemType Directory -Path $tempDir | Out-Null
     $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
     [System.IO.File]::WriteAllText($tempPath, $Code, $utf8NoBom)
     & $Python $tempPath
@@ -85,7 +90,7 @@ function Invoke-PythonBlock {
       throw "Python smoke block failed with exit code $LASTEXITCODE"
     }
   } finally {
-    Remove-Item -LiteralPath $tempPath -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $tempDir -Recurse -ErrorAction SilentlyContinue
   }
 }
 
@@ -2286,10 +2291,30 @@ server.save_billing_store = original_save
 
 with tempfile.TemporaryDirectory() as d:
     original_credits_path = server.CREDITS_STORE_PATH
+    original_share_path = server.FAMILY_CREDIT_SHARE_PATH
+    original_profile = server.load_app_profile_store
+    original_billing_load = server.load_billing_store
     server.CREDITS_STORE_PATH = str(Path(d) / "credits_store.json")
+    server.FAMILY_CREDIT_SHARE_PATH = str(Path(d) / "family_credit_share_store.json")
+    # Since 2026-11-26 a free account gets 5 minutes once at sign-up (no daily/weekly refill).
+    # Pin a free account outside any family circle, so the balance is exactly the one-time grant.
+    # (Keep this block ASCII-only: Windows PowerShell 5 reads this file without a BOM.)
+    server.load_app_profile_store = lambda: {
+        "account": {"id": "smoke-free-account", "createdAt": server.utc_now()},
+        "primaryCareRecipientId": "smoke-free-person",
+        "familyGroup": {"id": "smoke-free-family"},
+    }
+    server.load_billing_store = lambda: server.default_billing_store()
     balance = server.credits_balance_response({})
     assert balance["ok"] is True
-    assert balance["walletSummary"]["total"] == 0
+    assert balance["allowance"] == {"mode": "free_once", "grant": 5, "remaining": 5}
+    assert balance["familyShare"] is None
+    assert balance["walletSummary"]["freeAllowance"] == 5
+    assert balance["walletSummary"]["includedMonthly"] == 0
+    assert balance["walletSummary"]["purchased"] == 0
+    assert balance["walletSummary"]["total"] == 5, "old App reads total, it must include the one-time 5"
+    replay_balance = server.credits_balance_response({})
+    assert replay_balance["walletSummary"]["total"] == 5, "the one-time grant must never be given twice"
 
     grant_included = server.credits_grant_response({
         "amount": 10,
@@ -2309,7 +2334,7 @@ with tempfile.TemporaryDirectory() as d:
         "idempotencyKey": "smoke-grant-purchased-1",
     })
     assert grant_purchased["ok"] is True
-    assert grant_purchased["walletSummary"]["total"] == 15
+    assert grant_purchased["walletSummary"]["total"] == 20
     replay = server.credits_grant_response({
         "amount": 5,
         "walletType": "purchased",
@@ -2318,7 +2343,7 @@ with tempfile.TemporaryDirectory() as d:
     })
     assert replay["ok"] is True
     assert replay["idempotentReplay"] is True
-    assert replay["walletSummary"]["total"] == 15
+    assert replay["walletSummary"]["total"] == 20
 
     consume = server.credits_consume_response({
         "amount": 12,
@@ -2327,8 +2352,10 @@ with tempfile.TemporaryDirectory() as d:
         "idempotencyKey": "smoke-consume-avatar-1",
     })
     assert consume["ok"] is True
-    assert consume["walletSummary"]["includedMonthly"] == 0
-    assert consume["walletSummary"]["purchased"] == 3
+    # Spend order: one-time free -> monthly allowance -> purchased. 12 = free 5 + monthly 7.
+    assert consume["walletSummary"]["freeAllowance"] == 0
+    assert consume["walletSummary"]["includedMonthly"] == 3
+    assert consume["walletSummary"]["purchased"] == 5
     consume_replay = server.credits_consume_response({
         "amount": 12,
         "feature": "premium_avatar",
@@ -2336,7 +2363,8 @@ with tempfile.TemporaryDirectory() as d:
     })
     assert consume_replay["ok"] is True
     assert consume_replay["idempotentReplay"] is True
-    assert consume_replay["walletSummary"]["purchased"] == 3
+    assert consume_replay["walletSummary"]["includedMonthly"] == 3
+    assert consume_replay["walletSummary"]["purchased"] == 5
 
     insufficient = server.credits_consume_response({
         "amount": 99,
@@ -2348,6 +2376,9 @@ with tempfile.TemporaryDirectory() as d:
     assert insufficient["error"]["code"] == "insufficient_credits"
     assert insufficient["fallbackMode"] == "2d-viseme"
     server.CREDITS_STORE_PATH = original_credits_path
+    server.FAMILY_CREDIT_SHARE_PATH = original_share_path
+    server.load_app_profile_store = original_profile
+    server.load_billing_store = original_billing_load
 print("billing plan", normalized["activePlan"])
 '@
 Pass "Billing entitlements and avatar session gates normalize correctly"
@@ -2863,10 +2894,13 @@ missing_app = [token for token in required_app if token not in app]
 if missing_app:
     raise SystemExit("Missing app AI provider consent controller tokens: " + ", ".join(missing_app))
 
-for token in ["provider-consent-card", "provider-consent-toggle", "provider-privacy-link"]:
+# 2026-12-20: the settings consent card was retired on 2026-07-03, so its CSS is gone too.
+# Check the styles the live consent sheet (#consentSheet) really uses instead.
+for token in [".consent-points", ".consent-note", ".consent-go", ".consent-link"]:
     if token not in css:
         raise SystemExit("Missing AI provider consent CSS token: " + token)
-for token in ["\u96b1\u79c1\u6b0a\u653f\u7b56", "\u8a9e\u97f3", "AI", "\u5883\u5916", "119", "1925", "\u8cc7\u6599\u532f\u51fa", "\u5e33\u865f\u522a\u9664"]:
+# 2026-11-17: \u96b1\u79c1\u6b0a\u653f\u7b56\u6539\u6210\u767d\u8a71\u2014\u2014\u300c\u5883\u5916\u300d\u2192\u300c\u570b\u5916\u300d\u3001\u300c\u8cc7\u6599\u532f\u51fa\u300d\u2192\u300c\u4e0b\u8f09\u4e00\u4efd\u4f60\u7684\u8cc7\u6599\u300d\u3001\u300c\u5e33\u865f\u522a\u9664\u300d\u2192\u300c\u522a\u9664\u5e33\u865f\u300d\uff1b\u53e6\u5916\u5fc5\u9808\u9ede\u540d Google\u3002
+for token in ["\u96b1\u79c1\u6b0a\u653f\u7b56", "\u8a9e\u97f3", "AI", "Google", "\u570b\u5916", "119", "1925", "\u4e0b\u8f09\u4e00\u4efd\u4f60\u7684\u8cc7\u6599", "\u522a\u9664\u5e33\u865f"]:
     if token not in privacy:
         raise SystemExit("Privacy page missing token: " + token)
 for forbidden in ["SERVICE_ROLE", "service_role", "SUPABASE_SERVICE_ROLE_KEY"]:
@@ -3005,9 +3039,11 @@ required_js = [
     "metadata_missing",
     "renderOverview",
     "renderUsers",
-    "renderSafety",
     "renderSubscription",
-    "renderFeedback",
+    # 2026-12-22 安全、意見、隱私、收款併進「待處理」一頁；12-23 起安全只留紀錄、放在系統紀錄頁
+    "renderTodo",
+    "safetyRecordHTML",
+    "inboxDetailHTML",
     "renderRecords",
     # 2026-07-28「最需要關心」頁移除（Edward 拍板：照護訊號歸 App 用戶自覺、後台不主動介入）
     "renderMedication",
@@ -3044,7 +3080,8 @@ for forbidden in [
         raise SystemExit("Admin console must not embed secret token marker: " + forbidden)
 if "localStorage.setItem(\"adminToken\"" in js or "localStorage.setItem('adminToken'" in js:
     raise SystemExit("Admin console must not persist admin token in localStorage")
-for token in ["layout", "side-nav", "kpi-row", "table-wrap", "status-pill", "status-pill.warn", "error-item", "connect-prompt", "login-gate", "@media"]:
+# 2026-12-22 整站改版：上方膠囊選單、便當格、收件匣
+for token in [".wrap", ".pillbar", ".grid", ".facts", ".table-wrap", ".pill.warn", ".ops-notice.error", ".inbox", ".login-card", "@media (max-width: 760px)", "prefers-reduced-motion"]:
     if token not in css:
         raise SystemExit("Admin console CSS missing responsive token: " + token)
 for token in ["UseGcloudIdentityToken", "MUNEA_ADMIN_API_URL", "MUNEA_STAGING_ADMIN_TOKEN", "MUNEA_STAGING_APP_KEY", "X-Munea-Key", ".munea-app-key", "/admin.html", "/admin/accounts", "/admin/feedback"]:
@@ -3305,6 +3342,7 @@ allowed = {
     "historyEntry",
     "med",
     "medCountLabel",
+    "medEditToggle",
     "medEntryStatus",
     "medTileBtn",
     "moodTrendBtn",
@@ -3321,6 +3359,7 @@ allowed = {
     "statusTitle",
     "statusToday",
     "statusWeek",
+    "visitEditToggle",
     "walkDaysVal",
 }
 missing = sorted([r for r in refs if r not in ids and r not in allowed])

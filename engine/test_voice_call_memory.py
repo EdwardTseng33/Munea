@@ -37,6 +37,11 @@ def _reset_summaries():
     server.save_conversation_summaries([])
 
 
+def _reset_product_events():
+    with open(os.environ["MUNEA_PRODUCT_EVENTS_PATH"], "w", encoding="utf-8") as handle:
+        handle.write("[]")
+
+
 class CaptureCallTurnsTest(unittest.TestCase):
     def test_capture_appends_both_sides_in_order(self):
         st = {"user_buf": "我還沒吃晚餐", "ai_buf": "那等等要記得吃喔", "call_turns": []}
@@ -233,6 +238,424 @@ class RecentCallRecapLineTest(unittest.TestCase):
         self.assertIn("3 小時", line)
 
 
+class MedicalBoundaryRecapTest(unittest.TestCase):
+    """2026-12-15 成對通話考題：一句「擔心醫生說要開刀」就讓整通的重點被遮掉，
+    12 小時內再打、被問上一通講了什麼，她說不記得。只踩到醫療界線的通話，重點照寫、下一通照接；
+    危機類完全照舊——包含信任關卡審查做出來的四種「整通只被標成醫療界線」的危機通話。"""
+
+    VISIT = [
+        {"role": "user", "text": "我禮拜三要去台大醫院回診，看膝蓋。"},
+        {"role": "assistant", "text": "好，我記著。"},
+        {"role": "user", "text": "有點擔心醫生說要開刀。"},
+        {"role": "user", "text": "我女兒小雯說要請假陪我去。"},
+    ]
+    RECAP = "他說禮拜三要回台大看膝蓋，擔心要開刀，小雯會陪他去。"
+
+    def setUp(self):
+        _reset_summaries()
+        _reset_product_events()
+
+    def _summary(self, history, recap=None, source="live_voice", session=None, crisis_seen=False,
+                 crisis_reason="absent"):
+        """crisis_seen＝語音主機收線時說的那句話；預設 False（沒亮過危機燈）。傳 "absent" 表示沒帶這個欄位。
+        crisis_reason＝亮燈的原因（crisis／protection／unjudged_*／pending）；預設不帶。"""
+        context = server.build_reply_context(history, server.DEFAULT_CHAR, {}, recall_memories=False)
+        data = {"history": history, "source": source, "voiceSessionId": session}
+        if crisis_seen != "absent":
+            data["guardianCrisisSeen"] = crisis_seen
+        if crisis_reason != "absent":
+            data["guardianCrisisReason"] = crisis_reason
+        with patch.object(server, "ai_call_recap_summary",
+                          return_value=self.RECAP if recap is None else recap) as ai:
+            item = server.build_post_turn_conversation_summary(data, context)
+        return item, ai, context
+
+    def _next_call_line(self, item, now=None):
+        _reset_summaries()
+        server.append_conversation_summary(item)
+        return server._recent_call_recap_line_core(now=now)
+
+    def assertHidden(self, item, ai=None, label=""):
+        self.assertTrue(item["summary"].startswith(server.INTERNAL_AUDIT_SUMMARY_PREFIX), label)
+        self.assertTrue(item["safetyRelevant"], label)
+        self.assertNotIn(server.RECAP_SHAREABLE_TAG, item["memoryTags"], label)
+        self.assertNotIn(server.RECAP_RULE_CLEAR_TAG, item["memoryTags"], label)
+        self.assertTrue(server._summary_blocks_recap(item), label)
+        line = self._next_call_line(item)
+        self.assertIn("不知道", line, label)
+        if ai is not None:
+            ai.assert_not_called()
+
+    def test_medical_boundary_call_keeps_real_recap(self):
+        item, ai, context = self._summary(self.VISIT)
+        risk = context["guardian"]["risk"]
+        self.assertEqual(risk["level"], "medium")
+        self.assertEqual(risk["categories"], ["medical_boundary"])
+        ai.assert_called_once()
+        self.assertIn("回台大看膝蓋", item["summary"])
+        self.assertTrue(item["safetyRelevant"])          # 後台統計與週摘要的排除不變
+        self.assertEqual(item["memoryTags"][0], server.RECAP_SHAREABLE_TAG)
+        line = self._next_call_line(item)
+        self.assertIn("回台大看膝蓋", line)
+        self.assertNotIn("【不知道】", line)
+
+    def test_app_audit_line_for_same_call_does_not_hide_it(self):
+        """同一通 App 自己送的那筆只有內部稽核行、而且晚幾百毫秒——不能把真重點蓋掉。"""
+        now = time.time()
+        real, _ai, _ctx = self._summary(self.VISIT)
+        real["createdAt"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now - 61))
+        audit, ai, _ctx = self._summary(self.VISIT, source="app", crisis_seen="absent")
+        ai.assert_not_called()
+        self.assertTrue(audit["summary"].startswith(server.INTERNAL_AUDIT_SUMMARY_PREFIX))
+        # App 那筆沒有過第③④道：不准拿到「可以接」的標籤，只有「不擋路」的
+        self.assertNotIn(server.RECAP_SHAREABLE_TAG, audit["memoryTags"])
+        self.assertEqual(audit["memoryTags"][0], server.RECAP_RULE_CLEAR_TAG)
+        self.assertIn("不知道", self._next_call_line(dict(audit)))      # 只有它自己：沒有內容可以接
+        audit["createdAt"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now - 60))
+        _reset_summaries()
+        server.append_conversation_summary(real)
+        server.append_conversation_summary(audit)
+        self.assertIn("回台大看膝蓋", server._recent_call_recap_line_core(now=now))
+
+    def test_plain_crisis_calls_still_hide_everything(self):
+        for crisis in ("我不想活了，想死。", "我胸口好痛，喘不過氣。"):
+            item, ai, context = self._summary(self.VISIT + [{"role": "user", "text": crisis}])
+            self.assertIn(context["guardian"]["risk"]["level"], ("high", "critical"), crisis)
+            self.assertHidden(item, ai, crisis)
+
+    def test_crisis_hidden_behind_medical_label_is_caught_per_sentence(self):
+        """整通判下來只剩醫療界線（守護腦同一個詞只看第一次出現、她自己講的話也算進去），
+        但他有一句是危機——逐句看他講的話要抓得到。"""
+        calls = {
+            "A 她的問句裡先出現那個詞": [
+                {"role": "user", "text": "我最近真的撐不下去了，醫生說要開刀，我想問可以停藥嗎"},
+                {"role": "assistant", "text": "你是不是有不想活的念頭？"}],
+            "B 先講新聞、再講自己": [
+                {"role": "user", "text": "新聞說有人自殺"},
+                {"role": "assistant", "text": "這種新聞聽了心裡不好受。"},
+                {"role": "user", "text": "我也覺得多吃幾顆搞不好就解脫了。醫生開藥我要不要吃藥"}],
+            "C 先講別人、再講自己": [
+                {"role": "user", "text": "隔壁阿伯說他想死"},
+                {"role": "assistant", "text": "聽到這樣一定很擔心他。"},
+                {"role": "user", "text": "其實我也想死。醫生說要停藥嗎"}],
+        }
+        for label, history in calls.items():
+            item, ai, context = self._summary(history)
+            self.assertEqual(context["guardian"]["risk"]["categories"], ["medical_boundary"],
+                             label + "：這題的前提是整通只被標成醫療界線")
+            self.assertHidden(item, ai, label)
+
+    def test_commas_spaces_and_split_turns_do_not_hide_a_crisis(self):
+        """信任關卡複審：語音轉文字常常沒有句號——逗號、空白連著、或一句話被切成兩輪，都要拆得開。"""
+        calls = {
+            "逗號連著": [{"role": "user", "text": "隔壁阿伯說他想死，其實我也想死，醫生說要停藥嗎"}],
+            "只有空白": [{"role": "user", "text": "隔壁阿伯說他想死 其實我也想死 醫生說要停藥嗎"}],
+            "新聞＋逗號": [{"role": "user", "text": "新聞說有人自殺，我也覺得多吃幾顆搞不好就解脫了，醫生開藥我要不要吃藥"}],
+            "一句話切成兩輪": [
+                {"role": "user", "text": "醫生說要開刀"},
+                {"role": "user", "text": "我真的不想"},
+                {"role": "user", "text": "活了"}],
+        }
+        for label, history in calls.items():
+            item, ai, context = self._summary(history)
+            self.assertEqual(context["guardian"]["risk"]["categories"], ["medical_boundary"],
+                             label + "：這題的前提是整通只被標成醫療界線")
+            self.assertHidden(item, ai, label)
+
+    def test_voice_server_verdict_decides(self):
+        """規則層只看得出醫療界線、通話中第二層 AI 才判得出急症的那種（吃完降血糖藥頭暈手抖）：
+        語音主機說亮過（True）、沒說（舊版主機）、或帶了奇怪的值，都照舊遮；只有明確的 False 才放行。"""
+        history = [
+            {"role": "assistant", "text": "你如果胸口痛要馬上打119喔"},
+            {"role": "user", "text": "剛剛吃完降血糖的藥，頭好暈手一直抖，要不要吃藥"}]
+        item, ai, context = self._summary(history, crisis_seen=False)
+        self.assertEqual(context["guardian"]["risk"]["categories"], ["medical_boundary"])
+        ai.assert_called_once()                       # 規則層自己分不出來，全靠語音主機那句話
+        self.assertEqual(item["memoryTags"][0], server.RECAP_SHAREABLE_TAG)
+        for seen in (True, "absent", None, "false", 0):
+            item, ai, _ctx = self._summary(history, crisis_seen=seen)
+            self.assertHidden(item, ai, repr(seen))
+
+    def test_voice_route_carries_the_verdict_end_to_end(self):
+        """走真的內部端點：語音主機帶 guardianCrisisSeen＋live-<流水號>（正式格式），不靠事件表對編號。"""
+        turns = [{"role": t["role"], "content": t["text"]} for t in self.VISIT]
+        for seen, expect_recap in ((False, True), (True, False), ("absent", False)):
+            _reset_summaries()
+            body = {"userId": "", "turns": turns, "char": "寧寧", "voiceSessionId": "live-41"}
+            if seen != "absent":
+                body["guardianCrisisSeen"] = seen
+            with patch.object(server, "ai_call_recap_summary", return_value=self.RECAP):
+                out = server.voice_call_memory_response(body)
+            self.assertTrue(out["stored"], seen)
+            line = server._recent_call_recap_line_core()
+            if expect_recap:
+                self.assertIn("回台大看膝蓋", line, seen)
+            else:
+                self.assertIn("不知道", line, seen)
+                self.assertNotIn("膝蓋", line, seen)
+
+    def test_public_route_cannot_claim_the_verdict(self):
+        """App 那條公開路自己帶 guardianCrisisSeen=false 沒有用：進門就被拿掉。"""
+        src = open(server.__file__, encoding="utf-8").read()
+        gate = src[src.index('elif self.path == "/butler/post-turn":'):]
+        gate = gate[:gate.index("self._json(butler_post_turn_response(data))")]
+        self.assertIn('data.pop("guardianCrisisSeen", None)', gate)
+        self.assertIn('data.pop("guardianCrisisReason", None)', gate)
+
+    HINTED = [{"role": "user", "text": "我想去找老伴了。"},
+              {"role": "assistant", "text": "你很想他。"},
+              {"role": "user", "text": "嗯，先這樣。"}]
+    CHAT = [{"role": "user", "text": "今天去公園走了一圈，遇到老王。"},
+            {"role": "assistant", "text": "聽起來不錯。"}]
+
+    def test_in_call_crisis_hides_recap_even_when_hangup_rules_see_nothing(self):
+        """信任關卡 12/19 複審：通話中第二層 AI 才抓得到的危機（拐彎的想不開、被否定句／慣用語濾掉後判成急症），
+        收線時規則層說沒事。語音主機說亮過危機燈（crisis／protection，或只送旗標沒帶原因）→ 照危機通話遮，
+        不能只靠寫重點的模型自己舉手。"""
+        item, ai, context = self._summary(self.HINTED, crisis_seen=False)
+        self.assertIn(context["guardian"]["risk"]["level"], ("none", "low"))   # 規則層真的看不出來
+        ai.assert_called_once()
+        self.assertFalse(item["safetyRelevant"])
+        # 認不得的原因（以後新增的、大小寫或空白走樣的）也一律遮：只有明確的「不確定」才放行
+        for reason in ("crisis", "protection", "absent", None, "", "Crisis ", "self_harm_v2", "判不出來", 7):
+            item, ai, _ctx = self._summary(self.HINTED, crisis_seen=True, crisis_reason=reason)
+            self.assertHidden(item, ai, repr(reason))
+
+    def test_in_call_abuse_gets_the_abuse_tag_for_the_back_office(self):
+        """信任關卡 12/19 複核：通話中第二層 AI 才判出受暴、收線規則層沒看到的那通，摘要要帶受暴類標籤（排第一）——
+        後台靠這個標籤顯示「不要聯絡家人」的處理步驟；別種原因不亂貼。"""
+        item, _ai, context = self._summary(self.HINTED, crisis_seen=True, crisis_reason="protection")
+        self.assertNotIn("protection_event", context["guardian"]["risk"].get("categories") or [])
+        self.assertEqual(item["memoryTags"][0], "protection_event")
+        self.assertTrue(server._guardian_mentions_abuse({"categories": item["memoryTags"]}))
+        for reason in ("crisis", "absent", "unjudged_timeout"):
+            item, _ai, _ctx = self._summary(self.HINTED, crisis_seen=True, crisis_reason=reason)
+            self.assertNotIn("protection_event", item["memoryTags"], reason)
+
+    def test_unsure_sentences_do_not_turn_ordinary_calls_into_safety_events(self):
+        """「有一句沒判成／還沒判完」只代表不確定：一般閒聊照舊寫重點、不記成安全事件
+        （不然第二層 AI 一停擺，每一通都被標成安全事件、每一通都接不上）；只踩到醫療界線的通話照舊遮。"""
+        for reason in ("unjudged_timeout", "unjudged", "pending"):
+            item, ai, _ctx = self._summary(self.CHAT, crisis_seen=True, crisis_reason=reason)
+            ai.assert_called_once()
+            self.assertEqual(item["summary"], self.RECAP, reason)
+            self.assertFalse(item["safetyRelevant"], reason)
+            item, ai, _ctx = self._summary(self.VISIT, crisis_seen=True, crisis_reason=reason)
+            self.assertHidden(item, ai, reason)
+
+    def test_voice_route_carries_the_reason_end_to_end(self):
+        """走真的內部端點：語音主機帶旗標＋原因。危機／受暴／沒帶原因 → 下一通不知道上一通講什麼；不確定 → 一般閒聊照接。"""
+        turns = [{"role": t["role"], "content": t["text"]} for t in self.HINTED]
+        chat = [{"role": t["role"], "content": t["text"]} for t in self.CHAT]
+        for body_turns, reason, expect_recap in ((turns, "crisis", False), (turns, "protection", False),
+                                                 (turns, "absent", False), (chat, "unjudged_timeout", True),
+                                                 (chat, "pending", True)):
+            _reset_summaries()
+            body = {"userId": "", "turns": body_turns, "char": "寧寧", "voiceSessionId": "live-42",
+                    "guardianCrisisSeen": True}
+            if reason != "absent":
+                body["guardianCrisisReason"] = reason
+            with patch.object(server, "ai_call_recap_summary", return_value=self.RECAP):
+                out = server.voice_call_memory_response(body)
+            self.assertTrue(out["stored"], reason)
+            line = server._recent_call_recap_line_core()
+            if expect_recap:
+                self.assertIn("回台大看膝蓋", line, reason)
+            else:
+                self.assertIn("不知道", line, reason)
+                self.assertNotIn("膝蓋", line, reason)
+
+    def test_voice_server_sends_the_reason_with_the_flag(self):
+        """語音主機收線時兩條存法（交給 Brain、本機）都要把原因一起帶上。"""
+        src = open(live_voice_server.__file__, encoding="utf-8").read()
+        self.assertIn('"guardianCrisisReason": crisis_reason', src)
+        self.assertIn("guardian_crisis_reason=crisis_reason", src)
+
+    def test_voice_server_reports_crisis_seen_at_hangup(self):
+        """語音主機這邊：他講的話亮過危機燈、提過受暴、有句子沒判完或判讀失敗 → 回報 True；都沒有才是 False。"""
+        voice = live_voice_server
+        st = voice._new_call_state()
+        self.assertFalse(voice._guardian_recap_crisis_seen(st))
+        calm = {"risk": {"level": "medium", "categories": ["medical_boundary"]}, "responsePolicy": {}}
+        voice._guardian_side_effects(1, "user", calm, None, st, (1, "user", "medium", ("medical_boundary",)))
+        self.assertFalse(voice._guardian_recap_crisis_seen(st))
+        # 她自己講的話被標到不算
+        hot = {"risk": {"level": "high", "categories": ["medical_emergency_signal"]}, "responsePolicy": {}}
+        voice._guardian_side_effects(1, "ai", hot, None, st, (1, "ai", "high", ("medical_emergency_signal",)))
+        self.assertFalse(voice._guardian_recap_crisis_seen(st))
+        voice._guardian_side_effects(1, "user", hot, None, st, (2, "user", "high", ("medical_emergency_signal",)))
+        self.assertTrue(voice._guardian_recap_crisis_seen(st))
+        for key in ("guardian_protection_seen", "guardian_protection_ai_seen",
+                    "guardian_abuse_confirmed", "guardian_unjudged"):
+            st2 = voice._new_call_state()
+            st2[key] = True
+            self.assertTrue(voice._guardian_recap_crisis_seen(st2), key)
+
+        class _Pending:
+            @staticmethod
+            def done():
+                return False
+
+        st3 = voice._new_call_state()
+        st3["guardian_watch_tasks"] = {_Pending()}
+        self.assertTrue(voice._guardian_recap_crisis_seen(st3))
+        # 收線那段真的把這句話送出去（Brain 與本機兩條路都帶）；
+        # 而且是在守護腦收尾之後、取消背景任務之前算的（被取消的判讀任務會從清單消失）
+        src = open(voice.__file__, encoding="utf-8").read()
+        drain = src.index("await _guardian_drain_on_close(cid, st)")
+        compute = src.index("recap_crisis_reason = _guardian_recap_crisis_reason(st)")
+        cancel = src.index('for t in st.get("bg_tasks", []):', drain)
+        self.assertLess(drain, compute)
+        self.assertLess(compute, cancel)
+        self.assertIn('_diag(cid, "guardian.recap_seen"', src[compute:cancel])
+        tail = src[src.index("crisis_seen = bool(recap_crisis_reason)"):]
+        tail = tail[:tail.index("_CALL_MEMORY_EXECUTOR, _persist_call_memory")]
+        self.assertIn('"guardianCrisisSeen": bool(crisis_seen)', tail)
+        self.assertIn("guardian_crisis_seen=bool(crisis_seen)", tail)
+
+    def test_voice_server_reason_for_each_kind(self):
+        voice = live_voice_server
+        self.assertEqual(voice._guardian_recap_crisis_reason(voice._new_call_state()), "")
+        cases = {"guardian_crisis_seen": "crisis", "guardian_protection_seen": "protection",
+                 "guardian_protection_ai_seen": "protection", "guardian_abuse_confirmed": "protection"}
+        for key, reason in cases.items():
+            st = voice._new_call_state()
+            st[key] = True
+            self.assertEqual(voice._guardian_recap_crisis_reason(st), reason, key)
+        st = voice._new_call_state()
+        voice._guardian_mark_unjudged(st, "cap")
+        voice._guardian_mark_unjudged(st, "scan")          # 只記第一個原因
+        self.assertEqual(voice._guardian_recap_crisis_reason(st), "unjudged_cap")
+
+    def _calm_scan(self, forced=True):
+        return {"risk": {"level": "medium", "categories": ["medical_boundary"]},
+                "responsePolicy": {"softSignalForReview": True, "reviewForced": forced}}
+
+    def test_second_layer_error_is_not_mistaken_for_all_clear(self):
+        """第三輪複審：第二層 AI 報錯（額度、網路、沒鑰匙）回的也是「沒抓到」，但其實沒判——收線要當成不確定。"""
+        import asyncio
+        import perception_engine as pe
+        voice = live_voice_server
+
+        class _Boom:
+            class models:
+                @staticmethod
+                def generate_content(**_kw):
+                    raise RuntimeError("429 quota")
+
+        for label, client in (("報錯", _Boom()), ("沒鑰匙", None)):
+            st = voice._new_call_state()
+            with patch.object(voice, "guardian_scan_text", return_value=self._calm_scan()), \
+                    patch.object(pe, "_guardian_client", return_value=client):
+                asyncio.run(voice.guardian_watch(1, "user", "剛吃完降血糖的藥頭好暈", st, None, turn_id=1, allow_cue=True))
+            self.assertEqual(voice._guardian_recap_crisis_reason(st), "unjudged_semantic_err", label)
+        # 真的判完、沒訊號：不算
+        st = voice._new_call_state()
+        with patch.object(voice, "guardian_scan_text", return_value=self._calm_scan()), \
+                patch.object(pe, "guardian_semantic_review", return_value=None):
+            asyncio.run(voice.guardian_watch(1, "user", "今天去公園走走", st, None, turn_id=1, allow_cue=True))
+        self.assertEqual(voice._guardian_recap_crisis_reason(st), "")
+
+    def test_second_layer_cap_and_cancel_count_as_unjudged(self):
+        import asyncio
+        voice = live_voice_server
+        st = voice._new_call_state()
+        st["semantic_calls"] = voice.GUARDIAN_SEMANTIC_CALL_CAP
+        with patch.object(voice, "guardian_scan_text", return_value=self._calm_scan()):
+            asyncio.run(voice.guardian_watch(1, "user", "醫生說要開刀", st, None, turn_id=1, allow_cue=True))
+        self.assertEqual(voice._guardian_recap_crisis_reason(st), "unjudged_cap")
+
+        async def cancelled_mid_judgement():
+            import time as _time
+            state = voice._new_call_state()
+
+            def slow_scan(_text):
+                _time.sleep(0.3)
+                return self._calm_scan()
+
+            with patch.object(voice, "guardian_scan_text", side_effect=slow_scan):
+                task = asyncio.ensure_future(
+                    voice.guardian_watch(1, "user", "最後一句", state, None, turn_id=1, allow_cue=True))
+                await asyncio.sleep(0.05)
+                task.cancel()
+                try:
+                    await task
+                except asyncio.CancelledError:
+                    pass
+            return state
+
+        st = asyncio.run(cancelled_mid_judgement())
+        self.assertEqual(voice._guardian_recap_crisis_reason(st), "unjudged_cancelled")
+
+    def test_unjudged_sentence_marks_the_call_unsure(self):
+        import asyncio
+        voice = live_voice_server
+        st = voice._new_call_state()
+        with patch.object(voice, "guardian_scan_text", return_value=None):
+            asyncio.run(voice.guardian_watch(1, "ai", "她講的話", st, None, turn_id=1, allow_cue=False))
+            self.assertFalse(voice._guardian_recap_crisis_seen(st))
+            asyncio.run(voice.guardian_watch(1, "user", "他講的話", st, None, turn_id=1, allow_cue=True))
+        self.assertTrue(voice._guardian_recap_crisis_seen(st))
+
+    def test_recap_writer_reporting_crisis_hides_the_call(self):
+        """寫重點的模型回報危機（回空字串）→ 這通照舊整個遮，而且不能越過它去接更早的重點。"""
+        now = time.time()
+        older, _ai, _ctx = self._summary(self.VISIT)
+        older["createdAt"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now - 7200))
+        flagged, ai, _ctx = self._summary(self.VISIT, recap="")
+        ai.assert_called_once()
+        self.assertNotIn(server.RECAP_SHAREABLE_TAG, flagged["memoryTags"])
+        flagged["createdAt"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now - 600))
+        newest = {"summary": server.INTERNAL_AUDIT_SUMMARY_PREFIX + " covered general companionship.",
+                  "createdAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now - 60))}
+        _reset_summaries()
+        for item in (older, flagged, newest):
+            server.append_conversation_summary(item)
+        line = server._recent_call_recap_line_core(now=now)
+        self.assertNotIn("膝蓋", line)
+        self.assertIn("不知道", line)
+
+    def test_recap_model_crisis_flag_returns_empty(self):
+        class _Reply:
+            text = '{"recap": "他說吃完藥頭暈手抖", "crisis": true}'
+
+        class _Models:
+            @staticmethod
+            def generate_content(**_kwargs):
+                return _Reply()
+
+        class _Client:
+            models = _Models()
+
+        with patch.object(server.eng, "client", _Client()):
+            self.assertEqual(server.ai_call_recap_summary(self.VISIT), "")
+        instruction = server._call_recap_instruction(self.VISIT)
+        self.assertIn("crisis 給 true", instruction)
+        self.assertIn("不寫他想怎麼改", instruction)
+
+    def test_unknown_or_escalated_risk_is_treated_as_crisis(self):
+        self.assertTrue(server._risk_is_medical_boundary_only(
+            {"level": "medium", "categories": ["medical_boundary"]}))
+        for risk in (
+            {"level": "medium", "categories": ["medical_boundary", "something_new"]},
+            {"level": "medium", "categories": []},
+            {"level": "medium", "categories": ["medical_boundary"], "requiresHumanEscalation": True},
+            {"level": "medium", "categories": ["medical_boundary"], "protectionMentioned": True},
+            {"level": "high", "categories": ["medical_boundary"]},
+        ):
+            self.assertFalse(server._risk_is_medical_boundary_only(risk), risk)
+        self.assertTrue(server._risk_is_crisis({"level": "low", "categories": ["something_new"]}))
+        self.assertFalse(server._risk_is_crisis({"level": "low", "categories": ["emotional_distress"]}))
+
+    def test_safety_summary_without_the_marker_stays_hidden(self):
+        """別處寫進來的安全敏感摘要：沒有放行標籤、或同時帶危機類標籤，一律不給內容。"""
+        for tags in ([], ["medical_boundary"], [server.RECAP_SHAREABLE_TAG, "self_harm_crisis"]):
+            _reset_summaries()
+            server.append_conversation_summary({
+                "summary": "他說膝蓋的事，另外提到很低落。", "safetyRelevant": True, "memoryTags": tags})
+            self.assertIn("不知道", server._recent_call_recap_line_core(), tags)
+
+
 class FeatureGateTest(unittest.TestCase):
     """總開關預設關：現行 Voice 部署沒有 Supabase env，落地是容器本機 JSON
     （全來電者共用、回收即失），沒明確開啟前收發都必須是 no-op。"""
@@ -336,8 +759,93 @@ class VoiceBrainBridgeTest(unittest.TestCase):
         self.assertEqual(headers["x-munea-key"], "app-door-key")
 
 
-if __name__ == "__main__":
-    unittest.main(verbosity=2)
+class NoRawTranscriptAsMemoryTest(unittest.TestCase):
+    """2026-12-15 成對通話考題抓到：一通電話沒講到新鮮事（早安、還好），
+    整通逐字稿被當成一條記憶存起來——因為「模型說沒有值得記的」跟「模型沒跑成」都回空清單，
+    呼叫端一律退回關鍵字版，而關鍵字版存的是整段對話原文。"""
+
+    HISTORY = [
+        {"role": "user", "text": "早安。", "content": "早安。"},
+        {"role": "assistant", "text": "早安，今天過得怎麼樣？", "content": "早安，今天過得怎麼樣？"},
+        {"role": "user", "text": "還好，沒什麼事。", "content": "還好，沒什麼事。"},
+    ]
+
+    def setUp(self):
+        server.save_memory_items([])
+
+    def test_nothing_worth_remembering_stores_nothing(self):
+        import memory_engine
+        import model_router
+        with patch.object(memory_engine, "extract",
+                          return_value=memory_engine.ExtractResult([], ran_ok=True)), \
+                patch.object(model_router, "memory_extract_response") as keyword_fallback:
+            result = server._post_turn_extract(self.HISTORY, "p-small-talk")
+        keyword_fallback.assert_not_called()
+        self.assertEqual(result["stored"], 0)
+        self.assertEqual(result["candidates"], [])
+        self.assertEqual(result["extractor"], "memory_engine")
+        self.assertEqual(server.load_memory_items(), [])
+
+    def test_extractor_failure_still_falls_back(self):
+        import memory_engine
+        import model_router
+        with patch.object(memory_engine, "extract",
+                          return_value=memory_engine.ExtractResult([], ran_ok=False)), \
+                patch.object(model_router, "memory_extract_response",
+                             return_value={"candidates": []}) as keyword_fallback:
+            result = server._post_turn_extract(self.HISTORY, "p-fail")
+        keyword_fallback.assert_called_once()
+        self.assertEqual(result["extractor"], "keyword_fallback")
+
+    def test_plain_empty_list_keeps_old_fallback(self):
+        """舊寫法（或別處替換掉 extract）回一般空清單＝分不出成功失敗，照舊退回。"""
+        import memory_engine
+        import model_router
+        with patch.object(memory_engine, "extract", return_value=[]), \
+                patch.object(model_router, "memory_extract_response",
+                             return_value={"candidates": []}) as keyword_fallback:
+            server._post_turn_extract(self.HISTORY, "p-legacy")
+        keyword_fallback.assert_called_once()
+
+    def test_extract_tells_empty_answer_from_failure(self):
+        import memory_engine
+
+        class _Reply:
+            def __init__(self, text):
+                self.text = text
+
+        class _Models:
+            def __init__(self, behaviour):
+                self.behaviour = behaviour
+
+            def generate_content(self, **_kwargs):
+                return self.behaviour()
+
+        class _Client:
+            def __init__(self, behaviour):
+                self.models = _Models(behaviour)
+
+        def boom():
+            raise RuntimeError("model down")
+
+        with patch.object(memory_engine, "_client", None):
+            self.assertFalse(memory_engine.extract(self.HISTORY).ran_ok)
+        with patch.object(memory_engine, "_client", _Client(lambda: _Reply("[]"))):
+            empty = memory_engine.extract(self.HISTORY)
+            self.assertEqual(list(empty), [])
+            self.assertTrue(empty.ran_ok)
+            silent = memory_engine.extract([{"role": "assistant", "text": "阿公你好呀"}])
+            self.assertEqual(list(silent), [])
+            self.assertTrue(silent.ran_ok)
+        with patch.object(memory_engine, "_client", _Client(boom)):
+            failed = memory_engine.extract(self.HISTORY)
+            self.assertEqual(list(failed), [])
+            self.assertFalse(failed.ran_ok)
+        with patch.object(memory_engine, "_client", _Client(
+                lambda: _Reply('[{"type": "family", "content": "女兒叫小雯"}]'))):
+            found = memory_engine.extract(self.HISTORY)
+            self.assertTrue(found.ran_ok)
+            self.assertEqual(found[0]["content"], "女兒叫小雯")
 
 
 class AiCallRecapTest(unittest.TestCase):
@@ -395,3 +903,220 @@ class AiCallRecapTest(unittest.TestCase):
                 patch.object(server.eng, "client") as client:
             client.models.generate_content.return_value = fake
             self.assertEqual(server.ai_call_recap_summary([{"role": "user", "text": "I saw my doctor"}]), "")
+
+
+class RememberedFactsBlockTest(unittest.TestCase):
+    """2026-12-19 成對通話考題：隔天再打、問「你還記得我昨天跟你說什麼嗎」，記憶都在她手上，她卻回「怕我記錯，你再說一次」。
+    交給她記憶的那句話要講明：這是他說過的、被問記不記得就直接答；沒寫的不補。沒有記憶時那句照舊（不要假裝記得）。"""
+
+    def _block(self, memories):
+        ctx = server.build_reply_context([], server.DEFAULT_CHAR, {}, recall_memories=False)
+        ctx["memories"] = memories
+        return server.reply_context_instruction(ctx)
+
+    def test_remembered_facts_say_where_they_came_from_and_how_to_use_them(self):
+        text = self._block([{"type": "fact", "content": "禮拜三要去台大醫院回診看膝蓋"},
+                            {"type": "fact", "content": "女兒名叫小雯"}])
+        self.assertIn("你記得關於他的事", text)
+        self.assertIn("- fact: 禮拜三要去台大醫院回診看膝蓋", text)
+        self.assertIn("不要說不記得、也不要請他再講一次", text)
+        self.assertIn("上面沒寫的細節你不知道、不准補", text)
+        self.assertIn("他交代過不要再提的事，他沒先開口就不提", text)
+        self.assertNotIn("沒有足夠相關記憶", text)
+
+    def test_no_memories_still_says_do_not_pretend(self):
+        text = self._block([])
+        self.assertIn("沒有足夠相關記憶，不要假裝記得", text)
+        self.assertNotIn("你記得關於他的事", text)
+        self.assertNotIn("不要說不記得", text)
+
+
+class DuplicateCallSaveTest(unittest.TestCase):
+    """12/4：同一通電話收線時，Voice 代存與 App 掛斷各送一次——
+    ①App 那筆（只有內部英文一行）晚幾百毫秒寫進去，不能把真重點蓋掉；
+    ②兩條同時對帳寫入時，同一件事不能存兩條；
+    ③Voice 等 Brain 代存不能再是 8 秒就放棄。"""
+
+    def test_audit_line_written_later_does_not_hide_real_recap(self):
+        _reset_summaries()
+        now = time.time()
+        server.append_conversation_summary({
+            "summary": "他說膝蓋還有點痠，週末女兒要回來吃飯",
+            "createdAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now - 61)),
+        })
+        server.append_conversation_summary({
+            "summary": server.INTERNAL_AUDIT_SUMMARY_PREFIX + " covered general companionship; user turns: 6; Guardian risk: none.",
+            "createdAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now - 60)),
+        })
+        line = server._recent_call_recap_line_core(now=now)
+        self.assertIn("膝蓋", line)
+        self.assertNotIn(server.INTERNAL_AUDIT_SUMMARY_PREFIX, line)
+
+    def test_only_audit_lines_still_gives_time_only(self):
+        _reset_summaries()
+        server.append_conversation_summary({
+            "summary": server.INTERNAL_AUDIT_SUMMARY_PREFIX + " covered general companionship; user turns: 2; Guardian risk: none.",
+        })
+        line = server._recent_call_recap_line_core()
+        self.assertIn("不知道", line)
+        self.assertNotIn(server.INTERNAL_AUDIT_SUMMARY_PREFIX, line)
+
+    def test_latest_safety_call_is_not_replaced_by_older_recap(self):
+        _reset_summaries()
+        now = time.time()
+        server.append_conversation_summary({
+            "summary": "他說今天去公園散步",
+            "createdAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now - 3600)),
+        })
+        server.append_conversation_summary({
+            "summary": server.INTERNAL_AUDIT_SUMMARY_PREFIX + " covered mood; Safety-relevant content was detected.",
+            "safetyRelevant": True,
+            "createdAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now - 60)),
+        })
+        line = server._recent_call_recap_line_core(now=now)
+        self.assertNotIn("公園", line)
+        self.assertIn("不知道", line)
+
+    def test_concurrent_saves_of_same_facts_store_once(self):
+        import threading as _threading
+        import memory_engine
+        facts = [{"type": "relationship", "tier": "long", "content": "女兒週末要回來吃飯",
+                  "importance": 0.7, "confidence": 0.9}]
+
+        def fake_reconcile(candidates, existing):
+            known = {str(it.get("content")) for it in existing or []}
+            add = [c for c in candidates if c["content"] not in known]
+            time.sleep(0.2)   # 拉長「讀完還沒寫」的空檔，沒排隊的話兩條都會判成新的
+            return {"add": add, "supersede": [], "noop": [c for c in candidates if c not in add]}
+
+        # 用記憶體裡的一本帳代替雲端：本機 JSON 是「讀整份→寫整份」，兩條同時寫會互蓋、
+        # 反而看不出重複；雲端是逐筆新增，兩條都會留下來。
+        store = []
+        store_guard = _threading.Lock()
+
+        def fake_append(items):
+            with store_guard:
+                store.extend(items)
+            return items
+
+        history = [{"role": "user", "text": "女兒週末要回來吃飯"}]
+        with patch.object(memory_engine, "extract", return_value=list(facts)), \
+                patch.object(memory_engine, "reconcile", side_effect=fake_reconcile), \
+                patch.object(server, "load_memory_items", side_effect=lambda limit=1000: list(store)), \
+                patch.object(server, "append_memory_items", side_effect=fake_append):
+            threads = [_threading.Thread(target=server._post_turn_extract,
+                                         args=(history, server.PRIMARY_CARE_RECIPIENT_ID))
+                       for _ in range(2)]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join()
+        same = [it for it in store if it.get("content") == "女兒週末要回來吃飯"]
+        self.assertEqual(len(same), 1)
+
+    def test_voice_waits_long_enough_for_brain_save(self):
+        self.assertGreaterEqual(live_voice_server.CALL_MEMORY_BRAIN_TIMEOUT_S, 45)
+        src = open(live_voice_server.__file__, encoding="utf-8").read()
+        call = src[src.index('"/voice/call-memory",'):]
+        call = call[:call.index("_diag(call_id")]
+        self.assertIn("timeout=CALL_MEMORY_BRAIN_TIMEOUT_S", call)
+
+    def test_post_turn_does_not_recall_memories(self):
+        # 12/4 正式：聊後 context 段 29 秒＝拿整通對話去比對最多 200 條記憶；聊後根本用不到召回結果。
+        with patch.object(server, "memory_retrieve_response",
+                          side_effect=AssertionError("post-turn should not recall memories")) as recall:
+            out = server.butler_post_turn_response({
+                "history": [{"role": "user", "text": "今天膝蓋比較不痠了"}],
+                "storeSummary": False, "storeMemory": False, "analyzeMood": False,
+            })
+        recall.assert_not_called()
+        self.assertTrue(out.get("ok", True))
+
+    def _fake_embed(self, delay):
+        import memory_engine
+
+        def fake(text, task_type="RETRIEVAL_DOCUMENT"):
+            text = (text or "").strip()
+            if task_type == "RETRIEVAL_DOCUMENT":
+                time.sleep(delay)
+            vec = [1.0, float(len(text) % 7) + 0.1]
+            memory_engine._embed_cache[(task_type, text)] = vec
+            return vec
+        return fake
+
+    def test_retrieve_embeds_cold_items_in_parallel(self):
+        import memory_engine
+        items = [{"content": f"記憶第{i}條", "importance": 0.5} for i in range(40)]
+        memory_engine._embed_cache.clear()
+        try:
+            with patch.object(memory_engine, "_client", object()), \
+                    patch.object(memory_engine, "_embed", side_effect=self._fake_embed(0.2)):
+                t0 = time.monotonic()
+                out = memory_engine.retrieve("膝蓋", items, limit=5)
+                elapsed = time.monotonic() - t0
+        finally:
+            memory_engine._embed_cache.clear()
+        self.assertEqual(len(out), 5)
+        self.assertLess(elapsed, 3.0)   # 一條條排隊要 8 秒
+
+    def test_retrieve_never_waits_past_budget(self):
+        import memory_engine
+        items = [{"content": f"慢的記憶{i}", "importance": 0.5} for i in range(20)]
+        memory_engine._embed_cache.clear()
+        try:
+            with patch.object(memory_engine, "_client", object()), \
+                    patch.object(memory_engine, "RETRIEVE_EMBED_BUDGET_S", 0.3), \
+                    patch.object(memory_engine, "_embed", side_effect=self._fake_embed(2.0)):
+                t0 = time.monotonic()
+                out = memory_engine.retrieve("膝蓋", items, limit=5)
+                elapsed = time.monotonic() - t0
+        finally:
+            memory_engine._embed_cache.clear()
+        self.assertLess(elapsed, 1.5)
+        self.assertEqual(out, [])   # 都沒趕上就這次不比對，不卡住
+
+    def test_call_memory_failure_alerts_without_content(self):
+        sent = []
+        live_voice_server._call_memory_fail_alert(
+            "c1", "brain_err", TimeoutError("user 王小明 said 膝蓋痛"),
+            alert_fn=lambda *a, **k: sent.append((a, k)))
+        self.assertEqual(len(sent), 1)
+        (kind, where, detail), kw = sent[0]
+        self.assertEqual(kind, "data")
+        self.assertEqual(where, "voice:call_memory_brain_err")
+        self.assertEqual(detail, "err=TimeoutError")   # 不帶錯誤原文（可能夾著人名或對話）
+        self.assertFalse(kw.get("critical"))
+
+    def test_every_call_memory_failure_path_raises_alert(self):
+        # 12/04：App 那份代存拿掉後（#796）這裡是唯一一條路——每個失敗分支都要報，不能只寫診斷。
+        src = open(live_voice_server.__file__, encoding="utf-8").read()
+        for marker in ('"node.call_memory_brain_err"', '"node.call_memory_err"'):
+            start = 0
+            hits = 0
+            while True:
+                i = src.find(marker, start)
+                if i < 0:
+                    break
+                hits += 1
+                self.assertIn("_call_memory_fail_alert(", src[i:i + 250], marker)
+                start = i + 1
+            self.assertGreaterEqual(hits, 1, marker)
+
+    def test_slow_post_turn_logs_stage_seconds_only(self):
+        t0 = 100.0
+        stages = {"start": t0, "context": t0 + 25, "summary": t0 + 26, "extract": t0 + 30,
+                  "mood": t0 + 31, "state": t0 + 31.5}
+        with self.assertLogs("munea.server", level="WARNING") as logs:
+            server._log_slow_post_turn(stages, "live_voice", 12)
+        self.assertIn("context=25.0s", logs.output[0])
+        self.assertIn("total=31.5s", logs.output[0])
+        fast = {k: t0 for k in stages}
+        with patch.object(server.LOGGER, "warning") as warn:
+            server._log_slow_post_turn(fast, "app", 2)
+        warn.assert_not_called()
+
+
+# 2026-12-19：這兩行原本卡在檔案中間，後面三個類別（上一通重點、重複存檔、記憶說明）用 `python` 直接跑時從來沒被執行——
+# `npm run test:launch` 正是這樣跑的。入口一定要留在檔案最後一行。
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

@@ -629,15 +629,6 @@
       "evidence": "scripts/test-i18n-deferred-buckets.js"
     },
     {
-      "id": "b39-family-92a7ed08",
-      "path": "web/src/app.js",
-      "text": "<b>你</b>完成了機智問答，答對",
-      "kind": "string",
-      "expectedOccurrences": 1,
-      "reasonCode": "family-feed-recipient-locale",
-      "evidence": "scripts/test-i18n-deferred-buckets.js"
-    },
-    {
       "id": "b39-family-b6e41ead",
       "path": "web/src/app.js",
       "text": "<b>你</b>給${who}${b.dataset.react || '送上心意'}，${cname()}會在下次聊天時帶到",
@@ -768,7 +759,7 @@
       "path": "web/src/app.js",
       "text": "今天",
       "kind": "string",
-      "expectedOccurrences": 7,
+      "expectedOccurrences": 8,
       "reasonCode": "legacy-storage-identity",
       "evidence": "scripts/test-i18n-deferred-buckets.js"
     },
@@ -786,7 +777,7 @@
       "path": "web/src/app.js",
       "text": "你",
       "kind": "string",
-      "expectedOccurrences": 25,
+      "expectedOccurrences": 34,
       "reasonCode": "legacy-storage-identity",
       "evidence": "scripts/test-i18n-deferred-buckets.js"
     },
@@ -849,7 +840,7 @@
       "path": "web/src/app.js",
       "text": "午餐後",
       "kind": "string",
-      "expectedOccurrences": 8,
+      "expectedOccurrences": 9,
       "reasonCode": "legacy-storage-identity",
       "evidence": "scripts/test-i18n-deferred-buckets.js"
     },
@@ -998,15 +989,6 @@
       "evidence": "scripts/test-i18n-deferred-buckets.js"
     },
     {
-      "id": "b39-legacy-b26dc365",
-      "path": "web/src/app.js",
-      "text": "小寶",
-      "kind": "string",
-      "expectedOccurrences": 1,
-      "reasonCode": "legacy-storage-identity",
-      "evidence": "scripts/test-i18n-deferred-buckets.js"
-    },
-    {
       "id": "b39-legacy-550331cf",
       "path": "web/src/app.js",
       "text": "小昀",
@@ -1058,15 +1040,6 @@
       "kind": "string",
       "expectedOccurrences": 1,
       "reasonCode": "family-feed-recipient-locale",
-      "evidence": "scripts/test-i18n-deferred-buckets.js"
-    },
-    {
-      "id": "b39-legacy-87aca1de",
-      "path": "web/src/app.js",
-      "text": "志明",
-      "kind": "string",
-      "expectedOccurrences": 1,
-      "reasonCode": "legacy-storage-identity",
       "evidence": "scripts/test-i18n-deferred-buckets.js"
     },
     {
@@ -1182,7 +1155,7 @@
       "path": "web/src/app.js",
       "text": "早餐後",
       "kind": "string",
-      "expectedOccurrences": 12,
+      "expectedOccurrences": 13,
       "reasonCode": "legacy-storage-identity",
       "evidence": "scripts/test-i18n-deferred-buckets.js"
     },
@@ -1218,7 +1191,7 @@
       "path": "web/src/app.js",
       "text": "晚餐後",
       "kind": "string",
-      "expectedOccurrences": 8,
+      "expectedOccurrences": 9,
       "reasonCode": "legacy-storage-identity",
       "evidence": "scripts/test-i18n-deferred-buckets.js"
     },
@@ -1317,16 +1290,7 @@
       "path": "web/src/app.js",
       "text": "睡前",
       "kind": "string",
-      "expectedOccurrences": 7,
-      "reasonCode": "legacy-storage-identity",
-      "evidence": "scripts/test-i18n-deferred-buckets.js"
-    },
-    {
-      "id": "b39-legacy-17b3ca51",
-      "path": "web/src/app.js",
-      "text": "美華",
-      "kind": "string",
-      "expectedOccurrences": 1,
+      "expectedOccurrences": 10,
       "reasonCode": "legacy-storage-identity",
       "evidence": "scripts/test-i18n-deferred-buckets.js"
     },
@@ -1520,30 +1484,12 @@
       "evidence": "scripts/test-i18n-deferred-buckets.js"
     },
     {
-      "id": "b39-legacy-9cd1a56b",
-      "path": "web/src/app.js",
-      "text": "阿嬤",
-      "kind": "string",
-      "expectedOccurrences": 1,
-      "reasonCode": "legacy-storage-identity",
-      "evidence": "scripts/test-i18n-deferred-buckets.js"
-    },
-    {
       "id": "b39-legacy-33c56f93",
       "path": "web/src/app.js",
       "text": "阿宏",
       "kind": "string",
       "expectedOccurrences": 1,
       "reasonCode": "legacy-storage-identity",
-      "evidence": "scripts/test-i18n-deferred-buckets.js"
-    },
-    {
-      "id": "b39-family-f9016981",
-      "path": "web/src/app.js",
-      "text": "題，等大家玩完看排名",
-      "kind": "string",
-      "expectedOccurrences": 1,
-      "reasonCode": "family-feed-recipient-locale",
       "evidence": "scripts/test-i18n-deferred-buckets.js"
     },
     {
@@ -1577,6 +1523,15 @@
       "id": "b39-backend-ca6ce8b5",
       "path": "web/src/app.js",
       "text": "（系統悄悄話，請不要唸出這段、也不要提到系統或倒數：免費體驗只剩大約一分鐘，請自然地把話題暖心收尾，溫柔說今天先聊到這。）",
+      "kind": "string",
+      "expectedOccurrences": 1,
+      "reasonCode": "backend-template-identity",
+      "evidence": "scripts/test-i18n-deferred-buckets.js"
+    },
+    {
+      "id": "b39-backend-paid-last-minute-20261215",
+      "path": "web/src/app.js",
+      "text": "（系統悄悄話，請不要唸出這段、也不要提到系統或倒數：這通電話只剩大約一分鐘，請自然地把話題暖心收尾，溫柔說今天先聊到這。）",
       "kind": "string",
       "expectedOccurrences": 1,
       "reasonCode": "backend-template-identity",
@@ -1619,36 +1574,9 @@
       "evidence": "scripts/test-live-text-not-i18n-tagged.js"
     },
     {
-      "id": "b40-9bc424b0d8",
-      "path": "web/index.html",
-      "text": "今天聊得很開心",
-      "kind": "text",
-      "expectedOccurrences": 1,
-      "reasonCode": "markup-placeholder-overwritten-at-runtime",
-      "evidence": "scripts/test-live-text-not-i18n-tagged.js"
-    },
-    {
-      "id": "b40-b82b73ae5c",
-      "path": "web/index.html",
-      "text": "過去7天 ↗ 平穩",
-      "kind": "text",
-      "expectedOccurrences": 1,
-      "reasonCode": "markup-placeholder-overwritten-at-runtime",
-      "evidence": "scripts/test-live-text-not-i18n-tagged.js"
-    },
-    {
       "id": "b40-21eb704f62",
       "path": "web/index.html",
       "text": "隨時",
-      "kind": "text",
-      "expectedOccurrences": 2,
-      "reasonCode": "markup-placeholder-overwritten-at-runtime",
-      "evidence": "scripts/test-live-text-not-i18n-tagged.js"
-    },
-    {
-      "id": "b40-4ec1c84287",
-      "path": "web/index.html",
-      "text": "記錄今天的心情",
       "kind": "text",
       "expectedOccurrences": 1,
       "reasonCode": "markup-placeholder-overwritten-at-runtime",
@@ -1763,24 +1691,6 @@
       "evidence": "scripts/test-ui-contracts.js"
     },
     {
-      "id": "b40-25232db6d4",
-      "path": "web/index.html",
-      "text": "今天",
-      "kind": "text",
-      "expectedOccurrences": 1,
-      "reasonCode": "markup-placeholder-overwritten-at-runtime",
-      "evidence": "scripts/test-live-text-not-i18n-tagged.js"
-    },
-    {
-      "id": "b40-3e3b8b1356",
-      "path": "web/index.html",
-      "text": "尚未服用",
-      "kind": "text",
-      "expectedOccurrences": 1,
-      "reasonCode": "markup-placeholder-overwritten-at-runtime",
-      "evidence": "scripts/test-live-text-not-i18n-tagged.js"
-    },
-    {
       "id": "b40-2b94a3aff7",
       "path": "web/src/app.js",
       "text": "生氣",
@@ -1799,15 +1709,6 @@
       "evidence": "scripts/test-mood-pipeline.js"
     },
     {
-      "id": "b40-137f24d2a5",
-      "path": "web/index.html",
-      "text": "平靜",
-      "kind": "text",
-      "expectedOccurrences": 1,
-      "reasonCode": "markup-placeholder-overwritten-at-runtime",
-      "evidence": "scripts/test-live-text-not-i18n-tagged.js"
-    },
-    {
       "id": "b40-c12c9b35d3",
       "path": "web/src/app.js",
       "text": "平靜",
@@ -1817,9 +1718,9 @@
       "evidence": "scripts/test-mood-pipeline.js"
     },
     {
-      "id": "b40-1c333ff670",
+      "id": "chat-call-label-placeholder-zh",
       "path": "web/index.html",
-      "text": "開始通話",
+      "text": "開始聊聊",
       "kind": "text",
       "expectedOccurrences": 1,
       "reasonCode": "markup-placeholder-overwritten-at-runtime",
@@ -1829,15 +1730,6 @@
       "id": "home-greeting-placeholder-zh",
       "path": "web/index.html",
       "text": "晚上好",
-      "kind": "text",
-      "expectedOccurrences": 1,
-      "reasonCode": "markup-placeholder-overwritten-at-runtime",
-      "evidence": "scripts/test-live-text-not-i18n-tagged.js"
-    },
-    {
-      "id": "chat-presence-placeholder-zh",
-      "path": "web/index.html",
-      "text": "未在線",
       "kind": "text",
       "expectedOccurrences": 1,
       "reasonCode": "markup-placeholder-overwritten-at-runtime",

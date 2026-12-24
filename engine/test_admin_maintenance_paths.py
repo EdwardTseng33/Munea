@@ -34,10 +34,11 @@ def main():
     # 但不是開放門：處理端必須各自再驗管理鑰匙
     root = os.path.dirname(os.path.abspath(__file__))
     src = open(os.path.join(root, "server.py"), encoding="utf-8").read()
-    for marker in ('"/admin/daily-briefing"', '"/admin/memory-consolidate"', '"/admin/memory-living-profile"'):
-        idx = src.rindex(marker)
-        window = src[idx:idx + 400]
-        check(f"{marker} 處理端有驗管理鑰匙", "admin_authorized(self.headers)" in window)
+    # 2026-12-02 起後台入口登記在 ADMIN_POST_ROUTES 表，do_POST 查表命中就統一先驗管理鑰匙
+    gate = src.index("admin_route = ADMIN_POST_ROUTES.get(self.path)")
+    check("後台路由表入口統一驗管理鑰匙", "admin_authorized(self.headers)" in src[gate:gate + 300])
+    for path in ("/admin/daily-briefing", "/admin/memory-consolidate", "/admin/memory-living-profile"):
+        check(f'"{path}" 處理端有驗管理鑰匙（登記在後台路由表）', path in server.ADMIN_POST_ROUTES)
 
     print()
     if FAILS:
