@@ -1590,7 +1590,7 @@
   "legacyUi.inviteTitle": "Invitar a la familia",
   "legacyUi.joinTitle": "Unirse al círculo familiar",
   "version.webBuild": "Web v{version}",
-  "version.localizedSummary": "Los puntos ahora se llaman minutos en toda la app.",
+  "version.localizedSummary": "Los cambios de medicación y citas hechos sin conexión se guardan al volver a conectarte.",
   "health.openHealthApp": "Abrir Salud",
   "notification.centerStateOn": "Activadas",
   "notification.centerStateOff": "Desactivadas",
