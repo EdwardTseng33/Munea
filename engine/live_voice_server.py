@@ -3618,7 +3618,7 @@ async def _report_voice_ready_after_uplink(ws, cid, t0, st, call_payload,
             return False
         await asyncio.sleep(poll_s)
     event_id = "voice-ready-" + uuid.uuid4().hex   # 重送用同一個編號，總機只記一次
-    result = {}
+    result = None
     for attempt in range(3):
         try:
             result = await asyncio.to_thread(
@@ -3636,8 +3636,11 @@ async def _report_voice_ready_after_uplink(ws, cid, t0, st, call_payload,
             break
         except Exception as exc:
             _diag(cid, "node.voice_ready_retry", attempt=attempt + 1, err=type(exc).__name__)
-            result = {"ok": False, "reason": "unreachable"}
             await asyncio.sleep(poll_s * 10)
+    if result is None:
+        # 連不到總機不等於總機說不行：換網路重接時這通早就接通了，不能因此把它切掉。
+        # 第一次接通沒回報到的，App 等不到接通 15 秒會自己收。
+        return False
     if not result.get("ok"):
         _diag(cid, "node.voice_ready_rejected", result=str(result)[:120])
         try:

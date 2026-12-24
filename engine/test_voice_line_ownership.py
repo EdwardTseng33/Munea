@@ -196,12 +196,18 @@ class CallStillCounts(unittest.TestCase):
         self.assertTrue(self.ready(ws, {"first_mic": True}, post))
         self.assertEqual((len(events), len(set(events)), ws.closed), (3, 1, None))
 
-    def test_unreachable_gateway_does_not_leave_an_uncounted_call(self):
+    def test_unreachable_gateway_never_cuts_a_call(self):
+        """換網路重接也會回報一次就緒；總機剛好忙，早就接通的電話要照常講。"""
         def post(*_):
             raise lvs.CallControlError("down")
 
         ws = Ws()
         self.assertFalse(self.ready(ws, {"first_mic": True}, post))
+        self.assertIsNone(ws.closed)
+
+    def test_gateway_saying_no_closes_the_line(self):
+        ws = Ws()
+        self.assertFalse(self.ready(ws, {"first_mic": True}, lambda *a: {"ok": False, "reason": "stale_lease"}))
         self.assertIsNotNone(ws.closed)
 
     def watch(self, answers):
