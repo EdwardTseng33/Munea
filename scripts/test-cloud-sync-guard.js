@@ -45,11 +45,11 @@ if (/\bphoto\b/.test(syncMed)) {
 }
 console.log('PASS med photo not sent to /routine-reminders');
 
-// 2. 送往 /family/state 的 meds 仍須剝除照片
-if (!source.includes('delete rest.photo')) {
-  throw new Error('photo privacy: family state sync no longer strips med photos');
+// 2. 藥單整份不再送往 /family/state（2026-12-24 起只走 /routine-reminders），照片也就不會從那裡出去
+if (!/const FAMILY_SYNC_RETIRED = new Set\(\[[^\]]*'meds'/.test(source) || !/if \(FAMILY_SYNC_RETIRED\.has\(key\)/.test(functionBody('syncPush'))) {
+  throw new Error('photo privacy: the medication list is being sent to /family/state again');
 }
-console.log('PASS med photo stripped from family state sync');
+console.log('PASS med list not sent to family state sync');
 
 // 3. 不得從雲端回讀照片
 const toLocalMed = functionBody('reminderToLocalMed');
@@ -59,8 +59,9 @@ if (/schedule\.photo/.test(toLocalMed)) {
 console.log('PASS med photo not read back from cloud');
 
 // 4. 雲端合併時必須把本機照片貼回——否則照片會在每次同步後從使用者手機上消失
-const refresh = functionBody('refreshRoutineRemindersFromBackend');
-if (!/localPhotoByKey/.test(refresh)) {
+// 真的跑過合併、照片還在，由 test-reminder-sync-merge.js 守；這裡守那段程式沒被整段拿掉
+const merge = functionBody('mergeReminderItems');
+if (!/\bphoto\b/.test(merge)) {
   throw new Error('photo privacy: cloud merge no longer preserves the local med photo (photos would vanish on sync)');
 }
 console.log('PASS local med photo preserved across cloud merge');
