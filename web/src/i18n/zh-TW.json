@@ -1604,7 +1604,7 @@
   "legacyUi.inviteTitle": "邀請家人",
   "legacyUi.joinTitle": "加入全家健康圈",
   "version.webBuild": "內頁 v{version}",
-  "version.localizedSummary": "緊急聯絡人用安卓手機，也收得到通知。",
+  "version.localizedSummary": "畫面上的「點數」都改叫「分鐘」。",
   "health.openHealthApp": "去健康 App",
   "health.openHealthApp@android": "去健康資料同步",
   "notification.centerStateOn": "已開啟",

@@ -1604,7 +1604,7 @@
   "legacyUi.inviteTitle": "家族を招待",
   "legacyUi.joinTitle": "家族サークルに参加",
   "version.webBuild": "Web v{version}",
-  "version.localizedSummary": "緊急連絡先の方がAndroidスマートフォンでも、通知を受け取れるようになりました。",
+  "version.localizedSummary": "画面の「ポイント」の表記を、すべて「分」にそろえました。",
   "health.openHealthApp": "ヘルスケアへ",
   "health.openHealthApp@android": "ヘルスコネクトへ",
   "notification.centerStateOn": "オン",

@@ -1604,7 +1604,7 @@
   "legacyUi.inviteTitle": "Invite family",
   "legacyUi.joinTitle": "Join a family circle",
   "version.webBuild": "Web v{version}",
-  "version.localizedSummary": "Emergency contacts with Android phones now get notifications too.",
+  "version.localizedSummary": "Points are now simply called minutes throughout the app.",
   "health.openHealthApp": "Open Health",
   "health.openHealthApp@android": "Open Health Connect",
   "notification.centerStateOn": "On",

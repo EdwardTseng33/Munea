@@ -277,7 +277,7 @@ function localizeCanonicalLegacyPanels() {
     summary.className = 'modal-sub';
     summary.textContent = muneaT(
       'version.localizedSummary',
-      'Emergency contacts with Android phones now get notifications too.',
+      'Points are now simply called minutes throughout the app.',
     );
     changelog.appendChild(summary);
   }
