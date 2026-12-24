@@ -9,7 +9,7 @@
   POST /companion-profile    → 讀寫陪伴角色 templateId/displayName
 用法：GEMINI_API_KEY="..." py server.py  → 瀏覽器開 http://localhost:8200
 """
-import os, sys, json, base64, io, wave, time, posixpath, threading, logging, hmac, hashlib, contextvars, calendar
+import os, sys, json, base64, io, wave, time, posixpath, threading, logging, hmac, hashlib, contextvars, contextlib, functools, calendar
 import gzip
 import urllib.error
 import urllib.parse
@@ -9353,6 +9353,12 @@ def normalize_credit_wallet(data=None, wallet_type="purchased", period=None):
     }
 
 
+def trim_credit_transactions(transactions, keep=500):
+    """帳本太長時只丟最舊的扣分鐘紀錄；買過、發過、退過的一筆都不丟（防重複與購買紀錄要靠它）。"""
+    transactions = list(transactions or [])
+    return [tx for tx in transactions[:-keep] if tx.get("type") != "consume"] + transactions[-keep:]
+
+
 def normalize_credits_store(data=None):
     base = default_credits_store()
     data = data or {}
@@ -9372,7 +9378,7 @@ def normalize_credits_store(data=None):
         "personId": str(data.get("personId") or data.get("person_id") or base["personId"]),
         "currencyCode": str(data.get("currencyCode") or data.get("currency_code") or base["currencyCode"]),
         "wallets": wallets,
-        "transactions": list(data.get("transactions") or [])[-500:],
+        "transactions": trim_credit_transactions(data.get("transactions")),
         "ledger": list(data.get("ledger") or [])[-500:],
         "updatedAt": data.get("updatedAt") or data.get("updated_at") or utc_now(),
     }
@@ -9380,6 +9386,7 @@ def normalize_credits_store(data=None):
 
 def load_credits_store():
     backend = data_backend()
+    read_failed = False
     fallback_reason = "primary_disabled" if not backend.enabled() else "primary_unavailable"
     try:
         remote_store = backend.load_credits_store()
@@ -9394,6 +9401,7 @@ def load_credits_store():
             return store
     except Exception as e:
         log_fallback_exception("load credits store from Supabase", e)
+        read_failed = True
     raw_store = read_json_file(CREDITS_STORE_PATH, {})
     store = normalize_credits_store(raw_store)
     record_admin_data_source(
@@ -9405,19 +9413,78 @@ def load_credits_store():
         degraded=True,
         degradation_reason=fallback_reason,
     )
-    return store
+    return {**store, "readFailed": True} if read_failed else store
 
 
 def save_credits_store(data):
     store = normalize_credits_store({**(data or {}), "updatedAt": utc_now()})
+    outcome = {}
     try:
-        remote_store = data_backend().save_credits_store(store)
+        remote_store = data_backend().save_credits_store({**store, "unsaved": (data or {}).get("unsaved")})
         if remote_store:
             store = normalize_credits_store(remote_store)
+            outcome["replayedKeys"] = remote_store.get("replayedKeys") or []
     except Exception as e:
         log_fallback_exception("save credits store to Supabase", e)
+        outcome["writeFailed"] = True
     write_json_file(CREDITS_STORE_PATH, store)
+    return {**store, **outcome}
+
+
+class CreditLedgerUnavailable(RuntimeError):
+    """雲端帳本現在查不到或寫不進：這筆不算入帳，請對方晚點再送。"""
+
+
+CREDITS_WRITE_LOCK = threading.RLock()
+
+
+def credit_write(handler):
+    """動到分鐘帳的動作共用的外框。
+
+    接雲端時靠資料庫的唯一鍵擋重複；沒接雲端（本機檔案）沒有唯一鍵，所以排隊一個一個做。
+    帳本查不到或寫不進就回失敗，不能回成功——App 會把那筆購買結案，付的錢就對不回來了。
+    """
+    @functools.wraps(handler)
+    def run(data):
+        with contextlib.nullcontext() if data_backend().enabled() else CREDITS_WRITE_LOCK:
+            try:
+                return handler(data)
+            except CreditLedgerUnavailable as e:
+                return {"ok": False, "retryable": True, "error": {"code": str(e)}}
+    return run
+
+
+def load_credits_for_write():
+    """要動帳之前讀帳本。雲端讀不到時，本機備份只能拿來看，不能拿來算該發多少、該扣多少。"""
+    store = load_credits_store()
+    if store.get("readFailed"):
+        raise CreditLedgerUnavailable("credit_ledger_unavailable")
     return store
+
+
+def commit_credits(store):
+    """存帳，沒真的寫進去就丟錯。回 (最新帳本, 別的請求已經先記過的編號)。"""
+    store = save_credits_store(store)
+    replayed = store.pop("replayedKeys", None) or []
+    if store.pop("writeFailed", False):
+        raise CreditLedgerUnavailable("credit_ledger_unavailable")
+    return store, replayed
+
+
+def credit_replay(store, key):
+    """這個編號入過帳就回當時的結果，沒有回 None。接雲端時直接用編號查，帳再多筆也查得到。"""
+    if not key:
+        return None
+    key = str(key)[:160]
+    backend = data_backend()
+    if not backend.enabled():
+        return credit_idempotency_response(store, key)
+    try:
+        matches = backend.find_credit_entries(key)
+    except Exception as e:
+        log_fallback_exception("look up credit entry", e)
+        raise CreditLedgerUnavailable("credit_ledger_unavailable") from e
+    return credit_replay_response(load_credits_store(), matches) if matches else None
 
 
 def credit_wallet_summary(store):
@@ -9444,6 +9511,11 @@ def find_credit_wallet(store, wallet_type, period=None):
     return wallet
 
 
+def unsaved_credit_changes(store):
+    """這次動了什麼：雲端存檔只寫這些，不拿整本舊帳蓋回去。"""
+    return store.setdefault("unsaved", {"entries": [], "closedWalletIds": []})
+
+
 def close_included_credit_wallets(store, *, except_period=None, reason="monthly_allowance_expired"):
     """Expire unused subscription allowance while preserving purchased credits."""
     changed = False
@@ -9453,6 +9525,7 @@ def close_included_credit_wallets(store, *, except_period=None, reason="monthly_
         remaining = float(wallet.get("balance") or 0)
         wallet["balance"] = 0
         wallet["status"] = "closed"
+        unsaved_credit_changes(store)["closedWalletIds"].append(wallet.get("id"))
         changed = True
         if remaining > 0:
             append_credit_transaction(
@@ -9502,6 +9575,19 @@ def monthly_allowance_details(billing, now=None):
     }
 
 
+def included_grants_in_period(store, period, *, amount=None, key=None):
+    """這一期的月額度是不是已經用別的編號發過（購買當下、Apple 通知、開 App 補發，三條路編號不同）。"""
+    wallet = next((w for w in store.get("wallets") or [] if w.get("type") == "included_monthly"
+                   and w.get("status") == "active" and w.get("period") == period), None)
+    if not wallet:
+        return []
+    return [
+        tx for tx in store.get("transactions") or []
+        if tx.get("type") == "grant" and tx.get("walletId") == wallet.get("id")
+        and ((amount is not None and float(tx.get("amount") or 0) >= amount) or (key and tx.get("idempotencyKey") == key))
+    ]
+
+
 def ensure_current_monthly_allowance(now=None):
     billing = load_billing_store()
     details = monthly_allowance_details(billing, now=now)
@@ -9518,6 +9604,7 @@ def ensure_current_monthly_allowance(now=None):
         "provider": google_play_store.PROVIDER if billing.get("provider") == google_play_store.PROVIDER else "apple_storekit2",
         "providerTransactionId": details["originalTransactionId"],
         "idempotencyKey": f"subscription-allowance:{details['originalTransactionId']}:{details['period']}",
+        "oncePerPeriod": True,
     })
 
 
@@ -9528,16 +9615,18 @@ def credit_idempotency_response(store, key):
         tx for tx in store.get("transactions", [])
         if tx.get("idempotencyKey") == key or str(tx.get("idempotencyKey") or "").startswith(key + ":")
     ]
-    if matches:
-            return {
-                "ok": True,
-                "idempotentReplay": True,
-                "transactions": matches,
-                "transaction": matches[0],
-                "walletSummary": credit_wallet_summary(store),
-                "credits": store,
-            }
-    return None
+    return credit_replay_response(store, matches) if matches else None
+
+
+def credit_replay_response(store, matches):
+    return {
+        "ok": True,
+        "idempotentReplay": True,
+        "transactions": matches,
+        "transaction": matches[0],
+        "walletSummary": credit_wallet_summary(store),
+        "credits": store,
+    }
 
 
 def append_credit_transaction(store, *, transaction_type, wallet, amount, source, reason, idempotency_key, feature=None, provider=None, provider_transaction_id=None, person_id=None, purchase=None):
@@ -9564,6 +9653,7 @@ def append_credit_transaction(store, *, transaction_type, wallet, amount, source
         # 商店收據上的「買了什麼、何時、付多少」：給使用者自己的購買紀錄頁用（資安檢測交易類）
         tx["purchase"] = purchase
     store.setdefault("transactions", []).append(tx)
+    unsaved_credit_changes(store)["entries"].append({"tx": tx, "wallet": wallet})
     store.setdefault("ledger", []).append({
         "id": f"credit_ledger_{int(time.time() * 1000)}_{len(store.get('ledger', [])) + 1}",
         "eventType": f"credits_{transaction_type}",
@@ -9873,8 +9963,9 @@ def credits_balance_response(data=None):
     }
 
 
+@credit_write
 def credits_grant_response(data):
-    store = load_credits_store()
+    store = load_credits_for_write()
     amount = normalize_credit_amount(data.get("amount") or data.get("credits"))
     if amount <= 0:
         return {"ok": False, "error": {"code": "invalid_credit_amount"}}
@@ -9882,12 +9973,16 @@ def credits_grant_response(data):
     wallet_type = wallet_type if wallet_type in ("included_monthly", "purchased") else "purchased"
     source = data.get("source") or ("included_monthly" if wallet_type == "included_monthly" else "promo")
     idempotency_key = data.get("idempotencyKey") or data.get("idempotency_key")
-    replay = credit_idempotency_response(store, idempotency_key)
+    replay = credit_replay(store, idempotency_key)
     if replay:
         return replay
     period = data.get("period") if wallet_type == "included_monthly" else None
     if wallet_type == "included_monthly":
         period = period or time.strftime("%Y-%m")
+        given = included_grants_in_period(store, period, amount=amount if data.get("oncePerPeriod") else None,
+                                          key=data.get("samePurchaseKey"))
+        if given:
+            return credit_replay_response(store, given)
         close_included_credit_wallets(store, except_period=period)
     wallet = find_credit_wallet(store, wallet_type, period=period)
     if wallet_type == "included_monthly":
@@ -9908,8 +10003,9 @@ def credits_grant_response(data):
         provider_transaction_id=data.get("providerTransactionId") or data.get("provider_transaction_id"),
         purchase=data.get("purchase"),
     )
-    store = save_credits_store(store)
-    return {"ok": True, "transaction": tx, "walletSummary": credit_wallet_summary(store), "credits": store}
+    store, replayed = commit_credits(store)
+    return {"ok": True, "transaction": tx, "walletSummary": credit_wallet_summary(store), "credits": store,
+            **({"idempotentReplay": True} if tx["idempotencyKey"] in replayed else {})}
 
 
 def purchase_history_response(data=None):
@@ -9944,12 +10040,13 @@ def purchase_history_response(data=None):
     }
 
 
+@credit_write
 def credits_refund_response(data):
     """Idempotently claw back an Apple point-pack grant without going negative."""
-    store = load_credits_store()
+    store = load_credits_for_write()
     provider_transaction_id = str(data.get("providerTransactionId") or data.get("provider_transaction_id") or "")
     idempotency_key = str(data.get("idempotencyKey") or data.get("idempotency_key") or f"apple-refund:{provider_transaction_id}")
-    replay = credit_idempotency_response(store, idempotency_key)
+    replay = credit_replay(store, idempotency_key)
     if replay:
         return replay
     original = next((
@@ -9999,7 +10096,7 @@ def credits_refund_response(data):
         ))
         if remaining <= 0:
             break
-    store = save_credits_store(store)
+    store, _replayed = commit_credits(store)
     return {
         "ok": True,
         "matchedOriginalGrant": bool(original),
@@ -10011,12 +10108,13 @@ def credits_refund_response(data):
     }
 
 
+@credit_write
 def credits_refund_reversal_response(data):
     """Restore only credits that this Apple transaction previously clawed back."""
-    store = load_credits_store()
+    store = load_credits_for_write()
     provider_transaction_id = str(data.get("providerTransactionId") or data.get("provider_transaction_id") or "")
     idempotency_key = str(data.get("idempotencyKey") or data.get("idempotency_key") or f"apple-refund-reversed:{provider_transaction_id}")
-    replay = credit_idempotency_response(store, idempotency_key)
+    replay = credit_replay(store, idempotency_key)
     if replay:
         return replay
     prior_refunds = [
@@ -10047,7 +10145,7 @@ def credits_refund_reversal_response(data):
         provider="apple_storekit2",
         provider_transaction_id=provider_transaction_id,
     )
-    store = save_credits_store(store)
+    store, _replayed = commit_credits(store)
     return {
         "ok": True,
         "matchedPriorRefund": True,
@@ -10109,14 +10207,15 @@ def ensure_free_signup_trial(account_id):
     }
 
 
+@credit_write
 def credits_consume_response(data):
     ensure_current_monthly_allowance()
-    store = load_credits_store()
+    store = load_credits_for_write()
     amount = normalize_credit_amount(data.get("amount") or data.get("credits"))
     if amount <= 0:
         return {"ok": False, "error": {"code": "invalid_credit_amount"}}
     idempotency_key = data.get("idempotencyKey") or data.get("idempotency_key")
-    replay = credit_idempotency_response(store, idempotency_key)
+    replay = credit_replay(store, idempotency_key)
     if replay:
         return replay
     now = datetime.now(timezone.utc)
@@ -10184,7 +10283,7 @@ def credits_consume_response(data):
             feature=data.get("feature"),
             person_id=person_id,
         ))
-    store = save_credits_store(store)
+    store, _replayed = commit_credits(store)
     if owner_touched and owner_ctx:
         owner_store = save_json_credit_share_account(owner_ctx["ownerAccountId"], owner_store)
     return {"ok": True, "transactions": transactions, "walletSummary": summary_with_share(), "credits": store}
@@ -10834,8 +10933,67 @@ def _activate_apple_subscription(verified):
             "providerTransactionId": verified.transactionId or verified.originalTransactionId,
             "purchase": purchase_records.apple_purchase(verified),
             "idempotencyKey": f"apple-subscription:{verified.transactionId or verified.originalTransactionId}:{allowance['period']}",
+            # App 購買當下送上來的那次，編號沒有帶期別
+            "samePurchaseKey": f"apple-subscription:{verified.transactionId}",
         })
     return billing, grant
+
+
+def record_apple_revocation(verified, state):
+    """退款／取消退款記一筆 0 分鐘的帳。之後有人重送退款前簽的舊憑證（上面看不出退過款），靠它認出來。"""
+    if not verified.transactionId:
+        return
+    store = load_credits_for_write()
+    tx = append_credit_transaction(
+        store,
+        transaction_type="refund" if state == "revoked" else "refund_reversal",
+        wallet={},
+        amount=0,
+        source="apple_storekit2",
+        reason=f"apple_purchase_{state}",
+        idempotency_key=f"apple-{state}:{verified.transactionId}:{verified.notificationUUID or ''}",
+        provider="apple_storekit2",
+        provider_transaction_id=verified.transactionId,
+    )
+    tx["revocation"] = {
+        "state": state,
+        "transactionId": verified.transactionId,
+        "originalTransactionId": verified.originalTransactionId,
+        "purchaseDate": verified.purchaseDate,
+        "at": verified.signedDate or utc_now(),
+    }
+    commit_credits(store)
+
+
+def apple_purchase_revoked(verified):
+    """這張憑證退過款沒有。同一個訂閱裡，比退款那張更早買的也算（升級後退款，舊的那張不會復活）。
+
+    雲端查不到就丟錯，不當作沒退過。
+    """
+    backend = data_backend()
+    if backend.enabled():
+        try:
+            events = backend.load_purchase_revocations(verified.transactionId)
+        except Exception as e:
+            log_fallback_exception("load purchase revocations", e)
+            raise CreditLedgerUnavailable("purchase_state_unavailable") from e
+    else:
+        events = [tx["revocation"] for tx in load_credits_store().get("transactions") or [] if tx.get("revocation")]
+    earliest = datetime.min.replace(tzinfo=timezone.utc)
+    latest = {}
+    for event in sorted(events, key=lambda item: parse_optional_iso_datetime(item.get("at")) or earliest):
+        latest[event.get("transactionId")] = event   # 先退款又取消退款的，以最後一次為準
+    bought = parse_optional_iso_datetime(verified.purchaseDate)
+    for event in latest.values():
+        if event.get("state") != "revoked":
+            continue
+        if event.get("transactionId") == verified.transactionId:
+            return True
+        refunded_purchase = parse_optional_iso_datetime(event.get("purchaseDate"))
+        if (verified.kind == "subscription" and event.get("originalTransactionId") == verified.originalTransactionId
+                and bought and refunded_purchase and bought <= refunded_purchase):
+            return True
+    return False
 
 
 def apply_verified_apple_notification(verified):
@@ -10856,6 +11014,10 @@ def apply_verified_apple_notification(verified):
         billing = None
         credit_result = None
         event_type = verified.notificationType
+        if event_type in {"REFUND", "REVOKE"}:
+            record_apple_revocation(verified, "revoked")
+        elif event_type == "REFUND_REVERSED":
+            record_apple_revocation(verified, "restored")
         if verified.kind == "points":
             if event_type in {"REFUND", "REVOKE"}:
                 credit_result = credits_refund_response({
@@ -10871,7 +11033,9 @@ def apply_verified_apple_notification(verified):
                 })
         elif verified.kind == "subscription":
             if event_type in APPLE_ACTIVE_NOTIFICATION_TYPES:
-                billing, credit_result = _activate_apple_subscription(verified)
+                # 晚到或重送的「訂閱成功」通知，不能把已經退款的那張再開起來
+                if not apple_purchase_revoked(verified):
+                    billing, credit_result = _activate_apple_subscription(verified)
             elif event_type == "DID_CHANGE_RENEWAL_STATUS":
                 billing = load_billing_store()
                 billing["rawEventRef"] = verified.notificationUUID
@@ -10910,13 +11074,17 @@ def apply_verified_apple_notification(verified):
                 billing = load_billing_store()
                 billing["rawEventRef"] = verified.notificationUUID
                 billing = save_billing_store(expire_billing_store(billing, reason), reconcile=False)
-                credits = load_credits_store()
+                credits = load_credits_for_write()
                 if close_included_credit_wallets(credits, reason=f"apple_{event_type.lower()}"):
-                    save_credits_store(credits)
+                    commit_credits(credits)
                 try:
                     supabase_adapter.make_adapter().remove_external_family_memberships_for_account_unscoped(billing.get("accountId"))
                 except Exception as exc:
                     log_fallback_exception("remove Apple-expired external family memberships", exc)
+
+        if credit_result and not credit_result.get("ok"):
+            # 分鐘帳沒寫成功：回失敗，Apple 會再通知一次；編號一樣，重來不會多給
+            raise CreditLedgerUnavailable((credit_result.get("error") or {}).get("code") or "credit_ledger_unavailable")
 
         append_audit_event({
             "eventType": "apple_server_notification_applied",
@@ -10940,6 +11108,8 @@ def apply_verified_apple_notification(verified):
             "walletSummary": (credit_result or {}).get("walletSummary"),
             "idempotentReplay": bool((credit_result or {}).get("idempotentReplay")),
         }
+    except CreditLedgerUnavailable as exc:
+        return {"ok": False, "retryable": True, "error": {"code": str(exc)}}
     finally:
         REQUEST_DATA_IDENTITY.reset(token)
 
@@ -11054,6 +11224,19 @@ def apple_transaction_response(data, auth_gate=None):
     if claimed_transaction_id and claimed_transaction_id != verified.transactionId:
         return {"ok": False, "verified": False, "error": {"code": "apple_transaction_id_mismatch"}}
 
+    try:
+        revoked = apple_purchase_revoked(verified)
+    except CreditLedgerUnavailable as exc:
+        return {"ok": False, "verified": False, "retryable": True, "error": {"code": str(exc)}}
+    if revoked:
+        append_audit_event({
+            "eventType": "apple_transaction_rejected",
+            "targetTable": "credit_transactions",
+            "details": {"reason": "apple_transaction_revoked", "actorType": "authenticated_user",
+                        "transactionId": verified.transactionId, "productId": verified.productId},
+        })
+        return {"ok": False, "verified": False, "error": {"code": "apple_transaction_revoked"}}
+
     grant, billing = apply_verified_store_purchase(
         verified,
         platform="ios",
@@ -11087,6 +11270,7 @@ def apple_transaction_response(data, auth_gate=None):
         "idempotentReplay": bool((grant or {}).get("idempotentReplay")),
         "walletSummary": (grant or {}).get("walletSummary"),
         "billing": billing,
+        **({"error": grant["error"]} if (grant or {}).get("error") else {}),
     }
 
 
@@ -11129,7 +11313,10 @@ def google_transaction_response(data, auth_gate=None):
     detail = {"transactionId": verified.transactionId, "productId": verified.productId}
     if verified.kind == "points":
         points_key = f"google:{verified.transactionId}"
-        already_granted = bool(credit_idempotency_response(load_credits_store(), points_key))
+        try:
+            already_granted = bool(credit_replay(load_credits_store(), points_key))
+        except CreditLedgerUnavailable as exc:
+            return rejected(str(exc), detail)
         if verified.consumed and not already_granted:
             # Google 說這包已經領過、我們帳上卻沒有：不是這個帳號入的帳，不能再發一次
             return rejected("google_purchase_already_consumed", detail)
@@ -11188,6 +11375,7 @@ def google_transaction_response(data, auth_gate=None):
         "storeFinished": store_finished,
         "walletSummary": (grant or {}).get("walletSummary"),
         "billing": billing,
+        **({"error": grant["error"], "retryable": True} if (grant or {}).get("error") else {}),
     }
 
 
