@@ -144,6 +144,65 @@ class DrainTest(unittest.TestCase):
         self.assertIn("cloud resync give-up", alerts)
 
 
+class RejectedRowTest(unittest.TestCase):
+    """12/16：雲端明確拒收（必填空白／外鍵／格式）＝重試也沒用，第一輪就放棄並說出錯誤代碼。"""
+
+    def setUp(self):
+        _reset_queue()
+
+    def test_not_null_rejection_gives_up_first_round_with_code(self):
+        cloud_resync.record_pending("memory_items", {"content": "a"})
+        err = supabase_adapter.SupabaseRequestError("null", error_kind="http_error", status_code=400, error_code="23502")
+        fake = FakeAdapter(request_error=err)
+        alerts = []
+        with mock.patch.object(cloud_resync, "_alert", side_effect=lambda w, d: alerts.append((w, d))):
+            stats = cloud_resync.drain_once(adapter_factory=lambda _i: fake)
+        self.assertEqual(stats["gaveUp"], 1)
+        self.assertEqual(cloud_resync.pending_count(), 0)
+        self.assertEqual(len(alerts), 1)
+        where, detail = alerts[0]
+        self.assertEqual(where, "cloud resync give-up")
+        self.assertIn("23502", detail)
+        self.assertIn("雲端拒收", detail)
+        self.assertNotIn("a）", detail)  # 不送內容
+
+    def test_foreign_key_rejection_is_permanent(self):
+        err = supabase_adapter.SupabaseRequestError("fk", error_kind="http_error", status_code=409, error_code="23503")
+        self.assertTrue(cloud_resync._is_permanent_error(err))
+
+    def test_transient_and_permission_errors_still_retry(self):
+        for err in (
+            supabase_adapter.SupabaseRequestError("down", error_kind="unreachable"),
+            supabase_adapter.SupabaseRequestError("perm", error_kind="permission", status_code=401),
+            supabase_adapter.SupabaseRequestError("busy", error_kind="http_error", status_code=503),
+            supabase_adapter.SupabaseRequestError("slow", error_kind="http_error", status_code=429),
+        ):
+            self.assertFalse(cloud_resync._is_permanent_error(err), err)
+
+    def test_transient_error_keeps_entry_until_max_attempts(self):
+        cloud_resync.record_pending("memory_items", {"content": "他愛種花"})
+        err = supabase_adapter.SupabaseRequestError("busy", error_kind="http_error", status_code=503)
+        fake = FakeAdapter(request_error=err)
+        stats = cloud_resync.drain_once(adapter_factory=lambda _i: fake)
+        self.assertEqual(stats["gaveUp"], 0)
+        self.assertEqual(cloud_resync.pending_count(), 1)
+
+
+class PendingFileNotShippedTest(unittest.TestCase):
+    def test_pending_queue_file_is_not_committed(self):
+        """待補佇列是執行期狀態：進版控就會跟著每次部署復活（7/31～12/16 的反覆假告警）。"""
+        import subprocess
+        repo = os.path.dirname(HERE)
+        try:
+            out = subprocess.run(
+                ["git", "-C", repo, "ls-files", "engine/cloud_pending_writes.json"],
+                capture_output=True, text=True, timeout=10,
+            ).stdout.strip()
+        except Exception:
+            self.skipTest("git not available")
+        self.assertEqual(out, "", "engine/cloud_pending_writes.json 不可進版控")
+
+
 class WiringContractTest(unittest.TestCase):
     def test_three_append_paths_queue_pending_and_no_longer_raise(self):
         with open(os.path.join(HERE, "server.py"), encoding="utf-8") as f:
@@ -154,6 +213,31 @@ class WiringContractTest(unittest.TestCase):
         # 三個純疊加寫入口不再把暫時性雲端錯誤往上丟 500（退本機＋告警＋待補）
         self.assertNotIn('if data_backend().enabled() and not is_missing_table_error(e):\n            raise e\n        log_cloud_write_fallback("append memory items', src)
         self.assertIn("cloud_resync.start_worker()", src)
+
+    def test_unreachable_writes_are_queued_not_skipped(self):
+        # 12/7：原本用 is_missing_table_error 判斷「別進佇列」，它連「連不上」也算進去——
+        # 斷線那筆反而不進佇列、只留在會被收掉的主機上。三個寫入口改用只認缺表的判斷。
+        with open(os.path.join(HERE, "server.py"), encoding="utf-8") as f:
+            src = f.read()
+        self.assertNotIn("not is_missing_table_error(e):\n            cloud_resync.record_pending", src)
+        self.assertEqual(src.count("not is_table_missing_error(e):\n            cloud_resync.record_pending"), 3)
+        import ast
+        tree = ast.parse(src)
+        fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "is_table_missing_error")
+        ns = {}
+        exec(compile(ast.Module(body=[fn], type_ignores=[]), "server.py", "exec"), ns)
+        check = ns["is_table_missing_error"]
+        self.assertTrue(check(Exception("404 PGRST205 Could not find the table")))
+        self.assertFalse(check(supabase_adapter.SupabaseRequestError("Supabase POST memory_items unreachable: TimeoutError", error_kind="unreachable")))
+        self.assertFalse(check(Exception("Supabase circuit open: recent connection failure")))
+
+
+class PendingFileNotShippedTest(unittest.TestCase):
+    def test_pending_queue_file_is_gitignored(self):
+        # 12/7：測試殘留的兩筆假資料被提交進版控 → 跟著映像上正式機 → 每台新主機兩小時後假告警一次
+        with open(os.path.join(HERE, "..", ".gitignore"), encoding="utf-8") as f:
+            ignored = f.read().splitlines()
+        self.assertIn("engine/cloud_pending_writes.json", ignored)
 
 
 if __name__ == "__main__":
