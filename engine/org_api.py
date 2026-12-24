@@ -254,7 +254,9 @@ def list_staff(client_id=None, auth_user_id=None, email=None, status=None):
     try:
         remote = backend.load_org_staff(client_id=client_id, auth_user_id=auth_user_id, email=email, status=status)
         if remote is not None:
-            return [normalize_staff(r) for r in remote]
+            items = [normalize_staff(r) for r in remote]
+            # 查回來後再核對一次信箱完全相同，跟下面讀本機檔的規則一致
+            return [i for i in items if i["email"] == _lower(email)] if email else items
     except Exception as exc:
         if backend.enabled() and not _is_missing_table_error(exc):
             raise

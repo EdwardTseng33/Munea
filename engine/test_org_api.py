@@ -232,6 +232,16 @@ class IdentityTests(Base):
         self.assertEqual(bound[0]["status"], "active")
         self.assertIn("org_staff_activated", [e["eventType"] for e in self.audit])
 
+    def test_backend_email_lookup_is_rechecked_for_an_exact_match(self):
+        rows = [{"id": "s-exact", "enterprise_client_id": ORG_A, "email": "amy.lin@care.example", "status": "invited", "role": "manager"}]
+        backend = type("B", (), {"enabled": lambda s: True, "load_org_staff": lambda s, **k: rows})()     # 資料庫多給了相近的信箱
+        with patch.object(org_api, "_backend", return_value=backend):
+            self.assertEqual([c["id"] for c in org_api.list_staff(email="Amy.Lin@care.example")], ["s-exact"])
+            self.assertEqual(org_api.list_staff(email="amy_lin@care.example"), [])
+            self.assertEqual(len(org_api.list_staff()), 1)
+            near = {"authUserId": str(uuid.uuid4()), "email": "amy_lin@care.example", "emailVerified": True}
+            self.assertIsNone(org_api.resolve_staff(near))
+
     def test_first_login_needs_a_verified_email(self):
         """搶註冊防線（#722 信任關卡）：email 沒確認的登入，就算 email 一樣也不能對到邀請名單。"""
         new_uid = str(uuid.uuid4())
