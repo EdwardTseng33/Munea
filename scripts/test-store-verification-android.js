@@ -82,7 +82,7 @@ function makeWorld(options = {}) {
       if (world.fetchGate) await world.fetchGate;
       const reply = world.serverReply(request);
       if (reply.throws) throw new Error('offline');
-      return { ok: reply.status >= 200 && reply.status < 300, async json() { return reply.body; } };
+      return { ok: reply.status >= 200 && reply.status < 300, status: reply.status, async json() { return reply.body; } };
     },
     window: windowObject
   };
@@ -187,6 +187,36 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 0));
     const result = await w.store.purchase(PRO);
     assert.strictEqual(result.reason, 'server_verification_failed');
     assert.strictEqual(result.storeReason, 'google_play_credentials_missing');
+  }
+
+  // 6.5 主機 5xx、連不上都不扣次數；親手按購買不受次數上限限制、但永遠不結案（2026-12-24）
+  {
+    for (const down of [() => ({ status: 503, body: { ok: false } }), () => ({ throws: true })]) {
+      const w = makeWorld();
+      await settle();
+      w.serverReply = down;
+      for (let attempt = 0; attempt < 5; attempt += 1) {
+        w.listeners.purchase(purchased(POINTS, 'token-down'));
+        await settle(); await settle();
+      }
+      assert.strictEqual(w.requests.length, 5, '主機掛掉不可以把已付款的交易永遠放棄');
+      assert.strictEqual(w.applied.length + w.finishes.length, 0);
+    }
+    const w = makeWorld();
+    await settle();
+    w.serverReply = rejected('google_play_credentials_missing', true);
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      w.listeners.purchase(purchased(PRO, 'token-hand'));
+      await settle(); await settle();
+    }
+    assert.strictEqual(w.requests.length, 3);
+    w.restoreTransactions = [purchased(PRO, 'token-hand')];
+    await w.store.restore();
+    assert.strictEqual(w.requests.length, 4, '按恢復購買要真的再問一次');
+    assert.strictEqual(w.finishes.length, 0, 'Android 沒入帳永遠不結案');
+    w.serverReply = () => ({ status: 200, body: { ok: true, verified: true, idempotentReplay: false } });
+    w.purchaseResults.push(purchased(PRO, 'token-hand'));
+    assert.strictEqual((await w.store.purchase(PRO)).ok, true, '親手按購買也一樣');
   }
 
   // 7. 付款還在處理中（伺服器回 pending）與連不上：不扣重試次數的只有 pending
