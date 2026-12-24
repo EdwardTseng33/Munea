@@ -6,7 +6,9 @@ name: Deploy Cloud Run (manual)
 # 會在 auth/deploy 步驟乾淨失敗，不影響現役流量。
 # 部署規矩不變（docs/單一正式環境-部署SOP＋prod-deploy.sh 注釋）：
 #   staging-canary → 驗證 → staging-promote；prod-canary → 真人/Gate OK → prod-promote(帶 exact 證據)
-# MUNEA_APP_KEY＝App 出貨內建的薄門通行碼（web/src/store.js 內既有值、非機密）。
+# MUNEA_APP_KEY＝雲端大門的舊通行碼（架上舊版 App 還在帶）。2026-12-17 起安裝包與程式庫的前端檔
+# 不再有這把碼，這條線改成「沿用雲端服務目前已經設定的值」：部署前從要部署的那台服務讀出來、
+# 遮罩後交給部署小工具照舊寫回去（小工具用 --update-env-vars，本來就不會動到沒列的設定）。
 
 on:
   workflow_dispatch:
@@ -60,8 +62,36 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Derive app key from shipped source
-        run: echo "MUNEA_APP_KEY=$(grep -o 'mnk_[a-f0-9]*' web/src/store.js | head -1)" >> "$GITHUB_ENV"
+      - name: Reuse the app key already configured on the running service
+        # 只有出新版（canary）才需要；promote 只切流量，不碰設定。
+        if: inputs.step == 'staging-canary' || inputs.step == 'prod-canary'
+        env:
+          DEPLOY_STEP: ${{ inputs.step }}
+          DEPLOY_SERVICE: ${{ inputs.service }}
+        run: |
+          set -euo pipefail
+          case "$DEPLOY_STEP" in
+            staging-canary) SVC="munea-${DEPLOY_SERVICE}-staging" ;;
+            *)              SVC="munea-${DEPLOY_SERVICE}" ;;
+          esac
+          KEY="$(gcloud run services describe "$SVC" --region asia-east1 \
+            --project "${MUNEA_GCP_PROJECT:-gen-lang-client-0229303523}" --format=json | python3 -c '
+          import json, sys
+          service = json.load(sys.stdin)
+          containers = service.get("spec", {}).get("template", {}).get("spec", {}).get("containers", [])
+          for container in containers:
+              for item in container.get("env", []) or []:
+                  if item.get("name") == "MUNEA_APP_KEY" and item.get("value"):
+                      print(item["value"].strip())
+                      raise SystemExit(0)
+          ')"
+          if [ -z "$KEY" ]; then
+            echo "⛔ ${SVC} 目前沒有設定 MUNEA_APP_KEY——不猜、不重設，請先確認這台服務的設定"
+            exit 1
+          fi
+          echo "::add-mask::$KEY"
+          echo "MUNEA_APP_KEY=$KEY" >> "$GITHUB_ENV"
+          echo "已沿用 ${SVC} 現有的通行碼設定（值不顯示）"
 
       - name: Staging canary (no traffic)
         if: inputs.step == 'staging-canary'

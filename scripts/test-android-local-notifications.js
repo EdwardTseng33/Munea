@@ -1,4 +1,4 @@
-// Android 本機提醒（補助案 B2「提醒」流程，2026-11-20）
+// Android 通知：本機提醒（補助案 B2「提醒」流程，2026-11-20）＋主機推過來的通知（2026-12-23，E 段）
 //
 // 鎖住三件事：
 //  A. 原生設定：官方 @capacitor/local-notifications 版本對得上 Capacitor 主版本、通知權限與重開機權限在、
@@ -30,6 +30,8 @@ const manifest = read('android/app/src/main/AndroidManifest.xml');
 assert(manifest.includes('android.permission.POST_NOTIFICATIONS'), 'Android 13+ needs POST_NOTIFICATIONS to show reminders');
 assert(manifest.includes('android.permission.RECEIVE_BOOT_COMPLETED'), 'Reminders must be restored after reboot');
 assert(/SCHEDULE_EXACT_ALARM"\s+tools:node="remove"/.test(manifest), 'Exact-alarm permission must stay removed (Play policy + no settings-page detour for elders)');
+assert(/androidx\.startup\.InitializationProvider"[\s\S]{0,220}tools:node="merge"[\s\S]{0,120}EmojiCompatInitializer"\s+tools:node="remove"/.test(manifest),
+  'EmojiCompat must stay off: every screen is a web page, so it only adds another request to Google Play services');
 assert(manifest.includes('xmlns:tools="http://schemas.android.com/tools"'), 'tools namespace is required for tools:node="remove"');
 
 const mainActivity = read('android/app/src/main/java/net/munea/app/MainActivity.java');
@@ -64,9 +66,24 @@ const androidTag = html.indexOf('src/notify-android.js?v=');
 const notifyTag = html.indexOf('src/notify.js?v=');
 assert(androidTag > 0 && notifyTag > androidTag, 'notify-android.js must load before notify.js');
 
+// 主機推過來的通知（2026-12-23）：主機、原生外掛、系統預設三邊講的是同一個頻道，差一個字安卓就不會從螢幕上方跳出來
+const CHANNEL = 'munea-safety';
+const pushPlugin = read('android/app/src/main/java/net/munea/app/PushPlugin.java');
+const pushService = read('android/app/src/main/java/net/munea/app/PushService.java');
+assert(read('engine/fcm_service.py').includes(`SAFETY_CHANNEL_ID = "${CHANNEL}"`), 'Server must send to the same channel');
+assert(pushPlugin.includes(`CHANNEL_ID = "${CHANNEL}"`) && pushPlugin.includes('@CapacitorPlugin(name = "MuneaPush")'), 'Push plugin must create the same channel');
+assert(new RegExp(`default_notification_channel_id"\\s+android:value="${CHANNEL}"`).test(manifest), 'Fallback channel must be the same one');
+assert(mainActivity.includes('registerPlugin(PushPlugin.class)'), 'The push plugin must be registered');
+assert(/savedInstanceState != null\) PushPlugin\.forgetHandledTap\(getIntent\(\)\)[\s\S]*super\.onCreate\(savedInstanceState\)/.test(mainActivity), 'Reopening a reclaimed App must not replay an old tap');
+assert(/\.PushService"\s+android:exported="false">[\s\S]{0,120}com\.google\.firebase\.MESSAGING_EVENT/.test(manifest), 'Push service must receive messages and stay private to the App');
+assert(/firebase_messaging_auto_init_enabled" android:value="false"/.test(manifest), 'The phone must not register with Google before the user turns notifications on');
+assert(!/firebase-analytics/.test(read('android/app/build.gradle')), 'Push must not bring Google Analytics along');
+assert(!/android\.util\.Log|System\.out/.test(pushPlugin + pushService), 'The push token must never reach the system log');
+assert(/^google-services\.json$/m.test(read('android/.gitignore')), 'google-services.json must stay out of this public repository');
+
 for (const locale of ['zh-TW', 'en', 'ja', 'es']) {
   const catalog = JSON.parse(read(`web/src/i18n/${locale}.json`));
-  for (const key of ['notification.android.channelName', 'notification.android.channelDescription', 'notification.android.denied', 'notification.android.permissionPrompt', 'notification.android.allowInSettings', 'notification.android.deniedHint']) {
+  for (const key of ['notification.android.channelName', 'notification.android.channelDescription', 'notification.android.safetyChannelName', 'notification.android.safetyChannelDescription', 'notification.android.denied', 'notification.android.permissionPrompt', 'notification.android.allowInSettings', 'notification.android.deniedHint']) {
     assert(catalog[key] && catalog[key].trim(), `${locale} must translate ${key}`);
     if (key !== 'notification.android.channelDescription') assert(!/iPhone/.test(catalog[key]), `${locale} ${key} must not mention iPhone`);
   }
@@ -96,7 +113,7 @@ function fakeLocalNotifications(display) {
 
 function loadAdapter(platform, local) {
   const window = { Capacitor: { getPlatform: () => platform, Plugins: { LocalNotifications: local } } };
-  vm.runInNewContext(read('web/src/notify-android.js'), { window, Date, Math, Number, String, Array, Promise, Error });
+  vm.runInNewContext(read('web/src/notify-android.js'), { window, Date, Math, Number, String, Array, Promise, Error, setTimeout });
   return window.MuneaAndroidNotify;
 }
 
@@ -189,17 +206,17 @@ function makeStorage(seed) {
   };
 }
 
-function runNotify(capacitor) {
+function runNotify(capacitor, seedOverride, documentOverride, prepare) {
   const now = new Date();
   const remind = new Date(now.getTime() + 3 * 60 * 1000);
   const breakfast = new Date(remind.getTime() - 30 * 60 * 1000);   // 早餐後＝早餐時間＋30 分
   const hhmm = (d) => String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
-  const localStorage = makeStorage({
+  const localStorage = makeStorage(Object.assign({
     'munea.meds': JSON.stringify([{ id: 'm1', name: '脈優 5mg', time: '早餐後' }]),
     'munea.routine': JSON.stringify({ b: hhmm(breakfast) }),
     'munea.notification.settings.v1': JSON.stringify({ pushEnabled: true, categories: { medication: true, clinic: true, family: true, safety: true } }),
-  });
-  const document = {
+  }, seedOverride || {}));
+  const document = documentOverride || {
     readyState: 'complete',
     getElementById: () => null,
     querySelector: () => null,
@@ -207,9 +224,10 @@ function runNotify(capacitor) {
     createElement: () => ({ style: {}, dataset: {}, addEventListener() {}, appendChild() {}, setAttribute() {}, querySelector: () => null }),
     body: { appendChild() {} },
   };
-  const window = { Capacitor: capacitor, addEventListener: () => {}, dispatchEvent: () => {} };
+  const window = { Capacitor: capacitor, addEventListener: () => {}, dispatchEvent: () => {}, testStorage: localStorage };
   const context = { window, document, localStorage, setTimeout, clearTimeout, console, Date, Intl, JSON, Math, Promise, Number, String, Array, Object, Error, CustomEvent: function () {} };
   context.globalThis = context;
+  if (prepare) prepare(window, context);
   vm.createContext(context);
   vm.runInContext(read('web/src/notify-android.js'), context);
   vm.runInContext(read('web/src/notify.js'), context);
@@ -251,12 +269,177 @@ async function notifyJsTests() {
   const item = iosCalls[iosCalls.length - 1].items.find((i) => i.id === 'med-recurring-早餐後');
   assert(item && item.repeats === true && item.publicTitle, 'iOS receives the same recurring item shape as before');
   assert.strictEqual(iosCalls[iosCalls.length - 1].showSensitiveContent, false);
+
+  // 作息時間在 0 點那一個小時（過了午夜才睡、或凌晨吃早餐的人）：0 點是有效時間，不能被當成沒填而變成 8 點。
+  // 2026-12-17 雲端模擬器在 UTC 0 點多跑提醒流程時抓到：早餐 00:19 的藥被排到 08:49。
+  const expectTimes = async (routine, meds, expected) => {
+    const calls = [];
+    const plugin = Object.assign({}, notify, { async sync(arg) { calls.push(arg); return { scheduled: arg.items.length, failed: 0, dropped: 0 }; } });
+    const win = runNotify({ getPlatform: () => 'ios', isNativePlatform: () => true, Plugins: { Notify: plugin } }, {
+      'munea.meds': JSON.stringify(meds),
+      'munea.routine': JSON.stringify(routine),
+    });
+    await wait(50);
+    win.MuneaNotify.sync();
+    await wait(1100);
+    assert(calls.length >= 1, 'sync must reach the plugin');
+    for (const [slot, hour, minute] of expected) {
+      const found = calls[calls.length - 1].items.find((i) => i.id === 'med-recurring-' + slot);
+      assert(found, slot + ' reminder must be scheduled');
+      assert.deepStrictEqual([found.hour, found.minute], [hour, minute], slot + ' reminder time for routine ' + JSON.stringify(routine));
+    }
+  };
+  await expectTimes({ s: '00:30', b: '00:19' }, [{ id: 'a', name: 'A', time: '睡前' }, { id: 'b', name: 'B', time: '早餐後' }],
+    [['睡前', 0, 0], ['早餐後', 0, 49]]);
+  await expectTimes({ s: '00:10' }, [{ id: 'a', name: 'A', time: '睡前' }], [['睡前', 23, 40]]);
+  await expectTimes({ b: '亂填', s: '25:99' }, [{ id: 'a', name: 'A', time: '睡前' }, { id: 'b', name: 'B', time: '早餐後' }],
+    [['睡前', 7, 30], ['早餐後', 8, 30]]);
+}
+
+// D. 按了「好，開通知」之後 App 在系統視窗那幾秒被收掉：重開要自動接上，不能讓提醒默默不響（2026-12-20）
+async function interruptedPermissionTests() {
+  const INTENT = 'munea.notification.enableIntent.v1';
+  const SETTINGS = 'munea.notification.settings.v1';
+  const capacitor = (local) => ({ getPlatform: () => 'android', isNativePlatform: () => true, Plugins: { LocalNotifications: local } });
+  const masterOn = (win) => JSON.parse(win.testStorage.getItem(SETTINGS)).pushEnabled;
+  const off = JSON.stringify({ pushEnabled: false, categories: {} });
+
+  // 1) 系統視窗還沒回答（＝App 在這裡被收掉）：記號這時就要已經寫好
+  const parts = {};
+  const element = () => ({ style: {}, dataset: {}, classList: { add() {}, remove() {} }, addEventListener() {}, appendChild() {}, setAttribute() {},
+    querySelector: (id) => (parts[id] = parts[id] || { textContent: '' }) });
+  const doc = { readyState: 'complete', getElementById: () => null, querySelector: () => null, addEventListener() {}, createElement: element, body: { appendChild() {} } };
+  const hanging = fakeLocalNotifications('prompt');
+  hanging.requestPermissions = () => new Promise(() => {});
+  const asking = runNotify(capacitor(hanging), { [SETTINGS]: off }, doc);
+  await wait(50);
+  await asking.MuneaNotify.askInContext('medication');
+  assert.strictEqual(asking.testStorage.getItem(INTENT), null, 'Showing the card alone is not a wish to enable');
+  parts['#pushAskAccept'].onclick();
+  await wait(20);
+  assert(Number(asking.testStorage.getItem(INTENT)) > 0, 'The wish must be saved before the system dialog is answered');
+
+  // 2) 重開：系統已允許＋剛剛想開 → 總開關自動打開、記號用完就清
+  const resumed = runNotify(capacitor(fakeLocalNotifications('granted')), { [SETTINGS]: off, [INTENT]: String(Date.now() - 5000) });
+  await wait(50);
+  assert.strictEqual(masterOn(resumed), true, 'Reopening after an interrupted permission dialog must finish turning reminders on');
+  assert.strictEqual(resumed.testStorage.getItem(INTENT), null, 'The wish is used once');
+
+  // 3) 不該接的：沒有記號（他自己關的）、記號過期、系統沒允許
+  for (const [why, display, seed] of [
+    ['no wish', 'granted', {}],
+    ['expired wish', 'granted', { [INTENT]: String(Date.now() - 31 * 60 * 1000) }],
+    ['system said no', 'denied', { [INTENT]: String(Date.now()) }],
+  ]) {
+    const win = runNotify(capacitor(fakeLocalNotifications(display)), Object.assign({ [SETTINGS]: off }, seed));
+    await wait(50);
+    assert.strictEqual(masterOn(win), false, 'Reminders must stay off: ' + why);
+  }
+}
+
+// E. 主機推過來的通知（緊急聯絡人警訊、你被設為緊急聯絡人），2026-12-23
+async function remotePushTests() {
+  const SETTINGS = 'munea.notification.settings.v1';
+  function fakePush(answer) {
+    const push = { log: [], listeners: {}, release: null };
+    push.register = async (options) => { push.log.push('register'); push.options = options; return answer; };
+    push.unregister = () => { push.log.push('unregister'); return new Promise((resolve) => { push.release = () => { push.log.push('unregistered'); resolve(); }; }); };
+    push.addListener = async (name, cb) => { push.listeners[name] = cb; return { remove() { delete push.listeners[name]; } }; };
+    return push;
+  }
+  // 開一個 App：push＝假的原生外掛；consent＝同意畫面是不是還沒按（null＝問不到）
+  function open(push, { consent = false, permission = 'granted', settings = true, doc = null } = {}) {
+    const sent = [], authHandlers = [];
+    const win = runNotify({ getPlatform: () => 'android', isNativePlatform: () => true,
+      Plugins: { LocalNotifications: fakeLocalNotifications(permission), MuneaPush: push } },
+    { [SETTINGS]: JSON.stringify({ pushEnabled: settings, categories: { safety: true } }) }, doc, (window, context) => {
+      if (consent !== null) window.__muneaDataConsentPending = () => consent;
+      window.addEventListener = (name, cb) => { if (name === 'munea:auth-state') authHandlers.push(cb); };
+      window.MUNEA_BRAIN_BASE = 'https://brain.test';
+      window.MuneaAuth = { getAccessToken: async () => 'login' };
+      context.fetch = async (url, options) => {
+        if (/push\/devices$/.test(url)) sent.push(JSON.parse(options.body));
+        return { ok: true, status: 200, json: async () => ({ ok: true, device: { id: 'device-1' } }) };
+      };
+    });
+    return { win, sent, signIn: () => authHandlers.forEach((cb) => cb({ detail: { status: 'signed-in' } })) };
+  }
+  const token = { registered: true, token: 'droid:token', environment: 'production', bundleId: 'net.munea.app', appVersion: '9.9.9' };
+
+  // 不該向 Google 要代碼的時候：還沒按資料使用同意、問不到有沒有同意、他沒開通知、系統沒允許
+  for (const [why, options] of [['consent pending', { consent: true }], ['consent unknown', { consent: null }],
+    ['push off', { settings: false }], ['system said no', { permission: 'denied' }]]) {
+    const push = fakePush(token);
+    open(push, options);
+    await wait(60);
+    assert.deepStrictEqual(push.log, [], 'Must not register with Google: ' + why);
+  }
+
+  // 該要的時候：帶上頻道名稱
+  const push = fakePush(token);
+  const app = open(push);
+  await wait(60);
+  assert.deepStrictEqual(push.log, ['register'], 'Turning notifications on must register this phone');
+  assert.strictEqual(push.options.channelName, '緊急聯絡人通知');
+  assert.deepStrictEqual([app.sent[0].action, app.sent[0].device.platform, app.sent[0].device.token], ['register', 'android', 'droid:token'], 'The server must know this is an Android phone');
+
+  // 主機推來的事件也要到得了 App（本機提醒的照舊）
+  const adapter = app.win.MuneaAndroidNotify;
+  const seen = [];
+  const handle = await adapter.addListener('notificationOpened', (data) => seen.push(data.deepLink));
+  push.listeners.notificationOpened({ deepLink: 'munea://notifications' });
+  assert.deepStrictEqual(seen, ['munea://notifications'], 'Tapping a server notification must reach the App');
+  await handle.remove();
+  assert.strictEqual(push.listeners.notificationOpened, undefined, 'Removing the listener must remove both');
+  assert.deepStrictEqual(Object.keys(push.listeners).sort(), ['notificationReceived', 'registrationError', 'remoteToken'], 'notify.js must listen to every push event');
+
+  // 登出：代碼作廢；下一個人馬上登入，要等作廢做完才要新的
+  await app.win.MuneaNotify.unregisterBeforeSignOut();
+  assert.deepStrictEqual(app.sent[1], { action: 'unregister', id: 'device-1' }, 'The server must forget the phone too');
+  app.signIn();
+  await wait(60);
+  assert.deepStrictEqual(push.log, ['register', 'unregister'], 'The next sign-in must wait until the old token is gone');
+  push.release();
+  await wait(60);
+  assert.deepStrictEqual(push.log, ['register', 'unregister', 'unregistered', 'register'], 'The next person gets a fresh token');
+
+  // 「有登記＝他要收」，跟 iPhone 同一條規則：通知中心關總開關 → 主機拿掉這支手機、代碼作廢；再打開 → 重新登記
+  const clicks = {};
+  const node = (id) => ({ id, style: {}, dataset: {}, classList: { add() {}, remove() {}, toggle() {} }, setAttribute() {}, appendChild() {}, focus() {},
+    querySelector: (selector) => node(selector), querySelectorAll: () => [], addEventListener(name, cb) { if (name === 'click') clicks[this.id || id] = cb; } });
+  const row = node('row');
+  const doc = { readyState: 'complete', getElementById: (id) => ({ notificationCenterRow: row, safetyRow: { style: {}, parentNode: {} } }[id] || null), querySelector: () => null, querySelectorAll: () => [row],
+    addEventListener() {}, createElement: () => node('created'), body: { appendChild() {} } };
+  const switching = fakePush(token);
+  const phone = open(switching, { doc });
+  await wait(60);
+  clicks.row();
+  await wait(20);
+  const flip = () => clicks.notificationSettingsPage({ target: { closest: (selector) => (selector === '[data-notification-setting]' ? { dataset: { notificationSetting: 'pushEnabled' } } : null) } });
+  flip();
+  await wait(60);
+  switching.release();
+  await wait(20);
+  assert.deepStrictEqual(phone.sent.map((body) => body.action), ['register', 'unregister'], 'Turning notifications off must take this phone off the server');
+  flip();
+  await wait(60);
+  assert.deepStrictEqual(phone.sent.map((body) => body.action), ['register', 'unregister', 'register'], 'Turning notifications back on must register again');
+  assert.deepStrictEqual(switching.log, ['register', 'unregister', 'unregistered', 'register'], 'The old token must be gone before asking for a new one');
+
+  // 安裝檔沒帶 Google 設定、或外掛不在：安靜跳過，本機提醒照舊
+  const bare = fakePush({ registered: false, reason: 'not_configured' });
+  open(bare);
+  await wait(60);
+  assert.deepStrictEqual(bare.log, ['register']);
+  assert.strictEqual(open(undefined).win.MuneaNotify.available(), true, 'Reminders must work without the push plugin');
 }
 
 module.exports = (async () => {
   await adapterTests();
+  await remotePushTests();
   await notifyJsTests();
-  console.log('Android local notifications (B2 reminders): ALL PASS');
+  await interruptedPermissionTests();
+  console.log('Android notifications (reminders + server push): ALL PASS');
 })().catch((error) => {
   console.error(error);
   process.exitCode = 1;

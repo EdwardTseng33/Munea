@@ -39,7 +39,7 @@ function world({ connected = true, dialing = false, preflight = false, serverCon
   const windowListeners = {};
   const log = {
     events: [], callEnds: [], controlReleases: [], cards: [], toggleClicks: 0, reviewAsks: 0,
-    liveVoiceStops: 0, resumes: 0, storageWrites: [],
+    liveVoiceStops: 0, turnsEnded: 0, resumes: 0, storageWrites: [],
   };
   const context = {
     console,
@@ -66,6 +66,8 @@ function world({ connected = true, dialing = false, preflight = false, serverCon
     activeChatStartedAt: Date.now() - 82000,
     activeChatTurnCount: 4,
     _callSec: 82,
+    _callBudget: null,
+    CallTurn: { end() { log.turnsEnded += 1; } },
     POINTS: { total: 0, used: 0 },
     CallControl: {
       url() { return serverControl ? 'https://call-control.invalid' : ''; },
@@ -327,8 +329,8 @@ function sectionC() {
   });
   assert.strictEqual(
     catalogs['zh-TW']['voice.call.backgroundEndedTitle'] + '。' + catalogs['zh-TW']['voice.call.backgroundEndedNote'],
-    '剛剛離開了畫面，通話先結束了。想繼續聊，再按一次通話就好。',
-    'the zh-TW notice must read exactly as approved');
+    '剛剛離開了畫面，通話先結束了。想繼續聊，再按一次「' + catalogs['zh-TW']['voice.call.start'] + '」就好。',
+    'the zh-TW notice must read as approved and name the button exactly as it is written on the call screen');
 
   // 後端對結束原因不設白名單、計費不看原因——所以新原因可以原樣送給總機。
   // 這兩個檔不是這次改的；如果哪天後端開始只認固定幾個值，這裡會紅，提醒回頭處理。

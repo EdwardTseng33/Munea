@@ -263,19 +263,95 @@
       );
     }
 
+    // 確認欄（資安檢測 L3・4.1.3.1.1）：叫出商店付款視窗之前，App 自己要先寫出
+    // 商品名稱（product）、金額（price）、交易方式（method）。這三欄給畫面與守門測試對；
+    // title／facts／renewal／body 是實際顯示的句子。金額一律是呼叫端給的商店當地價格字串。
     function planConfirmation(input) {
       const value = input || {};
       const label = planLabel(value.plan);
       const price = String(value.price || '').trim();
+      const yearly = value.billingPeriod === 'year';
+      // 價格後面帶「／月」「／年」：欄上寫什麼＝等一下每期扣什麼（拿不到價格時不硬接單位）
+      const periodPrice = !price || price === '—'
+        ? price
+        : price + t(yearly ? 'subscription.perYearShort' : 'subscription.perMonthShort');
+      const body = t('subscription.confirmBody');
       return Object.freeze({
         action: t('subscription.confirmAction'),
-        body: t('subscription.confirmBody'),
+        billingPeriod: yearly ? 'year' : 'month',
+        body,
         cancel: t('subscription.cancel'),
         facts: t('subscription.confirmFacts', {
           credits: positiveInteger(value.credits),
           members: positiveInteger(value.members),
         }),
-        title: t('subscription.confirmTitle', { plan: label, price }),
+        heading: t('subscription.confirmHeading', { plan: label }),
+        kind: 'subscription',
+        method: body,
+        price: periodPrice,
+        product: label,
+        // 4.1.3.2.3(3) 取得預授權時宣告：扣款週期、每期金額、會自動續訂
+        renewal: t(
+          yearly ? 'subscription.confirmRenewYearly' : 'subscription.confirmRenewMonthly',
+          { price },
+        ),
+        // 單子上一列一件事；金額一定放最後一列（畫面把最後一列放最大——要扣的錢是最醒目的價錢）
+        rows: [
+          [t('subscription.rowMinutes'), t('purchase.creditsAmount', { credits: positiveInteger(value.credits) })],
+          [t('subscription.rowCircle'), t('subscription.familyMembersShort', { members: positiveInteger(value.members) })],
+          [t('subscription.rowPrice'), periodPrice],
+        ],
+        title: t('subscription.confirmTitle', { plan: label, price: periodPrice }),
+      });
+    }
+
+    // 分鐘包跟訂閱共用同一個確認欄；分鐘包是單筆交易，所以寫明「只扣這一次」。
+    function creditConfirmation(input) {
+      const value = input || {};
+      const credits = positiveInteger(value.credits);
+      // 呼叫端可以給照手機地區寫好的數字（1,000）；沒給就用原數字
+      const creditsText = String(value.creditsLabel || credits);
+      const price = String(value.price || '').trim();
+      const body = t('purchase.confirmBody');
+      return Object.freeze({
+        action: t('subscription.confirmAction'),
+        body,
+        cancel: t('subscription.cancel'),
+        credits,
+        facts: '',
+        heading: t('purchase.confirmHeading', { credits: creditsText }),
+        kind: 'credits',
+        method: body,
+        price,
+        product: t('purchaseHistory.itemCredits', { credits: creditsText }),
+        renewal: '',
+        rows: [[t('subscription.rowPrice'), price]],
+        title: t('purchase.confirmTitle', { credits: creditsText, price }),
+      });
+    }
+
+    // 付款完成通知（資安檢測 L3・4.1.3.1.3 保守做法）：商品、金額、時間、收款的商店。
+    // 時間與商店名稱由呼叫端給（時間要照手機的地區格式、商店看現在跑在哪個平台）。
+    function purchaseReceipt(input) {
+      const value = input || {};
+      const item = value.kind === 'subscription'
+        ? t(
+          value.billingPeriod === 'year'
+            ? 'purchaseHistory.itemSubscriptionYearly'
+            : 'purchaseHistory.itemSubscriptionMonthly',
+          { plan: planLabel(value.plan) },
+        )
+        : t('purchaseHistory.itemCredits', {
+          credits: String(value.creditsLabel || positiveInteger(value.credits)),
+        });
+      return Object.freeze({
+        done: t('common.okay'),
+        history: t('purchaseHistory.entry'),
+        item,
+        price: String(value.price || '').trim(),
+        store: String(value.store || '').trim(),
+        time: String(value.time || '').trim(),
+        title: t('purchase.receiptTitle'),
       });
     }
 
@@ -376,6 +452,7 @@
       callHint,
       callStatus,
       careLabels,
+      creditConfirmation,
       familyActivity,
       familyRelay,
       planConfirmation,
@@ -384,6 +461,7 @@
       planSummary,
       profilePrompt,
       purchaseButton,
+      purchaseReceipt,
       queueCard,
       subscriptionCta,
       upcomingVisit,

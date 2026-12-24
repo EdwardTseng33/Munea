@@ -163,8 +163,11 @@
   var token = params.get("t") || params.get("token") || "";
 
   // 後端位址：預設同源（這頁跟接口放在一起時最單純）；
-  // 部署到靜態站時由部署端注入 window.MUNEA_PORTAL_API_BASE；?api= 只給我們自己測試用。
-  var base = (params.get("api") || window.MUNEA_PORTAL_API_BASE || "").replace(/\/+$/, "");
+  // 部署到靜態站時由部署端注入 window.MUNEA_PORTAL_API_BASE。
+  // ?api= 只在自己電腦上有效：正式網址要是認它，別人就能做一條「看起來是我們網域」的連結，
+  // 讓這一頁顯示別台主機給的假內容。
+  var onOwnComputer = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+  var base = ((onOwnComputer && params.get("api")) || window.MUNEA_PORTAL_API_BASE || "").replace(/\/+$/, "");
 
   function $(id){ return document.getElementById(id); }
   function show(id){ $(id).classList.remove("hidden"); }

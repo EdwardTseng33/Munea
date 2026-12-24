@@ -68,10 +68,13 @@ class SettingsDefaultsAndRoundtripTest(unittest.TestCase):
 
 
 class PushAllowedTest(unittest.TestCase):
-    def test_master_switch_blocks_everything(self):
+    def test_master_switch_blocks_everything_but_the_emergency_contact_push(self):
+        """給緊急聯絡人的看「手機有沒有登記要收」，不看這份設定：設定沒同步到時，不能擋掉開了通知的人。
+        總開關關掉會把手機一起停掉（MasterSwitchStopsEveryPhoneTest），所以照樣不會收到。"""
         settings = {"pushEnabled": False, "categories": {}}
-        for event_type in ("medication_due", "health_alert", "family_relay"):
+        for event_type in ("medication_due", "clinic_upcoming", "family_relay"):
             self.assertFalse(notification_service.push_allowed(settings, event_type))
+        self.assertTrue(notification_service.push_allowed(settings, "health_alert"))
 
     def test_category_switch_blocks_only_its_type(self):
         settings = {"pushEnabled": True, "categories": {"medication": False}}
@@ -80,15 +83,90 @@ class PushAllowedTest(unittest.TestCase):
         self.assertTrue(notification_service.push_allowed(settings, "family_relay"))
 
     def test_safety_switch_is_per_recipient(self):
-        """長輩關掉 safety 只影響長輩自己的手機；家人收件人用家人自己的設定。"""
+        """每個人用自己的設定。給緊急聯絡人的警訊不看 safety 分類（2026-12-23）：
+        那個開關寫的是「通知你選定的家人」，聯絡人關掉它，不能讓家人的警訊安靜消失。"""
         server.save_notification_settings(
             {"pushEnabled": True, "categories": {"safety": False}}, person_id="elder-1")
         server.save_notification_settings(
             {"pushEnabled": True}, person_id="family-1")
         elder = server.load_notification_settings("elder-1")
         family = server.load_notification_settings("family-1")
-        self.assertFalse(notification_service.push_allowed(elder, "health_alert"))
+        self.assertTrue(notification_service.push_allowed(elder, "health_alert"))
         self.assertTrue(notification_service.push_allowed(family, "health_alert"))
+
+
+class MasterSwitchStopsEveryPhoneTest(unittest.TestCase):
+    """總開關跟著人走：在一支手機關掉，名下每一支都停；別人的不動；重新登記就恢復。"""
+
+    def _as(self, person):
+        token = server.REQUEST_DATA_IDENTITY.set(
+            {"accountId": "acc-" + person, "personId": person, "authUserId": "auth-" + person})
+        self.addCleanup(server.REQUEST_DATA_IDENTITY.reset, token)
+
+    def _register(self, char):
+        device, error = server.save_push_device({
+            "token": char * 64, "environment": "production", "bundleId": "net.munea.app",
+            "permissionStatus": "authorized", "notificationsEnabled": True, "locale": "zh-TW"})
+        self.assertIsNotNone(device, error)
+
+    def setUp(self):
+        path = os.path.join(tempfile.mkdtemp(prefix="munea-switch-"), "push_devices.json")
+        patcher = mock.patch.object(server, "PUSH_DEVICES_PATH", path)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_off_stops_all_my_phones_and_register_brings_one_back(self):
+        self._as("other")
+        self._register("c")
+        self._as("contact")
+        self._register("a")
+        self._register("b")
+        server.notification_settings_response({"action": "set", "pushEnabled": True, "categories": {"family": False}})
+        self.assertTrue(server.safety_contacts_readiness(["contact"])["contact"])      # 只改分類：手機不動
+        server.notification_settings_response({"action": "set", "pushEnabled": False})
+        self.assertEqual(server.safety_contacts_readiness(["contact", "other"]), {"contact": False, "other": True})
+        self._register("a")                                                            # 重新打開＝App 會再登記一次
+        self.assertTrue(server.safety_contacts_readiness(["contact"])["contact"])
+
+    def test_failure_to_stop_is_not_reported_as_saved(self):
+        self._as("contact")
+        with mock.patch.object(server, "disable_all_push_devices", side_effect=RuntimeError("cloud down")):
+            with self.assertRaises(RuntimeError):
+                server.notification_settings_response({"action": "set", "pushEnabled": False})
+
+
+class ClaimKnowsTheRecipientTest(unittest.TestCase):
+    """領件函式不帶收件人；補查得到，分類開關才有作用。查不到照樣送。"""
+    EVENT = "11111111-2222-4333-8444-555555555555"
+
+    def _adapter(self, events):
+        from supabase_adapter import SupabaseAdapter
+        adapter = SupabaseAdapter.__new__(SupabaseAdapter)
+        adapter.enabled = lambda: True
+        self.asked = []
+        adapter._request = lambda *a, **k: [
+            {"delivery_id": "d1", "event_id": self.EVENT, "event_type": "family_relay"},
+            {"delivery_id": "d2", "event_id": "99999999-2222-4333-8444-555555555555", "event_type": "health_alert"}]
+
+        def select(table, query):
+            self.asked.append((table, query["id"]))
+            if isinstance(events, Exception):
+                raise events
+            return events
+        adapter._select = select
+        return adapter
+
+    def test_recipient_is_filled_in_for_switchable_types_only(self):
+        for channels in (["apns"], ["fcm"], ["apns", "fcm"]):   # iPhone、安卓、兩條一起領，都要補得到
+            with self.subTest(channels=channels):
+                adapter = self._adapter([{"id": self.EVENT, "recipient_person_id": "p1"}])
+                rows = adapter.claim_notification_deliveries(channels=channels)
+                self.assertEqual([r.get("recipient_person_id") for r in rows], ["p1", None])
+                self.assertEqual(self.asked, [("notification_events", "in.(%s)" % self.EVENT)])
+
+    def test_lookup_failure_still_returns_the_deliveries(self):
+        rows = self._adapter(RuntimeError("down")).claim_notification_deliveries()
+        self.assertEqual([r.get("recipient_person_id") for r in rows], [None, None])
 
 
 class DrainSuppressionTest(unittest.TestCase):

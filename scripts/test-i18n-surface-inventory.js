@@ -148,7 +148,7 @@ assert.deepEqual(
 );
 assert.equal(
   marketingSite.baselineHanCandidates,
-  294,
+  79,
   'The public-site baseline must fail closed when new untranslated copy is added',
 );
 assert.equal(marketingSite.localizationContract.runtime, 'site-src/build.mjs');
@@ -247,7 +247,9 @@ const notifications = appWebView.files.find(
 // 2026-11-09：64 → 72＋場景化通知邀請（askInContext）八句新文案，全部走 t('key', '...') 直接綁鍵。
 // 2026-11-20：72 → 76＋Android 版「通知被關掉」的四句（手機設定、不是 iPhone 設定），同樣直接綁鍵。
 // 2026-12-09：76 → 78＋通知中心裡「收到的通知」那一列（標題＋副標，兩句都綁鍵）。
-assert.equal(notifications.boundHanCandidates, 78);
+// 2026-12-20：78 → 77－設定頁新設計拿掉「通知中心」那一列的副標。
+// 2026-12-20：77 → 79＋「收到的通知」沒資料時的兩顆出口（再試一次、設定用藥提醒），都綁鍵。
+assert.equal(notifications.boundHanCandidates, 79);
 assert.equal(notifications.reviewedNonUserFacingHanCandidates, 9);
 assert.equal(notifications.unboundHanCandidates, 0);
 assert.deepEqual(notifications.reviewFailures, []);

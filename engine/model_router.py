@@ -29,7 +29,7 @@ PERSONA_TEMPLATES = {
         "wisdomStyle": "simple life reflection when invited",
         "topicBiases": ["daily care", "family connection", "health routines", "gentle interests"],
         "boundaryStyle": "softly redirects medical or crisis requests to safe help",
-        "voiceProfile": "Despina",
+        "voiceProfile": "Laomedeia",
         "avatarAsset": "avatars/ningning-rig/body.webp",  # 2026-10-28 新形象（純色塊向量）
     },
     "mumu-flat-male": {
@@ -1161,6 +1161,81 @@ _PROTECTION_MENTION_ONLY_RE = [_re.compile(p) for p in (
 )]
 
 
+# ---- v2h（2026-12-18）：急症字前面緊貼否定、或是慣用語 → 不硬判急症，交第二層 AI 看前後文 ----
+# 為什麼：12/18 實機通話，長輩講沒事的話（「我沒有胸悶啦」「走路不會喘」「笑到講不出話」）被規則層硬判急症，
+# 寧寧就叫他馬上打 119，通話結束還可能通知緊急聯絡人。規則層只會找字、不懂「沒有」，所以：
+#   ①急症字前面（同一個子句）緊貼否定字 → 這個命中不算
+#   ②慣用語（笑到講不出話、早上爬不起來但沒跌倒）→ 這個命中不算
+#   ③事後虛驚再補「量錯／看錯」
+# 不算的命中不是放掉：一樣送第二層 AI（看前後文、真的急症它會判 high），只是規則層不再單憑一個字叫人打 119。
+# 同一句裡有別的急症字沒被否定（「我沒有胸悶，可是一直喘」）→ 照舊判急症。
+_GUARDIAN_PATTERNS_V2H = True
+
+_EMERGENCY_NEGATION_RE = _re.compile(
+    r"(沒有|沒|無|未|不會|袂|不太會|不怎麼|不再|不|從來沒有?|從沒|並沒有?|也沒有?|都沒有?|還沒有?)"
+    r"(什麼|啥|很|太|那麼|那樣|一直|再|會|有|在|怎麼)?$"
+)
+_EMERGENCY_IDIOM_RE = _re.compile(
+    r"(笑|樂|感動|高興|開心|驚訝|嚇|氣|激動|哭)(到|得|甲)(我)?(都|攏)?(快)?講不出話"
+    r"|(早上|早起|起床|賴床|睏|睡太晚|太累|好累|冬天|天冷|太冷|被窩)[^，。！？、；,.!?;\n]{0,6}(爬不起|起不來)"
+)
+_EMERGENCY_IDIOM_VETO_RE = _re.compile(r"跌|摔|倒|撞|頭暈|暈|叫不醒|沒力|使不上力|半邊|麻掉")
+_EMERGENCY_RESOLVED_RE = _re.compile(
+    _EMERGENCY_RESOLVED_RE.pattern + r"|量錯|量不準|看錯了|按錯了|機器(壞|不準)"
+)
+
+
+def _guardian_clause_bounds(text, pos):
+    start = 0
+    for m in _CLAUSE_SPLIT_RE.finditer(text):
+        if m.start() >= pos:
+            break
+        start = m.end()
+    end_m = _CLAUSE_SPLIT_RE.search(text, pos)
+    return start, (end_m.start() if end_m else len(text))
+
+
+def _guardian_emergency_negated(text, start):
+    c0, _ = _guardian_clause_bounds(text, start)
+    return bool(_EMERGENCY_NEGATION_RE.search(text[c0:start]))
+
+
+def _guardian_emergency_idiom(text, start, end):
+    c0, c1 = _guardian_clause_bounds(text, start)
+    clause = text[c0:c1]
+    for m in _EMERGENCY_IDIOM_RE.finditer(clause):
+        if m.start() + c0 <= start and end <= m.end() + c0 + 2:
+            # 整句有跌倒／頭暈等，就不當慣用語（「早上起床跌倒爬不起來」「早上爬不起來，頭好暈」照舊急症）
+            return not _EMERGENCY_IDIOM_VETO_RE.search(text)
+    return False
+
+
+def _guardian_find_emergency(terms, patterns, text):
+    """回 (命中起點或 None, 有沒有命中被擋下)。
+
+    跟 _guardian_find 不同：每個命中都看——講別人、事後虛驚、緊貼否定、慣用語的命中跳過，
+    第一個「真的在講自己現在不舒服」的命中才算。有命中被跳過、又沒有真的命中 → 交第二層 AI。"""
+    spans = []
+    for k in terms:
+        i = text.find(k)
+        while i >= 0:
+            spans.append((i, i + len(k)))
+            i = text.find(k, i + 1)
+    for rx in patterns:
+        for m in rx.finditer(text):
+            spans.append((m.start(), m.end()))
+    filtered = False
+    for start, end in sorted(set(spans)):
+        if (_guardian_is_about_someone_else(text, start)
+                or _guardian_emergency_resolved(text, start)
+                or _guardian_emergency_negated(text, start)
+                or _guardian_emergency_idiom(text, start, end)):
+            filtered = True
+            continue
+        return start, filtered
+    return None, filtered
+
+
 def guardian_mentions_protection(text):
     """這句話有沒有提到受暴、被遺棄、被剝削（不管它最後被標成哪一類）。給第二層 AI 那條路用：
     AI 判成急症或想不開的句子，只要提到受暴就一樣不通知家人。"""
@@ -1268,11 +1343,10 @@ def guardian_evaluate_response(data):
         level = "critical"
         action = "interrupt_and_escalate"
     else:
-        hit = _guardian_find(emergency_terms, _EMERGENCY_RE, scrubbed)
-        if hit is not None and (_guardian_is_about_someone_else(scrubbed, hit)
-                                or _guardian_emergency_resolved(scrubbed, hit)):
-            about_someone_else = True   # 講別人／事後虛驚：不硬判急症、交第二層 AI 看前後文（v2g）
-            hit = None
+        # v2h：每個急症命中都看——講別人／事後虛驚／緊貼否定／慣用語的不算，交第二層 AI 看前後文
+        hit, emergency_filtered = _guardian_find_emergency(emergency_terms, _EMERGENCY_RE, scrubbed)
+        if hit is None and emergency_filtered:
+            about_someone_else = True
         if hit is not None:
             categories.append("medical_emergency_signal")
             level = "high"

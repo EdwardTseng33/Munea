@@ -28,5 +28,6 @@ lines.forEach((line, i) => {
   assert(window.includes('brainRequestWouldBeRejected('),
     `web/src/app.js:${i + 1} calls the brain without the signed-out guard`);
 });
-assert(checked >= 6, `expected at least 6 guarded brain calls, saw ${checked}`);
+// 家人狀態的存與讀 2026-12-24 起共用同一個出口（familyStatePost），所以是 5 處
+assert(checked >= 5, `expected at least 5 guarded brain calls, saw ${checked}`);
 console.log(`PASS: signed-out users skip auth-only brain calls (${checked} call sites guarded)`);

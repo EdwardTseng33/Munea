@@ -15,8 +15,11 @@
 守護腦第二層覆核、心情、話題（engine/perception_engine.py）由另一個工作階段換代與量測，不在這一支的範圍。
 """
 import base64
+import logging
 import os
 import struct
+
+LOGGER = logging.getLogger("munea.tts")
 
 # 文字：主模型＋備援（3.1-flash-lite 官方寫 2027-05-07 停用）
 TEXT_MODEL = os.environ.get("MUNEA_TEXT_MODEL", "gemini-3.5-flash-lite")
@@ -48,6 +51,17 @@ def _wav_pcm(data):
     return b""
 
 
+def note_tts_failure(model, exc):
+    """念稿失敗一定要留一行（2026-12-21：以前整段略過，壞了沒人知道）。
+    只寫模型、錯誤種類、代碼——不寫要念的字，也不寫錯誤全文（裡面可能帶請求內容）。"""
+    if exc is None:
+        LOGGER.warning("tts_failed model=%s error=no_usable_audio", model)
+        return
+    code = getattr(exc, "status_code", None) or getattr(exc, "code", None)
+    LOGGER.warning("tts_failed model=%s error=%s code=%s", model, type(exc).__name__,
+                   code if isinstance(code, int) else "-")
+
+
 def synthesize_pcm(client, text, voice, style="", language_code=None):
     """角色配音（有語氣說明的那種）→ 24kHz 裸 PCM；全部失敗回 b""。
 
@@ -77,8 +91,9 @@ def synthesize_pcm(client, text, voice, style="", language_code=None):
             pcm = pcm24k_from_inline(audio)
             if pcm:
                 return pcm
-        except Exception:
-            continue
+            note_tts_failure(model, None)
+        except Exception as exc:
+            note_tts_failure(model, exc)
     return b""
 
 

@@ -95,6 +95,14 @@ function seedPersonalData(localStorageMock, sessionStorageMock) {
     'munea.medicationDoses.v1.person-aaa': '{"2026-11-08":{"早餐後":"taken"}}',
     'munea.medicationDoses.migrated.v1.person-aaa': '1',
     'munea.medDone.2026-11-08': '{"早餐後":true}',
+    // 通知：前一位「想開通知」的記號與開關狀態不可以留給下一位（notify.js 開機會照記號自動接上）
+    'munea.notification.enableIntent.v1': '1797000000000',
+    'munea.notification.settings.v1': '{"pushEnabled":true}',
+    'munea.notification.settings.pending.v1': '1',
+    // 還沒送到雲端的改動（2026-12-24）：留著的話會用下一個人的身分送出去
+    'munea.syncOutbox.v1': '{"owner":"user-a","reminders":{"med_a":{"action":"save"}}}',
+    // 還沒送到總機的結帳（2026-12-24）：帶著前一位的帳號代號
+    'munea.pendingReleases.v1': '[{"uid":"user-a","call_id":"c1"}]',
   };
   const keys = Object.keys(personal);
   for (let i = 0; i < keys.length; i++) localStorageMock.setItem(keys[i], personal[keys[i]]);

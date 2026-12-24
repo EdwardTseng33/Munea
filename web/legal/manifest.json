@@ -9,9 +9,9 @@
       "legalReview": "approved",
       "approvalBasis": {
         "approvedBy": "Edward Tseng (owner)",
-        "approvedAt": "2026-07-22",
+        "approvedAt": "2026-12-23",
         "basis": "owner-accepted-for-publication",
-        "note": "中文正本自上架起即為 owner 核准發佈、未經律師逐字審查。2026-08-01 補記這筆依據——原本這欄是空的，只有一個 approved，看不出是誰憑什麼核准的。日期取頁面的最後更新日。"
+        "note": "中文正本自上架起即為 owner 核准發佈、未經律師逐字審查。2026-08-01 補記這筆依據——原本這欄是空的，只有一個 approved，看不出是誰憑什麼核准的。日期取頁面的最後更新日。2026-12-21：隱私權政策與條款改版（把做不到的話拿掉、沒講的補上，EdwardTseng33/Munea#706），owner 2026-12-20 授權合併，隨 1.0.76 上架當天發佈；四語同一版。2026-12-23：條款與客服的「點數」改成 App 現在的說法「分鐘」，並寫明付款畫面上的「點」就是分鐘（EdwardTseng33/Munea#901），收費規則不變，owner 當天看過改字後同意發佈。"
       },
       "pages": {
         "privacy": "../privacy.html",
@@ -25,7 +25,7 @@
       "legalReview": "approved",
       "approvalBasis": {
         "approvedBy": "Edward Tseng (owner)",
-        "approvedAt": "2026-07-31",
+        "approvedAt": "2026-12-23",
         "basis": "owner-accepted-for-publication",
         "note": "未經法律專業審查。與中文正本同一個標準——中文版亦為 owner 核准發佈、非律師逐字審。三語內容係照中文正本翻譯，法律主張一致。日後若取得律師審查，把 basis 改成 qualified-legal-review 並附出處。"
       },
@@ -41,7 +41,7 @@
       "legalReview": "approved",
       "approvalBasis": {
         "approvedBy": "Edward Tseng (owner)",
-        "approvedAt": "2026-07-31",
+        "approvedAt": "2026-12-23",
         "basis": "owner-accepted-for-publication",
         "note": "未經法律專業審查。與中文正本同一個標準——中文版亦為 owner 核准發佈、非律師逐字審。三語內容係照中文正本翻譯，法律主張一致。日後若取得律師審查，把 basis 改成 qualified-legal-review 並附出處。"
       },
@@ -58,7 +58,7 @@
       "legalReview": "approved",
       "approvalBasis": {
         "approvedBy": "Edward Tseng (owner)",
-        "approvedAt": "2026-07-31",
+        "approvedAt": "2026-12-23",
         "basis": "owner-accepted-for-publication",
         "note": "未經法律專業審查。與中文正本同一個標準——中文版亦為 owner 核准發佈、非律師逐字審。三語內容係照中文正本翻譯，法律主張一致。日後若取得律師審查，把 basis 改成 qualified-legal-review 並附出處。"
       },
@@ -70,7 +70,7 @@
           "legalReview": "approved",
           "approvalBasis": {
             "approvedBy": "Edward Tseng (owner)",
-            "approvedAt": "2026-07-31",
+            "approvedAt": "2026-12-23",
             "basis": "owner-accepted-for-publication"
           },
           "pages": {

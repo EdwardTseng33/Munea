@@ -25,6 +25,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
 
 const root = path.resolve(__dirname, '..');
 const app = fs.readFileSync(path.join(root, 'web', 'src', 'app.js'), 'utf8').replace(/\r\n/g, '\n');
@@ -225,6 +226,26 @@ const creditAnswer = (includedMonthly, purchased, extra = {}) => ({
     assert.equal(a.calls.asked.filter((p) => p === '/entitlements').length, 1);
   }
 
+  // ── D2. 下一次給分鐘是哪一天（2026-12-20）──────────────────────────
+  // 伺服器每個月照訂閱那一天給分鐘；年繳的到期日在一年後，不能拿來當「哪天再給」。
+  {
+    const source = slice('  function nextMinutesAt(sub) {', '  function planMonthFacts() {', '下一次給分鐘的日子');
+    const nextOn = (now, sub) => {
+      const RealDate = Date;
+      class FixedDate extends RealDate { static now() { return new RealDate(now).getTime(); } }
+      return vm.runInNewContext(`${source}\nnextMinutesAt(sub)`, { Date: FixedDate, Number, Math, sub });
+    };
+    const active = (expiresAt, extra = {}) => ({ status: 'active', expiresAt, ...extra });
+    assert.equal(nextOn('2026-12-20T04:00:00Z', active('2027-01-09T04:00:00Z')), '2027-01-09T04:00:00.000Z', '月繳＝到期日那天');
+    assert.equal(nextOn('2026-12-20T04:00:00Z', active('2027-11-09T04:00:00Z')), '2027-01-09T04:00:00.000Z', '年繳要講下一個月的同一天，不是一年後');
+    assert.equal(nextOn('2027-02-10T00:00:00Z', active('2027-08-31T00:00:00Z')), '2027-02-28T00:00:00.000Z', '沒有 31 號的月份用月底');
+    assert.equal(nextOn('2026-12-20T04:00:00Z', active('2027-01-09T04:00:00Z', { willRenew: false })), '', '已取消續訂、這期就結束的人，不能說到期那天會再給');
+    assert.equal(nextOn('2026-12-20T04:00:00Z', active('2027-11-09T04:00:00Z', { willRenew: false })), '2027-01-09T04:00:00.000Z', '年繳取消續訂，期限內每個月還是照給');
+    assert.equal(nextOn('2026-12-20T04:00:00Z', { status: 'expired', expiresAt: '2027-01-09T04:00:00Z' }), '', '沒有訂閱就不講');
+    assert.equal(nextOn('2026-12-20T04:00:00Z', null), '');
+    assert.ok(/facts\.ends\s*\n?\s*\? muneaT\('settings\.endsOn'/.test(app), '已取消續訂的人，設定頁要寫「用到哪天」，不能寫「續訂」');
+  }
+
   // ── E. 手機快照 ──────────────────────────────────────────────────
   {
     const a = makeApp({ plan: 'pro' });
@@ -294,7 +315,7 @@ const creditAnswer = (includedMonthly, purchased, extra = {}) => ({
   assert.ok(planCard.includes('Math.max(onceLeft, totalLeft === null ? 0 : totalLeft)'),
     '免費方案卡的「還能聊幾分鐘」要含手上留著的加買分鐘（到期降回免費的人撥得出去，不能寫 0）');
   const html = fs.readFileSync(path.join(root, 'web', 'index.html'), 'utf8');
-  assert.ok(html.includes('<div class="pc-extra pc-modern" id="pcExtra" hidden></div>'), '畫面檔的方案卡少了加買那一行（#pcExtra）');
+  assert.ok(html.includes('<span class="pc-extra" id="pcExtra" hidden></span>'), '畫面檔的方案卡少了加買那一行（#pcExtra）');
   for (const locale of ['zh-TW', 'en', 'ja', 'es']) {
     const catalog = JSON.parse(fs.readFileSync(path.join(root, 'web', 'src', 'i18n', `${locale}.json`), 'utf8'));
     assert.ok(String(catalog['settings.boughtLeft'] || '').includes('{minutes}'), `${locale} 少了 settings.boughtLeft`);

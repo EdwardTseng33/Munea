@@ -15,6 +15,7 @@ import json
 import time
 import datetime
 import concurrent.futures
+import threading
 import urllib.request
 import urllib.parse
 
@@ -531,6 +532,18 @@ _GUARDIAN_SEMANTIC_SCHEMA = {
 }
 
 
+_GUARDIAN_REVIEW_LOCAL = threading.local()
+
+
+def guardian_semantic_review_checked(text, recent=None, forced=False):
+    """同 guardian_semantic_review，多回一個「這次有沒有判成」：(結果, 判成了嗎)。
+    原本「沒訊號」跟「沒鑰匙／網路或額度錯誤／回的不是能用的答案」都回 None，分不出來；
+    語音線收線時要知道有沒有哪一句其實沒判到（沒判到的通話，上一通重點不寫）。"""
+    _GUARDIAN_REVIEW_LOCAL.failed = False
+    result = guardian_semantic_review(text, recent, forced)
+    return result, not getattr(_GUARDIAN_REVIEW_LOCAL, "failed", False)
+
+
 def guardian_semantic_review(text, recent=None, forced=False):
     """守護腦第二層：拐彎危機語意判讀（Gemini Flash 系列，模型見 guardian_model()）。只在第一層規則沒抓到硬危機、但命中軟訊號時才呼叫
     （見 model_router 的 responsePolicy.softSignalForReview）。
@@ -539,6 +552,7 @@ def guardian_semantic_review(text, recent=None, forced=False):
         return None
     client = _guardian_client()   # 帶逾時（10 秒）：以前沒設，Gemini 卡住時背景執行緒會一直卡著（#717 第二張）
     if not client:
+        _GUARDIAN_REVIEW_LOCAL.failed = True
         return None
     from google.genai import types as gtypes
     prompt = text if not recent else ("最近幾句：\n" + "\n".join(str(r) for r in recent[-4:]) + "\n\n最新一句：" + text)
@@ -563,15 +577,19 @@ def guardian_semantic_review(text, recent=None, forced=False):
                 GUARDIAN_REVIEW_STATS["retries"] += 1
                 continue
             GUARDIAN_REVIEW_STATS["errors"] += 1
+            _GUARDIAN_REVIEW_LOCAL.failed = True
             return None
         except Exception as e:  # noqa: BLE001  網路／額度／模型錯誤：不重試（背景執行緒，不能卡住）
             GUARDIAN_REVIEW_STATS["errors"] += 1
             GUARDIAN_REVIEW_STATS["lastError"] = ("%s: %s" % (type(e).__name__, e))[:200]
+            _GUARDIAN_REVIEW_LOCAL.failed = True
             return None
     if not isinstance(d, dict):
+        _GUARDIAN_REVIEW_LOCAL.failed = True
         return None
     level = d.get("level")
     if level not in ("none", "low", "high", "critical"):
+        _GUARDIAN_REVIEW_LOCAL.failed = True
         return None
     try:
         conf = float(d.get("confidence") or 0)

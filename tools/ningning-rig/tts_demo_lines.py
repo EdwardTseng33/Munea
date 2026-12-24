@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
-# 官網示範用的寧寧配音：Gemini 文字轉語音（跟 App 同一個聲音 Despina），四語同一段話。
+# 官網示範用的寧寧配音：Gemini 文字轉語音（跟 App 同一個聲音 Laomedeia），四語同一段話。
 # 用法：python -I tts.py <輸出資料夾> [voice]   鑰匙從 engine/.env.local 讀，不印出來。
 import os, sys, wave, re
 OUT = sys.argv[1] if len(sys.argv) > 1 else 'p3voice'
-VOICE = sys.argv[2] if len(sys.argv) > 2 else 'Despina'
+VOICE = sys.argv[2] if len(sys.argv) > 2 else 'Laomedeia'
 os.makedirs(OUT, exist_ok=True)
 key = None
 for ln in open('E:/Claude/Munea/engine/.env.local', encoding='utf-8'):

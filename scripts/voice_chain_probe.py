@@ -145,7 +145,9 @@ def load_repo_profile(profile="development", root=ROOT):
         "voice_url": _js_constant(app_source, "LIVE_VOICE_URL_DEFAULT"),
         "avatar_url": _js_constant(app_source, "FLASHHEAD_URL_DEFAULT"),
         "gateway_url": _js_constant(app_source, "CALL_CONTROL_URL_DEFAULT"),
-        "app_key": _js_constant(app_source, "MUNEA_APP_KEY"),
+        # 2026-12-17（資安檢測 L3）：App 程式裡已經沒有寫死的通行碼，這裡不再從前端檔讀。
+        # 要帶舊通行碼探測就用 --app-key 或環境變數 MUNEA_APP_KEY（run_probe 會接）；沒給就是不帶。
+        "app_key": "",
     }
     if profile == "development":
         profile_source = (Path(root) / "scripts" / "enable-ios-development-profile.mjs").read_text(encoding="utf-8")
