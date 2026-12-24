@@ -254,6 +254,15 @@ class SupabaseCallStore:
             })
         return result
 
+    def call_state(self, *, call_id: str, lease_version: int) -> str:
+        """這通現在的狀態；查無此通或憑證是舊的，一律當成已經結束。"""
+        lease = self._first_rest_row("call_leases", {
+            "select": "state",
+            "call_id": "eq." + call_id,
+            "lease_version": "eq." + str(int(lease_version)),
+        })
+        return str((lease or {}).get("state") or "ended")
+
     def _lease_uses_on_device_face(self, call_id: str, lease_version: int) -> bool:
         lease = self._first_rest_row("call_leases", {
             "select": "worker_id",

@@ -163,7 +163,8 @@ def main():
             "const LIVE_VOICE_URL_DEFAULT = 'wss://prod.voice';\n"
             "const FLASHHEAD_URL_DEFAULT = 'https://avatar';\n"
             "const CALL_CONTROL_URL_DEFAULT = 'https://gateway';\n"
-            "const MUNEA_APP_KEY = 'public-client-key';\n",
+            # 2026-12-17：就算前端檔裡有人又寫了一把通行碼，探測工具也不准從這裡讀。
+            "const MUNEA_APP_KEY = 'must-not-be-read-from-app-source';\n",
             encoding="utf-8",
         )
         (root / "scripts" / "enable-ios-development-profile.mjs").write_text(
@@ -175,6 +176,7 @@ def main():
         assert development["gateway_url"] == ""
         assert production["voice_url"] == "wss://prod.voice"
         assert production["gateway_url"] == "https://gateway"
+        assert production["app_key"] == "" and development["app_key"] == ""
 
     report = probe.ProbeReport("development", "2026-07-15T00:00:00Z")
     started = probe.time.monotonic()

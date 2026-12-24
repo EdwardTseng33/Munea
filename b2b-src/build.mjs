@@ -13,7 +13,7 @@
  *
  * 用法：npm run b2b:build（＝ node b2b-src/build.mjs）
  */
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -23,40 +23,31 @@ const OUT = join(SRC, '..', 'munea-b2b');
 const config = JSON.parse(readFileSync(join(SRC, 'config.json'), 'utf8'));
 const template = readFileSync(join(SRC, 'index.html'), 'utf8');
 
-/* 中文字型一種粗細約 500KB，Sans 四種＋Serif 三種就快 2MB。
- * 只有中文頁需要，英日西頁載了也用不到 —— 所以字型跟著語系給。
- * 日文頁不另外載 Google 日文字型（一樣是 MB 起跳），改用系統內建的日文字型，
- * 手機與桌機都有、字重也夠，讀起來乾淨。 */
-const FONT_LATIN = 'family=Poppins:wght@400;500;600;700';
-const FONT_TC =
-  'family=Poppins:wght@400;500;600;700' +
-  '&family=Noto+Sans+TC:wght@400;500;700;900' +
-  '&family=Noto+Serif+TC:wght@500;600;700';
+/* 中文字型只有中文頁需要，一套就好幾百 KB，所以字型跟著語系給（跟官網同一套字）。 */
 const fontLink = (families) =>
   `<link href="https://fonts.googleapis.com/css2?${families}&display=swap" rel="stylesheet">`;
+const FONT_TC = 'family=Noto+Sans+TC:wght@400;500;700&family=Poppins:wght@700';
+const FONT_LATIN = 'family=Noto+Sans:wght@400;500;700&family=Poppins:wght@700';
+const FONT_JA = 'family=Noto+Sans+JP:wght@400;500;700&family=Poppins:wght@700';
 
-const VARS_TC =
-  '--f-body:"Noto Sans TC","Poppins",sans-serif; ' +
-  '--f-head:"Poppins","Noto Sans TC",sans-serif; ' +
-  '--f-serif:"Noto Serif TC",serif; ' +
-  '--wb:keep-all;';
-const VARS_LATIN =
-  '--f-body:"Poppins",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; ' +
-  '--f-head:"Poppins",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; ' +
-  '--f-serif:Georgia,"Times New Roman",serif; ' +
-  '--wb:normal;';
-const VARS_JA =
-  '--f-body:"Poppins","Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic","Noto Sans JP",Meiryo,sans-serif; ' +
-  '--f-head:"Poppins","Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic","Noto Sans JP",Meiryo,sans-serif; ' +
-  '--f-serif:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif; ' +
-  '--wb:normal;';
+/* 跟官網共用的檔案：正本在 app-site，這裡只複製。--check 會比對兩邊有沒有走樣 */
+const SITE_APP = join(SRC, '..', 'app-site');
+const SHARED = [
+  'site.css', 'site.js', 'face.js', 'assets/apple-touch-icon.png', 'assets/og-image.jpg',
+  ...['body.webp', 'eyes-closed.webp', 'mouth-half.webp', 'mouth-open.webp', 'mask.png'].map((f) => `assets/face/ningning/${f}`),
+  ...['zh', 'en', 'ja', 'es'].map((l) => `assets/voice/ningning-${l}.m4a`),
+];
+const voice = JSON.parse(readFileSync(join(SRC, '..', 'site-src', 'voice.json'), 'utf8'));
+const inJson = (v) => JSON.stringify(v).replace(/</g, '\\u003c');
+/** 「第一行|第二行」→ 一行一個 <span>，捲動時一行一行換 */
+const lines = (t) => t.split('|').map((x) => `<span><i>${x}</i></span>`).join('');
 
 /** 語系設定：dir = 產出的資料夾（中文放根目錄） */
 const LOCALES = [
-  { code: 'zh', dir: '', htmlLang: 'zh-Hant', hreflang: 'zh-Hant', ogLocale: 'zh_TW', fonts: FONT_TC, vars: VARS_TC },
-  { code: 'en', dir: 'en', htmlLang: 'en', hreflang: 'en', ogLocale: 'en_US', fonts: FONT_LATIN, vars: VARS_LATIN },
-  { code: 'ja', dir: 'ja', htmlLang: 'ja', hreflang: 'ja', ogLocale: 'ja_JP', fonts: FONT_LATIN, vars: VARS_JA },
-  { code: 'es', dir: 'es', htmlLang: 'es', hreflang: 'es', ogLocale: 'es_ES', fonts: FONT_LATIN, vars: VARS_LATIN },
+  { code: 'zh', dir: '', htmlLang: 'zh-Hant', hreflang: 'zh-Hant', ogLocale: 'zh_TW', fonts: FONT_TC },
+  { code: 'en', dir: 'en', htmlLang: 'en', hreflang: 'en', ogLocale: 'en_US', fonts: FONT_LATIN },
+  { code: 'ja', dir: 'ja', htmlLang: 'ja', hreflang: 'ja', ogLocale: 'ja_JP', fonts: FONT_JA },
+  { code: 'es', dir: 'es', htmlLang: 'es', hreflang: 'es', ogLocale: 'es_ES', fonts: FONT_LATIN },
 ];
 
 const SITE = config.siteUrl.replace(/\/$/, '');
@@ -73,17 +64,11 @@ function hreflangBlock() {
   return rows.join('\n');
 }
 
-/** 語言選單：目前語系標勾、其他語系連到對應網址 */
+/** 語言選單：真連結，目前語系標出來 */
 function langMenu(active) {
-  return LOCALES.map((l) => {
-    const label = config.langLabels[l.code];
-    const cls = l.code === active ? 'lang-opt is-active' : 'lang-opt';
-    const sel = l.code === active ? 'true' : 'false';
-    return (
-      `<a class="${cls}" role="option" aria-selected="${sel}" hreflang="${l.hreflang}" ` +
-      `href="${urlFor(l.dir)}"><span class="tick"></span>${label.native}<span class="sub">${label.short}</span></a>`
-    );
-  }).join('\n          ');
+  return LOCALES.map((l) =>
+    `<a class="lang-opt" hreflang="${l.hreflang}"${l.code === active ? ' aria-current="true"' : ''} href="${urlFor(l.dir)}">${config.langLabels[l.code].native}</a>`
+  ).join('\n          ');
 }
 
 /** og:locale:alternate —— 告訴社群平台這頁還有哪些語言 */
@@ -96,8 +81,8 @@ function ogAlternates(active) {
 /** 把 {{key}} 換成該語系的字。找不到的 key 一律報錯，不靜默漏字。 */
 function render(tpl, dict, localeCode) {
   const missing = new Set();
-  const out = tpl.replace(/\{\{([a-zA-Z0-9_.]+)\}\}/g, (_, key) => {
-    if (Object.prototype.hasOwnProperty.call(dict, key)) return dict[key];
+  const out = tpl.replace(/\{\{(lines:)?([a-zA-Z0-9_.]+)\}\}/g, (_, split, key) => {
+    if (Object.prototype.hasOwnProperty.call(dict, key)) return split ? lines(dict[key]) : dict[key];
     missing.add(key);
     return '';
   });
@@ -107,6 +92,15 @@ function render(tpl, dict, localeCode) {
     );
   }
   return out;
+}
+
+// --check：不寫檔，只比對 munea-b2b 的成品跟原稿一不一致（2026-12-20：只改成品沒改原稿，下次產生就被蓋回去）
+const CHECK = process.argv.includes('--check');
+const stale = [];
+const norm = (t) => t.replace(/\r\n/g, '\n');
+function emit(file, text) {
+  if (!CHECK) return writeFileSync(file, text, 'utf8');
+  if (!existsSync(file) || norm(readFileSync(file, 'utf8')) !== norm(text)) stale.push(file);
 }
 
 let built = 0;
@@ -122,13 +116,9 @@ for (const l of LOCALES) {
 
   const vars = {
     ...dict,
-    'js.dict': JSON.stringify(jsDict),
     'meta.htmlLang': l.htmlLang,
     'meta.langCode': l.code,
-    // 示範影片：中文用原檔名，英日西各播自己那支（同一位夥伴、講當地語言）
-    'meta.demoSuffix': l.code === 'zh' ? '' : '-' + l.code,
     'meta.fonts': fontLink(l.fonts),
-    'meta.fontVars': l.vars,
     'meta.canonical': urlFor(l.dir),
     'meta.ogLocale': l.ogLocale,
     'meta.ogAlternates': ogAlternates(l.code),
@@ -136,6 +126,13 @@ for (const l of LOCALES) {
     'meta.langMenu': langMenu(l.code),
     'meta.langCurrent': config.langLabels[l.code].short,
     'meta.siteUrl': SITE,
+    'meta.v': config.assetVersion,
+    'meta.year': config.year,
+    'meta.mail': config.contactEmail,
+    'meta.appSite': `${config.appSite}/${l.dir}`,
+    'meta.legalPrivacy': l.dir ? `${config.appSite}/legal/${l.dir}/privacy.html` : `${config.appSite}/privacy`,
+    'meta.legalTerms': l.dir ? `${config.appSite}/legal/${l.dir}/terms.html` : `${config.appSite}/terms`,
+    'meta.pageData': inJson({ lang: l.code, form: jsDict, voice: { src: `/assets/voice/ningning-${l.code}.m4a`, ...voice.ningning[l.code] } }),
     // 「下載 App 直接試用」：中文走台灣商店，其他語系交給 App Store 依地區導向
     'meta.appStoreUrl': l.code === 'zh' ? config.appStoreUrl : config.appStoreUrlIntl,
   };
@@ -143,9 +140,16 @@ for (const l of LOCALES) {
   const html = render(template, vars, l.code);
   const dir = l.dir ? join(OUT, l.dir) : OUT;
   mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, 'index.html'), html, 'utf8');
+  emit(join(dir, 'index.html'), html, 'utf8');
   console.log(`  ✓ ${l.dir ? `/${l.dir}` : '/'}  ${(html.length / 1024).toFixed(0)}KB  (${l.htmlLang})`);
   built++;
+}
+
+for (const f of SHARED) {
+  const from = readFileSync(join(SITE_APP, f)), to = join(OUT, f);
+  if (CHECK) { if (!existsSync(to) || norm(readFileSync(to, 'latin1')) !== norm(from.toString('latin1'))) stale.push(to); continue; }
+  mkdirSync(dirname(to), { recursive: true });
+  writeFileSync(to, from);
 }
 
 /* ── sitemap：四個語系全列，每筆帶 hreflang 互指 ── */
@@ -161,9 +165,9 @@ ${LOCALES.map((a) => `    <xhtml:link rel="alternate" hreflang="${a.hreflang}" h
 ).join('\n')}
 </urlset>
 `;
-writeFileSync(join(OUT, 'sitemap.xml'), sitemap, 'utf8');
+emit(join(OUT, 'sitemap.xml'), sitemap, 'utf8');
 
-writeFileSync(
+emit(
   join(OUT, 'robots.txt'),
   `User-agent: *\nAllow: /\n\nSitemap: ${SITE}/sitemap.xml\n`,
   'utf8'
@@ -183,3 +187,11 @@ for (const l of LOCALES) {
 }
 if (leftoverFound) process.exitCode = 1;
 else console.log(`\n完成：${built} 個語系，四個真網址（/ · /en · /ja · /es）\n`);
+
+if (CHECK) {
+  if (stale.length) {
+    console.error(`⛔ ${stale.length} 頁成品跟原稿不一致。要改 B2B 網站請改 b2b-src/，再跑 npm run b2b:build：\n  ` + stale.join('\n  '));
+    process.exit(1);
+  }
+  console.log('✅ B2B 網站成品跟原稿一致');
+}

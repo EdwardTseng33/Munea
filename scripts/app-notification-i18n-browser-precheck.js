@@ -169,7 +169,7 @@ async function main() {
         expected,
       );
 
-      await page.locator('[data-view="settings"]').click();
+      await page.locator('.tab-btn[data-view="settings"]').click();
       await page.locator('#settings.active').waitFor();
       await page.locator('#notificationCenterRow').waitFor();
       await page.locator('#notificationCenterRow').click();

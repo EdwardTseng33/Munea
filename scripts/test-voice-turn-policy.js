@@ -81,6 +81,26 @@ assert(openingWithWait.drained.frames.includes('frame-1')
   && openingWithWait.drained.frames.includes('frame-2'),
   'trimming opening wait silence must preserve the actual first hello');
 
+// 2026-12-18 Edward「前面講話幾乎都沒有回應」：接通前講的話不能只留 2.2 秒、更不能從開頭丟。
+assert(policy.DEFAULTS.openingCaptureMaxMs >= 10000,
+  'speech before Voice is ready must keep a long first sentence, not only 2.2 seconds');
+const longOpening = captureOpening([0.004, ...Array(150).fill(0.05)]);
+assert(longOpening.drained.frames.includes('frame-1'),
+  'a 6-second first sentence before ready must keep its first word');
+const twoSentences = captureOpening([
+  0.004, 0.045, 0.052, 0.05,
+  ...Array(30).fill(0.003),
+  0.046, 0.05, 0.051,
+  ...Array(30).fill(0.003),
+]);
+assert(twoSentences.drained.frames.includes('frame-1') && twoSentences.drained.frames.includes('frame-35'),
+  'a second sentence spoken before ready must be kept together with the first');
+assert.strictEqual(twoSentences.drained.resumedCount, 1, 'the second sentence must be reported as a resumed opening');
+assert(twoSentences.drained.bufferedMs
+  <= (7 * FRAME_MS) + (2 * policy.DEFAULTS.openingCaptureTailMs)
+    + (policy.DEFAULTS.openingCapturePreRollFrames * FRAME_MS) + (2 * FRAME_MS),
+  'the long wait between two opening sentences must be trimmed, not replayed');
+
 const quiet = policy.observe(policy.createState(0.01), 0.006, 42.7, false);
 assert(quiet.state.noiseFloor < 0.01, 'listening silence should adapt the local noise floor');
 assert.strictEqual(quiet.shouldInterrupt, false, 'listening noise calibration cannot interrupt');

@@ -18,7 +18,12 @@ const assert = require('assert');
 const fs = require('fs');
 
 const html = fs.readFileSync('web/index.html', 'utf8');
-const sources = [html, fs.readFileSync('web/src/app.js', 'utf8')].join('\n');
+// App 會載入的每一支程式都要掃。2026-12-22 以前只掃 app.js，漏掉 health.js：
+// 健康資料明明連上了，按鍵一直寫「連接」、設定頁一直寫「未連接」，沒有任何測試會紅。
+const scripts = [...html.matchAll(/<script[^>]+src="(src\/[A-Za-z0-9_./-]+\.js)/g)]
+  .map((m) => m[1]).filter((path) => path !== 'src/version.js');
+assert.ok(scripts.includes('src/app.js') && scripts.includes('src/health.js'), '抓不到 index.html 載入的程式檔，這支測試的偵測方式壞了');
+const sources = [html, ...scripts.map((path) => fs.readFileSync(`web/${path}`, 'utf8'))].join('\n');
 
 // 1) index.html 上每個「有 id 又掛 data-i18n」的元素
 const tagged = new Map();
@@ -78,10 +83,8 @@ const VERIFIED_SAFE = new Map([
   ['chatName', '執行時拔標籤'],
   ['companionHomeName', '執行時拔標籤'],
   ['settingsCompanionName', '執行時拔標籤'],
-  ['settingsTemplateLabel', '執行時拔標籤'],
   // 純按鍵：程式設的就是同一個翻譯鍵，被蓋回去也是同一句
   ['medAddBtn', '同一句'],
-  ['medPhotoBtn', '同一句'],
   // 匯出鍵：另一份綁定清單（app-binding-manifest.json）用不同的鍵寫它，加 live 會讓字變成
   // 「匯出資料副本」。維持現狀＝畫面是審過的「匯出一份給我」，代價只是等待中的「正在整理資料」看不到。
   ['dataExportBtn', '兩份清單用不同鍵；維持審過的文案'],

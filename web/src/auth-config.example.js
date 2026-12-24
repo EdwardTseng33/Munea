@@ -3,7 +3,7 @@
 window.MUNEA_SUPABASE_CONFIG = {
   url: 'https://YOUR_PROJECT_REF.supabase.co',
   publishableKey: 'YOUR_SUPABASE_PUBLISHABLE_OR_ANON_KEY',
-  // The Supabase client ships with the App (src/vendor/supabase-js-2.45.4/supabase.js, loaded before auth.js).
+  // The Supabase client ships with the App (src/vendor/supabase-js-2.120.1/supabase.js, loaded before auth.js).
   // Remote sdkUrl values are ignored.
   redirectTo: new URL('index.html', window.location.href).toString(),
   nativeRedirectTo: 'munea://auth/callback',

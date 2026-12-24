@@ -91,8 +91,7 @@
       "requiredKeys": [
         "voice.call.start",
         "voice.call.offline",
-        "voice.caption.label",
-        "voice.microphone.label",
+        "home.companionRole",
         "accessibility.toggleCaptions",
         "accessibility.toggleMicrophone",
         "settings.creditsBalance"
@@ -396,6 +395,9 @@
       "requiredKeys": [
         "purchase.topUpTitle",
         "purchase.buyCredits",
+        "purchase.confirmTitle",
+        "purchase.confirmBody",
+        "purchase.receiptTitle",
         "purchase.restore",
         "credits.exhaustedTitle",
         "credits.exhaustedBody",
@@ -406,12 +408,15 @@
     {
       "state": "reader:subscription",
       "keyPrefixes": [
+        "purchaseHistory.",
         "subscription."
       ],
       "requiredKeys": [
         "subscription.title",
         "subscription.currentPlanCta",
         "subscription.confirmFacts",
+        "subscription.confirmRenewMonthly",
+        "subscription.confirmRenewYearly",
         "subscription.monthlyCreditsNote",
         "subscription.freeCreditsLeft",
         "subscription.freePlanNote",
@@ -487,7 +492,7 @@
       "requiredKeys": [
         "medicationManager.addMedicine",
         "medicationManager.scheduleMultiple",
-        "medicationManager.emptySlot",
+        "medicationManager.addOpen",
         "medicationManager.reminderTime",
         "medicationManager.removeSlot",
         "medicationManager.disclaimer"

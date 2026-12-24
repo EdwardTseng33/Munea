@@ -1,11 +1,12 @@
-/* 寧寧的臉（2026-10-28 Edward 拍板：頭不轉、直接正視前方；只留講話嘴型、眨眼、呼吸）。
-   素材：一張正面全身圖＋微張／張開嘴＋閉眼三張貼片。頭不轉、不歪、不變形，
-   整個人只做呼吸起伏。蓋在聊聊頁最上層：底下的通話、聲音線路照舊不動。
+/* 寧寧的臉（2026-10-28 Edward 拍板：頭不轉、直接正視前方；2026-12-19 再拍板：
+   「人物要保持在同一個位置呈現動態，不要有放大縮小或上下位移」——呼吸起伏也拿掉，只剩眨眼與講話嘴型）。
+   素材：一張正面全身圖＋微張／張開嘴＋閉眼三張貼片＋一張去背遮罩（哪裡是人；原圖一個像素都沒改）。
+   蓋在聊聊頁最上層：底下的通話、聲音線路照舊不動。
    所有動作都在手機上算、不吃網路。 */
 (function () {
   'use strict';
   var DIR = 'avatars/ningning-rig/';
-  var SKIN = { bg: '#BADDD6', aspect: 1536 / 2752, dir: DIR };
+  var SKIN = { bg: '#BADDD6', aspect: 1536 / 2752, dir: DIR };   // bg 只在去背遮罩載不到時才用
   var POLL_MS = 90;          // 問一次「現在播出的聲音多大」的間隔
   var LEVEL_FRESH_MS = 350;  // 超過這麼久沒拿到音量，就改用講話節奏模擬嘴型
 
@@ -22,7 +23,7 @@
     speaking: function () { return false; },
     sampleLevel: null,
     _pollTimer: 0, _lvl: -1, _lvlAt: 0, _gainMax: 0.06, _open: 0, _mouth: 'closed', _mouthSince: 0,
-    _blinkUntil: 0, _nextBlink: 0, _secondBlinkAt: 0, _syl: 0, _sylUntil: 0, _still: false, _eyesClosed: false,
+    _blinkUntil: 0, _nextBlink: 0, _secondBlinkAt: 0, _syl: 0, _sylUntil: 0, _eyesClosed: false,
 
     mount: function (host) {
       if (this.root || !host) return !!this.root;
@@ -41,7 +42,6 @@
       var screen = host.closest('.face-screen');
       if (screen) screen.classList.add('flat-mode');
       this.root = root;
-      try { this._still = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
       this.setSkin(this.skin);
       return true;
     },
@@ -67,14 +67,45 @@
     setSkin: function (skin) {
       this.skin = skin;
       if (!this.root) return Promise.resolve();
-      this.root.style.background = skin.bg;
       this.stage.style.aspectRatio = String(skin.aspect);
       return Promise.all([
+        this._loadMask(skin),
         this._load(this.img.body, skin.dir + 'body.webp'),
         this._load(this.img.half, skin.dir + 'mouth-half.webp'),
         this._load(this.img.open, skin.dir + 'mouth-open.webp'),
         this._load(this.img.eyes, skin.dir + 'eyes-closed.webp'),
       ]);
+    },
+
+    // 去背：把「哪裡是人」的遮罩套在整個舞台上，身體、嘴、閉眼四張一起裁。
+    // 載不到就退回整塊底色（.ff-solid），寧可回到舊樣子，也不要出現半截人。
+    _loadMask: function (skin) {
+      var self = this, url = skin.dir + 'mask.png';
+      return new Promise(function (resolve) {
+        var done = function (ok) {
+          if (self.skin === skin) {
+            var css = ok ? 'url("' + url + '")' : '';
+            self.stage.style.webkitMaskImage = css;
+            self.stage.style.maskImage = css;
+            self.root.style.background = ok ? '' : skin.bg;
+            self.root.classList.toggle('ff-solid', !ok);
+            self.root.classList.add('ff-ready');
+          }
+          resolve();
+        };
+        var im = new Image();
+        im.onload = function () { done(true); };
+        im.onerror = function () { done(false); };
+        im.src = url;
+      });
+    },
+
+    // 辦好一件事：在原地慢慢眨一下眼（用既有的閉眼貼片，位置不動）
+    softBlink: function () {
+      var now = performance.now();
+      this._blinkUntil = now + 460;
+      this._secondBlinkAt = 0;
+      this._nextBlink = now + 2600;
     },
 
     start: function () {
@@ -129,7 +160,6 @@
     },
 
     _frame: function (now) {
-      var t = now / 1000;
       var speaking = this.speaking();
 
       // 嘴：只有她真的在講話才動。音量決定「張多大」，再乘上音節節奏讓嘴一開一合——
@@ -168,13 +198,6 @@
         this._secondBlinkAt = 0;
       }
       this._setEyes(now < this._blinkUntil);
-
-      if (this._still) return;
-
-      // 身體：只有呼吸（4.2 秒一次、胸口微微起伏），以畫面底邊為軸；頭不轉、不歪、不左右晃
-      var br = Math.sin(t * 2 * Math.PI / 4.2);
-      this.body.style.transform = 'translateY(' + (-br * 0.2).toFixed(3) + '%) scale('
-        + (1 + br * 0.002).toFixed(5) + ',' + (1 + br * 0.004).toFixed(5) + ')';
     },
   };
 

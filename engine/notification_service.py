@@ -1,4 +1,4 @@
-"""Shared notification contracts for the Munea inbox and APNs transport."""
+"""Shared notification contracts for the Munea inbox and the push transports (APNs, FCM)."""
 
 from __future__ import annotations
 
@@ -60,6 +60,11 @@ def normalize_notification_settings(item=None):
 def push_allowed(settings, event_type):
     """這則事件可不可以推到「本人手機」。只管本人裝置——家人告警是發給
     家人那個收件人、走家人自己的設定，所以長輩關掉安全通知不會關掉家人端的守護告警。"""
+    if event_type == "health_alert":
+        # 給緊急聯絡人的不看這份設定，只看「那支手機有沒有登記要收」（2026-12-23）：App 開了總開關才登記、關了就取消登記，
+        # 資料庫只發給有登記的手機，選人的那一方也是照登記顯示「還沒開通知」。設定可能沒同步到（登記成功、設定沒存到），
+        # 拿它來擋會讓開了通知的人漏收。分類也不看：那個分類寫的是「通知你選定的家人」，不是「不想收到家人的警訊」。
+        return True
     settings = normalize_notification_settings(settings)
     if not settings["pushEnabled"]:
         return False
@@ -68,6 +73,11 @@ def push_allowed(settings, event_type):
 PERMISSION_STATUSES = {"not_determined", "denied", "authorized", "provisional", "ephemeral"}
 DELIVERY_ACTIONS = {"opened", "actioned"}
 HEX_TOKEN_RE = re.compile(r"^[0-9a-fA-F]{32,256}$")
+# Google 的裝置代碼沒有固定長度（現在約 150 字，文件說最長 4KB）；超過就退件，不能截斷——截斷的代碼永遠送不到。
+FCM_TOKEN_RE = re.compile(r"^[A-Za-z0-9_:.\-]{32,4096}$")
+PUSH_CHANNEL_BY_PLATFORM = {"ios": "apns", "android": "fcm"}
+# 安卓先只送緊急聯絡人這兩種（警訊、你被設為緊急聯絡人）；其他提醒由手機自己響。資料庫那邊同一條規則在 037。
+ANDROID_PUSH_EVENT_TYPES = {"health_alert"}
 
 GENERIC_COPY = {
     "zh-TW": {
@@ -125,6 +135,13 @@ HEALTH_ALERT_TITLES = {
         "ja": "Muneaからのお知らせ：{name}さんの健康データに変化があります",
         "es": "Aviso de Munea: los datos de salud de {name} se ven distintos a lo habitual",
     },
+    # 剛被設為緊急聯絡人：當場送一則，讓他知道、也證明這支手機收得到（2026-12-23）
+    "contact_set": {
+        "zh-TW": "你是{name}的緊急聯絡人",
+        "en": "You are {name}'s emergency contact",
+        "ja": "{name}さんの緊急連絡先に設定されました",
+        "es": "Eres el contacto de emergencia de {name}",
+    },
 }
 
 HEALTH_ALERT_BODIES = {
@@ -140,6 +157,19 @@ HEALTH_ALERT_BODIES = {
         "ja": "最近の健康データが、いつもと違う値になっています。都合がよければ電話で様子を聞いてみてください。アプリでも近況が見られます。データには遅れが出ることがあるので、本人に直接聞くのが一番確実です。",
         "es": "Una lectura reciente de salud de {name} estuvo fuera de su rango habitual. Cuando puedas, llámalo o revisa la app para más detalles. Las lecturas pueden tener retraso, así que llamarlo directamente es la forma más segura de saber cómo está.",
     },
+    "contact_set": {
+        "zh-TW": "需要留意{name}的時候，沐寧會通知這支手機。沐寧不是緊急服務，真的危急請直接撥打當地的緊急電話。",
+        "en": "If {name} may need a check-in, Munea will notify this phone. Munea is not an emergency service. In a real emergency, call your local emergency number.",
+        "ja": "{name}さんの様子が気になるときは、Muneaがこのスマートフォンにお知らせします。Muneaは緊急サービスではありません。本当に危険なときは、地域の緊急番号に電話してください。",
+        "es": "Si {name} puede necesitar que lo contactes, Munea avisará a este teléfono. Munea no es un servicio de emergencias. En una emergencia real, llama al número de emergencias local.",
+    },
+}
+
+CONTACT_SET_PUBLIC_BODY = {
+    "zh-TW": "家人把你設為緊急聯絡人，解鎖後查看。",
+    "en": "A family member set you as an emergency contact. Unlock to view.",
+    "ja": "ご家族があなたを緊急連絡先に設定しました。ロックを解除して確認してください。",
+    "es": "Un familiar te puso como contacto de emergencia. Desbloquea para verlo.",
 }
 
 
@@ -178,8 +208,8 @@ def family_relay_copy(sender_label=None, locale=None):
 
 
 def health_alert_copy(category=None, elder_label=None, locale=None):
-    """緊急聯絡人通知文案——category 只收 'guardian'（通話守護腦 high/critical）或
-    'vitals'（健康數據超出留意範圍），帶不進來的值一律退回 'guardian'。
+    """緊急聯絡人通知文案——category 只收 'guardian'（通話守護腦 high/critical）、
+    'vitals'（健康數據超出留意範圍）或 'contact_set'（剛被設為緊急聯絡人），帶不進來的值一律退回 'guardian'。
     title/body 不放健康數值、不放通話逐字稿；public_* 進一步收斂成完全通用的句子（鎖定畫面用）。"""
     locale = notification_locale(locale)
     category = category if category in HEALTH_ALERT_TITLES else "guardian"
@@ -191,7 +221,7 @@ def health_alert_copy(category=None, elder_label=None, locale=None):
         "title": title,
         "body": body,
         "publicTitle": copy["title"],
-        "publicBody": HEALTH_ALERT_PUBLIC_BODY[locale],
+        "publicBody": (CONTACT_SET_PUBLIC_BODY if category == "contact_set" else HEALTH_ALERT_PUBLIC_BODY)[locale],
     }
 
 
@@ -211,7 +241,7 @@ def preferred_device_locale(devices=None, person_id=None, requested_locale=None)
 
 
 def token_hash(token):
-    normalized = _text(token, 512).replace(" ", "").replace("<", "").replace(">", "")
+    normalized = _text(token, 4097).replace(" ", "").replace("<", "").replace(">", "")
     if not normalized:
         return ""
     return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
@@ -220,12 +250,13 @@ def token_hash(token):
 def normalize_device(item, identity=None):
     item = item or {}
     identity = identity or {}
-    token = _text(item.get("token"), 512).replace(" ", "").replace("<", "").replace(">", "")
+    platform = "android" if _text(item.get("platform"), 16).lower() == "android" else "ios"
+    token = _text(item.get("token"), 4097).replace(" ", "").replace("<", "").replace(">", "")
     environment = _text(item.get("environment"), 16, "production").lower()
     permission = _text(
         item.get("permissionStatus") or item.get("permission_status"), 32, "not_determined"
     ).lower()
-    if environment not in {"sandbox", "production"}:
+    if environment not in {"sandbox", "production"} or platform == "android":   # 測試／正式之分只有 Apple 有
         environment = "production"
     if permission not in PERMISSION_STATUSES:
         permission = "not_determined"
@@ -239,7 +270,7 @@ def normalize_device(item, identity=None):
         "accountId": identity.get("accountId") or item.get("accountId") or item.get("account_id"),
         "personId": identity.get("personId") or item.get("personId") or item.get("person_id"),
         "authUserId": identity.get("authUserId") or item.get("authUserId") or item.get("auth_user_id"),
-        "platform": "ios",
+        "platform": platform,
         "environment": environment,
         "bundleId": _text(item.get("bundleId") or item.get("bundle_id"), 160, "net.munea.app"),
         "token": token,
@@ -259,7 +290,8 @@ def normalize_device(item, identity=None):
 
 
 def validate_device(device):
-    if not device.get("token") or not HEX_TOKEN_RE.match(device["token"]):
+    token_re = FCM_TOKEN_RE if device.get("platform") == "android" else HEX_TOKEN_RE
+    if not device.get("token") or not token_re.match(device["token"]):
         return "push_token_invalid"
     if not device.get("accountId") or not device.get("personId") or not device.get("authUserId"):
         return "push_identity_required"
@@ -352,6 +384,29 @@ def lock_screen_content(event, show_sensitive_content=False):
     if event["sensitivity"] == "public" or show_sensitive_content:
         return event["title"], event["body"]
     return event["publicTitle"], event["publicBody"]
+
+
+def push_channel(device, event_type):
+    """這則通知要走哪條路送到這支手機；None＝這支手機不送這一種。"""
+    platform = (device or {}).get("platform") or "ios"
+    if platform == "android" and event_type not in ANDROID_PUSH_EVENT_TYPES:
+        return None
+    return PUSH_CHANNEL_BY_PLATFORM.get(platform)
+
+
+def public_push_copy(delivery):
+    """跳在手機上的那兩行字，iPhone 和安卓同一套。
+    鎖屏隱私內建（2026-07-15 Edward 拍板拿掉「鎖定畫面內容」開關）：推播一律用不含藥名／健康數值／訊息內文的
+    public 文案，細節只在 App 內看；不再理會裝置的 showSensitiveContent 旗標。"""
+    delivery = delivery or {}
+    metadata = delivery.get("metadata") if isinstance(delivery.get("metadata"), dict) else {}
+    copy = generic_copy(delivery.get("locale") or metadata.get("locale"))
+    if (delivery.get("sensitivity") or "private") == "public":
+        title, body = delivery.get("title"), delivery.get("body")
+    else:
+        title = delivery.get("public_title") or delivery.get("publicTitle")
+        body = delivery.get("public_body") or delivery.get("publicBody")
+    return str(title or copy["title"])[:160], str(body or copy["body"])[:500]
 
 
 def mark_event(event, action):

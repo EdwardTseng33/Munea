@@ -11,8 +11,8 @@
     "Voice /chat-test must fail closed in managed cloud environments and requires MUNEA_ENABLE_CHAT_TEST=1 elsewhere."
   ],
   "routeCounts": {
-    "brain": 124,
-    "gateway": 23,
+    "brain": 127,
+    "gateway": 24,
     "voice": 4
   },
   "routes": [
@@ -525,6 +525,20 @@
       "surface": "brain",
       "method": "POST",
       "path": "/admin/growth-metrics",
+      "auth": "operator",
+      "criticality": "high",
+      "idempotency": "operation-defined",
+      "rateLimit": "none",
+      "pii": "account",
+      "envelope": "json-object",
+      "tests": [
+        "scripts/admin-smoke.ps1"
+      ]
+    },
+    {
+      "surface": "brain",
+      "method": "POST",
+      "path": "/admin/inbox/mark",
       "auth": "operator",
       "criticality": "high",
       "idempotency": "operation-defined",
@@ -1111,6 +1125,21 @@
     {
       "surface": "brain",
       "method": "POST",
+      "path": "/google/transaction",
+      "auth": "user",
+      "criticality": "critical",
+      "idempotency": "provider-or-operation-key",
+      "rateLimit": "none",
+      "pii": "billing",
+      "envelope": "json-object",
+      "tests": [
+        "engine/test_google_play_store.py",
+        "scripts/test-store-verification-android.js"
+      ]
+    },
+    {
+      "surface": "brain",
+      "method": "POST",
       "path": "/guardian/evaluate",
       "auth": "user",
       "criticality": "high",
@@ -1445,6 +1474,20 @@
       "pii": "account",
       "envelope": "json-object",
       "tests": []
+    },
+    {
+      "surface": "brain",
+      "method": "POST",
+      "path": "/purchases/history",
+      "auth": "user",
+      "criticality": "standard",
+      "idempotency": "operation-defined",
+      "rateLimit": "none",
+      "pii": "billing",
+      "envelope": "json-object",
+      "tests": [
+        "engine/test_purchase_records.py"
+      ]
     },
     {
       "surface": "brain",
@@ -1940,6 +1983,21 @@
       "surface": "gateway",
       "method": "POST",
       "path": "/v1/internal/calls/{call_id}/release",
+      "auth": "operator",
+      "criticality": "critical",
+      "idempotency": "required-event",
+      "rateLimit": "none",
+      "pii": "operations",
+      "envelope": "json-object",
+      "tests": [
+        "scripts/test_gateway_http.py",
+        "scripts/test_call_control.py"
+      ]
+    },
+    {
+      "surface": "gateway",
+      "method": "POST",
+      "path": "/v1/internal/calls/{call_id}/state",
       "auth": "operator",
       "criticality": "critical",
       "idempotency": "required-event",

@@ -1,23 +1,19 @@
 #!/usr/bin/env node
-/* App 打後端的每一通都要帶「通行碼＋登入證」（2026-11-17）
+/* App 打後端的每一通都要帶「登入證」，而且不再帶寫死的通行碼（2026-11-17 立；2026-12-17 改寫）
  *
- * 事故：正式環境的紀錄顯示，下面三支從 App 發出去的請求每一次都被擋（403）——
- *   · 心情趨勢 /wellbeing/trend
- *   · 通知匣 /notifications
- *   · 通知設定 /notifications/settings
- * 後端正式環境有一道薄門：沒帶對 X-Munea-Key 一律 403（engine/server.py do_POST 開頭）。
+ * 2026-11-17 的事故：正式環境的紀錄顯示，心情趨勢、通知匣、通知設定三支請求每一次都被擋（403）——
+ * 有的自己組標頭沒走 muneaAuthHeaders()，有的借不到通行碼。當時這支守的是「通行碼＋登入證都要帶」。
  *
- * 兩個真因：
- *   1. app.js 的 loadMoodWeekReal() 自己組標頭、只帶 Content-Type，沒走 muneaAuthHeaders()。
- *   2. notify.js 用 `typeof MUNEA_APP_KEY === 'string'` 去借 app.js 的常數——但 app.js 是
- *      <script type="module">，模組最上層的 const 別支程式永遠看不到，所以通行碼「從來沒帶過」
- *      （跟誰先載入無關）。
- *
- * 這支守三件事：
- *   A. 真的執行 loadMoodWeekReal() 與 notify.js 開機那兩通，看送出去的標頭。
- *   B. app.js 裡每個 fetch(brainURL(…)) 都走 muneaAuthHeaders；index.html 不准再裸打後端。
- *   C. 通行碼有三份（app.js／store.js／notify.js）必須相同；一般（非模組）程式不准再去借
- *      MUNEA_APP_KEY 這個別人看不到的名字。
+ * 2026-12-17（資安檢測 L3 · 4.1.2.3.8／CWE-798）：安裝包不准再有寫死的通行碼。
+ * 雲端大門（engine/server.py thin_door_check）改成認登入憑證，App 這邊把通行碼整個拿掉。
+ * 所以舊行為「每通都帶 X-Munea-Key」據實改成新行為：
+ *   A. 真的執行 loadMoodWeekReal() 與 notify.js 開機那兩通：帶登入證、不帶 X-Munea-Key。
+ *   B. app.js 裡每個 fetch(brainURL(…)) 都走 muneaAuthHeaders，而且送出前都先過
+ *      「沒登入就不送」那一關（brainRequestWouldBeRejected）——沒登入又沒通行碼的請求
+ *      一定被雲端大門擋，所以除了公開接口以外根本不該送出去；index.html 不准再裸打後端。
+ *   C. app.js／store.js／notify.js 都沒有通行碼常數、沒有借通行碼的掛點；
+ *      沒登入時 store.js 的交易驗證與 notify.js 的請求都不送。
+ * 整個安裝包的掃描在 scripts/test-bundle-no-app-key.js。
  *
  * 跑法：node scripts/test-app-key-headers.js（不需網路、不需鑰匙）
  */
@@ -43,57 +39,61 @@ function extract(source, startMarker, stopMarker, label) {
   return source.slice(start, stop);
 }
 
-// ---------- C. 通行碼三份一致 ----------
-const appKeyMatch = app.match(/^const MUNEA_APP_KEY = '([^']+)';/m);
-const storeKeyMatch = store.match(/^\s*var APP_KEY = '([^']+)';/m);
-assert(appKeyMatch, 'app.js 找不到 MUNEA_APP_KEY 常數（scripts/voice_chain_probe.py 也靠這一行讀）');
-assert(storeKeyMatch, 'store.js 找不到自己的 APP_KEY');
-assert(!/var APP_KEY = '/.test(notify), 'notify.js 不准自己再抄一份通行碼（跟 store.js 借 window.MuneaAppKey）');
-assert(/window\.MuneaAppKey = APP_KEY/.test(store), 'store.js 要掛出 window.MuneaAppKey 給 notify.js 借');
-assert(/window\.MuneaAppKey/.test(notify), 'notify.js 要跟 store.js 借 window.MuneaAppKey');
-const APP_KEY = appKeyMatch[1];
-assert.strictEqual(storeKeyMatch[1], APP_KEY, 'store.js 的通行碼跟 app.js 不同（換鑰匙時漏改）');
-
-// app.js 是模組：它最上層的 const 別支程式看不到。index.html 裡所有「一般」程式都不准再靠那個名字。
+// ---------- C. 三支程式都沒有通行碼 ----------
+for (const [name, source] of [['app.js', app], ['store.js', store], ['notify.js', notify]]) {
+  assert(!/mnk_[A-Za-z0-9]/.test(source), `${name} 裡還有 mnk_ 開頭的通行碼`);
+  assert(!/X-Munea-Key/i.test(source), `${name} 還在帶通行碼標頭 X-Munea-Key`);
+  assert(!/MUNEA_APP_KEY|MuneaAppKey|\bAPP_KEY\b/.test(source), `${name} 還留著通行碼常數或借通行碼的掛點`);
+}
 assert(/<script type="module" src="src\/app\.js\?v=[^"]+"><\/script>/.test(html),
-  'index.html 載入 app.js 的方式變了——請重新確認其他程式拿通行碼的做法還成立');
+  'index.html 載入 app.js 的方式變了——請重新確認這支守門的抽取還成立');
 const classicScripts = [...html.matchAll(/<script src="(src\/[^"?]+\.js)(?:\?[^"]*)?"><\/script>/g)].map(m => m[1]);
-assert(classicScripts.indexOf('src/store.js') >= 0 && classicScripts.indexOf('src/store.js') < classicScripts.indexOf('src/notify.js'),
-  'index.html 必須先載 store.js 再載 notify.js（notify.js 跟它借通行碼）');
 assert(classicScripts.includes('src/notify.js') && classicScripts.includes('src/store.js'),
   '抽不到 index.html 的程式清單');
 for (const script of classicScripts) {
   const file = path.join(root, 'web', script);
   if (!fs.existsSync(file)) continue;   // auth-config.js 是產生檔、不入庫
-  assert(!/\bMUNEA_APP_KEY\b/.test(fs.readFileSync(file, 'utf8')),
-    `${script} 用了 MUNEA_APP_KEY：那是 app.js（模組）裡的常數，這支程式永遠拿不到，通行碼會整個沒帶`);
+  assert(!/X-Munea-Key|MUNEA_APP_KEY|MuneaAppKey/.test(fs.readFileSync(file, 'utf8')),
+    `${script} 還在用通行碼（安裝包裡已經沒有這把碼）`);
 }
 
-// ---------- B. 靜態：每個打後端的 fetch 都要走 muneaAuthHeaders ----------
+// ---------- B. 靜態：每個打後端的 fetch 都走 muneaAuthHeaders，而且先過「沒登入就不送」 ----------
 const brainFetches = [...app.matchAll(/fetch\(brainURL\(/g)];
-assert(brainFetches.length >= 6, `app.js 的 fetch(brainURL( 只找到 ${brainFetches.length} 處，抽取規則可能壞了`);
+assert(brainFetches.length >= 5, `app.js 的 fetch(brainURL( 只找到 ${brainFetches.length} 處，抽取規則可能壞了`);
 const bare = [];
+const unguarded = [];
 for (const match of brainFetches) {
-  // 2026-12-02：憑證先拿到變數、再過「沒登入就不送」那關才 fetch，所以往前多看一點。
-  const windowText = app.slice(Math.max(0, match.index - 400), match.index + 320);
-  if (!windowText.includes('muneaAuthHeaders(')) {
-    bare.push(app.slice(0, match.index).split('\n').length);
-  }
+  // 憑證先拿到變數、再過「沒登入就不送」那關才 fetch，所以往前多看一點。
+  const before = app.slice(Math.max(0, match.index - 400), match.index);
+  const line = app.slice(0, match.index).split('\n').length;
+  if (!(before + app.slice(match.index, match.index + 320)).includes('muneaAuthHeaders(')) bare.push(line);
+  if (!before.includes('brainRequestWouldBeRejected(')) unguarded.push(line);
 }
-assert.deepStrictEqual(bare, [], `app.js 第 ${bare.join('、')} 行的 fetch(brainURL(…)) 沒走 muneaAuthHeaders（會被後端 403）`);
-assert(/headers\['X-Munea-Key'\] = MUNEA_APP_KEY/.test(extract(app, 'async function muneaAuthHeaders(', '\nasync function companionProfileApi(', 'muneaAuthHeaders')),
-  'muneaAuthHeaders 不再帶 X-Munea-Key');
-// index.html 的小程式比 app.js 早執行；以前等不到就自己用相對路徑裸打後端（沒通行碼、沒登入證）。
+assert.deepStrictEqual(bare, [], `app.js 第 ${bare.join('、')} 行的 fetch(brainURL(…)) 沒走 muneaAuthHeaders（沒有登入證，會被雲端大門擋）`);
+assert.deepStrictEqual(unguarded, [],
+  `app.js 第 ${unguarded.join('、')} 行的 fetch(brainURL(…)) 送出前沒過 brainRequestWouldBeRejected——沒登入時會白送一通被擋的請求`);
+const authHeadersSource = extract(app, 'async function muneaAuthHeaders(', '\nasync function companionProfileApi(', 'muneaAuthHeaders');
+assert(/headers\.Authorization = `Bearer \$\{token\}`/.test(authHeadersSource), 'muneaAuthHeaders 不再帶登入證');
+// 沒登入只准打公開接口：App 這份清單要是伺服器公開接口的子集（多列一條＝沒登入時白送一通被擋的請求）。
+const guestPaths = [...extract(app, 'const BRAIN_GUEST_PATHS = new Set([', ']);', 'BRAIN_GUEST_PATHS').matchAll(/'([^']+)'/g)].map(m => m[1]);
+const serverSource = read('engine/server.py');
+const publicPaths = [...extract(serverSource, 'PUBLIC_POST_PATHS = {', '}', 'PUBLIC_POST_PATHS').matchAll(/"([^"]+)"/g)].map(m => m[1]);
+assert(guestPaths.length >= 1 && guestPaths.every(p => publicPaths.includes(p)),
+  `App 沒登入時會打的接口（${guestPaths.join('、')}）必須都在伺服器的公開接口清單裡（${publicPaths.join('、')}）`);
+// index.html 的小程式比 app.js 早執行；以前等不到就自己用相對路徑裸打後端（沒登入證）。
 const bareHtmlFetch = html.match(/fetch\(\s*['"]\/(?!\/)[^'"]*['"]/g) || [];
 assert.deepStrictEqual(bareHtmlFetch, [], `index.html 還有裸打後端的 fetch：${bareHtmlFetch.join('、')}`);
 
 // ---------- A1. 真的跑 loadMoodWeekReal()，看送出去的標頭 ----------
-async function runMoodTrend() {
+async function runMoodTrend(token) {
   const calls = [];
   const sandbox = {
     console,
-    window: { MuneaAuth: { async getAccessToken() { return 'access-token-for-test'; } } },
+    window: { MuneaAuth: { async getAccessToken() { return token; } } },
     brainURL: p => 'https://brain.example' + p,
+    // 情境是「已經按過資料使用同意」的人（沒同意前 App 一律不送請求，見 test-l3-data-consent.js）
+    localStorage: { getItem: key => (key === 'munea.consent.data.v1'
+      ? JSON.stringify({ version: /const DATA_CONSENT_VERSION = '([^']+)'/.exec(app)[1], agreedAt: '2026-12-17T00:00:00.000Z' }) : null) },
     cacheMyMoodToday() {},
     fetch: async (url, options) => {
       calls.push({ url, options });
@@ -102,26 +102,37 @@ async function runMoodTrend() {
   };
   vm.createContext(sandbox);
   vm.runInContext([
-    appKeyMatch[0],
-    extract(app, 'async function muneaAuthHeaders(', '\nasync function companionProfileApi(', 'muneaAuthHeaders'),
+    // muneaAuthHeaders 送出前會先等「建帳號」做完（新帳號首登搶跑），所以連同那段一起抽。
+    'let accountBootstrapPromise = null; async function syncAccountBootstrap() { return { ok: true }; }',
+    extract(app, 'let accountScopeRetryFailedAt = 0;', '\nasync function companionProfileApi(', 'muneaAuthHeaders'),
     extract(app, 'const MOOD_ZH2KEY = {', '\nasync function loadMoodWeekReal(', 'MOOD_ZH2KEY'),
     extract(app, 'async function loadMoodWeekReal(', '\n// 7/16 心情真串接', 'loadMoodWeekReal'),
     'this.__run = loadMoodWeekReal;',
   ].join('\n'), sandbox);
   await sandbox.__run();
+  return calls;
+}
+
+async function checkMoodTrend() {
+  const calls = await runMoodTrend('access-token-for-test');
   assert.strictEqual(calls.length, 1, '心情趨勢應該只送一通');
   const headers = calls[0].options.headers || {};
   assert.strictEqual(calls[0].url, 'https://brain.example/wellbeing/trend');
-  assert.strictEqual(headers['X-Munea-Key'], APP_KEY, '心情趨勢沒帶通行碼 X-Munea-Key（正式環境會 403）');
   assert.strictEqual(headers.Authorization, 'Bearer access-token-for-test', '心情趨勢沒帶登入證');
   assert.strictEqual(headers['Content-Type'], 'application/json');
+  assert(!Object.keys(headers).some(name => /munea-key/i.test(name)), '心情趨勢還在帶通行碼標頭');
+  // 沒登入：這支不是公開接口，連送都不該送（送了一定被雲端大門擋）。
+  const guestCalls = await runMoodTrend(null);
+  assert.strictEqual(guestCalls.length, 0, '沒登入時心情趨勢不該送出請求');
 }
 
-// ---------- A2. 真的跑 notify.js（沒有 app.js 在場），看開機那兩通的標頭 ----------
-async function runNotifyBoot() {
+// ---------- A2. 真的跑 notify.js（沒有 app.js、store.js 在場），看開機那兩通的標頭 ----------
+function notifySandbox(token) {
   const calls = [];
   const listeners = {};
-  const storage = new Map();
+  // 情境是「已經按過資料使用同意」的人（沒同意前 App 一律不送請求，見 test-l3-data-consent.js）
+  const consentVersion = /const DATA_CONSENT_VERSION = '([^']+)'/.exec(require('fs').readFileSync(require('path').join(__dirname, '../web/src/app.js'), 'utf8'))[1];
+  const storage = new Map([['munea.consent.data.v1', JSON.stringify({ version: consentVersion, agreedAt: '2026-12-17T00:00:00.000Z' })]]);
   const documentStub = {
     readyState: 'loading',
     visibilityState: 'visible',
@@ -131,12 +142,10 @@ async function runNotifyBoot() {
     querySelectorAll() { return []; },
   };
   const windowStub = {
-    MuneaAuth: { async getAccessToken() { return 'access-token-for-test'; } },
+    MuneaAuth: { async getAccessToken() { return token; } },
+    __muneaDataConsentPending: () => false,
     addEventListener() {},
   };
-  // 照 index.html 的順序：store.js 先載入、掛出 window.MuneaAppKey（這裡只跑它掛通行碼的那一行）。
-  vm.runInNewContext(store.match(/^\s*try \{ if \(typeof window !== 'undefined'\) window\.MuneaAppKey = APP_KEY; \} catch \(e\) \{\}/m)[0],
-    { window: windowStub, APP_KEY: storeKeyMatch[1] });
   const sandbox = {
     console,
     window: windowStub,
@@ -155,9 +164,13 @@ async function runNotifyBoot() {
     },
   };
   vm.createContext(sandbox);
-  // 注意：這個沙盒裡完全沒有 app.js，也沒有任何叫 MUNEA_APP_KEY 的東西——通行碼必須是從 store.js 借來的那一份。
   vm.runInContext(notify, sandbox);
   assert(windowStub.MuneaNotify, 'notify.js 沒有掛出 window.MuneaNotify');
+  return { calls, listeners, windowStub };
+}
+
+async function runNotifyBoot() {
+  const { calls, listeners, windowStub } = notifySandbox('access-token-for-test');
   assert.strictEqual(calls.length, 0, 'notify.js 一載入就發請求了（應該等畫面就緒）');
 
   (listeners.DOMContentLoaded || []).forEach(handler => handler());
@@ -171,18 +184,39 @@ async function runNotifyBoot() {
   assert(calls.length >= 4, '通知匣的 list／mark 沒有送出請求');
   for (const call of calls) {
     const headers = call.options.headers || {};
-    assert.strictEqual(headers['X-Munea-Key'], APP_KEY, `${call.url} 沒帶通行碼 X-Munea-Key（正式環境會 403）`);
     assert.strictEqual(headers.Authorization, 'Bearer access-token-for-test', `${call.url} 沒帶登入證`);
+    assert(!Object.keys(headers).some(name => /munea-key/i.test(name)), `${call.url} 還在帶通行碼標頭`);
   }
+
+  // 沒登入：一通都不送。
+  const guest = notifySandbox(null);
+  (guest.listeners.DOMContentLoaded || []).forEach(handler => handler());
+  await new Promise(resolve => setTimeout(resolve, 40));
+  await guest.windowStub.MuneaNotify.list({ limit: 5 });
+  assert.strictEqual(guest.calls.length, 0, '沒登入時 notify.js 不該送出任何請求');
   return paths;
 }
 
+// ---------- C2. store.js 的交易驗證：沒登入不送；有登入只帶登入證 ----------
+function checkStoreVerify() {
+  const verifySource = extract(store, '  async function verify(transaction) {', '\n  // Android：', 'store.js verify');
+  const guardAt = verifySource.search(/if \(!state\.authUserId \|\| !token\) return \{ ok: false,[^}]*reason: 'signin_required'/);
+  const fetchAt = verifySource.indexOf('await fetch(');
+  assert(guardAt >= 0 && fetchAt > guardAt, 'store.js 的交易驗證必須先確認有登入憑證才送');
+  const headerBlocks = [...store.matchAll(/headers: \{([^}]*)\}/g)].map(m => m[1]);
+  assert(headerBlocks.length >= 2, 'store.js 抽不到交易驗證的標頭');
+  for (const block of headerBlocks) {
+    assert(/'Authorization': 'Bearer ' \+ token/.test(block), 'store.js 的交易驗證沒帶登入證');
+  }
+}
+
 (async () => {
-  await runMoodTrend();
+  await checkMoodTrend();
   const notifyPaths = await runNotifyBoot();
-  console.log(`App key headers OK: ${brainFetches.length} 處 fetch(brainURL(…)) 都走 muneaAuthHeaders；` +
-    `心情趨勢帶齊通行碼＋登入證；notify.js 不靠 app.js 也帶得出通行碼（開機：${[...new Set(notifyPaths)].join('、')}）；` +
-    '三份通行碼一致；index.html 沒有裸打後端的 fetch');
+  checkStoreVerify();
+  console.log(`App key headers OK: ${brainFetches.length} 處 fetch(brainURL(…)) 都走 muneaAuthHeaders 且先過「沒登入就不送」；` +
+    `心情趨勢、通知（開機：${[...new Set(notifyPaths)].join('、')}）帶登入證、不帶通行碼；沒登入不送；` +
+    'app.js／store.js／notify.js 都沒有通行碼；index.html 沒有裸打後端的 fetch');
 })().catch(error => {
   console.error('FAIL ' + (error && error.message ? error.message : error));
   process.exit(1);
