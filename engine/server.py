@@ -86,6 +86,20 @@ CONVERSATION_SUMMARIES_PATH = os.environ.get("MUNEA_CONVERSATION_SUMMARIES_PATH"
 PERCEPTION_SNAPSHOTS_PATH = os.environ.get("MUNEA_PERCEPTION_SNAPSHOTS_PATH") or os.path.join(HERE, "perception_snapshots.json")
 RELATIONSHIP_STATES_PATH = os.environ.get("MUNEA_RELATIONSHIP_STATES_PATH") or os.path.join(HERE, "companion_relationship_states.json")
 NOTIFICATION_SETTINGS_PATH = os.environ.get("MUNEA_NOTIFICATION_SETTINGS_PATH") or os.path.join(HERE, "notification_settings.json")
+FEEDBACK_PATH = os.environ.get("MUNEA_FEEDBACK_PATH") or os.path.join(HERE, "feedback_store.json")
+# 本來就要跨帳號看的（家人之間、背景送通知、後台）：每一條讀取都自己核對是誰的，不分檔
+CROSS_ACCOUNT_STORE_PATHS = {
+    FAMILY_STATE_STORE_PATH, FAMILY_INVITATIONS_PATH, FAMILY_RELAYS_PATH, PUSH_DEVICES_PATH,
+    NOTIFICATION_EVENTS_PATH, NOTIFICATION_DELIVERIES_PATH, NOTIFICATION_SETTINGS_PATH,
+    AUDIT_EVENTS_STORE_PATH, FEEDBACK_PATH,
+}
+# App 會直接拿來顯示、或以為已經存好的接口：這次請求碰到資料庫連不上就老實回 503，
+# 不要回一份空的（付費的人會看到免費版），也不要說存好了
+CLOUD_REQUIRED_PATHS = {
+    "/app-profile", "/care-schedule", "/companion-profile", "/consent-records", "/conversation-summary",
+    "/credits/balance", "/entitlements", "/family-members", "/family/activity", "/family/state",
+    "/medication-doses", "/person-profile", "/purchases/history", "/routine-reminders",
+}
 # 主要照護對象編號：雲端模式用資料櫃的正式編號（環境變數）、本機示範照舊（7/9 hotfix：帶錯編號會讓資料櫃拒收）
 PRIMARY_CARE_RECIPIENT_ID = os.environ.get("MUNEA_SUPABASE_PERSON_ID") or "local-person-self"
 MAX_JSON_BODY_BYTES = 1_000_000
@@ -114,23 +128,31 @@ _INVITE_ATTEMPTS_LOCK = threading.Lock()
 INVITE_MAX_FAILS = 10          # 視窗內最多猜錯次數
 INVITE_FAIL_WINDOW = 600       # 視窗秒數（10 分鐘）
 
-def invite_rate_limited(client_ip):
-    if not client_ip:
-        return False
-    now = time.time()
-    with _INVITE_ATTEMPTS_LOCK:
-        fails = [t for t in _INVITE_ATTEMPTS.get(client_ip, []) if now - t < INVITE_FAIL_WINDOW]
-        _INVITE_ATTEMPTS[client_ip] = fails
-        return len(fails) >= INVITE_MAX_FAILS
+INVITE_MAX_FAILS_PER_DAY = 30  # 同一個帳號一天最多猜錯次數：換網路來源也躲不掉
+_INVITE_DAY = 86400
 
-def record_invite_failure(client_ip):
-    if not client_ip:
-        return
+
+def _invite_attempt_blocked(key, now):
+    fails = _INVITE_ATTEMPTS.get(key, [])
+    recent = sum(1 for t in fails if now - t < INVITE_FAIL_WINDOW)
+    return recent >= INVITE_MAX_FAILS or (key.startswith("user:") and len(fails) >= INVITE_MAX_FAILS_PER_DAY)
+
+
+def invite_rate_limited(client_ip, auth_user_id=""):
+    now = time.time()
+    keys = [k for k in (client_ip, auth_user_id and "user:" + auth_user_id) if k]
+    with _INVITE_ATTEMPTS_LOCK:
+        for key in keys:
+            _INVITE_ATTEMPTS[key] = [t for t in _INVITE_ATTEMPTS.get(key, []) if now - t < _INVITE_DAY]
+        return any(_invite_attempt_blocked(key, now) for key in keys)
+
+
+def record_invite_failure(client_ip, auth_user_id=""):
     now = time.time()
     with _INVITE_ATTEMPTS_LOCK:
-        fails = [t for t in _INVITE_ATTEMPTS.get(client_ip, []) if now - t < INVITE_FAIL_WINDOW]
-        fails.append(now)
-        _INVITE_ATTEMPTS[client_ip] = fails
+        for key in (client_ip, auth_user_id and "user:" + auth_user_id):
+            if key:
+                _INVITE_ATTEMPTS[key] = [t for t in _INVITE_ATTEMPTS.get(key, []) if now - t < _INVITE_DAY] + [now]
 
 # 機構席次開通碼防猜（2026-11-17）：碼只有 8 位數字，安全靠「要先登入＋猜錯就鎖」。
 # 同一個登入帳號 10 分鐘內錯 5 次、或同一個來源 IP 錯 20 次（機構現場很多長輩共用一條
@@ -312,6 +334,14 @@ def log_fallback_exception(context, exc):
     )
 
 
+def alert_error_text(exc):
+    """送到公司 Slack 的錯誤說明：資料庫的錯誤已經去掉內容（supabase_adapter.safe_error_detail），
+    其他例外的原文可能夾著用戶打的字，只留類別名稱；要細節看主機記錄。"""
+    if isinstance(exc, supabase_adapter.SupabaseRequestError):
+        return f"{type(exc).__name__}: {str(exc)[:200]}"
+    return type(exc).__name__
+
+
 def log_cloud_write_fallback(context, exc):
     """雲端「寫入」失敗、退本機備份：跟一般 fallback 不同——正式機多台不共用本機檔，
     這一刻資料就有無聲消失的風險（2026-07-24 架構體檢點名的最大洞）。
@@ -319,7 +349,7 @@ def log_cloud_write_fallback(context, exc):
     告警失敗絕不反過來弄壞原本的本機備份路徑。"""
     log_fallback_exception(context, exc)
     try:
-        notify.alert("data", context, f"{type(exc).__name__}: {str(exc)[:200]}｜已退本機備份、雲端少這筆＝多台不同步，需要回補")
+        notify.alert("data", context, f"{alert_error_text(exc)}｜已退本機備份、雲端少這筆＝多台不同步，需要回補")
     except Exception as alert_exc:
         LOGGER.warning("cloud-write fallback alert failed: %s", alert_exc)
 
@@ -686,7 +716,20 @@ def auth_status_response(headers=None):
     }
 
 
+def private_store_path(path):
+    """雲端模式下，登入的人各用各的本機備份檔。
+
+    這些檔是「資料庫連不上」時的退路，以前全部的人共用一本：資料庫斷線那幾秒，
+    甲會讀到乙的方案、個人資料和用藥（2026-12-24 排查重現）。本機開發沒接資料庫，照舊一本。"""
+    account = str((REQUEST_DATA_IDENTITY.get() or {}).get("accountId") or "")
+    if not account or path in CROSS_ACCOUNT_STORE_PATHS or not supabase_adapter.make_adapter().configured():
+        return path
+    root, ext = os.path.splitext(path)
+    return f"{root}.{hashlib.sha256(account.encode()).hexdigest()[:32]}{ext}"
+
+
 def read_json_file(path, fallback=None):
+    path = private_store_path(path)
     try:
         with open(path, encoding="utf-8") as f:
             return json.load(f)
@@ -698,6 +741,7 @@ def read_json_file(path, fallback=None):
 
 
 def write_json_file(path, data):
+    path = private_store_path(path)
     with JSON_STORE_LOCK:
         directory = os.path.dirname(os.path.abspath(path))
         if directory:
@@ -1135,6 +1179,28 @@ FAMILY_STATE_KEYS = {"activities", "familyFeed", "meds", "visit", "visits", "rou
 
 FAMILY_STATE_SUPABASE_KEYS = {"circle", "activities", "familyFeed", "meds", "visit", "routine", "wallet", "vitals", "safetyContacts"}  # 雲端桌子收的鑰匙（vitals 需 008 遷移、safetyContacts 需 032 遷移；沒上桌前自動退引擎本子）
 
+# 每個人自己的東西（藥單、三餐時間、回診）：雲端一個圈只有一格，後存的人會把前一個人的蓋掉，
+# App 又會把拿回來的直接寫進自己手機——2026-12-24 排查重現：女兒存藥，媽媽手機的藥單就變成女兒的。
+# 所以這幾把鑰匙只還給「存的那個人」；不是本人存的就不給，手機會留著自己那份。
+FAMILY_STATE_PERSONAL_KEYS = {"meds", "routine", "visit", "visits"}
+
+
+def _family_state_reader_person_id(data):
+    """現在是誰在讀：登入的人以伺服器認到的身分為準，不看請求自己寫的。"""
+    identity = REQUEST_DATA_IDENTITY.get() or {}
+    return str(identity.get("personId") or data.get("personId") or data.get("person_id") or "")
+
+
+def _family_state_entry_visible(key, entry, reader_person_id):
+    if key not in FAMILY_STATE_PERSONAL_KEYS:
+        return True
+    owner = str(entry.get("updatedByPersonId") or "")
+    if not owner:
+        # 不知道是誰存的就不給看。例外只有沒接雲端的開發機：那裡存的人和讀的人都沒登入
+        return not reader_person_id and not data_backend().enabled()
+    return owner == reader_person_id
+
+
 def _looks_like_uuid(v):
     try:
         uuid.UUID(str(v))
@@ -1188,11 +1254,25 @@ def family_state_response(data):
         key = data.get("key")
         if key not in FAMILY_STATE_KEYS:
             return {"ok": False, "error": "key_not_allowed"}
+        if key == "visits" and data_backend().enabled():
+            # 雲端桌子沒有 visits 這一格，以前落在主機的暫存檔：兩台主機各記各的、換版就清空，
+            # 舊的那份還會蓋掉手機剛加的回診。回診本來就另存在 /routine-reminders，這裡不再留。
+            return {"ok": True, "key": key, "backend": "routine_reminders"}
+        if key == "safetyContacts" and data_backend().enabled():
+            # 緊急聯絡人只能由本人從 /safety-contacts 改；這裡收的話，同圈的人能把別人的名單清空
+            return {"ok": False, "error": "key_not_allowed"}
         value_to_store = clamp_nested_text(data.get("value"))
         if key == "vitals":
             # 健康數據＝每人一份（7/9 Edward「數據真同步」）：跟既有帳「按人合併」、
             # 絕不整包覆蓋——否則兩支手機互相蓋掉對方的數據。進來的格式 {personId: {..當天摘要..}}。
             incoming = value_to_store if isinstance(value_to_store, dict) else {}
+            backend = data_backend()
+            if backend.enabled() and backend.request_scoped:
+                # 只收自己帳號底下的人：同圈的人可以看你的血壓，不能改你的血壓
+                incoming = {pid: v for pid, v in incoming.items()
+                            if pid == backend.person_id or backend.owns_person_id(pid)}
+                if not incoming:
+                    return {"ok": False, "error": "vitals_person_not_allowed"}
             current = {}
             if use_supabase:
                 try:
@@ -1226,24 +1306,29 @@ def family_state_response(data):
                 log_cloud_write_fallback("save family state to Supabase", e)
         allstate = _family_state_json_all()
         g = allstate.setdefault(json_group, {})
-        g[key] = {"value": value_to_store, "updatedAt": now_iso() if "now_iso" in globals() else time.strftime("%Y-%m-%dT%H:%M:%S")}
+        g[key] = {"value": value_to_store, "updatedAt": now_iso() if "now_iso" in globals() else time.strftime("%Y-%m-%dT%H:%M:%S"),
+                  "updatedByPersonId": _family_state_reader_person_id(data)}
         write_json_file(FAMILY_STATE_STORE_PATH, allstate)
         return {"ok": True, "key": key, "backend": "json"}
     merged = {}
     backend_name = "json"
+    reader_person_id = _family_state_reader_person_id(data)
     if use_supabase:
         try:
             remote_state = data_backend().load_family_state_store(family_group_id=group_uuid)
             if remote_state is not None:
                 backend_name = "supabase"
-                merged.update({k: v.get("value") for k, v in remote_state.items() if isinstance(v, dict)})
+                merged.update({k: v.get("value") for k, v in remote_state.items()
+                               if isinstance(v, dict) and _family_state_entry_visible(k, v, reader_person_id)})
         except Exception as e:
             if data_backend().enabled() and not is_missing_table_error(e) and "22P02" not in str(e):
                 raise e
             log_fallback_exception("load family state from Supabase", e)
     allstate = _family_state_json_all()
     for k, v in (allstate.get(json_group) or {}).items():
-        if isinstance(v, dict):
+        if backend_name == "supabase" and k in merged:
+            continue  # 雲端有的就以雲端為準；斷線時留下的舊備份不能蓋掉它
+        if isinstance(v, dict) and _family_state_entry_visible(k, v, reader_person_id):
             merged[k] = v.get("value")
     return {"ok": True, "state": merged, "backend": backend_name}
 
@@ -1937,16 +2022,16 @@ def family_invitations_response(data, client_ip=None, actor=None):
     if action in ("accept", "apply"):
         # 審核制（2026-07-11 Edward）：輸入邀請碼 → 變「申請中」、不直接進圈；要 owner 按通過才加入。
         # 防爆破（P0-3）：同來源猜錯太多次就暫時擋。
-        if invite_rate_limited(client_ip):
+        if invite_rate_limited(client_ip, backend.auth_user_id):
             return {"ok": False, "error": "too_many_attempts"}
         raw_code = str(data.get("shortCode") or data.get("short_code") or data.get("code") or "")
         short_code = "".join(ch for ch in raw_code if ch.isdigit())[-6:]
         if len(short_code) != 6:
-            record_invite_failure(client_ip)
+            record_invite_failure(client_ip, backend.auth_user_id)
             return {"ok": False, "error": "short_code_required"}
         match, _match_backend = find_pending_family_invitation_by_code(short_code)
         if not match:
-            record_invite_failure(client_ip)
+            record_invite_failure(client_ip, backend.auth_user_id)
             return {"ok": False, "error": "invitation_not_found"}
         try:
             exp = str(match.get("expiresAt") or "").replace("Z", "+00:00")
@@ -3290,7 +3375,24 @@ def apns_status():
         }
 
 
+def close_abandoned_calls():
+    """App 斷線、被滑掉時沒辦法自己掛電話，通話帳要靠「45 秒沒心跳就結」收尾；但那支結帳只在有人
+    撥下一通時才跑，沒人撥就一直掛著，分鐘照時鐘算下去（2026-12-24 排查重現：講 2 分鐘扣了 63 分鐘）。
+    借每分鐘都會來敲的送通知排程順手結掉。失敗不影響送通知，下一分鐘會再試。"""
+    try:
+        backend = data_backend()
+        return backend.close_expired_calls() if backend.enabled() else 0
+    except Exception as e:
+        log_fallback_exception("close abandoned calls", e)
+        return None
+
+
 def drain_notification_outbox_response(data=None):
+    result = _drain_notification_outbox(data)
+    return {**result, "closedCalls": close_abandoned_calls()}
+
+
+def _drain_notification_outbox(data=None):
     data = data or {}
     # iPhone 走 Apple、安卓走 Google：一條壞了，另一條照送。壞掉那條的先不領，留在資料庫等修好；
     # 給緊急聯絡人的卡住超過 5 分鐘，alert_if_safety_push_stuck 會告警。
@@ -4768,27 +4870,38 @@ def load_json_app_profile_store():
 
 # 帳號側寫短期快取：normalize_product_event 等熱路徑會在單一請求內反覆讀取，
 # 每次雲端往返 ~1.7s、77 筆事件就滾成兩分鐘。5 秒 TTL 把同批呼叫收斂成一次。
-_APP_PROFILE_CACHE = {"store": None, "ts": 0.0}
+# 快取要記是誰的：以前不分人，5 秒內換一個人來問會拿到上一個人的家人名單（2026-12-24 排查重現）。
+_APP_PROFILE_CACHE = {"store": None, "ts": 0.0, "owner": None}
+_APP_PROFILE_CACHE_LOCK = threading.Lock()
 _APP_PROFILE_TTL = 5.0
 
 
+def _app_profile_cache_owner():
+    identity = REQUEST_DATA_IDENTITY.get() or {}
+    return tuple(str(identity.get(key) or "") for key in ("accountId", "personId", "familyGroupId"))
+
+
+def _remember_app_profile(store):
+    with _APP_PROFILE_CACHE_LOCK:
+        _APP_PROFILE_CACHE.update(store=store, ts=time.time(), owner=_app_profile_cache_owner())
+
+
 def load_app_profile_store():
-    now = time.time()
-    cached = _APP_PROFILE_CACHE["store"]
-    if cached is not None and (now - _APP_PROFILE_CACHE["ts"]) < _APP_PROFILE_TTL:
-        return cached
+    with _APP_PROFILE_CACHE_LOCK:
+        cached = dict(_APP_PROFILE_CACHE)
+    if (cached["store"] is not None and cached["owner"] == _app_profile_cache_owner()
+            and (time.time() - cached["ts"]) < _APP_PROFILE_TTL):
+        return cached["store"]
     try:
         remote_store = data_backend().load_app_profile_store()
         if remote_store:
             store = normalize_app_profile_store(remote_store)
-            _APP_PROFILE_CACHE["store"] = store
-            _APP_PROFILE_CACHE["ts"] = now
+            _remember_app_profile(store)
             return store
     except Exception as e:
         log_fallback_exception("load app profile from Supabase", e)
     store = load_json_app_profile_store()
-    _APP_PROFILE_CACHE["store"] = store
-    _APP_PROFILE_CACHE["ts"] = now
+    _remember_app_profile(store)
     return store
 
 
@@ -4801,8 +4914,7 @@ def save_app_profile_store(data):
     except Exception as e:
         log_cloud_write_fallback("save app profile to Supabase", e)
     write_json_file(APP_PROFILE_STORE_PATH, store)
-    _APP_PROFILE_CACHE["store"] = store  # 存檔後即時更新快取，避免讀到舊值
-    _APP_PROFILE_CACHE["ts"] = time.time()
+    _remember_app_profile(store)  # 存檔後即時更新快取，避免讀到舊值
     return store
 
 
@@ -8054,7 +8166,6 @@ def admin_growth_metrics(data=None):
     }
 
 
-FEEDBACK_PATH = os.environ.get("MUNEA_FEEDBACK_PATH") or os.path.join(HERE, "feedback_store.json")
 
 def feedback_response(data):
     """意見與建議收件箱：type=bug|idea|praise|nps ＋ 分類/內容/分數＋自動情境（版本/方案），供後台篩選整理。
@@ -8096,7 +8207,10 @@ def feedback_response(data):
         write_json_file(FEEDBACK_PATH, items[-5000:])
     try:
         label = {"bug": "🐞問題", "idea": "💡建議", "praise": "❤️稱讚", "nps": "📊NPS", "survey": "📋問卷"}.get(ftype, ftype)
-        summary = (item["category"] + " · " if item["category"] else "") + (f"{item['score']} 分" if item["score"] is not None else (item["text"][:60] or ""))
+        # 隱私頁寫「不含聊天內容和健康數字」。檢舉的家人動態、用戶自己打的意見都可能帶名字和血壓，
+        # 所以 Slack 只說有一則，內容到後台看（2026-12-24 排查）。
+        summary = (item["category"] + " · " if item["category"] else "") + (
+            f"{item['score']} 分" if item["score"] is not None else "內容在後台的意見清單")
         notify.ops("feedback_received", f"{label} {summary}")
     except Exception as notify_error:
         log_fallback_exception("send feedback notification", notify_error)
@@ -10501,7 +10615,7 @@ def admin_grant_credits_response(data, headers=None):
         result = credits_grant_response({
             "amount": amount,
             "walletType": "purchased",
-            "source": "admin_manual",
+            "source": "admin_adjustment",
             "reason": reason,
             "provider": "munea_admin_console",
             "idempotencyKey": "admin-grant:%s:%d" % (account_id, int(time.time() * 1000)),
@@ -12537,6 +12651,9 @@ def voice_call_memory_response(data):
     data = data or {}
     scope_token, person = _voice_identity_scope(str(data.get("userId") or "").strip())
     try:
+        if not person and supabase_adapter.make_adapter().configured():
+            # 認不出是誰就不存：存進預設帳號，下一個同樣認不出的人會聽到這通的內容
+            return {"ok": True, "stored": False, "identityResolved": False}
         result = _persist_voice_call_turns_core(
             data.get("turns"), char=data.get("char"),
             voice_session_id=data.get("voiceSessionId"), person_id=person,
@@ -12555,6 +12672,8 @@ def voice_call_recap_response(data):
     data = data or {}
     scope_token, person = _voice_identity_scope(str(data.get("userId") or "").strip())
     try:
+        if not person and supabase_adapter.make_adapter().configured():
+            return {"ok": True, "recapLine": "", "identityResolved": False}
         return {"ok": True,
                 "recapLine": _recent_call_recap_line_core(person_id=person),
                 "identityResolved": bool(person)}
@@ -13128,6 +13247,10 @@ class H(BaseHTTPRequestHandler):
         self.end_headers()
 
     def _json(self, obj):
+        if self.path.split("?", 1)[0] in CLOUD_REQUIRED_PATHS and supabase_adapter.request_saw_unreachable():
+            self._json_error(503, "cloud_unavailable", "Data service is temporarily unavailable",
+                             extra_headers={"Retry-After": 20})
+            return
         self._send(200, "application/json; charset=utf-8", json.dumps(obj, ensure_ascii=False).encode())
 
     def _json_scheduler(self, obj):
@@ -13169,7 +13292,7 @@ class H(BaseHTTPRequestHandler):
                 "time": utc_now(),
                 "runtime": {"concurrency": "threading", "jsonStoreWrites": "atomic", "authRequired": auth_required_mode()},
                 "contracts": ["auth-status", "account-bootstrap", "app-profile", "companion-profile", "person-profile", "persona-context", "entitlements", "credits-balance", "credits-grant", "credits-consume", "apple-transaction", "apple-notifications-v2", "voice-session", "avatar-session", "ai-brain-status", "memory-extract", "memory-retrieve", "conversation-summary", "butler-post-turn", "guardian-evaluate", "perception-topic-plan", "perception-snapshot", "product-event", "visit-summary", "feedback", "family-invitations", "family-members", "family-relays", "safety-contacts", "safety-alert", "consent-records", "routine-reminders", "medication-doses", "push-devices", "notification-inbox", "admin-accounts", "admin-north-star", "admin-usage", "admin-credits", "admin-conversation-summaries", "admin-privacy-requests", "admin-feedback", "admin-safety-events", "admin-audit-events", "admin-voice-diagnostics", "privacy-export", "account-deletion"],
-                "backend": data_backend_status(),
+                "backend": {k: v for k, v in data_backend_status().items() if k in ("provider", "enabled")},  # 不用登入就看得到：不列資料表與設定名稱
                 "notificationPush": apns_status(),
                 "notificationPushAndroid": fcm_service.status(),
                 # 2026-07-29：機器活著不等於她講得出話。今晚額度用完、兩台都啞了，
@@ -13209,6 +13332,7 @@ class H(BaseHTTPRequestHandler):
             self._send(200, EXT.get(ext, "application/octet-stream"), f.read())
 
     def do_POST(self):
+        supabase_adapter.begin_request()
         scope_token = None
         try:
             # 薄門（正式上線 · 7/9；2026-12-17 改成不只認通行碼）：擋「陌生人拿網址直接來打」的流量。
@@ -13562,7 +13686,7 @@ class H(BaseHTTPRequestHandler):
                 self._json_error(403, "forbidden", "Request is not allowed", e)
         except Exception as e:
             try:
-                notify.alert("engine", getattr(self, "path", "?"), str(e)[:200])
+                notify.alert("engine", getattr(self, "path", "?"), alert_error_text(e))
             except Exception as notify_error:
                 log_fallback_exception("send engine error alert", notify_error)
             self._json_error(500, "internal_error", "Request could not be processed", e)
