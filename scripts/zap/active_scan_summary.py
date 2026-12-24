@@ -40,7 +40,8 @@ REASON = {"/apple/transaction": "要蘋果的簽章", "/apple/notifications": "�
           "/admin/login": "帳密不對就停；比對帳密的程式有收到攻擊字串",
           "/admin/worker-clock-patrol": "要連通話總機；密室不放總機鑰匙",
           "/quiz-questions": "程式有走完，但固定的 AI 回覆不是它要的格式，改用內建題目",
-          "/admin/memory-living-profile": "程式有走完，但固定的 AI 回覆不是它要的格式"}
+          "/admin/memory-living-profile": "程式有走完，但固定的 AI 回覆不是它要的格式",
+          **dict.fromkeys(("voice /app", "voice /src/version.js", "voice /{file}"), "語音主機在雲端不給網頁檔（回 404）")}   # 只對語音主機成立，別台同名的不算
 
 
 def leaves(name, v):
@@ -91,7 +92,8 @@ for part in parts:
             if sum(got.values()) < need:
                 thin.append(w)
             elif inside < need:
-                (shut if path in REASON else door).append(w if path not in REASON else f"{w}（{REASON[path]}）")
+                why = REASON.get(path) or REASON.get(f"{part} {path}")
+                (shut if why else door).append(f"{w}（{why}）" if why else w)
             fields = wanted(op, doc)
             # 是非題欄位（框架只收 true／false，塞文字一律 422）工具不會去塞，另外列出來
             yes_no += [f"{w} 的 {x}" for x in fields if part == "gateway" and seen.get(path, {}).get(x, 0) < 10 and is_bool(op, doc, x)]

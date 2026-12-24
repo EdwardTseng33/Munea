@@ -485,7 +485,9 @@ def voice_openapi(out_path):
 def serve_voice():
     import asyncio
     sys.path.insert(0, os.path.join(ROOT, "engine"))
-    os.environ.update(PORT="8200", LIVE_VOICE_HOST=os.environ.get("SCAN_BIND", "0.0.0.0"), MUNEA_SKIP_ENV_LOCAL="1")   # 在自己電腦試跑時不要吃到本機的真鑰匙
+    # MUNEA_SKIP_ENV_LOCAL：在自己電腦試跑時不要吃到本機的真鑰匙。K_SERVICE：正式主機一定有這個記號，
+    # 沒帶的話語音主機會當成自己電腦、把整包網頁都給出去，掃到的就不是正式機的樣子
+    os.environ.update(PORT="8200", LIVE_VOICE_HOST=os.environ.get("SCAN_BIND", "0.0.0.0"), MUNEA_SKIP_ENV_LOCAL="1", K_SERVICE="munea-voice")
     import live_voice_server as lv
     count, real = counter(), lv.process_request_with_selftest
 
