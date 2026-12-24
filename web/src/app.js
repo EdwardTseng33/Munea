@@ -3630,12 +3630,31 @@ async function clientReleaseInfo() {
   })();
   return _clientReleaseInfoPromise;
 }
+// 掛斷時送給總機的結帳可能沒送到（斷網、總機忙），以前就這樣丟掉，總機只能等逾時才收得掉這通。
+// 所以先記在手機上，之後補送：網路恢復、回前景、下次開 App、撥下一通前。
+// 只記結帳要用的欄位，不放健康或對話內容；換人或登出時跟著本機資料一起清掉。
+const RELEASE_OUTBOX_KEY = 'munea.pendingReleases.v1';
+const RELEASE_OUTBOX_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+function readReleaseOutbox() {
+  try {
+    const list = JSON.parse(localStorage.getItem(RELEASE_OUTBOX_KEY) || '[]');
+    return Array.isArray(list) ? list.filter(entry => entry && entry.call_id) : [];
+  } catch (e) { return []; }
+}
+function writeReleaseOutbox(list) {
+  try {
+    if (list.length) localStorage.setItem(RELEASE_OUTBOX_KEY, JSON.stringify(list.slice(-5)));
+    else localStorage.removeItem(RELEASE_OUTBOX_KEY);
+  } catch (e) {}
+}
 const CallControl = {
   active: null,
   pending: null,
   heartbeatTimer: null,
   cancelled: false,
   generation: 0,
+  _releasing: new Set(),   // 正在送結帳的通話：補送時跳過，不重複送
+  _flushing: null,
   url() {
     if (usesDevelopmentDirectCall()) return '';
     // Production must always use the release Gateway. A stale localStorage
@@ -3677,7 +3696,7 @@ const CallControl = {
     const idempotencyKey = (window.crypto && window.crypto.randomUUID) ? window.crypto.randomUUID() : ('call-' + Date.now() + '-' + secureRandomHex(8));
     let accountRecoveryAttempted = false;
     const clientRelease = await clientReleaseInfo();
-    while (!this.cancelled) {
+    while (!this.cancelled && generation === this.generation) {   // 排隊中取消又再撥：上一通不能再回來叫號
       const personId = storageGet('munea.cloudPersonId') || '';
       const requestBody = {
         character_id: characterId || 'default',
@@ -3756,12 +3775,15 @@ const CallControl = {
     } catch (e) { return null; }
   },
   async refreshToken() {
-    if (!this.active) return null;
-    const response = await this._fetch(this.url() + '/v1/calls/' + encodeURIComponent(this.active.call_id) + '/token', {
+    const lease = this.active;
+    if (!lease) return null;
+    const response = await this._fetch(this.url() + '/v1/calls/' + encodeURIComponent(lease.call_id) + '/token', {
       method: 'POST',
-      body: JSON.stringify({ lease_version: this.active.lease_version }),
+      body: JSON.stringify({ lease_version: lease.lease_version }),
     });
     const result = await response.json().catch(() => ({}));
+    // 等回覆時已經掛斷或換成下一通：這張票是上一通的，不能寫進現在這通
+    if (!this.active || this.active.call_id !== lease.call_id) throw new Error('call_cancelled');
     if (!response.ok || result.status !== 'connect') throw new Error('call_token_refresh_failed');
     this.active = Object.assign({}, this.active, result);
     return this.active;
@@ -3804,13 +3826,13 @@ const CallControl = {
   _startHeartbeat() {
     clearInterval(this.heartbeatTimer);
     this.heartbeatTimer = setInterval(async () => {
-      if (!this.active) return;
+      const lease = this.active;
+      if (!lease) return;
       try {
         const result = await this._heartbeatOnce();
-        if (result.should_end) {
-          try { LiveVoice.stop(); } catch (e) {}
-          try { completeChatSession(result.reason || 'lease_ended'); } catch (e) {}
-        }
+        // 等回覆時已經掛斷或換成下一通：這是上一通的答案，不能拿來收現在的畫面
+        if (!this.active || this.active.call_id !== lease.call_id) return;
+        if (result.should_end) endCallByServer(result.reason);
       } catch (e) { /* 45s lease reaper is the final guard; one missed heartbeat is recoverable. */ }
     }, 15000);
   },
@@ -3822,11 +3844,15 @@ const CallControl = {
     this.active = null; this.pending = null;
     try {
       if (lease) {
-        const response = await this._fetch(this.url() + '/v1/calls/' + encodeURIComponent(lease.call_id) + '/release', {
-          method: 'POST', keepalive: true,
-          body: JSON.stringify({ lease_version: lease.lease_version, event_id: 'app-release-' + Date.now() + '-' + secureRandomHex(8), reason: reason || 'ended' }),
-        });
-        return await response.json().catch(() => null);
+        const entry = {
+          uid: currentAuthUserId(), at: Date.now(), call_id: lease.call_id, lease_version: lease.lease_version,
+          event_id: 'app-release-' + Date.now() + '-' + secureRandomHex(8), reason: String(reason || 'ended').slice(0, 120),
+        };
+        // 先記再送：送到一半 App 被系統收掉，下次打開也補得回來
+        if (entry.uid) writeReleaseOutbox(readReleaseOutbox().concat(entry));
+        this._releasing.add(entry.call_id);
+        try { return await this._postRelease(entry); }
+        finally { this._releasing.delete(entry.call_id); }
       } else if (pending) {
         const response = await this._fetch(this.url() + '/v1/calls/' + encodeURIComponent(pending.call_id) + '/cancel', {
           method: 'POST', keepalive: true,
@@ -3836,7 +3862,53 @@ const CallControl = {
     } catch (e) { /* Voice/Avatar callbacks and lease TTL provide idempotent cleanup. */ }
     return null;
   },
+  async _postRelease(entry, signal) {
+    const response = await this._fetch(this.url() + '/v1/calls/' + encodeURIComponent(entry.call_id) + '/release', {
+      method: 'POST', keepalive: true, signal,
+      body: JSON.stringify({ lease_version: entry.lease_version, event_id: entry.event_id, reason: entry.reason }),
+    });
+    const result = await response.json().catch(() => null);
+    // 總機收下了，或明講這通不用再結，才清掉；其他情形（忙線、資料庫暫時出錯）留著補送
+    const settled = response.ok && result
+      && (result.ok !== false || ['unknown_call', 'stale_lease', 'call_not_owned'].includes(result.reason));
+    if (settled) writeReleaseOutbox(readReleaseOutbox().filter(other => other.call_id !== entry.call_id));
+    return result;
+  },
+  // 補送沒送到的結帳，回傳送成幾筆。同時只跑一輪。
+  flushReleases() {
+    if (!this._flushing) {
+      this._flushing = this._flushReleases().catch(() => 0).then(sent => { this._flushing = null; return sent; });
+    }
+    return this._flushing;
+  },
+  async _flushReleases() {
+    const uid = currentAuthUserId();
+    if (!uid || !this.url()) return 0;   // 開 App 還在讀登入：先留著，讀出是誰再決定送或丟
+    const all = readReleaseOutbox();
+    const mine = all.filter(entry => entry.uid === uid && Date.now() - entry.at < RELEASE_OUTBOX_MAX_AGE_MS);
+    if (mine.length !== all.length) writeReleaseOutbox(mine);
+    let sent = 0;
+    for (const entry of mine) {
+      if (currentAuthUserId() !== uid) break;
+      // 剛掛斷那一次還在路上就不重複送；超過 5 秒沒消息（切到背景常這樣）當作沒送到
+      if (this._releasing.has(entry.call_id) && Date.now() - entry.at < 5000) continue;
+      const abort = new AbortController();
+      const timer = setTimeout(() => abort.abort(), 8000);
+      try { await this._postRelease(entry, abort.signal); } catch (e) {}
+      clearTimeout(timer);
+      if (!readReleaseOutbox().some(other => other.call_id === entry.call_id)) sent += 1;
+    }
+    return sent;
+  },
 };
+function setupReleaseRetry() {
+  const flush = () => { CallControl.flushReleases().then(sent => { if (sent) refreshServerCredits(); }).catch(() => {}); };
+  window.addEventListener('online', flush);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') flush(); });
+  // 開 App 時要等登入讀出來才有憑證可送
+  window.addEventListener('munea:auth-state', e => { if (e.detail && e.detail.status === 'signed-in') flush(); });
+  flush();
+}
 function getLiveVoiceUrl() {
   if (CallControl.active) return (CallControl.active.voice && CallControl.active.voice.url) || '';
   try {
@@ -5740,15 +5812,6 @@ const LiveVoice = {
       // 所在地（可到區）→ 讓寧寧推薦附近真的吃得到的餐廳、聊在地話題（不再亂猜位置 · 7/9 Edward）
       const _loc = (_pp.city || '').trim();
       if (_loc) url += (url.indexOf('?') >= 0 ? '&' : '?') + 'loc=' + encodeURIComponent(_loc);
-      // 年齡→語音節奏資料通道（開帳與個人資料重整 2026-07-24 拍板）：這裡只把資料備好、
-      // 不接消費端——「年齡→講話節奏預設」的三層 fallback 邏輯在 PR #243（engine/live_voice_server.py
-      // _voice_rhythm_param，該 PR 尚未合併，伺服器目前也不解析這個參數）。未知 query 參數會被安全忽略，
-      // 不影響現行通話；#243 合併後如需接線，於 live_voice_server.py 解析 `age` 餵進第①層 fallback。
-      const _bym = String(_pp.birth || '').match(/(19|20)(\d{2})/);
-      if (_bym) {
-        const _age = new Date().getFullYear() - parseInt(_bym[0], 10);
-        if (_age > 0 && _age < 130) url += (url.indexOf('?') >= 0 ? '&' : '?') + 'age=' + encodeURIComponent(_age);
-      }
     } catch (e) {}
     // 能力握手：告訴伺服器「這版 App 接得住 AI 幫你設提醒」→ 只有新版才拿到設提醒工具，舊版不會被假成功（2026-07-09 Edward）
     url += (url.indexOf('?') >= 0 ? '&' : '?') + 'cap_rem=1';
@@ -5786,6 +5849,10 @@ const LiveVoice = {
     const _devVoiceKey = _callToken ? '' : devAvatarKey();
     if (_callToken) url += (url.indexOf('?') >= 0 ? '&' : '?') + 'token=' + encodeURIComponent(_callToken);
     else if (_devVoiceKey) url += (url.indexOf('?') >= 0 ? '&' : '?') + 'key=' + encodeURIComponent(_devVoiceKey);
+    // 網址會整條留在雲端的連線記錄裡；稱呼、心情、所在地、通話憑證改放連線標頭，網址只剩主機位址（2026-12-24）
+    const [voiceAddress, voiceParams = ''] = url.split('?');
+    url = voiceAddress;
+    const voiceProtocols = ['munea.v1', btoa(voiceParams).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')];
     voiceCallMark('voice_socket_connecting', 'pass', { endpoint: url, authMode: _callToken ? 'call_token' : (_devVoiceKey ? 'dev_key' : 'none') });
     this.on = true;
     this.ready = false;   // 伺服器真的接上腦（Gemini session 開好）才會回 ready
@@ -5817,12 +5884,16 @@ const LiveVoice = {
     // 收音管先建後招呼（蟲 b 根治）：管線跟 WebSocket 握手「並行」建，不再等 onopen 才動工。
     // 送音迴圈建好就開始跑（ws 還沒 open 時 _sendMicBuffer 自然丟包），open 那一刻立即有上行。
     const micPipelineReady = this._primePipelinePromise || this._setupMicPipeline(this._primeMicPromise);
-    try { this.ws = new WebSocket(url); this.ws.binaryType = 'arraybuffer'; }
+    try { this.ws = new WebSocket(url, voiceProtocols); this.ws.binaryType = 'arraybuffer'; }
     catch (e) { this.on = false; voiceCallFail('voice_socket_construct', e, { endpoint: url }); return false; }
+    // 瀏覽器的關閉通知會晚到，那時可能已經在講下一通：每個處理都先確認自己還是目前這條連線
+    const ws = this.ws;
+    const isCurrent = () => this.ws === ws;
     return await new Promise(resolve => {
       let settled = false;
       const done = ok => { if (!settled) { settled = true; resolve(ok); } };
       this.ws.onopen = async () => {
+        if (!isCurrent()) { done(false); return; }
         voiceCallMark('voice_socket_open', 'pass', { endpoint: url });
         this._sameLine = faceSameLineOn(); this._sameLineFellBack = false; this._sameLineWatchStarted = false;   // 同線收聲狀態每通重置
         this._faceDirect = false; this._faceDirectRequested = false; this._faceDirectSession = ''; this._faceDirectTurn = 0;
@@ -5831,6 +5902,7 @@ const LiveVoice = {
         this._requestFaceDirect();
         try { clearTimeout(this._sameLineWatch); } catch (e) {}
         const micSetup = await micPipelineReady;   // 管線多半早就建好了，這裡只是收結果
+        if (!isCurrent()) { done(false); return; }
         if (!micSetup.ok) {
           voiceCallFail('microphone_ready', micSetup.error || 'microphone_unavailable');
           setLocalizedRuntimeHint('microphonePermission'); try { this.ws.close(); } catch (e) {} done(false); return;
@@ -5843,6 +5915,7 @@ const LiveVoice = {
         done(true);
       };
       this.ws.onmessage = async ev => {
+        if (!isCurrent()) return;
         if (typeof ev.data === 'string') {
           try {
             const o = JSON.parse(ev.data);
@@ -6031,7 +6104,7 @@ const LiveVoice = {
                 if (window.__muneaHandleVoiceAction) result = await window.__muneaHandleVoiceAction(o.action, o.args || {});
               } catch (eAct) { result = { ok: false, error: String(eAct && eAct.message || 'app_action_failed') }; }
               try {
-                if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify({
+                if (isCurrent() && ws.readyState === 1) ws.send(JSON.stringify({   // 做完時可能已換下一通，結果不能回給別通
                   type: 'action_result', id: o.id, action: o.action, ok: !!(result && result.ok),
                   result: result && result.ok ? result : undefined,
                   error: result && !result.ok ? (result.error || 'app_action_failed') : undefined,
@@ -6115,11 +6188,12 @@ const LiveVoice = {
         this._scheduleLocalPlayback(f);                            // 本地備援同樣等排程音訊真的播完才開麥
       };
       this.ws.onclose = event => {
+        if (!isCurrent()) { done(false); return; }
         const wasOpen = this.on;
         if (wasOpen) voiceCallFail('voice_socket_closed', 'ws_' + (event.code || 0), { closeCode: event.code || 0, closeReason: event.reason || '', wasClean: !!event.wasClean });
         done(false); this.stop(); if (wasOpen && onDrop) onDrop();
       };
-      this.ws.onerror = () => { voiceCallFail('voice_socket_error', 'websocket_error', { endpoint: url }); done(false); };
+      this.ws.onerror = () => { if (!isCurrent()) { done(false); return; } voiceCallFail('voice_socket_error', 'websocket_error', { endpoint: url }); done(false); };
     });
   },
   stop() {
@@ -6374,6 +6448,21 @@ const CallChime = {
 let callConnected = false;
 let callDialing = false;
 let callPreflightPending = false;
+// 每通電話一個流水號（2026-12-24）：撥號時換新號碼，掛斷或取消就作廢，這通的計時器一起清掉。
+// 撥號途中每一段等待回來都先對號碼，不是目前這通就不動作——
+// 以前撥號→取消→再撥，第二通會被第一通的 30 秒計時器掛掉。
+const CallTurn = {
+  no: 0,
+  _timers: new Set(),
+  begin() { this.end(); return this.no; },
+  isCurrent(no) { return no === this.no; },
+  later(no, fn, ms) {
+    const id = setTimeout(() => { this._timers.delete(id); if (this.isCurrent(no)) fn(); }, ms);
+    this._timers.add(id);
+    return id;
+  },
+  end() { this.no += 1; this._timers.forEach(id => clearTimeout(id)); this._timers.clear(); },
+};
 function setCallPreflightPending(on, pendingLabel = muneaT('voice.call.end', '')) {
   callPreflightPending = on;
   try { CallKeepAwake.sync(); } catch (e) { console.warn('[keepAwake]', e); }
@@ -6616,7 +6705,7 @@ async function openVoiceSession() {
 // 失敗、取消、點數用完、免費體驗用完都有自己的提示，不出這張。
 const CALL_END_NORMAL_REASONS = new Set(['ended', 'user_ended', 'idle_timeout']);
 const TALK_TODAY_KEY = 'munea.talkToday';
-let _callEndState = null;   // { callMinutes, fresh }：fresh＝通話後的新餘額已經回來了
+let _callEndState = null;   // { callMinutes, fresh, before }：fresh＝通話後的新餘額已經回來了；before＝這通開始扣款前的餘額
 function muneaTodayStamp() { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
 // 這台裝置今天一共聊了多久（秒）：只在本機加總，跨日自動歸零
 function addTalkTodaySec(sec) {
@@ -6631,22 +6720,23 @@ function addTalkTodaySec(sec) {
 // 下次還能聊多少：後端沒給的就不講（回 null＝整張卡不出現）
 function callEndHeadline(state) {
   const used = state && !state.fresh ? state.callMinutes : 0;   // 新餘額還沒回來前，先扣掉這通的分鐘估一下
+  const before = (state && !state.fresh && state.before) || callBudgetNow();   // 從扣款前的餘額估：通話中問到的主機已經扣過
   const nf = new Intl.NumberFormat(muneaLocale());
   const fam = muneaFamilyShare();
   const plan = (window.MMPLAN && typeof window.MMPLAN.get === 'function') ? window.MMPLAN.get() : 'free';
   if (fam) {
     return muneaT('callEnd.monthLeft', '{minutes} minutes left this month.', {
-      minutes: nf.format(Math.max(0, muneaNonNegInt(fam.monthRemaining) - used)),
+      minutes: nf.format(Math.max(0, (before.familyLeft === null ? muneaNonNegInt(fam.monthRemaining) : before.familyLeft) - used)),
     });
   }
   if (plan !== 'free') {
-    const left = Math.max(0, Math.round(ptsLeft()) - (Number.isFinite(POINTS.serverRemaining) ? used : 0));
+    const left = Math.max(0, Math.round(before.points) - (before.known ? used : 0));
     return muneaT('callEnd.monthLeft', '{minutes} minutes left this month.', { minutes: nf.format(left) });
   }
   // 2026-11-26 Edward：免費＝註冊送一次分鐘（沒有每天／每週、沒有天數），用完就要訂閱或加買
   const a = muneaAllowance();
   if (!a || a.mode !== 'free_once') return null;
-  const left = Math.max(0, (muneaNonNegInt(a.remaining) || 0) - used);
+  const left = Math.max(0, ((before.allowanceLeft === null ? muneaNonNegInt(a.remaining) : before.allowanceLeft) || 0) - used);
   return left > 0
     ? muneaT('callEnd.freeLeft', 'You have {minutes} free minutes left.', { minutes: nf.format(left) })
     : muneaT('callEnd.freeUsedUp', 'Your free minutes are used up. Subscribe to keep talking.');
@@ -6682,15 +6772,16 @@ function renderCallEndCard(opts) {
   renderChatSay();
 }
 window.__muneaRenderCallEndCard = renderCallEndCard;
-function showCallEndCard(sec) {
+function showCallEndCard(sec, before) {
   const callMinutes = Math.max(1, Math.round((Number(sec) || 0) / 60));
   addTalkTodaySec(sec);
-  _callEndState = { callMinutes, fresh: false };
+  _callEndState = { callMinutes, fresh: false, before: before && before.known ? before : null };
   renderCallEndCard();
 }
 // 收線那一刻只記下來，畫面在收線動作全部跑完後才畫（不插隊、不影響收線順序）
-function queueCallEndCard(sec) { setTimeout(() => { try { showCallEndCard(sec); } catch (e) {} }, 0); }
+function queueCallEndCard(sec, before) { setTimeout(() => { try { showCallEndCard(sec, before); } catch (e) {} }, 0); }
 function completeChatSession(reason = 'ended') {
+  CallTurn.end();
   const trackedSession = Boolean(activeChatSessionId && activeChatStartedAt);
   const serverAuthoritative = Boolean(CallControl.url());
   // background_release＝離開畫面滿 5 秒由 App 收線（不是使用者按的）。已接通的照樣算「講完」、
@@ -6725,7 +6816,8 @@ function completeChatSession(reason = 'ended') {
     toast(muneaT('voice.call.goodbye', ''));
   }
   // 通話結束卡（P6）：只有正常講完（自己掛、對方收、太久沒聲音自動收）才排一張；收線流程照舊往下走
-  try { if (callConnected && CALL_END_NORMAL_REASONS.has(reason) && _callSec > 3) queueCallEndCard(_callSec); } catch (e) {}
+  try { if (callConnected && CALL_END_NORMAL_REASONS.has(reason) && _callSec > 3) queueCallEndCard(_callSec, _callBudget); } catch (e) {}
+  _callBudget = null;
   stopCallTimer();
   if (!activeChatSessionId || !activeChatStartedAt) return;
   const durationMs = Math.max(0, Date.now() - activeChatStartedAt);
@@ -8633,14 +8725,10 @@ function muneaFamilyShare() {
 }
 // 免費帳號還能聊幾秒——伺服器說了算（2026-11-26：免費＝註冊送一次分鐘，各帳號各扣各的）。App 不能比伺服器先把人擋掉：
 // 有伺服器餘額（total）或 allowance 就照它算；都沒有（未登入、連不上、舊後端）回 null，交給 MMPLAN 本機判斷。
-// 通話中伺服器的數字仍是撥號前那一刻的（收線才扣），所以要減掉這通已經講的秒數。
+// 通話中從「這通開始扣款前」的快照（_callBudget）往下減已經講的秒數。
 function muneaServerFreeRemainSec() {
-  let minutes = null;
-  if (Number.isFinite(POINTS.serverRemaining)) minutes = POINTS.serverRemaining;
-  else {
-    const a = muneaAllowance();
-    if (a && a.mode === 'free_once') minutes = muneaNonNegInt(a.remaining);
-  }
+  const budget = (_callTimerInt && _callBudget) || callBudgetNow();
+  const minutes = budget.known ? budget.points : budget.allowanceLeft;
   if (minutes === null) return null;
   const inCall = _callTimerInt ? _callSec : 0;
   return Math.max(0, Math.round(minutes * 60) - inCall);
@@ -8812,6 +8900,7 @@ function applyServerWalletSummary(summary) {
   const total = Number(rawTotal);
   const hasTotal = rawTotal !== null && rawTotal !== undefined && rawTotal !== '' && Number.isFinite(total);
   if (hasTotal) POINTS.serverRemaining = Math.max(0, total);
+  raiseCallBudget();
   _creditFromSnap = false;
   saveCreditSnap();
   return hasTotal;
@@ -8857,9 +8946,35 @@ function refreshMembershipFromServer() {
 let _callTimerInt = null, _callSec = 0;
 let _lowWarned = false, _zeroSaid = false, _freeWarned = false, _lastMinuteWarned = false;
 let _brainDegraded = false;
+// 這通開始扣款前的餘額（2026-12-24）。主機在接通時與之後每次心跳就已經扣款，所以通話中再問到的
+// 餘額是扣過的；拿它再減一次已講的時間＝同一分鐘扣兩次，還有分鐘就被當成用完。
+// 整通倒數與結束卡的估算都從這份往下減，掛斷後才換成主機的新餘額。
+let _callBudget = null;
+function callBudgetNow() {
+  const allowance = muneaAllowance();
+  const family = muneaFamilyShare();
+  return {
+    points: ptsLeft(),
+    known: Number.isFinite(POINTS.serverRemaining),   // 主機給的，不是手機自己加減的
+    allowanceLeft: allowance && allowance.mode === 'free_once' ? muneaNonNegInt(allowance.remaining) : null,
+    familyLeft: family ? muneaNonNegInt(family.monthRemaining) : null,
+  };
+}
+function takeCallBudget() { _callBudget = callBudgetNow(); }
+// 通話中主機的餘額只會被扣少；比快照還多＝有分鐘進帳（撥號時剛加買、月額剛發），這通要一起算進去，
+// 不然帳上還有分鐘就被切斷。快照記的是扣款前，所以把已經扣掉的分鐘加回去；預告也重新來過。
+function raiseCallBudget() {
+  if (!_callBudget || !_callBudget.known) return;
+  const fresh = callBudgetNow();
+  if (!fresh.known || !(fresh.points > _callBudget.points)) return;
+  const charged = _callTimerInt ? Math.max(1, Math.ceil(_callSec / 60)) : 0;
+  const addBack = minutes => (minutes === null ? null : minutes + charged);
+  _callBudget = { points: fresh.points + charged, known: true, allowanceLeft: addBack(fresh.allowanceLeft), familyLeft: addBack(fresh.familyLeft) };
+  _lowWarned = false; _lastMinuteWarned = false; _freeWarned = false;
+}
 function callBudgetTick() {
   if (window.MMPLAN && window.MMPLAN.isFree()) return;   // 免費用「單次時間試用」、不吃點數
-  const left = ptsLeft() - Math.floor(_callSec / 60);
+  const left = (_callBudget ? _callBudget.points : ptsLeft()) - Math.floor(_callSec / 60);
   // 預告要讓每個人都看得到（2026-12-15）：原本只寫進字幕框，而字幕預設是關的——
   // 付費的人等於完全沒預告就被切斷。改成一律用畫面上那條提示講（跟免費體驗剩 1 分鐘同一條、同一個樣子）。
   // 2026-12-20 新的聊聊頁把字幕放在大字的位置：不再同時寫進字幕，免得同一句話在畫面上出現兩次。
@@ -8945,8 +9060,28 @@ function __muneaFreeChatOut(){ __muneaFreeChatOut__setCool();
   try { FaceIdle.start(); } catch (e) {}   // 收線後回到待機輪播
   muneaFreeUpsell();
 }
+// 連線救不回來：收整通、回待機、跳「連線中斷」卡
+function endCallDisconnected(reason) {
+  try { LiveVoice.stop(); } catch (e) {}
+  try { FaceWave.stop(); } catch (e) {}
+  try { completeChatSession(reason); } catch (e) {}
+  chatOpened = false; setCallToggle(false); stopCallTimer();
+  const chatEl = document.getElementById('chat'); if (chatEl) chatEl.dataset.state = 'idle';
+  setFaceState('idle'); setLocalizedCallHint('unavailable');
+  showCallStatusCard('disconnected');
+  try { FaceIdle.start(); } catch (e) {}
+}
+// 主機要這通結束（2026-12-24）：以前只停聲音，畫面還停在通話中、也沒說原因。
+// 分鐘用完走原本「用完」那兩條（免費的人沒有加值鍵，不能叫他去按）；其他原因當斷線處理。
+function endCallByServer(reason) {
+  const why = String(reason || 'lease_ended');
+  if (why.indexOf('insufficient_credits') < 0) { endCallDisconnected(why); return; }
+  if (window.MMPLAN && window.MMPLAN.isFree()) __muneaFreeChatOut();
+  else __muneaPointsOut();
+}
 function startCallTimer() {
   stopCallTimer(); _callSec = 0;
+  if (!_callBudget || !_callBudget.known) takeCallBudget();
   const el = $('#callTimer');
   _callTimerInt = setInterval(() => {
     callBudgetTick();
@@ -9739,6 +9874,8 @@ async function connectCall() {
     '請先使用 Google 或 Apple 登入才能使用聊聊。登入後送你 5 分鐘。',
   ), 'chat')) return;
   if (callPreflightPending || callDialing || callConnected) return;
+  const turn = CallTurn.begin();
+  const isThisCall = () => CallTurn.isCurrent(turn);
   setCallPreflightPending(true);
   CallChime.arm();   // 提示音引擎要趁這個手勢建好，等接通那刻才響得出來
   // 2026-08-01（Edward 真機：「按下去會 lag 一陣子才轉撥通中，會以為當機」）：
@@ -9820,6 +9957,8 @@ async function connectCall() {
   if (developmentDirectCall) {
     setCallDialing(true);
     setLocalizedCallHint('developerConnecting', true);
+    await _audioClockReady;
+    if (!isThisCall()) return;
     if ((await _audioClockReady).ok === false) { abortCallForStuckAudio(); return; }
   } else {
     // 點數是否足夠這件事只在後端靜默判斷，畫面維持一般撥號觀感，不對用戶顯示「查點數」字樣（Edward 2026-07-20拍板）。
@@ -9834,7 +9973,11 @@ async function connectCall() {
       // 跨月或年繳方案可能在這次通話前進入新點數週期；點數照樣在叫號前同步完。
       const [accountReady] = await Promise.all([
         syncAccountBootstrap('create', { reason: 'call_preflight' }),
-        (async () => { try { creditState = await refreshServerCredits(); } catch (e0) {} })(),
+        (async () => {
+          // 上一通的結帳還沒送到就先補送，餘額才對；最多等 2.5 秒，不能因此打不出去
+          try { await Promise.race([CallControl.flushReleases(), new Promise(resolve => setTimeout(resolve, 2500))]); } catch (e0) {}
+          try { creditState = await refreshServerCredits(); } catch (e0) {}
+        })(),
       ]);
       if (!accountReady || !accountReady.ok) throw new Error('account_not_ready');
       const rawAvailableCredits = creditState && creditState.walletSummary && creditState.walletSummary.total;
@@ -9845,6 +9988,9 @@ async function connectCall() {
         // 正式用戶（非開發者旁路）完全不受影響，0 點依然照擋。
         if (availableCredits <= 0 && !isGatewayDeveloperProfile()) throw new Error('insufficient_credits');
       }
+      await _audioClockReady;
+      // 前置檢查途中按了取消（可能已經又撥了下一通）——這通不再往下走
+      if (!isThisCall()) return;
       // 聲音引擎每一層都救不回來 → 不叫號、不佔席位、不扣點，請使用者把 App 關掉重開
       if ((await _audioClockReady).ok === false) { abortCallForStuckAudio(); return; }
       // 用戶可能在前置檢查途中就按了取消／離開（排隊可取消上線後，取消會把 preflight 收掉）——不再往下向總機叫號
@@ -9855,12 +10001,14 @@ async function connectCall() {
       setCallPreflightPending(true);
       // 傳話準備若還沒好，補等到 1.2 秒上限為止（多半已在上面並行期間完成＝零等待）
       if (_relayReady) { try { await _relayReady; } catch (e0) {} }
+      if (!isThisCall()) return;
       voiceCallMark('preflight_parallel', 'pass', { ms: Math.round(performance.now() - _preflightT0) });
       voiceCallMark('gateway_requested', 'pass', { endpoint: CallControl.url() });
       const lease = await CallControl.acquire(typeof currentChar === 'string' ? currentChar : 'default');
       if (!lease || !lease.voice || !lease.voice.url || !lease.worker || !lease.worker.url) {
         throw new Error('paired_service_unavailable');
       }
+      takeCallBudget();   // 主機一接通就開始扣，趁還沒扣先記下餘額
       setCallDialing(true);
       voiceCallMark('gateway_assigned', 'pass', {
         gatewayCallId: lease.call_id || '',
@@ -9868,6 +10016,8 @@ async function connectCall() {
         avatarEndpoint: lease.worker.url,
       });
     } catch (e) {
+      // 這通已經取消：收尾在取消當下就做完了，這裡再動手會把下一通的席位還掉
+      if (!isThisCall()) return;
       const reason = String(e && e.message || e);
       // 用戶自己取消排隊／撥號：取消當下畫面與席位都已收好（completeChatSession → release），這裡靜靜退場即可
       if (reason === 'call_cancelled') { setCallPreflightPending(false); setCallDialing(false); return; }
@@ -9875,6 +10025,7 @@ async function connectCall() {
       voiceCallFail('gateway_assigned', reason, { endpoint: CallControl.url() });
       voiceCallEnd('failed', reason);
       try { await CallControl.release(reason); } catch (e2) {}
+      if (!isThisCall()) return;   // 結帳還沒回來就取消並再撥了：下面這些收尾會收到新的那一通
       LiveVoice.stop(); setCallPreflightPending(false); setCallDialing(false); stopCallTimer();
       setLocalizedCallHint('unavailable');
       // 無聲失敗全部接上看得見的卡（2026-07-24 Edward 拍板 P0）：#chatCaption 被藏起來，光靠上面那句字幕使用者實際上看不到，
@@ -9926,15 +10077,17 @@ async function connectCall() {
     let _voiceReady = false, _faceReady = false, _started = false, _activationInFlight = false;
     const noFace = !getAvatarUrl();          // 沒接雲端臉的角色（或關閉）＝不必等臉
     if (noFace) _faceReady = true;
+    const stillOn = () => isThisCall() && (callDialing || callConnected);
     const beginConversation = async () => {
       if (_started || _activationInFlight || !_voiceReady || !_faceReady) return;
-      if (!callDialing && !callConnected) { clearTimeout(_gateTimeout); return; }   // 已取消/掛斷 → 別誤開場
+      if (!stillOn()) { clearTimeout(_gateTimeout); return; }   // 已取消/掛斷 → 別誤開場
       _activationInFlight = true;
       try {
         voiceCallMark('gateway_activation_wait', 'pass');
         setLocalizedCallHint(developmentDirectCall ? 'developerReady' : 'connecting', true);
         if (!developmentDirectCall) await CallControl.waitUntilActive(15000);
       } catch (e) {
+        if (!isThisCall()) return;   // 取消後才失敗的等待：不能拿來收下一通
         voiceCallFail('gateway_activation', e);
         _activationInFlight = false;
         clearTimeout(_gateTimeout);
@@ -9944,11 +10097,13 @@ async function connectCall() {
         chatOpened = false; setCallDialing(false); stopCallTimer();
         const ce = document.getElementById('chat'); if (ce) ce.dataset.state = 'idle';
         setFaceState('idle'); setLocalizedCallHint('unavailable');
-        showCallStatusCard('activationPending');
+        // 撥號時還夠、接通那一刻才發現不夠（同時有另一支手機在用）：講分鐘的事，不說是服務沒接通
+        if (String(e && e.message || e).indexOf('insufficient_credits') >= 0) setTimeout(__muneaShowCallCreditBlocked, 0);
+        else showCallStatusCard('activationPending');
         try { FaceIdle.start(); } catch (e2) {}
         return;
       }
-      if (!callDialing && !callConnected) { clearTimeout(_gateTimeout); return; }
+      if (!stillOn()) { clearTimeout(_gateTimeout); return; }
       setLocalizedCallHint('openingWarmup', true);
       voiceCallMark('opening_audio_warmup', 'pass');
       const openingAudio = noFace
@@ -9961,7 +10116,7 @@ async function connectCall() {
       voiceCallMark('opening_audio_ready', 'pass', openingAudio);
       await new Promise(resolve => setTimeout(resolve, 250));
       _activationInFlight = false;
-      if (!callDialing && !callConnected) { clearTimeout(_gateTimeout); return; }
+      if (!stillOn()) { clearTimeout(_gateTimeout); return; }
       _started = true;
       clearTimeout(_gateTimeout);
       try { localStorage.setItem('munea.callCount', String((parseInt(localStorage.getItem('munea.callCount') || '0', 10) || 0) + 1)); } catch (e) {}   // 聊過幾通＋1 → 下通開場更像老朋友（熟識度）
@@ -9983,7 +10138,7 @@ async function connectCall() {
         let _went = false;
         let _proofT = 0;
         const _goConnected = (basis) => {
-          if (_went) return; _went = true;
+          if (_went || !isThisCall()) return; _went = true;
           clearTimeout(_proofT); LiveVoice.onUplinkOk = null;
           if (!callDialing && !callConnected) return;    // 等證明的空檔掛斷了：別對著已收線的畫面接通
           markConnected();                               // 現在才切「通話中」並開始計時——跟能講話同一刻
@@ -10013,7 +10168,7 @@ async function connectCall() {
           showCallStatusCard('activationPending');       // 「服務尚未完成接通」＝實話
           try { FaceIdle.start(); } catch (e2) {}
         };
-        _proofT = setTimeout(
+        _proofT = CallTurn.later(turn,
           () => (_ackCapable ? _failHonestly() : _goConnected('timeout')),
           _ackCapable ? 6000 : 2500,
         );
@@ -10035,7 +10190,7 @@ async function connectCall() {
       let _idleLast = Date.now(), _idleStage = 0;
       const _idleGapMs = 30000;   // Edward 2026-07-10 拍板：第一次提醒 30 秒、第二次再過 30 秒（自動收線再 30 秒）
       const _idleMon = setInterval(() => {
-        if (!callConnected && !callDialing) { clearInterval(_idleMon); return; }      // 通話結束 → 自我終止
+        if (!stillOn()) { clearInterval(_idleMon); return; }      // 通話結束 → 自我終止
         if (LiveVoice.micLevel > 0.08) { _idleLast = Date.now(); _idleStage = 0; return; }   // 使用者在講 → 全歸零
         if (speechActive()) { _idleLast = Date.now(); return; }   // AI 在講（單一真相 speechActive：本地喇叭或臉那條線都認）→ 時鐘後推、階段保留
         if (Date.now() - _idleLast < _idleGapMs) return;                               // 還沒到 30 秒真沉默
@@ -10062,7 +10217,7 @@ async function connectCall() {
     const tryStart = () => { beginConversation().catch(() => {}); };
     window.__muneaOnFaceReady = () => { _faceReady = true; tryStart(); };
     // 準備逾時絕不「假裝就緒」硬開場。舊規則 25 秒後強制放行，正是顯卡未好就撥通、首句變形的來源。
-    const _gateTimeout = setTimeout(() => {
+    const _gateTimeout = CallTurn.later(turn, () => {
       if (_started) return;
       voiceCallFail('readiness_gate', 'readiness_timeout', { voiceReady: _voiceReady, faceReady: _faceReady });
       try { LiveVoice.stop(); } catch (e) {}
@@ -10085,29 +10240,24 @@ async function connectCall() {
     // 斷線自動接回：掉了就自動重連；多次失敗則收整通，不退成純語音。
     let _reconnects = 0;
     const onDrop = () => {
-      if (!callConnected && !callDialing) return;         // 使用者已掛斷/取消 → 不重連
+      if (!stillOn()) return;                             // 使用者已掛斷/取消 → 不重連
       if (_reconnects++ > 6) {                            // Voice＋Avatar 是同一項服務；任一邊斷線就收整通
-        try { LiveVoice.stop(); } catch (e) {}
-        try { completeChatSession('reconnect_failed'); } catch (e) {}
-        chatOpened = false; setCallDialing(false); setCallToggle(false); stopCallTimer();
-        if (chatEl) chatEl.dataset.state = 'idle';
-        setFaceState('idle'); setLocalizedCallHint('unavailable');
-        showCallStatusCard('disconnected');
-        try { FaceIdle.start(); } catch (e) {}
+        endCallDisconnected('reconnect_failed');
         return;
       }
       setLocalizedCallHint('connecting', true);
-      setTimeout(() => {
-        if (!callConnected && !callDialing) return;
+      CallTurn.later(turn, () => {
+        if (!stillOn()) return;
         const resume = CallControl.active ? CallControl.refreshToken() : Promise.resolve();
-        resume.then(() => LiveVoice.start(onListen, onSpeak, onDrop)).catch(() => onDrop());
+        // 等票的時候掛斷了就停手，不然會把麥克風又打開
+        resume.then(() => (stillOn() ? LiveVoice.start(onListen, onSpeak, onDrop) : false)).catch(() => onDrop());
       }, 500);
     };
     LiveVoice.start(onListen, onSpeak, onDrop).then(ok => {
-      if (!ok && callDialing) voiceCallFail('voice_start', 'voice_start_failed');
-    }).catch(error => voiceCallFail('voice_start', error));
+      if (!ok && callDialing && isThisCall()) voiceCallFail('voice_start', 'voice_start_failed');
+    }).catch(error => { if (isThisCall()) voiceCallFail('voice_start', error); });
     Avatar.start().then(ok => {
-      if (ok || Avatar._lastError !== 'capacity_full') return;
+      if (ok || Avatar._lastError !== 'capacity_full' || !isThisCall()) return;
       try { LiveVoice.stop(); } catch (e) {}
       chatOpened = false; setCallDialing(false); stopCallTimer();
       if (chatEl) chatEl.dataset.state = 'idle';
@@ -10626,6 +10776,7 @@ function init() {
       });
     }
   } catch (e) {}
+  setupReleaseRetry();   // 上次掛斷沒送到的結帳，在這裡補送
   // iOS WebView 在音訊路由／系統面板切換時可能短暫 hidden。舊版立刻 click 掛斷，會把
   // 短暫切換誤當成使用者離開。改成穩定背景 5 秒才收線；回前景就取消。
   let _hangupOnLeaveT = null;
