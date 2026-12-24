@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-/* 三個「畫面說的跟實際不一樣」（2026-12-24）：真的執行 app.js 的按鍵處理與 brainPost。
+/* 幾個「畫面說的跟實際不一樣」（2026-12-24）：真的執行 app.js 的按鍵處理與 brainPost。
  *
- *   意見回饋：沒送出去也說「收到了」，還把他打的字清掉。
+ *   意見回饋：沒送出去也說「收到了」，還把他打的字清掉。檢舉家庭動態也一樣。
  *   移除家人：用名字找人，家裡兩位同名（或跟自己同名）會移錯。
  *   匯出資料、刪除帳號：主機要跑十幾張表，App 只等 6 秒就說失敗。
  *
@@ -10,7 +10,7 @@
 const assert = require('assert');
 const fs = require('fs');
 const vm = require('vm');
-const { pickTopLevel, settle } = require('./app-sandbox');
+const { pickTopLevel, makeStorage, settle } = require('./app-sandbox');
 let reachedEnd = false;
 process.on('exit', () => { if (!reachedEnd) { console.error('沒跑到最後就結束了'); process.exitCode = 1; } });
 
@@ -45,10 +45,23 @@ function feedbackForm(reply, options = {}) {
     toast: text => form.toasts.push(text), trackProductEvent: name => form.events.push(name), fbClearPhoto: () => { form.photoCleared += 1; world._fbImage = null; },
     brainPost: async (path, body) => { form.sent.push(body); return reply(); } };
   vm.createContext(world);
-  vm.runInContext(pickTopLevel(app, ['setBtnBusy', 'clearBtnBusy']) + '\n' + FEEDBACK, world);
+  vm.runInContext(pickTopLevel(app, ['setBtnBusy', 'clearBtnBusy', 'feedbackNotSentText']) + '\n' + FEEDBACK, world);
   form.nodes = nodes; form.world = world;
   form.press = async () => { nodes['#fbSend'].on.click(); await settle(10); };
   return form;
+}
+
+// ── 檢舉家庭動態 ──
+function feedWall(reply, guest) {
+  const wall = { toasts: [], sent: [], pushed: [], disk: makeStorage({ 'munea.familyFeed2': JSON.stringify(['甲', '不當內容', '乙']) }), button: node({ textContent: '檢舉' }) };
+  const world = { console, JSON, Date, Promise, Set, window: {}, localStorage: wall.disk, muneaT, isLoggedIn: () => !guest, syncOutboxOwner: () => (guest ? '' : 'u'),
+    toast: text => wall.toasts.push(text), syncPush: (key, list) => wall.pushed.push(list), renderFamilyFeed() {},
+    brainPost: async (path, body) => { wall.sent.push(body); return reply(); } };
+  vm.createContext(world);
+  vm.runInContext(pickTopLevel(app, ['setBtnBusy', 'clearBtnBusy', 'plain', 'loadFeed', '_feedReporting', 'feedbackNotSentText', 'reportFamilyFeedItem']) + '\nglobalThis.report = reportFamilyFeedItem;', world);
+  wall.feed = () => wall.disk.json('munea.familyFeed2');
+  wall.report = async idx => { world.report(idx, wall.button); await settle(10); };
+  return wall;
 }
 
 // ── 移除家人 ──
@@ -132,6 +145,36 @@ async function waitFor(path, answerAt) {
     assert.deepStrictEqual(form.events, ['feedback_submitted']);
   });
 
+  // ── 檢舉家庭動態 ──
+  await check('檢舉 沒送出去：不說收到，那一則留著可以再檢舉一次', async () => {
+    for (const reply of [() => null, () => ({ ok: false, error: 'busy' })]) {
+      const wall = feedWall(reply);
+      await wall.report(1);
+      assert.deepStrictEqual(wall.toasts, [zh['common.cloudRetryToast']], '畫面說：' + wall.toasts);
+      assert.deepStrictEqual(wall.feed(), ['甲', '不當內容', '乙']);
+      assert.strictEqual(wall.disk.json('munea.feedReported'), null);
+      assert.ok(!wall.button.disabled && wall.button.textContent === '檢舉');
+      await wall.report(1);
+      assert.strictEqual(wall.sent.length, 2);
+    }
+    const guest = feedWall(() => null, true);
+    await guest.report(0);
+    assert.deepStrictEqual(guest.toasts, [zh['notification.signInRequired']]);
+  });
+  await check('檢舉 主機收下才說收到、才收起來；等的時候動態換了位置也不會收錯別則，連按只送一次', async () => {
+    let done;
+    const wall = feedWall(() => new Promise(resolve => { done = resolve; }));
+    await wall.report(1); await wall.report(1);
+    assert.strictEqual(wall.sent.length, 1, '同一則送了 ' + wall.sent.length + ' 次');
+    assert.deepStrictEqual(wall.toasts, [], '主機還沒收下就說：' + wall.toasts);
+    wall.disk.setItem('munea.familyFeed2', JSON.stringify(['家人剛發的', '甲', '不當內容']));
+    done({ ok: true }); await settle(10);
+    assert.deepStrictEqual(wall.toasts, [zh['notification.reportedToast']]);
+    assert.deepStrictEqual(wall.feed(), ['家人剛發的', '甲']);
+    assert.deepStrictEqual(wall.pushed, [['家人剛發的', '甲']]);
+    assert.ok(/檢舉/.test(wall.sent[0].category) && /不當內容/.test(wall.sent[0].text));
+  });
+
   const people = () => [{ name: '美玲', self: true, personId: 'p-me' }, { name: '小明', personId: 'p-1' }, { name: '小明', personId: 'p-2' }, { name: '小明' }, { name: '美玲', personId: 'p-3' }];
   await check('8 兩位同名：移除的是按下去的那一位，另一位和本人都留著', async () => {
     const page = circle(people());
@@ -162,6 +205,6 @@ async function waitFor(path, answerAt) {
 
   reachedEnd = true;
   const failed = results.filter(ok => !ok).length;
-  console.log(failed ? `回饋／移除家人／等待時間：${failed}／${results.length} 項沒過` : `回饋／移除家人／等待時間 PASS：${results.length} 項`);
+  console.log(failed ? `回饋／檢舉／移除家人／等待時間：${failed}／${results.length} 項沒過` : `回饋／檢舉／移除家人／等待時間 PASS：${results.length} 項`);
   process.exit(failed ? 1 : 0);
 })();

@@ -1624,13 +1624,11 @@ function reminderIds(item) {
     .filter(id => id !== undefined && id !== null && id !== '').map(String);
 }
 function reminderRowIds(row) { return reminderIds({ id: row.id, cloudId: (row.schedule || {}).originalReminderId }); }
+function queueReminder(box, id, job) { box.reminders[id] = Object.assign({ at: Date.now(), rev: nextSyncRev() }, job); }
 // 回傳主機的答覆；沒送到回 null，那一筆留在待送清單裡。
 function pushReminder(id, job) {
   const box = readSyncOutbox();
-  if (box.owner) {
-    box.reminders[id] = Object.assign({ at: Date.now(), rev: nextSyncRev() }, job);
-    writeSyncOutbox(box);
-  }
+  if (box.owner) { queueReminder(box, id, job); writeSyncOutbox(box); }
   return sendReminder(id, job);
 }
 function sendReminder(id, job) {
@@ -1690,10 +1688,9 @@ function saveReminderItem(item, reminder) {
   (item.aliases || []).filter(isCloudReminderId).forEach(id => { void pushReminder(id, { action: 'archive', ids: [id] }); });
   return pushReminder(String(item.id), { action: 'save', reminder });
 }
-function syncMedicationReminder(med) {
-  if (!med || !med.name) return Promise.resolve(null);
+function medReminder(med) {
   ensureMedReminderId(med);
-  return saveReminderItem(med, {
+  return {
     id: med.id,
     title: med.name,
     type: 'medication',
@@ -1706,12 +1703,11 @@ function syncMedicationReminder(med) {
       by: med.by || '',
       source: 'munea-web'
     }
-  });
+  };
 }
-function syncVisitReminder(visit) {
-  if (!visit || !visit.dateISO) return Promise.resolve(null);
+function visitReminder(visit) {
   ensureVisitReminderId(visit);
-  return saveReminderItem(visit, {
+  return {
     id: visit.id,
     title: visit.title || '\u56de\u8a3a',
     type: 'check_in',
@@ -1723,7 +1719,13 @@ function syncVisitReminder(visit) {
       remindBefore: Number.isFinite(Number(visit.remindBefore)) ? Number(visit.remindBefore) : 120,
       source: 'munea-web'
     }
-  });
+  };
+}
+function syncMedicationReminder(med) {
+  return med && med.name ? saveReminderItem(med, medReminder(med)) : Promise.resolve(null);
+}
+function syncVisitReminder(visit) {
+  return visit && visit.dateISO ? saveReminderItem(visit, visitReminder(visit)) : Promise.resolve(null);
 }
 function archiveReminderItem(item) {
   const ids = reminderIds(item);
@@ -1760,6 +1762,7 @@ const REMINDER_KINDS = {
   medication: {
     store: 'munea.meds',
     toLocal: reminderToLocalMed,
+    toCloud: medReminder,
     usable: med => !!(med.name && med.time),
     // 天數也算進去：同名同時段但一個吃三天、一個長期，是兩回事
     sameAs: med => [med.name, splitReminderSlots(med.time).sort().join('\u3001'), med.days || '\u9577\u671f'].join('|'),
@@ -1767,6 +1770,7 @@ const REMINDER_KINDS = {
   check_in: {
     store: 'munea.visits',
     toLocal: reminderToLocalVisit,
+    toCloud: visitReminder,
     usable: visit => !!visit.dateISO,
     sameAs: visit => [visit.title, visit.dateISO, visit.time || ''].join('|'),
   },
@@ -1859,8 +1863,39 @@ function applyReminderRows(type, active, state) {
   try { localStorage.setItem(kind.store, after); } catch (e) { return false; }
   return true;
 }
-async function listRoutineReminders(status, owner) {
-  const data = await routineRemindersPost({ action: 'list', status, limit: 200 }, { owner });
+// 從沒上過雲端的藥和回診補傳一次（2026-12-24）：舊版送失敗就算了，那幾筆只在這支手機裡，換手機就不見。
+// 主機那邊「存檔」會把封存的同一筆改回使用中，所以要先跟雲端全部的紀錄（含封存的）對過，
+// 對得到任何一筆＝以前傳過，現在沒有就是在別處刪掉的，不可以補。分不出來的也不補。
+const REMINDER_BACKFILL_LIMIT = 500;
+function neverUploaded(kind, reminder, ids, rows) {
+  if (ids.some(isCloudReminderId)) return false;   // 有過雲端編號
+  return !rows.some(row => {
+    if (reminderRowIds(row).some(id => ids.includes(id))) return true;
+    if (row.type !== reminder.type) return false;
+    if (kind.sameAs(kind.toLocal(row)) === kind.sameAs(kind.toLocal(reminder))) return true;
+    // 舊版在別支手機拿掉一個時段，會把手機原本的編號弄丟；藥名不能改，所以同名的就當作可能是它
+    return row.type === 'medication' && !(row.schedule || {}).originalReminderId && row.title === reminder.title;
+  });
+}
+function queueReminderBackfill(rows) {
+  const box = readSyncOutbox();
+  if (!box.owner || box.backfilled) return;
+  // 紀錄多到一次拿不完時看不到更早刪掉的，分不出來就不補
+  if (rows.length < REMINDER_BACKFILL_LIMIT) Object.keys(REMINDER_KINDS).forEach(type => {
+    const kind = REMINDER_KINDS[type];
+    let items = [];
+    try { items = JSON.parse(localStorage.getItem(kind.store) || '[]') || []; } catch (e) {}
+    (Array.isArray(items) ? items : []).filter(item => item && kind.usable(item)).forEach(item => {
+      const reminder = kind.toCloud(Object.assign({}, item));   // 很舊的藥沒有編號：在副本上補，不動手機上那份（打的勾是照它記的）
+      const id = String(reminder.id);
+      if (!box.reminders[id] && neverUploaded(kind, reminder, reminderIds(Object.assign({}, item, { id })), rows)) queueReminder(box, id, { action: 'save', reminder });
+    });
+  });
+  box.backfilled = true;   // 跟要補的那幾筆一起存：沒存成就下次再來，存成了就不會再補第二次
+  writeSyncOutbox(box);
+}
+async function listRoutineReminders(status, owner, limit) {
+  const data = await routineRemindersPost(Object.assign({ action: 'list', limit: limit || 200 }, status ? { status } : {}), { owner });
   return data && data.ok !== false && Array.isArray(data.reminders) ? data.reminders : null;
 }
 async function refreshRemindersOnce() {
@@ -1874,7 +1909,8 @@ async function refreshRemindersOnce() {
     try { return (JSON.parse(localStorage.getItem(REMINDER_KINDS[type].store) || '[]') || []).some(item => item && item.cloudId && !seen.has(String(item.cloudId))); }
     catch (e) { return false; }
   });
-  const goneRows = missing ? await listRoutineReminders('archived', owner) : [];
+  const everything = readSyncOutbox().backfilled ? null : await listRoutineReminders('', owner, REMINDER_BACKFILL_LIMIT);
+  const goneRows = everything ? everything.filter(row => row && row.status === 'archived') : (missing ? await listRoutineReminders('archived', owner) : []);
   if (syncOutboxOwner() !== owner) return;
   _reminderRefreshedAt = Date.now();
   const state = reminderMergeState(startedAt, goneRows);
@@ -1887,6 +1923,7 @@ async function refreshRemindersOnce() {
     if (window.__muneaRenderDailyTasks) window.__muneaRenderDailyTasks();
     if (window.MuneaNotify) window.MuneaNotify.sync();
   }
+  if (everything) { queueReminderBackfill(everything); await flushReminderOutbox(); }
 }
 function refreshRoutineRemindersFromBackend(options) {
   if (_reminderRefresh) return _reminderRefresh;
@@ -9210,6 +9247,7 @@ function myFeedName() { try { const p2 = JSON.parse(localStorage.getItem('munea.
 //   base      上次跟雲端一致的家庭活動與動態：分得出「我剛加的」和「家人刪掉的」靠它
 //   family    家人狀態，一把鑰匙只留最新一筆
 //   reminders 吃藥與回診提醒，一個編號只留最後一個動作（存檔或刪除）
+//   backfilled 從沒上過雲端的提醒已經補過一次
 const SYNC_OUTBOX_KEY = 'munea.syncOutbox.v1';
 const SYNC_OUTBOX_FAMILY_TTL_MS = 7 * 24 * 3600 * 1000;   // 過期的家人狀態不再送；提醒沒有期限
 let _syncRevSeq = 0;
@@ -9228,6 +9266,7 @@ function readSyncOutbox() {
     const saved = JSON.parse(localStorage.getItem(SYNC_OUTBOX_KEY) || 'null');
     if (!saved || saved.owner !== box.owner) return box;
     ['base', 'family', 'reminders'].forEach(part => { if (saved[part] && typeof saved[part] === 'object') box[part] = saved[part]; });
+    if (saved.backfilled) box.backfilled = true;
     Object.keys(box.family).forEach(key => { if (!(Date.now() - box.family[key].at < SYNC_OUTBOX_FAMILY_TTL_MS)) delete box.family[key]; });
   } catch (e) {}
   return box;
@@ -9611,22 +9650,35 @@ function removeFamilyFeedItem(idx) {
   renderFamilyFeed();
   toast(muneaT('notification.removedToast', "已經移除這則了"));
 }
-function reportFamilyFeedItem(idx) {
-  const a = loadFeed();
-  if (idx < 0 || idx >= a.length) return;
-  const content = plain(a[idx]);
+const _feedReporting = new Set();
+async function reportFamilyFeedItem(idx, button) {
+  const raw = loadFeed()[idx];
+  if (raw === undefined || _feedReporting.has(raw)) return;
+  const content = plain(raw), owner = syncOutboxOwner();
+  _feedReporting.add(raw);
+  setBtnBusy(button, muneaT('common.sending', '傳送中…'));
+  // 真的送進引擎既有的意見收件箱（會叮 #munea-營運、進 /admin/feedback 清單），主機收下才說收到（2026-12-24）
+  const sent = await brainPost('/feedback', { type: 'bug', category: '檢舉動態', text: '【檢舉家人動態】' + content, appVersion: (window.MuneaVersion && window.MuneaVersion.current) || '', plan: (window.MMPLAN && window.MMPLAN.get()) || '' });
+  clearBtnBusy(button);
+  _feedReporting.delete(raw);
+  if (syncOutboxOwner() !== owner) return;   // 等的時候換了人：前一位的動態不寫進下一位的手機紀錄
+  if (!(sent && sent.ok)) { toast(feedbackNotSentText()); return; }   // 沒送到：這則留著，才能再檢舉一次；不想看到可以先移除
   try {
     const log = JSON.parse(localStorage.getItem('munea.feedReported') || '[]');
     log.unshift({ text: content, at: Date.now() });
     localStorage.setItem('munea.feedReported', JSON.stringify(log.slice(0, 50)));
   } catch (e) {}
-  // 真的送進引擎既有的意見收件箱（會叮 #munea-營運、進 /admin/feedback 清單），不是假送出
-  brainPost('/feedback', { type: 'bug', category: '檢舉動態', text: '【檢舉家人動態】' + content, appVersion: (window.MuneaVersion && window.MuneaVersion.current) || '', plan: (window.MMPLAN && window.MMPLAN.get()) || '' });
-  a.splice(idx, 1);
-  try { localStorage.setItem('munea.familyFeed2', JSON.stringify(a)); } catch (e) {}
-  syncPush('familyFeed', a);
-  renderFamilyFeed();
+  const a = loadFeed(), at = a.indexOf(raw);   // 等的時候動態可能換過位置，照內容找，不照編號
+  if (at >= 0) {
+    a.splice(at, 1);
+    try { localStorage.setItem('munea.familyFeed2', JSON.stringify(a)); } catch (e) {}
+    syncPush('familyFeed', a);
+    renderFamilyFeed();
+  }
   toast(muneaT('notification.reportedToast', "已收到，我們會處理；這則也先收起來了"));
+}
+function feedbackNotSentText() {
+  return isLoggedIn() ? muneaT('common.cloudRetryToast', '現在連不上雲端，等網路好一點再試一次。') : muneaT('notification.signInRequired', '請先登入，或稍後再試一次。');
 }
 
 function toast(text, duration = 2600) {
@@ -10899,7 +10951,7 @@ function init() {
     const rm = e.target.closest('[data-remove]');
     if (rm) { removeFamilyFeedItem(+rm.dataset.remove); return; }
     const rp = e.target.closest('[data-report]');
-    if (rp) reportFamilyFeedItem(+rp.dataset.report);
+    if (rp) reportFamilyFeedItem(+rp.dataset.report, rp);
   });
   setupHomeCard();
   if (location.hash.slice(1) === 'pick') {
@@ -15378,7 +15430,7 @@ function init() {
     const sent = await brainPost('/feedback', body);
     clearBtnBusy(sendBtn);
     if (!(sent && sent.ok)) {
-      toast(isLoggedIn() ? muneaT('common.cloudRetryToast', '現在連不上雲端，等網路好一點再試一次。') : muneaT('notification.signInRequired', '請先登入，或稍後再試一次。'));
+      toast(feedbackNotSentText());
       return;
     }
     trackProductEvent('feedback_submitted', { type: body.type, category: cat, score: body.score, hasImage: !!body.image });

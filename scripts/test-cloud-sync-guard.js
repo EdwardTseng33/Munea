@@ -39,9 +39,9 @@ function functionBody(name) {
 }
 
 // 1. 送往 /routine-reminders 的 payload 不得含照片
-const syncMed = functionBody('syncMedicationReminder');
-if (/\bphoto\b/.test(syncMed)) {
-  throw new Error('photo privacy: syncMedicationReminder() still sends a photo to /routine-reminders');
+const medPayload = functionBody('medReminder') + functionBody('syncMedicationReminder') + functionBody('queueReminderBackfill');
+if (/\bphoto\b/.test(medPayload) || !/slotLabels/.test(medPayload)) {
+  throw new Error('photo privacy: the medication payload for /routine-reminders carries a photo (or moved somewhere this check cannot see)');
 }
 console.log('PASS med photo not sent to /routine-reminders');
 

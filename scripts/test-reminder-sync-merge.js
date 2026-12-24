@@ -5,6 +5,7 @@
  *   - 手機用 med_xxx 編號、主機回資料庫編號，重開 App 同一顆藥就變兩份；打的勾分在兩個編號底下。
  *   - 存檔、刪除時沒網路就算了：新增的別支手機看不到，刪掉的下次開 App 又回來。
  *   - 回診「提前多久提醒」重開後變回兩小時。
+ *   - 舊版沒送成功的藥和回診只留在手機裡，換手機就不見；但別支手機刪掉的不可以被補回來。
  *
  * 跑法：node scripts/test-reminder-sync-merge.js（要看改版前會不會失敗：MUNEA_APP_JS=舊的app.js）
  */
@@ -252,6 +253,140 @@ const signIn = async phone => { await phone.app.MuneaMedication.configure({ scop
     await phone.pull(); await settle();
     assert.strictEqual(cloud.reminders.length, 0);
     assert.ok(!phone.disk.keys().some(key => String(phone.disk.getItem(key)).includes('媽媽的藥')));
+  });
+
+  // ── 從沒上過雲端的補傳一次 ──
+  // 舊版送失敗就算了，藥只在手機裡：這裡直接把「舊版留下來的樣子」放進手機（沒有待送清單、沒有雲端編號）
+  const OLD_MED = { id: 'med_a', name: '血壓藥', time: '早餐後、晚餐後', days: '長期', by: '本人', photo: PHOTO };
+  const OLD_VISIT = { id: 1797000000000, title: '心臟科', dateISO: '2026-12-30', time: '09:00', label: '12/30', remindBefore: 1440 };
+  const oldPhone = (cloud, medList, visitList) => makePhone(cloud, 'mom', { seed: {
+    'munea.meds': JSON.stringify(medList || []), 'munea.visits': JSON.stringify(visitList || []) } });
+  const cloudNames = cloud => active(cloud).map(r => r.title).sort();
+
+  await check('補傳 舊版沒送成功的藥和回診：登入後第一次同步補上去，換手機看得到，照片不上雲', async () => {
+    const cloud = solo();
+    cloud.addReminder(row('mom', 'med_x', '鈣片', ['睡前']));
+    const phone = oldPhone(cloud, [OLD_MED], [OLD_VISIT]);
+    await phone.pull(); await settle();
+    assert.deepStrictEqual(cloudNames(cloud), ['心臟科', '血壓藥', '鈣片'].sort(), '雲端只有：' + cloudNames(cloud));
+    assert.ok(!JSON.stringify(cloud.reminders).includes('base64'), '照片不可以上雲');
+    assert.strictEqual(meds(phone).find(m => m.name === '血壓藥').photo, PHOTO);
+    const other = makePhone(cloud, 'mom');
+    await other.pull(); await settle();
+    assert.deepStrictEqual(names(other), ['血壓藥@早餐後、晚餐後', '鈣片@睡前'].sort());
+    assert.strictEqual(visits(other)[0].remindBefore, 1440);
+  });
+
+  await check('補傳 只補一次；存了卻沒收到回覆、清單弄丟重來一遍，都還是一列', async () => {
+    const cloud = solo();
+    let phone = oldPhone(cloud, [OLD_MED], [OLD_VISIT]);
+    cloud.before = (path, body) => { if (body.action === 'save') phone.online = false; };   // 主機收下了，回覆沒到手機
+    await refresh(phone);
+    cloud.before = null;
+    for (let i = 0; i < 3; i += 1) { phone = phone.reopen(); phone.online = true; await phone.pull(); await settle(); }
+    assert.strictEqual(active(cloud).length, 2, '雲端有 ' + active(cloud).length + ' 列');
+    assert.ok(meds(phone)[0].cloudId && visits(phone)[0].cloudId, '補上去之後要記得它的雲端編號');
+    const saves = () => cloud.calls.filter(c => c.path === '/routine-reminders' && c.body.action === 'save').length;
+    const sent = saves();
+    phone = phone.reopen(); await refresh(phone); await refresh(phone);
+    assert.strictEqual(saves(), sent, '補過了還一直送');
+    // 最壞的情形：連「補過了」的記號和雲端編號都沒了，整個再補一次
+    phone = oldPhone(cloud, [OLD_MED], [OLD_VISIT]);
+    await refresh(phone); await refresh(phone);
+    assert.strictEqual(cloud.reminders.length, 2);
+  });
+
+  await check('補傳 在另一支手機刪掉的不會復活（八種留下來的樣子）', async () => {
+    const day = slots => ({ slotLabels: slots, days: '長期', by: '本人' });
+    const gone = (cloud, extra) => cloud.addReminder(row('mom', 'med_a', '血壓藥', ['早餐後', '晚餐後'], Object.assign({ status: 'archived' }, extra)));
+    const cases = {
+      同一個編號已封存: cloud => { gone(cloud); return OLD_MED; },
+      同一個編號但先改過時段才刪掉: cloud => { gone(cloud, { schedule: Object.assign(day(['早餐後']), { originalReminderId: 'med_a' }) }); return OLD_MED; },
+      編號不同但內容一模一樣: cloud => { gone(cloud, { schedule: Object.assign(day(['早餐後', '晚餐後']), { originalReminderId: 'med_other' }) }); return OLD_MED; },
+      對應弄丟但內容一樣: cloud => { gone(cloud, { schedule: day(['晚餐後', '早餐後']) }); return OLD_MED; },
+      對應弄丟而且先被拿掉一個時段: cloud => { gone(cloud, { schedule: day(['早餐後']) }); return OLD_MED; },
+      手機上那份是資料庫編號: cloud => { const saved = gone(cloud, { schedule: day(['早餐後']), title: '別的' }); return Object.assign({}, OLD_MED, { id: saved.id }); },
+      對過雲端但雲端完全沒有這筆了: () => Object.assign({}, OLD_MED, { cloudId: UUID(1) }),
+      舊版收成兩份留下的別名: () => Object.assign({}, OLD_MED, { aliases: [UUID(2)] }),
+    };
+    for (const name of Object.keys(cases)) {
+      const cloud = solo();
+      const med = cases[name](cloud);
+      cloud.addReminder({ uid: 'mom', title: '心臟科', type: 'check_in', status: 'archived', schedule: { date: '2026-12-30', time: '09:00', originalReminderId: '1797000000000' } });
+      const before = cloud.reminders.length;
+      const phone = oldPhone(cloud, [med], [OLD_VISIT]);
+      await phone.pull(); await settle(); await refresh(phone);
+      assert.deepStrictEqual(cloudNames(cloud), [], name + '：復活了 ' + cloudNames(cloud));
+      assert.strictEqual(cloud.reminders.length, before, name + '：多了一列');
+    }
+  });
+
+  await check('補傳 另一支手機把它改成只剩一個時段：不會把改之前的樣子補成第二顆', async () => {
+    const cloud = solo();
+    cloud.addReminder(row('mom', '', '血壓藥', ['早餐後']));
+    const phone = oldPhone(cloud, [OLD_MED]);
+    await refresh(phone); await refresh(phone);
+    assert.strictEqual(active(cloud).length, 1);
+  });
+
+  await check('補傳 同名但確定是另一顆的（雲端那顆有自己的手機編號）照樣補得上去', async () => {
+    const cloud = solo();
+    cloud.addReminder(row('mom', 'med_b', '血壓藥', ['睡前']));
+    const phone = oldPhone(cloud, [OLD_MED]);
+    await refresh(phone); await refresh(phone);
+    assert.strictEqual(active(cloud).length, 2);
+    assert.deepStrictEqual(names(phone), ['血壓藥@早餐後、晚餐後', '血壓藥@睡前'].sort());
+  });
+
+  await check('補傳 拿不到封存的紀錄就先不補，下次拿到了再補；紀錄多到拿不完就不補', async () => {
+    const cloud = solo();
+    let phone = oldPhone(cloud, [OLD_MED]);
+    cloud.fail = (path, body) => (body.action === 'list' && body.status !== 'active' ? 503 : 0);
+    await refresh(phone);
+    assert.strictEqual(cloud.reminders.length, 0, '還分不出是不是別處刪掉的就補上去了');
+    cloud.fail = null;
+    phone = phone.reopen(); await refresh(phone);
+    assert.deepStrictEqual(cloudNames(cloud), ['血壓藥']);
+    const busy = solo();
+    for (let i = 0; i < 520; i += 1) busy.addReminder(row('mom', 'med_old' + i, '舊藥' + i, ['睡前'], { status: 'archived' }));
+    const crowded = oldPhone(busy, [OLD_MED]);
+    await refresh(crowded);
+    assert.strictEqual(active(busy).length, 0);
+  });
+
+  await check('補傳 補到一半主機在忙：留著下次補；這段時間他自己刪掉的就不補了', async () => {
+    const cloud = solo();
+    let phone = oldPhone(cloud, [OLD_MED, { id: 'med_c', name: '鈣片', time: '睡前', days: '長期' }]);
+    cloud.fail = (path, body) => (body.action === 'save' ? 503 : 0);
+    await refresh(phone);
+    const removed = meds(phone).find(m => m.name === '鈣片');
+    phone.save('munea.meds', meds(phone).filter(m => m !== removed && m.name !== '鈣片'));
+    phone.archive(removed); await settle(20);
+    cloud.fail = null;
+    phone = phone.reopen();
+    const later = Date.now() + 10 * 60000;
+    phone.app.Date = class extends Date { static now() { return later; } };
+    await refresh(phone);
+    assert.deepStrictEqual(cloudNames(cloud), ['血壓藥']);
+  });
+
+  await check('補傳 沒登入時先記的藥，第一次登入後會補上去；登出換人不會補到別人那裡', async () => {
+    const cloud = solo();
+    cloud.users.son = { person: 'p-son', group: 'g-2' };
+    const phone = makePhone(cloud, 'mom', { seed: { 'munea.lastAuthUser': '', 'munea.meds': JSON.stringify([OLD_MED]) } });
+    phone.uid = null;
+    await refresh(phone);
+    assert.strictEqual(cloud.reminders.length, 0);
+    phone.uid = 'mom';
+    phone.app.syncAccountScopedCaches({ authUserId: 'mom' });
+    await phone.pull(); await settle();
+    assert.deepStrictEqual(active(cloud).map(r => r.uid + r.title), ['mom血壓藥']);
+    phone.uid = null;
+    phone.app.syncAccountScopedCaches({ event: 'SIGNED_OUT' });
+    phone.uid = 'son';
+    phone.app.syncAccountScopedCaches({ authUserId: 'son' });
+    await phone.pull(); await settle();
+    assert.strictEqual(cloud.reminders.filter(r => r.uid === 'son').length, 0);
   });
 
   reachedEnd = true;
