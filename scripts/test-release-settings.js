@@ -202,7 +202,7 @@ expect(iosExport.includes('PRIVACY_DATA_TYPE_COUNT=') && iosExport.includes('NSP
 expect(iosExport.includes('development account or fixtures leaked into the App Store IPA'), 'IPA export does not reject development fixtures');
 expect(iosExport.includes('bypassCallControl'), 'IPA export does not reject the development Call Control bypass');
 expect(iosExport.includes('exported IPA does not contain the latest Web design assets'), 'IPA export does not verify current Web design assets');
-expect(iosExport.includes('$ROOT/web/src/auth.js') && iosExport.includes('$ROOT/web/src/auth-config.js'), 'IPA export does not verify current authentication assets');
+expect(iosExport.includes('$EXPECTED_WEB/src/auth.js') && iosExport.includes('$ROOT/web/src/auth-config.js'), 'IPA export does not verify current authentication assets');
 expect(iosExport.includes('fespbkdwafueyonppzwq') && iosExport.includes('uhmpmystjjdqqxlpsthc'), 'IPA export does not enforce the Tokyo Supabase auth configuration');
 expect(iosExport.includes('BRAIN_URL_DEFAULT') && iosExport.includes('LIVE_VOICE_URL_DEFAULT') && iosExport.includes('CALL_CONTROL_URL_DEFAULT'), 'IPA export does not verify the production Brain/Voice/Call-control default endpoints');
 expect(iosExport.includes('munea-brain-staging') && iosExport.includes('munea-voice-staging'), 'IPA export does not reject staging Brain/Voice endpoints from shipping in the App Store package');

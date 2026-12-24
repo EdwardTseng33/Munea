@@ -119,7 +119,6 @@ require("baseline headers cannot be weakened per response",
         weakened.get("Strict-Transport-Security") == HSTS and weakened.get("X-Content-Type-Options") == "nosniff")
 
 
-
 def open_page(path, host):
     handler = server.H.__new__(server.H)
     handler.path = path
@@ -144,5 +143,59 @@ for other_host in ("munea-brain-491603544409.asia-east1.run.app", "admin.munea.n
             other.get(":status") == 200 and "Location" not in other)
 console = open_page("/admin.html", "admin.munea.net")
 require("console page itself is not redirected", console.get(":status") == 200 and console.get("X-Frame-Options") == "DENY")
+
+
+# 2026-12-23：開發用的頁面與內部紀錄檔，在雲端一律當作沒有（web_surface，大腦與語音主機共用）
+from unittest import mock
+
+import live_voice_server
+import web_surface
+
+CLOUD = {"K_SERVICE": "munea-brain"}
+WEB_ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "web")
+
+
+def brain_status(path):
+    return open_page(path, "127.0.0.1").get(":status")
+
+
+for name in sorted(web_surface.DEVELOPMENT_ONLY_FILES):
+    require(f"{name} is a real file (list is not stale)", os.path.isfile(os.path.join(WEB_ROOT, name)))
+    require(f"{name} opens on a developer machine", brain_status("/" + name) == 200)
+    with mock.patch.dict(os.environ, CLOUD):
+        for variant in ("/" + name, "//" + name, "/src/../" + name, "/" + name + "?x=1", "/" + name + "/"):
+            require(f"{variant} is 404 on the cloud brain", brain_status(variant) == 404)
+        require(f"{name} is 404 on the cloud voice host", live_voice_server._file_response(name).status_code == 404)
+with mock.patch.dict(os.environ, CLOUD):
+    for path in ("/index.html", "/admin.html", "/org.html", "/org-portal.html", "/privacy.html", "/terms.html",
+                 "/support.html", "/src/app.js", "/src/i18n/catalog-manifest.json", "/legal/manifest.json"):
+        require(f"{path} is still served on the cloud brain", brain_status(path) == 200)
+
+# 語音主機的開門頁：自己電腦上是試打頁；雲端只回一句「服務在」，上線關卡才過得了
+def voice_page(path):
+    return live_voice_server.process_request(None, mock.Mock(path=path, headers={}))
+
+
+require("voice host root is the call test page on a developer machine", b"<html" in voice_page("/").body.lower())
+with mock.patch.dict(os.environ, {"K_SERVICE": "munea-voice"}):
+    root = voice_page("/")
+    require("voice host root answers 200 on the cloud (deploy gate)", root.status_code == 200)
+    require("voice host root does not expose the call test page", root.body == b'{"ok":true,"service":"munea-voice"}')
+    require("voice host hides the call test page", voice_page("/live-voice-test.html").status_code == 404)
+    # 雲端的語音主機只接通話：App、後台、法務頁一律 404（那些頁由大腦給，才有安全標頭）
+    for path in ("/app", "/app/", "/app.html", "/admin.html", "/org-portal.html", "/privacy.html",
+                 "/src/app.js", "/src/../admin.html", "/chat-test"):
+        page = voice_page(path)
+        require(f"{path} is 404 on the cloud voice host", page.status_code == 404 and not page.body)
+    for path in ("/version", "/healthz"):
+        require(f"{path} still answers on the cloud voice host", voice_page(path).status_code == 200)
+for path in ("/app", "/admin.html"):
+    require(f"{path} still opens from the voice host on a developer machine", voice_page(path).status_code == 200)
+
+# 機構端連結頁：網址參數不能換掉資料來源（別人就能用我們的網域顯示假內容）
+with open(os.path.join(WEB_ROOT, "org-portal.html"), encoding="utf-8") as fh:
+    portal_page = fh.read()
+require("org portal ignores ?api= outside a developer machine",
+        portal_page.count('params.get("api")') == 1 and '(onOwnComputer && params.get("api"))' in portal_page)
 
 print("Admin security header contract PASS")

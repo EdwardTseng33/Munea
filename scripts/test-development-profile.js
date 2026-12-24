@@ -49,7 +49,7 @@ const app = fs.readFileSync('web/src/app.js', 'utf8');
 const packageScripts = JSON.parse(fs.readFileSync('package.json', 'utf8')).scripts;
 assert.strictEqual(packageScripts['ios:dev-profile:direct'], 'node scripts/enable-ios-development-profile.mjs');
 assert.strictEqual(packageScripts['ios:dev-profile:gateway'], 'node scripts/enable-ios-development-profile.mjs --gateway');
-for (const token of ['seedDeveloperFixtures', 'Edward', '媽媽', '爸爸', '姊姊', 'munea.famVitals', 'munea.familyFeed2']) {
+for (const token of ['seedDeveloperFixtures', "cfg.profileName || 'Demo'", '媽媽', '爸爸', '姊姊', 'munea.famVitals', 'munea.familyFeed2']) {
   assert(app.includes(token), `Missing development fixture contract: ${token}`);
 }
 assert.match(app, /kind:\s*'walk'/);
