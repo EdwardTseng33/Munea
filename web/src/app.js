@@ -5812,15 +5812,6 @@ const LiveVoice = {
       // 所在地（可到區）→ 讓寧寧推薦附近真的吃得到的餐廳、聊在地話題（不再亂猜位置 · 7/9 Edward）
       const _loc = (_pp.city || '').trim();
       if (_loc) url += (url.indexOf('?') >= 0 ? '&' : '?') + 'loc=' + encodeURIComponent(_loc);
-      // 年齡→語音節奏資料通道（開帳與個人資料重整 2026-07-24 拍板）：這裡只把資料備好、
-      // 不接消費端——「年齡→講話節奏預設」的三層 fallback 邏輯在 PR #243（engine/live_voice_server.py
-      // _voice_rhythm_param，該 PR 尚未合併，伺服器目前也不解析這個參數）。未知 query 參數會被安全忽略，
-      // 不影響現行通話；#243 合併後如需接線，於 live_voice_server.py 解析 `age` 餵進第①層 fallback。
-      const _bym = String(_pp.birth || '').match(/(19|20)(\d{2})/);
-      if (_bym) {
-        const _age = new Date().getFullYear() - parseInt(_bym[0], 10);
-        if (_age > 0 && _age < 130) url += (url.indexOf('?') >= 0 ? '&' : '?') + 'age=' + encodeURIComponent(_age);
-      }
     } catch (e) {}
     // 能力握手：告訴伺服器「這版 App 接得住 AI 幫你設提醒」→ 只有新版才拿到設提醒工具，舊版不會被假成功（2026-07-09 Edward）
     url += (url.indexOf('?') >= 0 ? '&' : '?') + 'cap_rem=1';
@@ -5858,6 +5849,10 @@ const LiveVoice = {
     const _devVoiceKey = _callToken ? '' : devAvatarKey();
     if (_callToken) url += (url.indexOf('?') >= 0 ? '&' : '?') + 'token=' + encodeURIComponent(_callToken);
     else if (_devVoiceKey) url += (url.indexOf('?') >= 0 ? '&' : '?') + 'key=' + encodeURIComponent(_devVoiceKey);
+    // 網址會整條留在雲端的連線記錄裡；稱呼、心情、所在地、通話憑證改放連線標頭，網址只剩主機位址（2026-12-24）
+    const [voiceAddress, voiceParams = ''] = url.split('?');
+    url = voiceAddress;
+    const voiceProtocols = ['munea.v1', btoa(voiceParams).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')];
     voiceCallMark('voice_socket_connecting', 'pass', { endpoint: url, authMode: _callToken ? 'call_token' : (_devVoiceKey ? 'dev_key' : 'none') });
     this.on = true;
     this.ready = false;   // 伺服器真的接上腦（Gemini session 開好）才會回 ready
@@ -5889,7 +5884,7 @@ const LiveVoice = {
     // 收音管先建後招呼（蟲 b 根治）：管線跟 WebSocket 握手「並行」建，不再等 onopen 才動工。
     // 送音迴圈建好就開始跑（ws 還沒 open 時 _sendMicBuffer 自然丟包），open 那一刻立即有上行。
     const micPipelineReady = this._primePipelinePromise || this._setupMicPipeline(this._primeMicPromise);
-    try { this.ws = new WebSocket(url); this.ws.binaryType = 'arraybuffer'; }
+    try { this.ws = new WebSocket(url, voiceProtocols); this.ws.binaryType = 'arraybuffer'; }
     catch (e) { this.on = false; voiceCallFail('voice_socket_construct', e, { endpoint: url }); return false; }
     // 瀏覽器的關閉通知會晚到，那時可能已經在講下一通：每個處理都先確認自己還是目前這條連線
     const ws = this.ws;

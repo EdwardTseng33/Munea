@@ -166,8 +166,8 @@ function world({ user = 'user-a', balance = 100, free = false, storage = null, s
 
   // ── 假語音連線：關閉通知照真的瀏覽器一樣「晚一點才到」 ──
   class FakeSocket {
-    constructor(url) {
-      this.url = url; this.readyState = 0; this.sent = [];
+    constructor(url, protocols) {
+      this.url = url; this.protocols = protocols; this.readyState = 0; this.sent = [];
       this.call = server.calls.get((/voice\.invalid\/([^?]+)/.exec(url) || [])[1]);
       server.sockets.push(this);
       setTimeoutFake(() => { if (this.readyState !== 0) return; this.readyState = 1; this.onopen && this.onopen(); }, 100);
@@ -401,6 +401,23 @@ function alive(w, message) {
     await w.dial(); await w.advance(6000);
     alive(w, '第二通');
     assert.strictEqual(w.placed().length, 2, '第一通取消後又叫了一次號');
+  });
+
+  // ── 連線網址 ──
+  await test('F1 稱呼、所在地、通話憑證不放在網址（網址會留在雲端的連線記錄）', async () => {
+    const w = world();
+    w.localStorage.setItem('munea.personProfile', JSON.stringify({ nick: '王媽媽', city: '台南市', birth: '1950-01-01' }));
+    await w.dial(); await w.advance(3000);
+    alive(w, '這一通');
+    const { url, protocols } = w.voice.ws;
+    assert(!url.includes('?'), '網址還帶著參數');
+    assert.strictEqual(protocols[0], 'munea.v1');
+    assert(/^[A-Za-z0-9_-]+$/.test(protocols[1]), '連線標頭只能用這些字，瀏覽器才收');
+    const params = new URLSearchParams(Buffer.from(protocols[1], 'base64url').toString('utf8'));
+    assert.strictEqual(params.get('user'), '王媽媽');
+    assert.strictEqual(params.get('loc'), '台南市');
+    assert(params.get('token'), '通話憑證要照樣送到');
+    assert(!params.has('age'), '主機用不到年齡，就不送');
   });
 
   // ── B ──
