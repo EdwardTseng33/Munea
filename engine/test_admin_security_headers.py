@@ -182,6 +182,15 @@ with mock.patch.dict(os.environ, {"K_SERVICE": "munea-voice"}):
     require("voice host root answers 200 on the cloud (deploy gate)", root.status_code == 200)
     require("voice host root does not expose the call test page", root.body == b'{"ok":true,"service":"munea-voice"}')
     require("voice host hides the call test page", voice_page("/live-voice-test.html").status_code == 404)
+    # 雲端的語音主機只接通話：App、後台、法務頁一律 404（那些頁由大腦給，才有安全標頭）
+    for path in ("/app", "/app/", "/app.html", "/admin.html", "/org-portal.html", "/privacy.html",
+                 "/src/app.js", "/src/../admin.html", "/chat-test"):
+        page = voice_page(path)
+        require(f"{path} is 404 on the cloud voice host", page.status_code == 404 and not page.body)
+    for path in ("/version", "/healthz"):
+        require(f"{path} still answers on the cloud voice host", voice_page(path).status_code == 200)
+for path in ("/app", "/admin.html"):
+    require(f"{path} still opens from the voice host on a developer machine", voice_page(path).status_code == 200)
 
 # 機構端連結頁：網址參數不能換掉資料來源（別人就能用我們的網域顯示假內容）
 with open(os.path.join(WEB_ROOT, "org-portal.html"), encoding="utf-8") as fh:
