@@ -1,9 +1,13 @@
 """主動掃描的判讀：對照站的洞要抓得到、主機的接口要真的被打到、規則要真的跑完，注入類才准說「沒發現」。"""
+import ast
 import glob
+import hashlib
 import json
 import os
+import posixpath
 import re
 import sys
+import urllib.parse
 
 out = sys.argv[1]
 INJECTION = re.compile(r"inject|cross site scripting|xss|traversal|file inclusion|xxe|xml external|"
@@ -22,7 +26,7 @@ def alerts(name):
     return [a for s in load(f"{name}/report.json")["site"] for a in s["alerts"]]
 
 
-bad = []
+bad, stale = [], set()
 control = {a["pluginid"] for a in alerts("control") if a["riskcode"] in ("2", "3")}
 caught_sql, caught_xss = "40018" in control, "40012" in control
 if not (caught_sql and caught_xss):
@@ -46,20 +50,73 @@ REASON = {"/apple/transaction": "要蘋果的簽章", "/apple/notifications": "�
 
 # 理由寫「回 404」的，就真的只能有 404（或送壞格式的 400）；給過別的東西就不准用這個理由帶過
 ONLY_404 = {"/dev/page-capture", "/chat-test", "/selftest/live", "voice /app", "voice /src/version.js", "voice /{file}"}
-# 重放分不出來、由人讀過程式才結案的：（規則, 路徑, 欄位）→（檔案, 函式, 那一行, 為什麼）。那一行不在了就不算數，要重讀
-REVIEWED = {("40018", "/notifications", "limit"): ("engine/supabase_adapter.py", "load_notification_events", "max(1, min(int(limit or 100), 500))",
-                                                    "先轉成整數、夾在 1 到 500 才進查詢，算式與文字都進不去")}
+# SQL 注入與路徑穿越的警示，工具一律不准自己消掉：每一筆都要有人讀過程式、寫在這裡才結案（2026-12-24 起）。
+# （規則, 路徑）→（{欄位: 為什麼不成立}, 讀過的函式, 那些函式當時的指紋）。函式改過一個字指紋就不同，要重讀再更新。
+NOT_READ = "程式沒有讀這個欄位；回應會不同是後台那 60 秒快取"
+AS_VALUE = "整串當成一個值，轉碼後放在「等於」後面，改不了查詢的條件"
+ADAPTER, SERVER, SEATS = "engine/supabase_adapter.py", "engine/server.py", "engine/enterprise_seats.py"
+REVIEWED = {
+    ("40018", "/notifications"): (
+        {"limit": "先轉成整數、夾在 1 到 500 才進查詢", **dict.fromkeys(("event_type", "eventType"), AS_VALUE + "；查詢固定只看本人的"),
+         **dict.fromkeys(("eventId", "event_id", "id"), "不是編號格式就不查；看清單時不讀它"),
+         **dict.fromkeys(("include_archived", "includeArchived", "unread_only", "unreadOnly"), "只當是或否，決定要不要加一個固定的條件")},
+        [(SERVER, "notification_events_response"), (ADAPTER, "load_notification_events"), (ADAPTER, "mark_notification_event"), (ADAPTER, "_request")], "e072e4b1bf48"),
+    ("40018", "/admin/accounts"): (
+        {**dict.fromkeys(("accountId", "account_id"), "只在記憶體裡比對是否相同，不進查詢"), "ok": NOT_READ}, [(SERVER, "admin_accounts_summary")], "c8ab12b37584"),
+    ("40018", "/admin/privacy-requests"): (
+        {**dict.fromkeys(("accountId", "account_id"), "只在記憶體裡比對是否相同，不進查詢"), "ok": NOT_READ}, [(SERVER, "admin_privacy_requests_summary")], "db469eaec43d"),
+    ("40018", "/admin/credits"): ({"ok": NOT_READ}, [(SERVER, "admin_credits_summary")], "335d8b96126d"),
+    ("40018", "/admin/north-star"): ({"ok": NOT_READ}, [(SERVER, "north_star_summary")], "b554b62d37a7"),
+    ("40018", "/admin/safety-events"): ({"ok": NOT_READ}, [(SERVER, "admin_safety_events_summary")], "b163c79b8d63"),
+    ("40018", "/admin/medication-adherence"): ({"ok": NOT_READ}, [(SERVER, "admin_medication_adherence")], "405938231325"),
+    ("40018", "/admin/enterprise/client/detail"): (
+        dict.fromkeys(("client_id", "clientId", "id"), "不是編號格式就不查，直接回查無此公司"),
+        [(SERVER, "enterprise_client_detail_response"), (SEATS, "client_detail"), (SEATS, "get_client"), (ADAPTER, "get_enterprise_client")], "6aada6cd40fb"),
+    ("40018", "/admin/enterprise/portal/issue-link"): (
+        {"exp": "程式沒有讀這個欄位；回應會不同是連結裡的到期時間"}, [(SERVER, "admin_enterprise_portal_issue_link_response")], "ff3426c7023d"),
+    ("40018", "/admin/enterprise/seats/sweep"): (
+        {**dict.fromkeys(("client_id", "clientId"), "程式沒有讀這個欄位"), **dict.fromkeys(("dry_run", "dryRun"), "只當是或否"),
+         "actor": "只當成「誰做的」寫進紀錄的內容，不進查詢"},
+        [(SERVER, "enterprise_seats_sweep_response"), (SEATS, "sweep_seat_lifecycle")], "2146f8975727"),
+    ("40018", "/v1/calls"): (
+        {"person_id": "放在內容裡當參數交給資料庫函式，那個參數只收編號格式"},
+        [("deploy/gateway/call_control_store.py", "request_call"), ("deploy/gateway/call_control_store.py", "rpc")], "612057d19e8b"),
+    ("6", "/quiz-questions"): (
+        {"dataRegion": "只核對格式，之後沒有人用；這個接口不開檔案"},
+        [(SERVER, "quiz_questions_response"), ("engine/localization.py", "locale_context_from_request"), ("engine/localization.py", "_normalize_text")], "2f344928cb68"),
+}
+CODE = os.environ.get("SCAN_CODE") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "../..")
+
+sys.path.insert(0, os.path.join(CODE, "engine"))
+from web_surface import DEVELOPMENT_ONLY_FILES  # noqa: E402
 
 
-def reviewed(rule, uri, param):
-    """這筆有沒有人讀過程式、而且當時看的那一行還在。"""
-    path = re.sub(r"^https?://[^/]+", "", uri).split("?")[0]
-    file, func, line, why = REVIEWED.get((rule, path, param), ("", "", "", ""))
-    if not file:
+def fingerprint(functions):
+    """讀過的那幾個函式現在的樣子；少了任何一個就回空的。"""
+    text = ""
+    for file, name in functions:
+        with open(os.path.join(CODE, file), encoding="utf-8") as f:
+            code = f.read()
+        found = [ast.get_source_segment(code, x) for x in ast.walk(ast.parse(code)) if isinstance(x, (ast.FunctionDef, ast.AsyncFunctionDef)) and x.name == name]
+        if not found:
+            return ""
+        text += "\n".join(found)
+    return hashlib.sha256(text.encode()).hexdigest()[:12]
+
+
+def reviewed(rule, i, replays):
+    """這筆有沒有人讀過程式。讀過也不算數的情況：函式後來改過、工具看到資料庫真的報錯、或重放時真假條件真的有差別。"""
+    path, param = re.sub(r"^https?://[^/]+", "", i["uri"]).split("?")[0], i.get("param", "")
+    fields, functions, mark = REVIEWED.get((rule, path), ({}, [], ""))
+    if param not in fields or "error message" in i.get("otherinfo", ""):
         return ""
-    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../..", file), encoding="utf-8") as f:
-        code = re.search(rf"^    def {func}\(.*?(?=^    def |\Z)", f.read(), re.S | re.M)
-    return why if code and line in code[0] else ""
+    if fingerprint(functions) != mark:
+        stale.add(f"{path}（現在的指紋 {fingerprint(functions)}）")
+        return ""
+    again = [r for r in replays if (r.get("rule"), r["uri"], r["param"], r["attack"]) == (rule, i["uri"], param, i.get("attack", ""))]
+    if any(r.get("differs") for r in again):
+        return ""
+    return f"{fields[param]}；重放{'也沒有差別' if any(r['same'] for r in again) else '沒有做或比不出來'}"
 
 
 def leaves(name, v):
@@ -69,6 +126,12 @@ def leaves(name, v):
     if isinstance(v, list) and v:
         return leaves(name + "[]", v[0])
     return [name]
+
+
+def public_file(path):
+    """給出去的檔：要真的在 web/ 裡，而且不是開發用的。"""
+    rel = posixpath.normpath("/" + urllib.parse.unquote(path).replace("\\", "/")).lstrip("/") or "index.html"
+    return os.path.isfile(os.path.join(CODE, "web", rel)) and rel.lower() not in DEVELOPMENT_ONLY_FILES
 
 
 def properties(op, doc):
@@ -87,8 +150,8 @@ def is_bool(op, doc, name):
 
 
 total_fields, untouched, yes_no = 0, [], []
-want, thin, door, shut, err, found, false_alarm, by_hand, sent, ran = [], [], [], [], {}, [], [], [], 0, {}
-limited = {}
+want, thin, door, shut, err, found, by_hand, sent, ran = [], [], [], [], {}, [], [], 0, {}
+limited, web_files = {}, (0, 0)
 for part in parts:
     cov = load(f"{part}/coverage.json")
     sent += sum(sum(v.values()) for v in cov.values())
@@ -107,12 +170,13 @@ for part in parts:
             # 進到裡面＝真的做完一件事（2xx 而且不是「查無資料」那種拒絕）或程式自己出錯（5xx）；被登入、格式、查無資料擋回來的都不算。
             # 前幾輪只看「回的代碼是不是全部都是擋掉」，混進幾個 400 就當成打到了，61 個沒進去的接口因此漏掉
             inside = sum(n for c, n in got.items() if c[0] in "25" and not c.endswith("x"))
+            closed = {path, f"{part} {path}"} & ONLY_404
+            if closed and not set(got) <= {"404", "404x", "400", "400x"}:      # 給出去幾次都算，不能因為次數多就當成「進得去」
+                bad.append(f"{w} 應該是關的，卻給了內容 {got}")
             if sum(got.values()) < need:
                 thin.append(w)
             elif inside < need:
                 why = REASON.get(path) or REASON.get(f"{part} {path}")
-                if {path, f"{part} {path}"} & ONLY_404 and not set(got) <= {"404", "404x", "400", "400x"}:
-                    why = ""
                 (shut if why else door).append(f"{w}（{why}）" if why else w)
             fields = wanted(op, doc)
             # 是非題欄位（框架只收 true／false，塞文字一律 422）工具不會去塞，另外列出來
@@ -125,22 +189,28 @@ for part in parts:
                 limited[w] = got["429"]
             if got.get("500"):
                 err[w] = got["500"]
-    # 同一個欄位可能同時有好幾種警示：只消掉「重放過的那一種、那一句」，不連帶消掉別的
-    cleared = {(r.get("rule"), r["uri"], r["param"], r["attack"]) for r in load(f"{part}/replay.json") if r["same"]}
+    files = load(f"{part}/files.json") if os.path.exists(os.path.join(out, part, "files.json")) else {"tried": 0, "given": {}}
+    if part == "web":
+        if files["tried"] < 10:
+            bad.append(f"網頁檔那台只被問過 {files['tried']} 種檔名")
+        leaked = sorted(x for x in files["given"] if not public_file(x))
+    else:
+        leaked = sorted(files["given"])        # 其他主機一個檔都不該給
+    if leaked:
+        bad.append(f"{part} 給出了不該公開的檔：{leaked[:20]}")
+    if part == "web":
+        web_files = (files["tried"], len(files["given"]))
+    replays = load(f"{part}/replay.json")
     for a in alerts(part):
-        same, read, left = [], [], []
+        read, left = [], []
         for i in a["instances"] if a["pluginid"] in ("6", "40018") else []:
-            why = reviewed(a["pluginid"], i["uri"], i.get("param", ""))
-            where = f"{i['uri']} 的 {i.get('param', '')}"
-            if (a["pluginid"], i["uri"], i.get("param", ""), i.get("attack", "")) in cleared:
-                same.append(where)
-            elif why:
-                read.append(f"{where}（{why}）")
+            why = reviewed(a["pluginid"], i, replays)
+            if why:
+                read.append(f"{i['uri']} 的 {i.get('param', '')}（{why}）")
             else:
                 left.append(i)
-        false_alarm += same
         by_hand += read
-        if left or not (same or read):         # 只列還沒交代的那幾筆，已經交代的在上面
+        if left or not read:                   # 只列還沒交代的那幾筆，已經交代的在上面
             found.append({**a, "instances": left, "count": len(left)} if left else a)
     rules = {r["id"]: r for r in load(f"{part}/rules.json")}
     done = {i for i, r in rules.items() if r["status"] == "Complete" and r["requests"] > 0}
@@ -156,6 +226,16 @@ for part in parts:
             # 送 0 次有兩種：這台沒有適用的入口（正常），或根本沒跑完（不行）；只有後者算「沒有」
             ran[rid] = (ok and (r["status"] == "Complete" or r["status"].startswith("Skipped") and not r["requests"]),
                         name, n + r["requests"], idle if r["requests"] else idle + [part])
+hosts = [p for d in ("engine", "deploy/gateway") for p in glob.glob(os.path.join(CODE, d, "*.py")) if not os.path.basename(p).startswith(("test_", "l3_fake"))]
+drivers = []
+for p in hosts:
+    with open(p, encoding="utf-8") as f:
+        if re.search(r"^\s*(?:import|from)\s+(?:psycopg|asyncpg|sqlalchemy|sqlite3|pymysql|MySQLdb|pg8000|aiosqlite)", f.read(), re.M):
+            drivers.append(os.path.basename(p))
+if drivers:
+    bad.append(f"主機程式會直接連資料庫 {drivers}，「不自己組 SQL」不成立，要重讀")
+if stale:
+    bad.append(f"讀過的程式後來改過，要重讀：{sorted(stale)}")
 if limited:
     bad.append(f"{len(limited)} 個接口有兩成以上的攻擊被「打太快」擋在門口")
 if thin:
@@ -178,9 +258,10 @@ print(f"- 進不到裡面、有理由的：{len(shut)} 個 {shut}")
 print(f"- 欄位：共 {total_fields} 個，沒有真的被塞過攻擊字串的 {len(untouched)} 個 {untouched[:60]}；另有 {len(yes_no)} 個是非題欄位，框架只收是或否 {yes_no}")
 print(f"- 被「打太快」擋掉兩成以上的接口：{len(limited)} 個 {limited}（密室已關掉這道限制，正式機是開著的）")
 print(f"- 出現過伺服器錯誤（500）的接口：{len(err)} 個 {err}")
-print(f"- 重放看不出差異、判為誤報的「SQL 注入」「路徑穿越」警示（交錯各 10 次，遮掉回應裡的時間、隨機編號與簽章後完全相同）：{len(false_alarm)} 筆 {false_alarm}")
-print(f"- 讀過程式、判定不成立的警示：{len(by_hand)} 筆 {by_hand}")
-print("- 限制：錯誤不外露、回應又固定不變的盲注，用比對回應的方法分不出來；資料庫是模擬的，正式資料庫裡的函式不在這次掃描內")
+print(f"- 網頁檔：問過 {web_files[0]} 種不同的檔名，給出 {web_files[1]} 種，都是可以公開的" if not any("檔" in b for b in bad) else "- 網頁檔：有問題，見判定")
+print(f"- 主機程式裡沒有任何資料庫驅動（查過 {len(hosts)} 個程式檔）：查資料一律經資料庫的網址接口，不自己組 SQL" if not drivers else f"- 主機程式裡有資料庫驅動：{drivers}")
+print(f"- 「SQL 注入」「路徑穿越」的警示，逐筆讀過程式判定不成立的：{len(by_hand)} 筆 {by_hand}")
+print("- 限制：錯誤不外露、回應又固定不變的盲注，掃描工具看不出來，靠讀程式補；資料庫是模擬的，正式資料庫裡的函式不在這次掃描內")
 print("\n| 注入類規則 | 跑完 | 送出次數 |\n|---|---|---|")
 for rid, (ok, name, n, idle) in sorted(ran.items(), key=lambda x: x[1][1]):
     state = "沒有" if not ok else "沒有可打的對象" if n == 0 else f"是（{'、'.join(idle)} 沒有適用的入口）" if idle else "是"

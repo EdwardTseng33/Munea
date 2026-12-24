@@ -100,7 +100,9 @@ jobs:
           PY
 
       - name: The replay step must not clear a real hole
-        run: python3 scripts/zap/active_scan_server.py replay-selftest
+        run: |
+          python3 scripts/zap/active_scan_server.py replay-selftest
+          python3 scripts/zap/active_scan_summary_selftest.py
 
       - name: Active scan (server and control at the same time)
         run: |
