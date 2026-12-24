@@ -70,17 +70,31 @@ final class HealthCheckUITests: XCTestCase {
     }
 
     /// 系統的健康授權畫面：先「全部打開」，再「允許」。
+    /// iOS 27 起字樣是「Select All N Topics」，「允許」排在清單最底下，要先往上滑才點得到。
     private func allowEverything(in app: XCUIApplication, name: String) {
         let hosts = [app, XCUIApplication(bundleIdentifier: "com.apple.HealthPrivacyService"), XCUIApplication(bundleIdentifier: "com.apple.springboard")]
-        let all = find(["Turn On All", "Turn on All", "全部開啟", "開啟所有類別", "打開所有類別"], in: hosts, timeout: 40)
+        let selectAll = NSPredicate(format: "identifier == 'UIA.Health.AuthSheet.AllCategoryButton' OR label BEGINSWITH 'Select All' OR label IN %@",
+                                    ["Turn On All", "Turn on All", "全部開啟", "開啟所有類別", "打開所有類別"])
+        let all = find(selectAll, in: hosts, timeout: 40)
         shot(name)
         guard let all else { return XCTFail("沒看到健康授權畫面\n\(app.debugDescription)") }
         all.tap()
         sleep(1)
         shot(name + "-on")
-        guard let allow = find(["Allow", "允許"], in: hosts, timeout: 15) else { return XCTFail("找不到「允許」\n\(app.debugDescription)") }
-        allow.tap()
-        sleep(2)
+        let title = NSPredicate(format: "label CONTAINS 'access your Health data' OR label CONTAINS '取用您的' OR identifier == 'UIA.Health.AuthSheet.AllCategoryButton'")
+        for step in 0..<8 {
+            if let allow = find(NSPredicate(format: "label IN %@", ["Allow", "允許"]), in: hosts, timeout: 2) {
+                shot(name + "-allow-\(step)")
+                allow.tap()
+                sleep(3)
+                if find(title, in: hosts, timeout: 1, needsHit: false) == nil { return }
+            }
+            let list = app.tables.firstMatch
+            if list.exists { list.swipeUp() } else { app.swipeUp() }
+            sleep(1)
+        }
+        shot(name + "-stuck")
+        XCTFail("授權畫面關不掉，或找不到「允許」\n\(app.debugDescription)")
     }
 
     private func expect(_ numbers: [String], step: String) {
@@ -112,18 +126,18 @@ final class HealthCheckUITests: XCTestCase {
         button.tap()
     }
 
-    private func find(_ labels: [String], in apps: [XCUIApplication], timeout: TimeInterval) -> XCUIElement? {
-        let match = NSPredicate(format: "label IN %@", labels)
+    private func find(_ match: NSPredicate, in apps: [XCUIApplication], timeout: TimeInterval, needsHit: Bool = true) -> XCUIElement? {
         let end = Date().addingTimeInterval(timeout)
-        while Date() < end {
+        repeat {
             for app in apps where app.state != .notRunning && app.state != .unknown {
-                for query in [app.buttons, app.staticTexts, app.cells] {
+                for query in [app.buttons, app.cells, app.staticTexts] {
                     let element = query.matching(match).firstMatch
-                    if element.exists && element.isHittable { return element }
+                    // 還沒滑到的列，系統給的位置是貼在最左邊的假位置，點下去會點到別的東西
+                    if element.exists && (!needsHit || (element.isHittable && element.frame.minX > 4)) { return element }
                 }
             }
             sleep(1)
-        }
+        } while Date() < end
         return nil
     }
 
