@@ -24,7 +24,9 @@ import copy
 import json
 import os
 import sys
+import threading
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -442,7 +444,7 @@ class L3AuthorizationTests(unittest.TestCase):
             ("/wellbeing/recent", {"personId": b_person}, "-心情"),
             ("/wellbeing/trend", {"personId": b_person}, "-心情"),
             ("/family/state", {"familyGroupId": b_family}, "-180/110"),
-            ("/family/state", {"familyGroupId": b_family}, "-回診"),
+            ("/family/state", {"familyGroupId": b_family}, "-用藥清單"),
             ("/consent-records", {"personId": b_person}, "-v1"),
             ("/family/activity", {"familyGroupId": b_family}, "-活動"),
             ("/conversation-summary", {"personId": b_person}, "-對話摘要"),
@@ -574,6 +576,129 @@ class L3AuthorizationTests(unittest.TestCase):
         self.assertIn(status, (200, 403))
         if status == 200:
             self.assertFalse(body.get("ok"))
+
+    # 5b. 同一個圈的人，藥單、三餐時間、回診各歸各的（2026-12-24 排查：以前後存的人會蓋掉前一個人）
+    def test_05b_circle_members_never_receive_each_others_meds_routine_or_visits(self):
+        a_family = W.ids["A_FAMILY"]
+
+        def save(who, key, value):
+            _must(post("/family/state", {"action": "save", "familyGroupId": a_family, "key": key,
+                                         "personId": W.ids[who + "_PERSON"], "value": value}, who), (who, key))
+
+        def load(who):
+            return _must(post("/family/state", {"action": "load", "familyGroupId": a_family}, who), who)["state"]
+
+        for key, value in (("meds", [{"name": "甲的降血壓藥"}]), ("routine", {"breakfast": "07:00"}),
+                           ("visit", {"dateISO": "2026-12-30", "label": "甲的回診"}),
+                           ("visits", [{"title": "甲的回診"}])):
+            save("A", key, value)
+        self.assertEqual(load("A").get("meds"), [{"name": "甲的降血壓藥"}], "本人要拿得回自己的藥單")
+        self.assertEqual(load("A").get("routine"), {"breakfast": "07:00"})
+        seen_by_c = load("C")
+        for key in ("meds", "routine", "visit", "visits"):
+            self.assertNotIn(key, seen_by_c, "丙拿到了甲的 " + key)
+        self.assertIn("vitals", seen_by_c, "全家共享的健康數值要照舊看得到")
+        # 丙存自己的藥之後，甲不能拿到丙的（拿不到＝甲的手機保留自己那份）
+        save("C", "meds", [{"name": "丙的安眠藥"}])
+        self.assertEqual(load("C").get("meds"), [{"name": "丙的安眠藥"}])
+        self.assertNotIn("meds", load("A"), "甲的手機會被丙的藥單蓋掉")
+
+    # 5c. 家人名單顯示本人填的名字，不是陪伴角色的名字
+    def test_05c_member_list_shows_the_persons_own_name_not_the_companion_name(self):
+        _must(post("/person-profile", {"action": "save", "profile": {"name": "王小丙", "nick": "小丙"}}, "C"), "丙存姓名")
+        members = _must(post("/family-members", {"action": "list", "familyGroupId": W.ids["A_FAMILY"]}, "A"),
+                        "甲看名單")["members"]
+        names = {m.get("personId") or m["id"]: m["displayName"] for m in members}
+        self.assertEqual(names.get(W.ids["C_PERSON"]), "王小丙")
+
+    # 5d. 前一個人剛用過，換人來問，不能拿到前一個人的名單（側寫快取要分人）
+    def test_05d_profile_cache_is_not_shared_between_people(self):
+        for first, second in (("B", "A"), ("A", "B")):
+            _must(post("/app-profile", {}, first), first)
+            _status, _body, text = post("/app-profile", {}, second)
+            for key in ("_ACCOUNT", "_PERSON", "_FAMILY"):
+                self.assertNotIn(W.ids[first + key], text, "%s 拿到了 %s 的 %s" % (second, first, key))
+            before = len(FAKE.table("product_events"))
+            _must(post("/product-event", {"eventName": "app_opened"}, second), second)
+            for row in FAKE.table("product_events")[before:]:
+                self.assertEqual(row.get("person_id"), W.ids[second + "_PERSON"], "紀錄記到別人身上")
+
+    # 5e. 同圈的人看得到你的血壓，但不能改；緊急聯絡人名單也只有本人能動
+    def test_05e_circle_members_cannot_change_each_others_vitals_or_contacts(self):
+        a_family, a_person, c_person = W.ids["A_FAMILY"], W.ids["A_PERSON"], W.ids["C_PERSON"]
+        FAKE.seed("family_state_entries", {
+            "account_id": W.ids["A_ACCOUNT"], "family_group_id": a_family, "state_key": "safetyContacts",
+            "value": {a_person: [c_person]}})
+
+        def stored(key):
+            return [row["value"] for row in FAKE.table("family_state_entries")
+                    if row.get("family_group_id") == a_family and row.get("state_key") == key]
+
+        before = stored("vitals")[0][a_person]
+        _status, body, _text = post("/family/state", {
+            "action": "save", "familyGroupId": a_family, "key": "vitals", "value": {a_person: {"bp": "999/999"}}}, "C")
+        self.assertFalse(body.get("ok"))
+        _must(post("/family/state", {"action": "save", "familyGroupId": a_family, "key": "vitals",
+                                     "value": {a_person: {"bp": "999/999"}, c_person: {"bp": "121/80"}}}, "C"), "丙存自己的")
+        self.assertEqual(stored("vitals")[0][a_person], before, "甲的血壓被同圈的人改掉")
+        self.assertEqual(stored("vitals")[0][c_person], {"bp": "121/80"}, "丙自己的要照舊存得進去")
+        for who in ("C", "A"):
+            _status, body, _text = post("/family/state", {
+                "action": "save", "familyGroupId": a_family, "key": "safetyContacts", "value": {}}, who)
+            self.assertFalse(body.get("ok"))
+        self.assertEqual(stored("safetyContacts"), [{a_person: [c_person]}], "緊急聯絡人名單被清空")
+
+    # 5f. 登入驗過之後資料庫才斷線：老實說暫時不能用，而且不留下任何別人讀得到的備份
+    def test_05f_database_outage_never_shows_another_persons_data(self):
+        server, adapter = STACK.server, sys.modules["supabase_adapter"]
+        state, real_open, real_authorize = threading.local(), adapter._circuit_open, server.authorize_request_data_scope
+
+        def authorize_then_drop(path, data, gate):
+            real_authorize(path, data, gate)
+            state.down = True
+
+        reads = [("/entitlements", {}), ("/credits/balance", {}), ("/purchases/history", {}), ("/person-profile", {}),
+                 ("/app-profile", {}), ("/routine-reminders", {}), ("/medication-doses", {}), ("/care-schedule", {}),
+                 ("/consent-records", {}), ("/conversation-summary", {}), ("/family/activity", {})]
+        writes = [("/routine-reminders", {"action": "save", "reminder": {
+                      "personId": W.ids["B_PERSON"], "title": CANARY_B + "-斷線時存的", "type": "medication"}}),
+                  ("/person-profile", {"action": "save", "profile": {"name": CANARY_B + "-斷線時存的"}})]
+        server._AI_RATE_HITS.clear()   # 前面的測試已經用掉一些次數，這裡只看斷線怎麼回
+        try:
+            with mock.patch.object(adapter, "_circuit_open", lambda: getattr(state, "down", False) or real_open()), \
+                    mock.patch.object(server, "authorize_request_data_scope", authorize_then_drop):
+                for path, body in writes:
+                    status, _body, _text = post(path, body, "B")
+                    self.assertEqual(status, 503, path + " 沒存成功卻說存好了")
+                for path, body in reads:
+                    server._APP_PROFILE_CACHE.update(store=None, ts=0.0)
+                    status, _body, text = post(path, body, "A")
+                    self.assertEqual(status, 503, path)
+                    self.assertNotIn(CANARY_B, text, path)
+        finally:
+            server._APP_PROFILE_CACHE.update(store=None, ts=0.0)
+        for path, body in reads:   # 恢復之後也不能把斷線時留下的東西端給別人
+            status, _body, text = post(path, body, "A")
+            self.assertEqual(status, 200, path)
+            self.assertNotIn(CANARY_B, text, path)
+
+    # 5g. 登入的人缺家人圈時就是沒有，不能退回環境裡的預設圈
+    def test_05g_signed_in_identity_never_falls_back_to_the_default_circle(self):
+        env = {"SUPABASE_URL": "http://127.0.0.1:1", "SUPABASE_SERVICE_ROLE_KEY": "k", "MUNEA_DATABASE_PROVIDER": "supabase",
+               "MUNEA_SUPABASE_ACCOUNT_ID": D_ACCOUNT, "MUNEA_SUPABASE_FAMILY_GROUP_ID": D_FAMILY,
+               "MUNEA_SUPABASE_PERSON_ID": W.ids["A_PERSON"]}
+        adapter = sys.modules["supabase_adapter"]
+        left = adapter.SupabaseAdapter(env, {"accountId": W.ids["C_ACCOUNT"], "personId": W.ids["C_PERSON"], "familyGroupId": ""})
+        self.assertEqual((left.account_id, left.family_group_id), (W.ids["C_ACCOUNT"], ""))
+        self.assertEqual(adapter.SupabaseAdapter(env).family_group_id, D_FAMILY, "沒有登入身分的背景工作照舊用預設")
+
+    # 7a. 下載副本要有本人填的基本資料、傳話與意見
+    def test_07a_export_contains_profile_relays_and_feedback(self):
+        _must(post("/feedback", {"type": "idea", "text": CANARY_B + "-意見"}, "B"), "乙送意見")
+        _status, _body, text = post("/privacy-export", {"action": "request"}, "B")
+        for marker in ("-姓名", "-家人傳話", "-意見"):
+            self.assertIn(CANARY_B + marker, text, "副本少了 " + marker)
+        self.assertNotIn(CANARY_A, text)
 
     # 6. 只有營運或金流能做的事：一般登入憑證一律 403
     def test_06_member_token_cannot_use_privileged_billing_admin_or_internal_routes(self):
