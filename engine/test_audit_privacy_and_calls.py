@@ -145,6 +145,49 @@ class CloudTroubleTests(unittest.TestCase):
             self.assertIsNone(adapter.claim_next_family_relay())
 
 
+class HealthHistoryTests(unittest.TestCase):
+    ME, MOM, GROUP = ("%s-0000-4000-8000-%s" % (c * 8, c * 12) for c in "123")
+
+    def save(self, entry, stored=None, read_error=None):
+        """本人的手機上傳健康紀錄；回傳寫進雲端的整份內容（沒寫＝None）。"""
+        backend = mock.Mock(request_scoped=True, person_id=self.ME, account_id="a")
+        backend.enabled.return_value = True
+        backend.owns_person_id.return_value = False
+        backend.family_group_account_id.return_value = "a"
+        backend.load_family_state_store.return_value = {"vitals": {"value": stored or {}}}
+        backend.load_family_state_store.side_effect = read_error
+        with mock.patch.object(server, "data_backend", return_value=backend), \
+                mock.patch.object(server, "_family_state_json_all", return_value={}):
+            try:
+                server.family_state_response({"action": "save", "key": "vitals", "familyGroupId": self.GROUP,
+                                              "value": {self.ME: entry}})
+            except RuntimeError:
+                pass
+        calls = backend.save_family_state_entry.call_args_list
+        return calls[0].args[1] if calls else None
+
+    def test_a_new_phone_does_not_wipe_the_history(self):
+        stored = {self.ME: {"day": "2026-12-01", "log": {"2026-11-01": {"hr": 70}, "2026-12-01": {"hr": 71, "spo2": 97}}},
+                  self.MOM: {"log": {"2026-12-01": {"hr": 60}}}}
+        out = self.save({"day": "2026-12-24", "log": {"2026-12-24": {"hr": 72}, "2026-12-01": {"hr": 75}}}, stored)
+        self.assertEqual(out[self.ME]["log"], {"2026-11-01": {"hr": 70}, "2026-12-01": {"hr": 75, "spo2": 97},
+                                               "2026-12-24": {"hr": 72}})
+        self.assertEqual(out[self.MOM], stored[self.MOM])
+        self.assertEqual(out[self.ME]["day"], "2026-12-24")
+        # 新手機第一次只送今天吃藥幾次，沒帶歷史
+        self.assertEqual(self.save({"med": {"taken": 1}}, stored)[self.ME]["log"], stored[self.ME]["log"])
+
+    def test_history_has_a_limit(self):
+        import datetime
+        day = lambda n: (datetime.date(2025, 1, 1) + datetime.timedelta(days=n)).isoformat()
+        out = self.save({"log": {day(400): {"hr": 1}}}, {self.ME: {"log": {day(n): {"hr": 1} for n in range(400)}}})
+        self.assertEqual((len(out[self.ME]["log"]), max(out[self.ME]["log"])), (server.VITALS_LOG_DAYS, day(400)))
+
+    def test_failed_read_never_writes_back(self):
+        """沒讀到現在有什麼就寫回去，會把全家的數據洗掉。"""
+        self.assertIsNone(self.save({"log": {"2026-12-24": {"hr": 72}}}, read_error=RuntimeError("timeout")))
+
+
 class InviteGuessingTests(unittest.TestCase):
     def setUp(self):
         patcher = mock.patch.dict(server._INVITE_ATTEMPTS, {}, clear=True)
