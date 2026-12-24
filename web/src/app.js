@@ -1607,6 +1607,11 @@ function medScheduleTimes(med) {
 // 新加的一律給新編號：同樣的藥再加一次＝新的療程。沿用舊編號會接著舊的開始日算（當天就過期、不提醒），
 // 也會跟以前刪掉的那筆混在一起。上面照內容算的那種只留給很舊、沒有編號的資料。
 function newReminderId(prefix) { return prefix + Date.now().toString(36) + '-' + secureRandomHex(4); }
+// 她在同一通電話裡把同一件事叫了兩次：十分鐘內才加、連第一次都還沒送到的那筆。不算他又明講要加一次。
+function justAddedReminder(item) {
+  const at = /^(?:med|visit)_([0-9a-z]+)-/.exec(String(item.id));
+  return !!at && !item.cloudId && Date.now() - parseInt(at[1], 36) < 10 * 60000;
+}
 function ensureMedReminderId(med) {
   if (!med.id) med.id = stableReminderId('med_', [med.name, med.time, med.days, med.by].join('|'));
   return med.id;
@@ -1647,6 +1652,7 @@ function queueReminder(box, id, job) {
   const prior = box.reminders[id];
   box.reminders[id] = Object.assign({ at: Date.now(), rev: nextSyncRev(), seen: prior ? prior.seen : seenReminderContents(box, id, job), sent: prior ? prior.sent : [] }, job);
   if (prior && (prior.missed || !_reminderSending.has(id))) box.reminders[id].missed = true;
+  if (prior && prior.wanted && job.action === 'save') box.reminders[id].wanted = true;
 }
 // 回傳主機的答覆；沒送到回 null，那一筆留在待送清單裡。
 function pushReminder(id, job) {
@@ -1687,6 +1693,33 @@ function linkReminderRow(id, row) {
     localStorage.setItem(kind.store, JSON.stringify(items));
   } catch (e) {}
 }
+// 他剛剛明講要加的（job.wanted），雲端那筆卻已經在別處刪掉或改掉：手機上這筆換新編號、當成新的一筆送，照片和打勾跟著走。
+// 回 null＝新編號存不進手機，留著下次再說。
+function renewWantedReminder(id, item, rows) {
+  const type = item.reminder.type;
+  const kind = REMINDER_KINDS[type];
+  const next = newReminderId(type === 'medication' ? 'med_' : 'visit_');
+  let local = null;
+  try {
+    const items = JSON.parse(localStorage.getItem(kind.store) || '[]') || [];
+    local = items.find(x => x && String(x.id) === id);
+    if (local) {
+      const old = reminderIds(local);
+      const alive = rows.some(row => row && row.status !== 'archived' && reminderRowIds(row).some(x => old.includes(x)));
+      Object.assign(local, { id: next, aliases: old });
+      delete local.cloudId;
+      if (alive) { delete local.aliases; local.splitFrom = id; }   // 那筆還在、只是別處改過：兩筆都留，不能再對回去
+      localStorage.setItem(kind.store, JSON.stringify(items));
+    }
+  } catch (e) { return null; }
+  const service = type === 'medication' && local && window.MuneaMedication;
+  if (service && local.splitFrom) service.copyMedicationRecords(id, local);
+  else if (service) service.adoptMedicationIds();
+  if (window.MuneaNotify) window.MuneaNotify.sync();   // 排好的通知也換成新編號
+  const schedule = Object.assign({}, item.reminder.schedule);
+  delete schedule.originalReminderId;
+  return { id: next, reminder: Object.assign({}, item.reminder, { id: next, schedule }) };
+}
 async function sendReminderOnce(id, direct, cloud) {
   const owner = readSyncOutbox().owner;
   const waiting = () => (owner ? readSyncOutbox().reminders[id] : null);
@@ -1696,6 +1729,17 @@ async function sendReminderOnce(id, direct, cloud) {
     if (((_reminderTouched.get(id) || {}).at || 0) >= now.at) return null;   // 那份清單比剛送成功的還舊，不能拿來比，下次再說
     const box = readSyncOutbox();
     const item = box.reminders[id];
+    if (item && item.wanted && reminderChangedElsewhere(item, now.rows)) {
+      const renewed = renewWantedReminder(id, item, now.rows);
+      if (!renewed) return null;
+      const job = { action: 'save', reminder: renewed.reminder, seen: [] };
+      const next = readSyncOutbox();
+      delete next.reminders[id];
+      queueReminder(next, renewed.id, job);
+      const kept = writeSyncOutbox(next);
+      if (!cloud) void refreshRoutineRemindersFromBackend();
+      return sendReminder(renewed.id, kept ? null : job);
+    }
     if (item && reminderChangedElsewhere(item, now.rows)) {
       // 其實送到過、之後在別處被刪：記下是哪一列，等一下跟著拿掉。照內容算的舊編號可能是更早刪的那筆，分不出來就留著。
       const mine = !/^(med|visit)_[0-9a-z]+$/.test(id) && now.rows.find(row => row && reminderRowIds(row).includes(id) && (item.sent || []).includes(reminderContent(row)));
@@ -1763,7 +1807,7 @@ async function flushReminderOutbox(cloud) {
     if (left && left.rev === before && !(left.holdUntil > Date.now()) && !_reminderTouched.has(id)) return;   // 沒有答覆＝還沒連上，剩下的等下次
   }
 }
-function saveReminderItem(item, reminder) {
+function saveReminderItem(item, reminder, wanted) {
   if (item.cloudId) {
     // 用雲端編號存才改得到同一列；手機原本的編號要跟著帶，不然主機那邊的對應會掉，下次又變兩份
     reminder.id = item.cloudId;
@@ -1771,7 +1815,7 @@ function saveReminderItem(item, reminder) {
   }
   // 收成一份之前多出來的那幾列內容已經舊了，改這筆的時候一起收掉
   (item.aliases || []).filter(isCloudReminderId).forEach(id => { void pushReminder(id, { action: 'archive', ids: [id] }); });
-  return pushReminder(String(item.id), { action: 'save', reminder });
+  return pushReminder(String(item.id), Object.assign({ action: 'save', reminder }, wanted ? { wanted: true } : {}));
 }
 function medReminder(med) {
   ensureMedReminderId(med);
@@ -1806,11 +1850,12 @@ function visitReminder(visit) {
     }
   };
 }
-function syncMedicationReminder(med) {
-  return med && med.name ? saveReminderItem(med, medReminder(med)) : Promise.resolve(null);
+// wanted：他明講要再加一次、手機上剛好有同樣的一筆，沿用那筆存
+function syncMedicationReminder(med, wanted) {
+  return med && med.name ? saveReminderItem(med, medReminder(med), wanted) : Promise.resolve(null);
 }
-function syncVisitReminder(visit) {
-  return visit && visit.dateISO ? saveReminderItem(visit, visitReminder(visit)) : Promise.resolve(null);
+function syncVisitReminder(visit, wanted) {
+  return visit && visit.dateISO ? saveReminderItem(visit, visitReminder(visit), wanted) : Promise.resolve(null);
 }
 function archiveReminderItem(item) {
   const ids = reminderIds(item);
@@ -1979,7 +2024,9 @@ function rememberReminderRows(rows, startedAt) {
   if (rows.length >= REMINDER_ACTIVE_ROWS) delete box.seen;   // 沒拉完整：看不到的不能當成沒有
   writeSyncOutbox(box);
 }
-// 舊版照內容算編號：同名同時段的兩顆藥（靠照片分辨）、重加的同一個療程會撞成同一個編號。後面那筆給新編號，兩筆都留。
+// 舊版照內容算編號：同名同時段的兩顆藥（靠照片分辨）、重加的同一個療程會撞成同一個編號。後面那筆給新編號，兩筆都留，
+// 今天打的勾和療程開始日兩筆都有。要不要上雲端由下面的補傳決定（splitFrom＝原本的編號，雲端那筆刪掉的話就不傳）。
+// 很舊、沒有編號的也在這裡補上編號：打勾和開始日本來記在藥名底下，一起帶過去，療程才不會從今天重算。
 // 回 false＝新編號存不進手機：這次就別往下合併，不然同編號的會被收成一筆。
 function separateRepeatedReminders() {
   return Object.keys(REMINDER_KINDS).every(type => {
@@ -1987,26 +2034,33 @@ function separateRepeatedReminders() {
     let items = [];
     try { items = JSON.parse(localStorage.getItem(kind.store) || '[]') || []; } catch (e) {}
     const used = new Set();
-    const again = (Array.isArray(items) ? items : []).filter(item => {
-      if (!item || isCloudReminderId(item.id)) return false;
-      const id = localReminderId(kind, item);
-      if (used.has(id)) return true;
-      used.add(id);
-      return false;
+    const renamed = [];
+    (Array.isArray(items) ? items : []).forEach(item => {
+      if (!item || isCloudReminderId(item.id)) return;
+      const id = localReminderId(kind, item), from = String(item.id || item.name);
+      if (used.has(id)) {
+        Object.assign(item, { id: newReminderId(type === 'medication' ? 'med_' : 'visit_'), splitFrom: id });
+        delete item.cloudId; delete item.aliases;
+      } else {
+        used.add(id);
+        if (item.id) return;
+        item.id = id;
+      }
+      renamed.push([from, item]);
     });
-    if (!again.length) return true;
-    again.forEach(item => { item.id = newReminderId(type === 'medication' ? 'med_' : 'visit_'); delete item.cloudId; delete item.aliases; });
+    if (!renamed.length) return true;
     try { localStorage.setItem(kind.store, JSON.stringify(items)); } catch (e) { return false; }
-    again.filter(kind.usable).forEach(item => { void pushReminder(item.id, { action: 'save', reminder: kind.toCloud(item) }); });
+    if (type === 'medication' && window.MuneaMedication) renamed.forEach(([from, item]) => window.MuneaMedication.copyMedicationRecords(from, item));
     return true;
   });
 }
 // 從沒上過雲端的藥和回診補傳一次（2026-12-24）：舊版送失敗就算了，那幾筆只在這支手機裡，換手機就不見。
 // 主機那邊「存檔」會把封存的同一筆改回使用中，所以要先跟雲端全部的紀錄（含封存的）對過，
 // 對得到任何一筆＝以前傳過，現在沒有就是在別處刪掉的，不可以補。分不出來的也不補。
-function neverUploaded(kind, reminder, ids, rows, others) {
+function neverUploaded(kind, reminder, ids, rows, others, splitFrom) {
   if (ids.some(isCloudReminderId)) return false;   // 有過雲端編號
   return !rows.some(row => {
+    if (splitFrom && row.status === 'archived' && reminderRowIds(row).includes(splitFrom)) return true;
     if (reminderRowIds(row).some(id => ids.includes(id))) return true;
     if (row.type !== reminder.type) return false;
     if (row.status !== 'archived' && others.has(String(row.id))) return false;   // 那筆確定是手機上另一顆的
@@ -2014,6 +2068,32 @@ function neverUploaded(kind, reminder, ids, rows, others) {
     // 舊版在別支手機拿掉一個時段，會把手機原本的編號弄丟；藥名不能改，所以同名的就當作可能是它
     return row.type === 'medication' && !(row.schedule || {}).originalReminderId && row.title === reminder.title;
   });
+}
+// 舊版的藥單是整圈共用一格，家人的藥也會寫進這支手機，而且看不出是誰的。
+// 所以只有確定從頭到尾只有自己一個人才補傳：主機剛給的名單只有本人，手機上也沒留下別人待過的痕跡。
+// 有別人（或以前有過）＝這次登入不再補；名單沒拉到＝這次先不補，下次再看。
+// 名單和家人的健康數字隨時會被新拉回來的蓋掉，所以每次要蓋之前都先看一眼。
+function noteOthersInCircle() {
+  const me = String(storageGet('munea.cloudPersonId') || '');
+  if (!me) return;
+  const mine = id => [me, muneaDeviceId()].includes(String(id || ''));
+  let vitals = {};
+  try { vitals = JSON.parse(localStorage.getItem('munea.famVitals') || '{}') || {}; } catch (e) {}
+  if (Object.keys(vitals).every(mine) && localFamilyRelayMembers().every(m => !m || m.self || mine(m.personId))) return;
+  const box = readSyncOutbox();
+  if (!box.owner || box.backfilled) return;
+  box.backfilled = true;
+  writeSyncOutbox(box);
+}
+async function aloneInCircle(owner) {
+  const me = String(storageGet('munea.cloudPersonId') || '');
+  noteOthersInCircle();
+  if (!me || readSyncOutbox().backfilled) return false;
+  _circleFromHost = null;
+  await refreshFamilyRelayMembers();
+  const seen = _circleFromHost;
+  return !!seen && seen.owner === owner && syncOutboxOwner() === owner && seen.group === famGroupId()
+    && seen.ids.length === 1 && seen.ids[0] === me && !readSyncOutbox().backfilled;
 }
 function queueReminderBackfill(rows) {
   const box = readSyncOutbox();
@@ -2026,9 +2106,9 @@ function queueReminderBackfill(rows) {
     items = (Array.isArray(items) ? items : []).filter(item => item && kind.usable(item));
     const others = new Set(items.filter(item => item.cloudId && !isCloudReminderId(item.id)).map(item => String(item.cloudId)));
     items.forEach(item => {
-      const reminder = kind.toCloud(Object.assign({}, item));   // 很舊的藥沒有編號：在副本上補，不動手機上那份（打的勾是照它記的）
+      const reminder = kind.toCloud(Object.assign({}, item));
       const id = String(reminder.id);
-      if (!box.reminders[id] && neverUploaded(kind, reminder, reminderIds(Object.assign({}, item, { id })), rows, others)) queueReminder(box, id, { action: 'save', reminder });
+      if (!box.reminders[id] && neverUploaded(kind, reminder, reminderIds(Object.assign({}, item, { id })), rows, others, item.splitFrom)) queueReminder(box, id, { action: 'save', reminder });
     });
   });
   box.backfilled = true;   // 跟要補的那幾筆一起存：沒存成就下次再來，存成了就不會再補第二次
@@ -2050,8 +2130,7 @@ async function refreshRemindersOnce() {
     try { return (JSON.parse(localStorage.getItem(REMINDER_KINDS[type].store) || '[]') || []).some(item => item && item.cloudId && !seen.has(String(item.cloudId))); }
     catch (e) { return false; }
   });
-  const everything = readSyncOutbox().backfilled ? null : await listAllReminders(owner);
-  const goneRows = everything ? everything.rows.filter(row => row && row.status === 'archived') : (missing ? await listRoutineReminders('archived', owner) : []);
+  const goneRows = missing ? await listRoutineReminders('archived', owner) : [];
   if (syncOutboxOwner() !== owner) return;
   _reminderRefreshedAt = Date.now();
   rememberReminderRows(active, startedAt);
@@ -2065,7 +2144,11 @@ async function refreshRemindersOnce() {
     if (window.__muneaRenderDailyTasks) window.__muneaRenderDailyTasks();
     if (window.MuneaNotify) window.MuneaNotify.sync();
   }
-  if (everything) { queueReminderBackfill(everything.rows); await flushReminderOutbox(everything); }
+  if (readSyncOutbox().backfilled || !(await aloneInCircle(owner))) return;
+  const everything = await listAllReminders(owner);
+  if (!everything || syncOutboxOwner() !== owner) return;
+  queueReminderBackfill(everything.rows);
+  await flushReminderOutbox(everything);
 }
 function refreshRoutineRemindersFromBackend(options) {
   if (_reminderRefresh) return _reminderRefresh;
@@ -2083,9 +2166,11 @@ function localFamilyRelayMembers() {
     return Array.isArray(items) ? items : [];
   } catch (e) { return []; }
 }
+let _circleFromHost = null;   // 主機剛給的名單：誰登入、哪一圈、有哪些人
 async function refreshFamilyRelayMembers() {
   if (!isLoggedIn()) return localFamilyRelayMembers();
-  const data = await brainPost('/family-members', { action: 'list', familyGroupId: famGroupId(), limit: 100 });
+  const owner = syncOutboxOwner(), group = famGroupId();
+  const data = await brainPost('/family-members', { action: 'list', familyGroupId: group, limit: 100 });
   const remote = data && Array.isArray(data.members) ? data.members : [];
   if (!remote.length) return localFamilyRelayMembers();
   const old = localFamilyRelayMembers();
@@ -2105,6 +2190,8 @@ async function refreshFamilyRelayMembers() {
       self: (m.personId || m.id) === mine,
     };
   });
+  if (syncOutboxOwner() === owner) _circleFromHost = { owner, group, ids: members.map(m => String(m.personId || '')) };
+  noteOthersInCircle();
   try { localStorage.setItem('munea.circleMembers', JSON.stringify(muneaAssignTints(members))); } catch (e) {}
   if (typeof window.__muneaAfterCircleSync === 'function') window.__muneaAfterCircleSync();
   return members;
@@ -2239,7 +2326,7 @@ async function aiAddVisitReminder(a) {
   // 收下來就會變成「畫面上選不到、但存著的是它」——一律退回預設兩小時。
   const leadRaw = Number(a && a.remindBefore);
   const remindBefore = VISIT_LEAD_CHOICES.includes(leadRaw) ? leadRaw : VISIT_LEAD_DEFAULT;
-  // 她同一件事叫了兩次就沿用同一筆；刪掉之後再加的要是新的一筆
+  // 手機上已經有一模一樣的就沿用（她同一件事叫兩次不會變兩份）；刪掉之後再加的要是新的一筆
   const visit = { title, dateISO, time, label, remindBefore };
   const again = arr.find(v => v && String(v.id).startsWith('visit_') && REMINDER_KINDS.check_in.sameAs(v) === REMINDER_KINDS.check_in.sameAs(visit));
   Object.assign(visit, again ? Object.assign({}, again, visit) : { id: newReminderId('visit_') });
@@ -2247,7 +2334,7 @@ async function aiAddVisitReminder(a) {
   arr.push(visit);
   try { localStorage.setItem('munea.visits', JSON.stringify(arr)); } catch (e) { return { ok: false, error: 'local_write_failed' }; }
   let cloud = null;
-  try { cloud = await syncVisitReminder(visit); } catch (e) {}
+  try { cloud = await syncVisitReminder(visit, !!again && !justAddedReminder(again)); } catch (e) {}
   try { if (window.MuneaNotify) window.MuneaNotify.sync(); } catch (e) {}
   try { if (window.__muneaRefreshVisitRow) window.__muneaRefreshVisitRow(); } catch (e) {}
   try { if (window.__muneaRenderDailyTasks) window.__muneaRenderDailyTasks(); } catch (e) {}
@@ -3234,15 +3321,15 @@ async function aiAddMedReminder(a) {
     by: '',
     photo: '',
   };
-  // 她同一件事叫了兩次就沿用同一筆；療程昨天以前就開始的，再加一次是新的一輪
+  // 手機上已經有一模一樣的就沿用（她同一件事叫兩次不會變兩份）；療程昨天以前就開始的，再加一次是新的一輪
   const same = REMINDER_KINDS.medication.sameAs;
-  const med = meds.find(m => m && m.id && ['', REMINDER_BY_CLOUD].includes(m.by || '') && same(m) === same(wanted) && !medCourseStarted(m))
-    || Object.assign({ id: newReminderId('med_') }, wanted);
+  const again = meds.find(m => m && m.id && ['', REMINDER_BY_CLOUD].includes(m.by || '') && same(m) === same(wanted) && !medCourseStarted(m));
+  const med = again || Object.assign({ id: newReminderId('med_') }, wanted);
   const nextMeds = meds.filter(m => m !== med);
   nextMeds.push(med);
   try { localStorage.setItem('munea.meds', JSON.stringify(nextMeds)); } catch (e) { return { ok: false, error: 'local_write_failed' }; }
   let cloud = null;
-  try { cloud = await syncMedicationReminder(med); } catch (e) {}
+  try { cloud = await syncMedicationReminder(med, !!again && !justAddedReminder(again)); } catch (e) {}
   try { if (typeof updateMedCount === 'function') updateMedCount(); } catch (e) {}
   try { if (typeof renderMedList === 'function') renderMedList(); } catch (e) {}
   try { if (window.MuneaNotify) window.MuneaNotify.sync(); } catch (e) {}
@@ -9402,7 +9489,7 @@ function myFeedName() { try { const p2 = JSON.parse(localStorage.getItem('munea.
 //   base      上次跟雲端一致的家庭活動與動態：分得出「我剛加的」和「家人刪掉的」靠它
 //   family    家人狀態，一把鑰匙只留最新一筆
 //   reminders 吃藥與回診提醒，一個編號只留最後一個動作（存檔或刪除）
-//   backfilled 從沒上過雲端的提醒已經補過一次
+//   backfilled 從沒上過雲端的提醒已經補過一次（或圈裡有別人，不補）
 //   seen      上次拉回來時，雲端每一筆提醒的手機編號與內容
 const SYNC_OUTBOX_KEY = 'munea.syncOutbox.v1';
 const SYNC_OUTBOX_FAMILY_TTL_MS = 7 * 24 * 3600 * 1000;   // 過期的家人狀態不再送；提醒沒有期限
@@ -9424,10 +9511,15 @@ function readSyncOutbox() {
     ['base', 'family', 'reminders'].forEach(part => { if (saved[part] && typeof saved[part] === 'object') box[part] = saved[part]; });
     if (saved.backfilled) box.backfilled = true;
     if (saved.seen) box.seen = saved.seen;
-    Object.keys(box.family).forEach(key => { if (!(Date.now() - box.family[key].at < SYNC_OUTBOX_FAMILY_TTL_MS)) delete box.family[key]; });
+    Object.keys(box.family).forEach(key => {
+      const item = box.family[key];
+      if (!(Date.now() - item.at < SYNC_OUTBOX_FAMILY_TTL_MS) || !meantForThisCircle(key, item)) delete box.family[key];
+    });
   } catch (e) {}
   return box;
 }
+// 動態和活動是說給當時那一圈聽的：人已經換到別圈（或不知道是哪一圈）就不送、也不合併
+function meantForThisCircle(key, item) { return !FAMILY_SHARED_LISTS[key] || item.group === famGroupId(); }
 function writeSyncOutbox(box) {
   if (!box.owner) return false;
   try { localStorage.setItem(SYNC_OUTBOX_KEY, JSON.stringify(box)); return true; } catch (e) { return false; }
@@ -9445,6 +9537,7 @@ function resetSyncMemory() {
   _syncPullCompletedAt = 0;
   _reminderRefresh = null;
   _reminderRefreshedAt = 0;
+  _circleFromHost = null;
 }
 // 加入、退出健康圈：還沒送到的活動與動態是說給原本那一圈聽的，不要帶進新的圈
 function forgetSharedFamilyChanges() {
@@ -9495,7 +9588,7 @@ function syncPush(key, value) {
     const waiting = box.family[key];
     const previous = _syncPushLastSent.get(key);
     if (!waiting && previous && previous.body === familySaveBody(key, value) && Date.now() - previous.at < 30000) return;
-    box.family[key] = { value, at: Date.now(), rev: nextSyncRev(), missed: !!(waiting && waiting.missed) };
+    box.family[key] = { value, at: Date.now(), rev: nextSyncRev(), missed: !!(waiting && waiting.missed), group: famGroupId() };
     writeSyncOutbox(box);
     if (_syncPushTimers.has(key)) clearTimeout(_syncPushTimers.get(key));
     _syncPushTimers.set(key, setTimeout(() => { _syncPushTimers.delete(key); void sendFamilyKey(key); }, 350));
@@ -9517,7 +9610,10 @@ async function familyStatePost(owner, makeBody) {
 async function postFamilyKey(key, item, owner) {
   try {
     let scope = '', body = '';
-    const response = await familyStatePost(owner, () => { scope = familyScope(); body = familySaveBody(key, item.value); return body; });
+    const response = await familyStatePost(owner, () => {
+      if (!meantForThisCircle(key, item)) throw new Error('circle_changed');   // 等著送的時候換了圈
+      scope = familyScope(); body = familySaveBody(key, item.value); return body;
+    });
     if (!response.status) return { status: 0 };
     // 主機不收的鑰匙回的是「200＋ok:false」：不可以當成送成功
     const ok = response.ok && !!response.data && response.data.ok === true;
@@ -9619,6 +9715,7 @@ function mergeActivities(base, mine, theirs) {
   return kept.concat(added);
 }
 function applyFamilyState(state, startedAt) {
+  noteOthersInCircle();
   const box = readSyncOutbox();
   const before = JSON.stringify(box);
   const save = (name, value) => { try { localStorage.setItem(name, JSON.stringify(value)); } catch (e) {} };
@@ -9676,13 +9773,15 @@ function syncPullAll(options) {
    const owner = syncOutboxOwner();
    let familyOk = false;
    try {
-    const load = () => familyStatePost(owner, () => JSON.stringify({ action: 'load', familyGroupId: famGroupId() }));
+    let group = '';
+    const load = () => familyStatePost(owner, () => { group = famGroupId(); return JSON.stringify({ action: 'load', familyGroupId: group }); });
     let startedAt = Date.now();
     let r = await load();
     // 被移出健康圈、跨家庭資格過期時主機回「200＋family_access_expired」，跟 403 是同一回事
     const expired = !!r.data && r.data.error === 'family_access_expired';
     if ((r.status === 403 || expired) && await rebindFamilyScope(expired)) { startedAt = Date.now(); r = await load(); }
-    familyOk = !!r.ok && syncOutboxOwner() === owner;
+    if (r.ok && group !== famGroupId()) { startedAt = Date.now(); r = await load(); }   // 拉到一半換了圈：剛剛那份是舊圈的
+    familyOk = !!r.ok && syncOutboxOwner() === owner && group === famGroupId();
     if (familyOk && asObject(r.data && r.data.state)) applyFamilyState(r.data.state, startedAt);
    } catch (e) {}
    try {
@@ -11654,6 +11753,7 @@ function init() {
   }
   // 只存在這支手機上：名單正本在主機的 /family-members，加入、移除、退出都由主機改，再拉回來（2026-12-24）
   function saveCircle(a2) {
+    noteOthersInCircle();
     try { localStorage.setItem('munea.circleMembers', JSON.stringify(a2)); } catch (e) {}
   }
   window.__muneaAfterCircleSync = function () { try { renderFamRoster(); renderFcRoster(); updateSafetyCount(); } catch (e) {} };

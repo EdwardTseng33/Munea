@@ -164,7 +164,7 @@ const saves = (cloud, key) => cloud.calls.filter(c => c.path === '/family/state'
     cloud.users.mom.group = 'g-2'; mom.online = true;   // 主機那邊已經換圈，手機還記著舊的
     await mom.pull(); await settle(150);
     assert.deepStrictEqual(mom.disk.json('munea.activities').map(a => a.title), ['散步', '吃火鍋']);
-    assert.deepStrictEqual((cloud.state['g-2'].activities || []).map(a => a.title), ['散步', '吃火鍋']);
+    assert.strictEqual((cloud.state['g-2'] || {}).activities, undefined, '說給舊圈聽的活動送進新圈了');
   });
 
   await check('2 登出、換帳號：待送清單清掉，不會用下一個人的身分送出去', async () => {
@@ -321,6 +321,80 @@ const saves = (cloud, key) => cloud.calls.filter(c => c.path === '/family/state'
       assert.deepStrictEqual(medNames(mom), ['血壓藥']);
       assert.deepStrictEqual((mom.disk.json('munea.circleMembers') || []).map(m => m.name), ['兒子']);
     }
+  });
+
+  // ── 動態和活動只送給按下去當時的那一圈（第二輪審查）──
+  const SECRET = '舊圈的悄悄話';
+  const leaked = cloud => JSON.stringify(cloud.state['g-9'] || {}).includes(SECRET);
+  const release = phone => {   // 不等「主機忙，隔一下再試」的那一分鐘
+    const box = phone.disk.json('munea.syncOutbox.v1');
+    Object.values(box.family).forEach(item => { delete item.holdUntil; });
+    phone.save('munea.syncOutbox.v1', box);
+  };
+  const moveCircle = (cloud, phone) => { cloud.users.mom.group = 'g-9'; phone.disk.setItem('munea.familyGroupId', 'g-9'); };
+
+  await check('換圈 舊圈還沒送到的動態和活動不會送進新圈（新圈有沒有東西都一樣）；自己的健康數字照送', async () => {
+    for (const shelf of [undefined, { activities: [act(5, '新圈的活動')], familyFeed: ['新圈的動態'] }]) {
+      const cloud = family();
+      if (shelf) cloud.state['g-9'] = shelf;
+      const mom = makePhone(cloud, 'mom');
+      await mom.pull(); mom.online = false;
+      mom.app.pushFamilyFeed(SECRET);
+      mom.app.syncPush('activities', [act(1, SECRET)]);
+      mom.app.pushOwnHealthLog({ '2026-12-24': { hr: 70 } }, { skipSafety: true });
+      await settle();
+      moveCircle(cloud, mom); mom.online = true;
+      for (let i = 0; i < 2; i += 1) { await mom.pull(); await settle(150); }
+      assert.ok(!leaked(cloud), '舊圈的話送進新圈了');
+      assert.ok(cloud.state['g-9'].vitals, '健康數字是自己的，要跟著到新圈');
+      assert.deepStrictEqual(Object.keys(mom.disk.json('munea.syncOutbox.v1').family), []);
+    }
+  });
+
+  await check('換圈 舊的待送沒記是哪一圈的：不送', async () => {
+    const cloud = family();
+    cloud.users.mom.group = 'g-9';
+    const mom = makePhone(cloud, 'mom', { seed: { 'munea.syncOutbox.v1': JSON.stringify({ owner: 'mom', base: {}, reminders: {},
+      family: { familyFeed: { value: [SECRET], at: Date.now(), rev: 'x', missed: true } } }) } });
+    await mom.pull(); await settle(150);
+    assert.ok(!leaked(cloud));
+  });
+
+  await check('換圈 六小時內已經對過一次帳、這次沒有再對：之後換到新圈也不會帶過去', async () => {
+    const cloud = family();
+    cloud.users.mom.group = 'g-old'; cloud.expiredGroup = 'g-old';
+    const mom = makePhone(cloud, 'mom');
+    await mom.pull(); await settle();
+    const rebinds = () => cloud.calls.filter(c => c.path === '/account-bootstrap').length;
+    assert.strictEqual(rebinds(), 1, '前提：已經對過一次');
+    mom.app.pushFamilyFeed(SECRET); await settle();
+    assert.strictEqual(rebinds(), 1, '前提：六小時內不再對');
+    assert.ok(mom.disk.json('munea.syncOutbox.v1').family.familyFeed, '前提：還留在待送');
+    moveCircle(cloud, mom); release(mom);
+    await mom.pull(); await settle(150); await mom.pull(); await settle(150);
+    assert.ok(!leaked(cloud));
+  });
+
+  await check('換圈 送出去的路上才換圈（等登入憑證的時候）：不會送進新圈', async () => {
+    const cloud = family();
+    const mom = makePhone(cloud, 'mom');
+    await mom.pull(); await settle();
+    const headers = mom.app.muneaAuthHeaders;
+    mom.app.muneaAuthHeaders = async base => { moveCircle(cloud, mom); return headers(base); };
+    mom.app.pushFamilyFeed(SECRET); await settle(150);
+    mom.app.muneaAuthHeaders = headers;
+    await mom.pull(); await settle(150);
+    assert.ok(!leaked(cloud));
+  });
+
+  await check('換圈 拉到一半換了圈：舊圈的狀態不會蓋到手機上', async () => {
+    const cloud = family();
+    cloud.state['g-1'] = { familyFeed: ['舊圈家人的動態'] }; cloud.state['g-9'] = { familyFeed: ['新圈的動態'] };
+    const mom = makePhone(cloud, 'mom');
+    const handle = cloud.handle;
+    cloud.handle = async (path, body, uid) => { const answer = await handle(path, body, uid); if (path === '/family/state') { cloud.handle = handle; moveCircle(cloud, mom); } return answer; };
+    await mom.pull(); await settle();
+    assert.deepStrictEqual(mom.disk.json('munea.familyFeed2'), ['新圈的動態']);
   });
 
   reachedEnd = true;

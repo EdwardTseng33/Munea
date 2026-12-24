@@ -39,7 +39,8 @@ function makeCloud() {
     const me = cloud.users[uid];
     if (!me) return answer(401, { ok: false });
     if (path === '/account-bootstrap') return answer(200, { ok: true, store: { primaryCareRecipientId: me.person, familyGroup: { id: me.group } } });
-    if (path === '/family-members') return answer(200, { ok: true, members: cloud.members[me.group] || [] });
+    // 沒特別指定名單時照開戶的規矩：每個人一定在自己的圈裡，同一圈的都列出來
+    if (path === '/family-members') return answer(200, { ok: true, members: cloud.members[me.group] || Object.keys(cloud.users).filter(id => cloud.users[id].group === me.group).map(id => ({ id: cloud.users[id].person, role: 'primary_user', displayName: id })) });
     if (path === '/family/state') {
       if (cloud.expiredGroup && body.familyGroupId === cloud.expiredGroup) return answer(200, { ok: false, error: 'family_access_expired' });
       // 健康數字帶的不是本人的編號：新版主機回 200＋ok:false，不是 403
@@ -87,7 +88,7 @@ const NAMES = ['ACCOUNT_BOOTSTRAP_KEY', 'ACCOUNT_BOOTSTRAP_USER_KEY', 'accountBo
   '_reminderSending', '_reminderTouched', '_reminderRefresh', '_reminderRefreshedAt', 'isCloudReminderId', 'reminderIds', 'reminderRowIds', 'pushReminder', 'sendReminder',
   'sendReminderOnce', 'flushReminderOutbox', 'saveReminderItem', 'syncMedicationReminder', 'syncVisitReminder', 'archiveReminderItem', 'archiveRoutineReminder',
   'reminderToLocalMed', 'reminderToLocalVisit', 'medReminder', 'visitReminder', 'queueReminder', 'REMINDER_ACTIVE_ROWS', 'REMINDER_ALL_ROWS', 'REMINDER_BY_CLOUD', 'newReminderId', 'reminderContent', 'seenReminderRow', 'seenReminderContents', 'localReminderId', 'reminderChangedElsewhere', 'listAllReminders', 'linkReminderRow',
-  'isLostReminderCopy', 'rememberReminderRows', 'separateRepeatedReminders', 'medCourseStarted', 'aiAddMedReminder', 'aiAddVisitReminder', 'aiVisitLabel',
+  'isLostReminderCopy', 'rememberReminderRows', 'separateRepeatedReminders', 'renewWantedReminder', 'noteOthersInCircle', 'justAddedReminder', '_circleFromHost', 'aloneInCircle', 'meantForThisCircle', 'medCourseStarted', 'aiAddMedReminder', 'aiAddVisitReminder', 'aiVisitLabel',
   'neverUploaded', 'queueReminderBackfill', 'REMINDER_KINDS', 'mergeReminderItems', 'reminderMergeState', 'applyReminderRows', 'listRoutineReminders',
   'refreshRemindersOnce', 'mergeByReminderKey', 'refreshRoutineRemindersFromBackend', 'localFamilyRelayMembers', 'refreshFamilyRelayMembers',
   // 帳號清理

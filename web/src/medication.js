@@ -564,6 +564,31 @@
     emit({ source: 'cloud-refresh' });
   }
 
+  // 一筆變成兩筆時（app.js separateRepeatedReminders、renewWantedReminder）：今天按過的、療程開始日，新的那筆也要有
+  function copyMedicationRecords(fromId, med) {
+    if (!med || !med.id) return;
+    const starts = medicationStartStore();
+    const from = fromId + '|' + String(med.time || ''), to = medIdentity(med) + '|' + String(med.time || '');
+    if (starts[from] && !starts[to]) {
+      starts[to] = starts[from];
+      try { localStorage.setItem('munea.medStartDates.v1', JSON.stringify(starts)); } catch (e) {}
+    }
+    const today = dateKey();
+    const store = loadStore();
+    const copied = [];
+    String(med.time || '').split('、').map(slot => slot.trim()).filter(Boolean).forEach(slot => {
+      const old = store[[today, fromId, slot].join('|')];
+      const key = doseKey(today, med, slot);
+      if (!old || !pressed(old) || (store[key] && pressed(store[key]))) return;
+      store[key] = normalizeEvent({ ...old, id: null, doseKey: key, reminderId: med.id });
+      copied.push(store[key]);
+    });
+    if (!copied.length) return;
+    saveStore(store);
+    if (post && !holdingForIdentity()) copied.forEach(send);
+    emit({ source: 'cloud-refresh' });
+  }
+
   function mergeRemote(events) {
     if (!Array.isArray(events) || !events.length) return;
     const store = loadStore();
@@ -698,6 +723,7 @@
     refresh,
     reconcileMissed,
     adoptMedicationIds,
+    copyMedicationRecords,
     configured: () => configured,
     scope: () => scope,
     pendingWrites: () => pendingWrites.length,
