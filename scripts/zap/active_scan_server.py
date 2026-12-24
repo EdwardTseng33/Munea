@@ -624,6 +624,7 @@ def replay_selftest():
 
 
 def canary(host="0.0.0.0", port=8200):
+    import re
     import sqlite3
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -639,13 +640,15 @@ def canary(host="0.0.0.0", port=8200):
                 name = raw
             if self.path == "/echo":     # 洞一：原樣吐回網頁
                 code, body = 200, f"<html><body><p>hello {name}</p></body></html>"
+            elif self.path == "/number":  # 洞三：數字欄位的算式真的被算（只給重放自測用；照資料庫的反應演，不用真的拼查詢）
+                sums = re.fullmatch(r"(\d+)(?:-(\d+))?", name)
+                code, body = (200, f"<html><body>rows {int(int(sums[1]) - int(sums[2] or 0) == 1)}</body></html>") if sums else (500, "<html><body>no such column</body></html>")
             else:                         # 洞二：直接把字串拼進資料庫查詢
                 db = sqlite3.connect(":memory:")
                 db.execute("create table people(name text)")
                 db.execute("insert into people values('test')")
                 try:
-                    where = f"rowid = {name}" if self.path == "/number" else f"name = '{name}'"     # 洞三：數字直接拼進去，算式會真的被算
-                    rows = db.execute("select name from people where " + where).fetchall()
+                    rows = db.execute(f"select name from people where name = '{name}'").fetchall()
                     code, body = 200, f"<html><body>rows {len(rows)}</body></html>"
                 except sqlite3.Error as e:
                     code, body = 500, f"<html><body>sqlite3.OperationalError: {e} SQL error near</body></html>"
