@@ -348,7 +348,7 @@ expect(app.includes("this._markOpeningHeard('pre_ready_buffer'") &&
   'the user gets no immediate acknowledgement that the first utterance was heard');
 expect(app.includes('this._primePipelinePromise = this._setupMicPipeline(this._primeMicPromise, true);') &&
   app.includes('const micPipelineReady = this._primePipelinePromise || this._setupMicPipeline(this._primeMicPromise);') &&
-  app.indexOf('const micPipelineReady = this._primePipelinePromise || this._setupMicPipeline(this._primeMicPromise);') < app.indexOf('this.ws = new WebSocket(url)'),
+  app.indexOf('const micPipelineReady = this._primePipelinePromise || this._setupMicPipeline(this._primeMicPromise);') < app.indexOf('this.ws = new WebSocket(url, voiceProtocols)'),
   'the microphone pipeline must start at the call-button gesture and still precede the WebSocket handshake');
 expect(avatarServer.includes('and (not self.slot.active_session or not self.slot.healthy)') &&
   avatarServer.includes('Never snap a live call back to the static poster'),

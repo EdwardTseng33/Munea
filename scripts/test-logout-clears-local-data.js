@@ -99,6 +99,8 @@ function seedPersonalData(localStorageMock, sessionStorageMock) {
     'munea.notification.enableIntent.v1': '1797000000000',
     'munea.notification.settings.v1': '{"pushEnabled":true}',
     'munea.notification.settings.pending.v1': '1',
+    // 還沒送到總機的結帳（2026-12-24）：帶著前一位的帳號代號
+    'munea.pendingReleases.v1': '[{"uid":"user-a","call_id":"c1"}]',
   };
   const keys = Object.keys(personal);
   for (let i = 0; i < keys.length; i++) localStorageMock.setItem(keys[i], personal[keys[i]]);
