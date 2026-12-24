@@ -26,10 +26,11 @@ def host(paths, coverage, files=None, alerts=()):
 
 
 LIMIT = alert("40018", "/notifications", "limit", "The original page results were successfully replicated using the expression [22-2] as the parameter value")
+IN_URL = alert("40018", "/v1/calls/x'%20AND%20'1'='1/token", "x", "manipulated using the boolean conditions [a] and [b]")
 GET = {"get": {"parameters": [{"name": "file"}]}}
 GOOD = {
     "control": {"report": {"site": [{"alerts": [{**alert("40018", "/lookup", "name", ""), "riskcode": "3"}, {**alert("40012", "/echo", "name", ""), "riskcode": "3"}]}]}},
-    "brain0": host({"/notifications": {"post": {}}}, {"POST /notifications": {"200": 99}}, alerts=[LIMIT]),
+    "brain0": host({"/notifications": {"post": {}}}, {"POST /notifications": {"200": 99}}, alerts=[LIMIT, IN_URL]),
     "gateway": host({"/health": {"get": {}}}, {"GET /health": {"200": 9}}),
     "voice": host({"/{file}": GET}, {"GET /{file}": {"404": 99}}),
     "web": host({"/{file}": GET}, {"GET /{file}": {"200": 99, "404": 50}}, {"tried": 40, "given": {"/index.html": 9, "/src/version.js": 3}}),
@@ -56,6 +57,8 @@ BAD = {
     "讀過的欄位，但重放真的有差別": add(alert("40018", "/notifications", "limit", BOOL), {"same": False, "differs": [["1", "2"]]}),
     "沒有人讀過的欄位": add(alert("40018", "/notifications", "action", BOOL)),
     "沒有人讀過、重放看不出差別（以前會自動消掉）": add(alert("40018", "/chat", "text", BOOL), {"same": True}),
+    "沒有人讀過的網址編號": add(alert("40018", "/v1/calls/x'%20AND%20'1'='1/unknown", "x", BOOL)),
+    "讀過的網址樣式，但攻擊不在網址裡": add(alert("40018", "/v1/calls/x/token", "lease_version", BOOL)),
     "語音主機給出網頁檔二十次": lambda c: c["voice"]["coverage"]["GET /{file}"].update({"200": 20}),
     "語音主機給出網頁檔三次": lambda c: c["voice"]["coverage"]["GET /{file}"].update({"200": 3}),
     "語音主機給出別的檔": lambda c: c["voice"]["files"]["given"].update({"/app.py": 1}),

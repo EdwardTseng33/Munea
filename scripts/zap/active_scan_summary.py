@@ -53,8 +53,11 @@ ONLY_404 = {"/dev/page-capture", "/chat-test", "/selftest/live", "voice /app", "
 # SQL 注入與路徑穿越的警示，工具一律不准自己消掉：每一筆都要有人讀過程式、寫在這裡才結案（2026-12-24 起）。
 # （規則, 路徑）→（{欄位: 為什麼不成立}, 讀過的函式, 那些函式當時的指紋）。函式改過一個字指紋就不同，要重讀再更新。
 NOT_READ = "程式沒有讀這個欄位；回應會不同是後台那 60 秒快取"
+WHOLE_NUMBER = "先轉成整數、夾在固定範圍才用"
 AS_VALUE = "整串當成一個值，轉碼後放在「等於」後面，改不了查詢的條件"
 ADAPTER, SERVER, SEATS = "engine/supabase_adapter.py", "engine/server.py", "engine/enterprise_seats.py"
+GATEWAY, STORE = "deploy/gateway/gateway_server.py", "deploy/gateway/call_control_store.py"
+IN_PATH = "網址裡的那一段"        # 攻擊放在網址裡時，工具報的欄位名是那一段原本的內容，不是名字
 REVIEWED = {
     ("40018", "/notifications"): (
         {"limit": "先轉成整數、夾在 1 到 500 才進查詢", **dict.fromkeys(("event_type", "eventType"), AS_VALUE + "；查詢固定只看本人的"),
@@ -65,10 +68,6 @@ REVIEWED = {
         {**dict.fromkeys(("accountId", "account_id"), "只在記憶體裡比對是否相同，不進查詢"), "ok": NOT_READ}, [(SERVER, "admin_accounts_summary")], "c8ab12b37584"),
     ("40018", "/admin/privacy-requests"): (
         {**dict.fromkeys(("accountId", "account_id"), "只在記憶體裡比對是否相同，不進查詢"), "ok": NOT_READ}, [(SERVER, "admin_privacy_requests_summary")], "db469eaec43d"),
-    ("40018", "/admin/credits"): ({"ok": NOT_READ}, [(SERVER, "admin_credits_summary")], "335d8b96126d"),
-    ("40018", "/admin/north-star"): ({"ok": NOT_READ}, [(SERVER, "north_star_summary")], "b554b62d37a7"),
-    ("40018", "/admin/safety-events"): ({"ok": NOT_READ}, [(SERVER, "admin_safety_events_summary")], "b163c79b8d63"),
-    ("40018", "/admin/medication-adherence"): ({"ok": NOT_READ}, [(SERVER, "admin_medication_adherence")], "405938231325"),
     ("40018", "/admin/enterprise/client/detail"): (
         dict.fromkeys(("client_id", "clientId", "id"), "不是編號格式就不查，直接回查無此公司"),
         [(SERVER, "enterprise_client_detail_response"), (SEATS, "client_detail"), (SEATS, "get_client"), (ADAPTER, "get_enterprise_client")], "6aada6cd40fb"),
@@ -80,7 +79,33 @@ REVIEWED = {
         [(SERVER, "enterprise_seats_sweep_response"), (SEATS, "sweep_seat_lifecycle")], "2146f8975727"),
     ("40018", "/v1/calls"): (
         {"person_id": "放在內容裡當參數交給資料庫函式，那個參數只收編號格式"},
-        [("deploy/gateway/call_control_store.py", "request_call"), ("deploy/gateway/call_control_store.py", "rpc")], "612057d19e8b"),
+        [(GATEWAY, "calls_v2"), (STORE, "request_call"), (STORE, "rpc")], "71f1a6edbb99"),
+    **{("40018", "/admin/" + end): ({"ok": NOT_READ, "days": WHOLE_NUMBER, "limit": WHOLE_NUMBER}, [(SERVER, name)], mark) for end, name, mark in (
+        ("north-star", "north_star_summary", "b554b62d37a7"),
+        ("usage", "admin_usage_summary", "e37d691b9404"),
+        ("credits", "admin_credits_summary", "335d8b96126d"),
+        ("subscription-metrics", "admin_subscription_metrics", "c57ed192b565"),
+        ("feedback", "admin_feedback_summary", "671797c12007"),
+        ("safety-events", "admin_safety_events_summary", "b163c79b8d63"),
+        ("medication-adherence", "admin_medication_adherence", "405938231325"),
+        ("family-health", "admin_family_health", "0a836aad77a9"),
+        ("mood-trend", "admin_mood_trend", "7b5de106f8fb"),
+        ("bond-depth", "admin_bond_depth", "eb72f36d17fb"),
+        ("growth-metrics", "admin_growth_metrics", "c6975b86ed44"),
+        ("voice-diagnostics", "admin_voice_diagnostics_summary", "6cac409402e6"),
+        ("conversation-summaries", "admin_conversation_summaries", "1fd1bb342dae"),
+    )},
+    ("40018", "/admin/audit-events"): (
+        dict.fromkeys(("event_type", "eventType", "target_table", "targetTable", "actor_type", "actorType"), "先固定撈最近 500 筆，再在記憶體裡比對是否相同，不進查詢"),
+        [(SERVER, "admin_audit_events_summary"), (SERVER, "load_audit_events"), (ADAPTER, "load_audit_events")], "d8325e4b8d26"),
+    **{("40018", "/v1/calls/{call_id}/" + end): (
+        {IN_PATH: "通話編號放在內容裡當參數交給資料庫函式，那個參數只收編號格式，不是就退回"},
+        [(GATEWAY, handler), (STORE, method), (STORE, "rpc"), *more], mark)
+       for end, handler, method, more, mark in (
+           ("token", "call_token_v2", "claim", [(GATEWAY, "_decorate_connect"), (STORE, "load_call_locale_records"), (STORE, "_first_rest_row")], "c54ddf52b7bd"),
+           ("heartbeat", "call_heartbeat_v2", "heartbeat", [], "2e98b07fd141"),
+           ("release", "call_release_v2", "release", [], "59cc816460e3"),
+           ("cancel", "call_cancel_v2", "cancel", [], "094ab530813d"))},
     ("6", "/quiz-questions"): (
         {"dataRegion": "只核對格式，之後沒有人用；這個接口不開檔案"},
         [(SERVER, "quiz_questions_response"), ("engine/localization.py", "locale_context_from_request"), ("engine/localization.py", "_normalize_text")], "2f344928cb68"),
@@ -107,7 +132,12 @@ def fingerprint(functions):
 def reviewed(rule, i, replays):
     """這筆有沒有人讀過程式。讀過也不算數的情況：函式後來改過、工具看到資料庫真的報錯、或重放時真假條件真的有差別。"""
     path, param = re.sub(r"^https?://[^/]+", "", i["uri"]).split("?")[0], i.get("param", "")
-    fields, functions, mark = REVIEWED.get((rule, path), ({}, [], ""))
+    key = path
+    if (rule, path) not in REVIEWED:            # 網址裡有編號的：照樣式找，而且攻擊真的在網址裡才算
+        key = next((k for r, k in REVIEWED if r == rule and "{" in k and re.fullmatch(re.sub(r"\{\w+\}", "[^/]+", k), path)), path)
+        if i.get("attack") and i["attack"] in urllib.parse.unquote(path):
+            param = IN_PATH
+    fields, functions, mark = REVIEWED.get((rule, key), ({}, [], ""))
     if param not in fields or "error message" in i.get("otherinfo", ""):
         return ""
     if fingerprint(functions) != mark:
