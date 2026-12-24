@@ -2,6 +2,9 @@
   "_說明": "改完這裡或 i18n/*.json 之後，跑 `npm run b2b:build` 重新產生四個語系的合作頁。版型在 b2b-src/index.html，產出在 munea-b2b/。",
 
   "siteUrl": "https://munea-b2b.vercel.app",
+  "appSite": "https://munea.net",
+  "assetVersion": "20261223a",
+  "year": "2026",
   "contactEmail": "edwardt0303@gmail.com",
 
   "_appStoreUrl說明": "「下載 App 直接試用」按鈕。中文頁用官網同一條台灣商店網址（site-src/config.json）；英日西用不帶國家的網址，讓 App Store 自己帶到訪客所在地區的商店。",

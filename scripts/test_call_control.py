@@ -212,6 +212,9 @@ class FakeDurable:
         self.ready_events.append(kwargs)
         return {"ok": True, "state": "connecting"}
 
+    def call_state(self, **kwargs):
+        return "ended" if kwargs["lease_version"] != 1 else "active"
+
     def snapshot(self):
         return {"active_calls": 1, "queue_depth": 0}
 
@@ -308,6 +311,20 @@ def test_http_v2_contract():
         "call_id": call_id, "lease_version": 1, "event_id": "avatar-ready-1", "component": "avatar",
     }).json()
     assert ready["ok"] is True
+    state_url = f"/v1/internal/calls/{call_id}/state"
+    admin = {"Authorization": "Bearer unit-admin"}
+    assert client.post(state_url, headers=admin, json={"lease_version": 1}).json() == {"ok": True, "state": "active"}
+    assert client.post(state_url, headers=admin, json={"lease_version": 9}).json()["state"] == "ended"
+    assert client.post(state_url, headers={"Authorization": "Bearer wrong"}, json={"lease_version": 1}).status_code == 403
+    assert client.post("/v1/internal/calls/not-a-call/state", headers=admin, json={"lease_version": 1}).status_code == 422
+
+    store = SupabaseCallStore("https://db.example", "service")
+    rows, asked = [{"state": "active"}], []
+    store._json = lambda method, url, **_: asked.append(url) or rows
+    assert store.call_state(call_id=call_id, lease_version=1) == "active"
+    assert "lease_version=eq.1" in asked[0] and call_id in asked[0]
+    rows.clear()
+    assert store.call_state(call_id=call_id, lease_version=1) == "ended"
     denied = client.post("/v1/internal/reap", headers={"Authorization": "Bearer wrong"})
     assert denied.status_code == 403
     worker_health = client.post(
