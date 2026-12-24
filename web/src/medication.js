@@ -423,6 +423,9 @@
       return null;
     }
     const store = loadStore();
+    // 舊通知、舊畫面手上可能還是收成一份之前的樣子：編號換成留下來的那個，當天總次數以存著的為準
+    dose = { ...rekey(dose, medAliases(medsProvider())) };
+    dose.expectedCount = (store[dose.doseKey] || {}).expectedCount || dose.expectedCount;
     if (store[dose.doseKey] && store[dose.doseKey].status === status) return store[dose.doseKey];
     const event = normalizeEvent({
       ...(store[dose.doseKey] || {}),
@@ -463,16 +466,147 @@
     return ensureDay(meds, dayValue || dateKey()).find(event => event.legacyKey === legacyKey || (event.slot + '|' + event.medicationName) === legacyKey) || null;
   }
 
+  // ── 同一種藥收成一份（2026-12-24）──
+  // 舊版會把同一種藥存成兩份（手機編號＋資料庫編號），打的勾分別記在兩個編號底下。
+  // app.js 合併時只留一個編號、其他的記在 med.cloudId／med.aliases，這裡照它把打卡紀錄歸到同一筆。
+  function medAliases(meds) {
+    const map = {};
+    (Array.isArray(meds) ? meds : []).forEach(med => {
+      if (!med || !med.id) return;
+      [med.cloudId].concat(med.aliases || []).forEach(old => {
+        if (old && String(old) !== String(med.id)) map[String(old)] = String(med.id);
+      });
+      // 很舊、沒有編號的藥記在「藥名|時段」底下；同名的可能不只一種，所以連時段一起對
+      if (med.nameKey) [med.time].concat(String(med.time || '').split('、')).forEach(slot => {
+        map[med.nameKey + '|' + String(slot || '').trim()] = String(med.id);
+      });
+    });
+    return map;
+  }
+
+  function rekey(value, aliases) {
+    const parts = String((value && value.doseKey) || '').split('|');
+    const id = parts.length > 2 ? aliases[parts[1] + '|' + parts[2]] || aliases[parts[1]] : '';
+    if (!id) return value;
+    parts[1] = id;
+    return { ...value, doseKey: parts.join('|'), reminderId: id };
+  }
+
+  // 有人按過的才算數；排程先放的空白、過了時間自動記的「沒吃」都不是人按的
+  function pressed(event) {
+    return !(event.status === 'scheduled' && event.source === 'schedule') && event.source !== 'missed-reconciliation';
+  }
+
+  // 同一次吃藥有兩筆紀錄時留哪一筆：按過的贏、吃了的贏；兩筆都按過就看晚的。之後才按「取消」的照他的意思。
+  function pickDose(a, b) {
+    if (pressed(a) !== pressed(b)) return pressed(a) ? a : b;
+    const late = String(b.updatedAt || '') >= String(a.updatedAt || '') ? b : a;
+    const early = late === b ? a : b;
+    return early.status === 'taken' && late.status !== 'taken' && late.status !== 'scheduled' ? early : late;
+  }
+
+  function foldDoses(events, aliases) {
+    const doses = {};
+    const folded = {};
+    events.forEach(raw => {
+      const event = rekey(raw, aliases);
+      if (!event || !event.doseKey) return;
+      const other = doses[event.doseKey];
+      if (other) folded[event.scheduledDate] = (folded[event.scheduledDate] || 0) + 1;
+      doses[event.doseKey] = other ? pickDose(other, event) : event;
+    });
+    // 那天的「總共幾次」以前把兩份都算進去，合掉幾筆就少幾次，不然會永遠停在 1／2
+    Object.keys(folded).forEach(day => {
+      const same = Object.values(doses).filter(event => event.scheduledDate === day);
+      same.forEach(event => {
+        doses[event.doseKey] = { ...event, expectedCount: Math.max(same.length, (Number(event.expectedCount) || 0) - folded[day]) };
+      });
+    });
+    return doses;
+  }
+
+  function adoptStartDates(aliases) {
+    const starts = medicationStartStore();
+    let changed = false;
+    Object.keys(starts).forEach(key => {
+      const at = key.indexOf('|');
+      const id = at > 0 ? aliases[key] || aliases[key.slice(0, at)] : '';
+      if (!id) return;
+      const next = id + key.slice(at);
+      if (!starts[next] || String(starts[key]) < String(starts[next])) starts[next] = starts[key];
+      delete starts[key];
+      changed = true;
+    });
+    if (changed) { try { localStorage.setItem('munea.medStartDates.v1', JSON.stringify(starts)); } catch (e) {} }
+  }
+
+  // quiet：configure() 自己會先拉雲端、再送今天的，這裡就不搶先送
+  function adoptMedicationIds(quiet) {
+    if (holdingForIdentity()) return;   // 還不確定現在是誰：configure() 確認後會再做一次
+    const aliases = medAliases(medsProvider());
+    if (!Object.keys(aliases).length) return;
+    adoptStartDates(aliases);
+    const before = loadStore();
+    const moved = Object.keys(before).filter(key => rekey({ doseKey: key }, aliases).doseKey !== key);
+    if (moved.length) saveStore(foldDoses(Object.values(before), aliases));
+    const box = loadOutbox(scope);
+    const queued = Object.keys(box).filter(key => rekey({ doseKey: key }, aliases).doseKey !== key);
+    queued.forEach(key => {
+      const dose = rekey(box[key].dose, aliases);
+      const other = box[dose.doseKey];
+      box[dose.doseKey] = { ...box[key], dose: other ? pickDose(other.dose, dose) : dose };
+      delete box[key];
+    });
+    if (queued.length) saveOutbox(scope, box);
+    if (!moved.length || !post || quiet === true) return;
+    // 今天的勾搬到留下來的編號之後，雲端那筆也要跟著對
+    const after = loadStore();
+    const today = dateKey();
+    new Set(moved.map(key => rekey({ doseKey: key }, aliases).doseKey)).forEach(key => {
+      if (after[key] && after[key].scheduledDate === today && pressed(after[key])) send(after[key]);
+    });
+    emit({ source: 'cloud-refresh' });
+  }
+
+  // 一筆變成兩筆時（app.js separateRepeatedReminders、renewWantedReminder）：今天按過的、療程開始日，新的那筆也要有
+  function copyMedicationRecords(fromId, med) {
+    if (!med || !med.id) return;
+    const starts = medicationStartStore();
+    const from = fromId + '|' + String(med.time || ''), to = medIdentity(med) + '|' + String(med.time || '');
+    if (starts[from] && !starts[to]) {
+      starts[to] = starts[from];
+      try { localStorage.setItem('munea.medStartDates.v1', JSON.stringify(starts)); } catch (e) {}
+    }
+    const today = dateKey();
+    const store = loadStore();
+    const copied = [];
+    String(med.time || '').split('、').map(slot => slot.trim()).filter(Boolean).forEach(slot => {
+      const old = store[[today, fromId, slot].join('|')];
+      const key = doseKey(today, med, slot);
+      if (!old || !pressed(old) || (store[key] && pressed(store[key]))) return;
+      store[key] = normalizeEvent({ ...old, id: null, doseKey: key, reminderId: med.id });
+      copied.push(store[key]);
+    });
+    if (!copied.length) return;
+    saveStore(store);
+    if (post && !holdingForIdentity()) copied.forEach(send);
+    emit({ source: 'cloud-refresh' });
+  }
+
   function mergeRemote(events) {
     if (!Array.isArray(events) || !events.length) return;
     const store = loadStore();
     const box = loadOutbox(scope);
     let boxChanged = false;
-    events.forEach(raw => {
+    const aliases = medAliases(medsProvider());
+    const folding = Object.keys(aliases).length > 0;
+    (folding ? Object.values(foldDoses(events.map(normalizeEvent), aliases)) : events).forEach(raw => {
       const event = normalizeEvent(raw);
       if (!event.doseKey) return;
       const local = store[event.doseKey];
       const queued = box[event.doseKey];
+      // 收成一份的藥，雲端還留著另一個編號的空白紀錄：不能把手機上打的勾蓋掉
+      if (folding && local && pressed(local) && !pressed(event)) return;
       // 手機上這筆還有動作沒送到雲端時，雲端那筆純排程的空白紀錄（還沒人按過）不能把它蓋掉。
       if (queued && local && event.status === 'scheduled' && event.source === 'schedule') return;
       if (!local || local.source === 'schedule' || String(event.updatedAt || '') >= String(local.updatedAt || '')) {
@@ -550,6 +684,7 @@
     post = typeof options.post === 'function' ? options.post : null;
     medsProvider = typeof options.meds === 'function' ? options.meds : medsProvider;
     configured = true;
+    adoptMedicationIds(true);
     const meds = medsProvider();
     migrateLegacy(meds);
     ensureDay(meds, dateKey());
@@ -591,6 +726,8 @@
     setStatus,
     refresh,
     reconcileMissed,
+    adoptMedicationIds,
+    copyMedicationRecords,
     configured: () => configured,
     scope: () => scope,
     pendingWrites: () => pendingWrites.length,

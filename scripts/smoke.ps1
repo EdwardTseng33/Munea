@@ -3309,7 +3309,7 @@ required = [
     "refreshRoutineRemindersFromBackend",
     "syncMedicationReminder",
     "syncVisitReminder",
-    "archiveRoutineReminder",
+    "archiveReminderItem",
     "__muneaRoutineReminderSync",
     "stableReminderId",
     "routine_reminder_completed",
