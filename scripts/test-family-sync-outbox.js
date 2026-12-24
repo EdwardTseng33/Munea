@@ -10,6 +10,8 @@
  * 跑法：node scripts/test-family-sync-outbox.js（要看改版前會不會失敗：MUNEA_APP_JS=舊的app.js）
  */
 const assert = require('assert');
+const fs = require('fs');
+const vm = require('vm');
 const { settle } = require('./app-sandbox');
 const { makeCloud, makePhone } = require('./app-sync-fixture');
 let reachedEnd = false;
@@ -395,6 +397,225 @@ const saves = (cloud, key) => cloud.calls.filter(c => c.path === '/family/state'
     cloud.handle = async (path, body, uid) => { const answer = await handle(path, body, uid); if (path === '/family/state') { cloud.handle = handle; moveCircle(cloud, mom); } return answer; };
     await mom.pull(); await settle();
     assert.deepStrictEqual(mom.disk.json('munea.familyFeed2'), ['新圈的動態']);
+  });
+
+  // ── 每則動態、每個活動記得自己是哪一圈的；整份上傳只送現在這一圈的 ──
+  const feed = phone => phone.disk.json('munea.familyFeed2') || [];
+  const acts = phone => (phone.disk.json('munea.activities') || []).map(a => a.title);
+  const shelf = (cloud, group, key) => ((cloud.state[group] || {})[key] || []).map(x => (x && x.title) || x);
+  // 揪一攤存檔的那支：真的執行畫面那段程式
+  const saveActs = (phone, list) => {
+    const source = fs.readFileSync(process.env.MUNEA_APP_JS || 'web/src/app.js', 'utf8');
+    const from = source.indexOf('  function saveActs(a) {');
+    vm.runInContext('(() => {' + source.slice(from, source.indexOf('\n', from)) + '\nsaveActs(JSON.parse(' + JSON.stringify(JSON.stringify(list)) + ')); })()', phone.app);
+  };
+  const addAct = (phone, item) => saveActs(phone, (phone.disk.json('munea.activities') || []).concat(item));
+  const sentAll = async phone => {   // 等到待送的都送完（最多兩秒），不靠固定等幾毫秒
+    await settle(20);
+    for (let i = 0; i < 100 && Object.keys((phone.disk.json('munea.syncOutbox.v1') || { family: {} }).family).length; i += 1) await settle(20);
+    await settle(20);
+  };
+  const later = async phone => {   // 過了一陣子，不是剛剛才拉過
+    await sentAll(phone); const now = phone.app.Date; const shift = 10 * 60000;
+    phone.app.Date = class extends now { constructor(...args) { super(...(args.length ? args : [now.now() + shift])); } static now() { return now.now() + shift; } };
+  };
+
+  await check('哪一圈 換圈後發新動態（含吃藥打勾自動發的）：舊圈三則不進新圈，手機上還看得到', async () => {
+    for (const theirs of [undefined, ['新圈的一則']]) {
+      const cloud = family();
+      if (theirs) cloud.state['g-9'] = { familyFeed: theirs };
+      const mom = makePhone(cloud, 'mom');
+      await mom.pull();
+      for (const text of ['舊一', '舊二', '舊三']) { mom.app.pushFamilyFeed(text); await sentAll(mom); }
+      assert.deepStrictEqual(shelf(cloud, 'g-1', 'familyFeed'), ['舊三', '舊二', '舊一'], '前提：舊圈收到了');
+      moveCircle(cloud, mom); await mom.pull(); await sentAll(mom);
+      assert.deepStrictEqual(feed(mom), (theirs || []).concat(['舊三', '舊二', '舊一']), '手機上的不見了');
+      mom.app.handleMedicationChange({ detail: { status: 'taken', slot: '早餐後', source: 'app' } });
+      await sentAll(mom);
+      assert.deepStrictEqual(shelf(cloud, 'g-9', 'familyFeed'), ['<b>家人</b>已記錄早餐後服藥，寧寧有看著'].concat(theirs || []));
+      assert.ok(feed(mom).includes('舊三'));
+      assert.ok(!cloud.calls.some(c => c.path === '/family/state' && c.body.action === 'save' && c.body.familyGroupId === 'g-9' && /舊/.test(JSON.stringify(c.body))), '送出去過又收回來也不行');
+      assert.ok(!/circle/i.test(JSON.stringify(cloud.state)), '記號送上主機了');
+    }
+  });
+
+  await check('哪一圈 換圈後揪新活動、改舊圈的活動：舊圈的不進新圈，手機上還看得到', async () => {
+    for (const theirs of [undefined, [act(50, '新圈的活動')]]) {
+      const cloud = family();
+      if (theirs) cloud.state['g-9'] = { activities: theirs };
+      const mom = makePhone(cloud, 'mom');
+      await mom.pull();
+      addAct(mom, act(1, '舊散步')); await sentAll(mom); addAct(mom, act(2, '舊吃飯')); await sentAll(mom);
+      assert.deepStrictEqual(shelf(cloud, 'g-1', 'activities'), ['舊散步', '舊吃飯'], '前提：舊圈收到了');
+      moveCircle(cloud, mom); await mom.pull(); await sentAll(mom);
+      addAct(mom, act(3, '新揪的')); await sentAll(mom);
+      const list = mom.disk.json('munea.activities'); list.find(a => a.id === 1).rsvp = { 媽媽: 'yes' };
+      saveActs(mom, list); await sentAll(mom);
+      const now = (theirs || []).map(a => a.title);
+      assert.deepStrictEqual(shelf(cloud, 'g-9', 'activities'), now.concat('新揪的'));
+      assert.deepStrictEqual(acts(mom).sort(), now.concat('新揪的', '舊散步', '舊吃飯').sort(), '手機上的不見了');
+      assert.ok(!JSON.stringify(cloud.calls.filter(c => c.body.familyGroupId === 'g-9')).includes('舊'));
+    }
+  });
+
+  await check('哪一圈 正在送的時候剛好刪掉手機上舊圈的活動：那一筆也不會跟著送出去', async () => {
+    const cloud = family();
+    const mom = makePhone(cloud, 'mom');
+    await mom.pull(); addAct(mom, act(1, '舊散步')); await sentAll(mom);
+    moveCircle(cloud, mom); await mom.pull();
+    const headers = mom.app.muneaAuthHeaders;
+    mom.app.muneaAuthHeaders = async base => { mom.app.muneaAuthHeaders = headers; saveActs(mom, [act(3, '新揪的')]); return headers(base); };
+    addAct(mom, act(3, '新揪的')); await sentAll(mom);
+    assert.deepStrictEqual([shelf(cloud, 'g-9', 'activities'), acts(mom)], [['新揪的'], ['新揪的']]);
+    assert.ok(!JSON.stringify(cloud.calls.filter(c => c.body.familyGroupId === 'g-9')).includes('舊'), '送出去了');
+  });
+
+  await check('哪一圈 換回原本那一圈：各圈的還是各圈的，不會混', async () => {
+    const cloud = family();
+    const mom = makePhone(cloud, 'mom');
+    await mom.pull(); mom.app.pushFamilyFeed('說給舊圈'); await sentAll(mom);
+    moveCircle(cloud, mom); await mom.pull(); await sentAll(mom); mom.app.pushFamilyFeed('說給新圈'); await sentAll(mom);
+    cloud.users.mom.group = 'g-1'; mom.disk.setItem('munea.familyGroupId', 'g-1');
+    await mom.pull(); await sentAll(mom); mom.app.pushFamilyFeed('又說給舊圈'); await sentAll(mom);
+    assert.deepStrictEqual(shelf(cloud, 'g-1', 'familyFeed'), ['又說給舊圈', '說給舊圈']);
+    assert.deepStrictEqual(shelf(cloud, 'g-9', 'familyFeed'), ['說給新圈']);
+  });
+
+  await check('哪一圈 兩圈剛好有一模一樣的一句（每天的吃藥打勾）：該送的照送，別人的不會少', async () => {
+    const same = '家人已記錄早餐後服藥，寧寧有看著';
+    const cloud = family();
+    cloud.state['g-9'] = { familyFeed: [same, '新圈的一則'] };
+    const mom = makePhone(cloud, 'mom');
+    await mom.pull(); mom.app.pushFamilyFeed('舊一'); mom.app.pushFamilyFeed(same); await sentAll(mom);
+    moveCircle(cloud, mom);
+    mom.app.pushFamilyFeed('換圈後的'); await sentAll(mom);
+    assert.deepStrictEqual(shelf(cloud, 'g-9', 'familyFeed'), ['換圈後的', same, '新圈的一則']);
+    cloud.state['g-9'].familyFeed = []; mom.save('munea.familyFeed2', []); await mom.pull();
+    const son = makePhone(cloud, 'mom'); await son.pull();
+    son.app.pushFamilyFeed(same); await sentAll(son);
+    assert.deepStrictEqual(shelf(cloud, 'g-9', 'familyFeed'), [same]);
+  });
+
+  await check('哪一圈 手機上捲掉的舊圈那句，跟剛發的一模一樣：剛發的照樣送得出去', async () => {
+    const same = '家人已記錄早餐後服藥，寧寧有看著';
+    const cloud = family();
+    const mom = makePhone(cloud, 'mom');
+    await mom.pull();
+    for (const text of [same, '舊二', '舊三']) { mom.app.pushFamilyFeed(text); await sentAll(mom); }
+    moveCircle(cloud, mom); await mom.pull(); await sentAll(mom);
+    mom.app.pushFamilyFeed(same); await sentAll(mom);
+    assert.deepStrictEqual(shelf(cloud, 'g-9', 'familyFeed'), [same]);
+  });
+
+  await check('不洗掉 同圈多人：我上次看過之後家人發的動態、揪的活動、投的票都還在', async () => {
+    const cloud = family();
+    cloud.state['g-1'] = { familyFeed: ['大家的'], activities: [act(1, '吃什麼', { votes: { 爸爸: '麵' } })] };
+    const mom = makePhone(cloud, 'mom'), son = makePhone(cloud, 'son');
+    await mom.pull(); await son.pull(); await later(mom);
+    son.app.pushFamilyFeed('兒子剛發的');
+    saveActs(son, [act(1, '吃什麼', { votes: { 爸爸: '麵', 兒子: '鍋' } }), act(2, '兒子揪的')]);
+    await sentAll(son);
+    mom.app.pushFamilyFeed('媽媽發的');
+    saveActs(mom, [act(1, '吃什麼', { votes: { 爸爸: '麵', 媽媽: '飯' } }), act(3, '媽媽揪的')]);
+    await sentAll(mom);
+    assert.deepStrictEqual(shelf(cloud, 'g-1', 'familyFeed'), ['媽媽發的', '兒子剛發的', '大家的']);
+    assert.deepStrictEqual(shelf(cloud, 'g-1', 'activities').sort(), ['吃什麼', '兒子揪的', '媽媽揪的'].sort());
+    assert.deepStrictEqual(cloud.state['g-1'].activities.find(a => a.id === 1).votes, { 爸爸: '麵', 兒子: '鍋', 媽媽: '飯' });
+    // 手機上還帶著舊圈的東西時，在新圈移除自己看到的舊圈那則：新圈的一則都不少
+    moveCircle(cloud, mom); cloud.state['g-9'] = { familyFeed: ['新圈甲', '新圈乙'] };
+    await mom.pull(); await sentAll(mom);
+    mom.app.removeFamilyFeedItem(feed(mom).indexOf('媽媽發的')); await sentAll(mom);
+    assert.deepStrictEqual(shelf(cloud, 'g-9', 'familyFeed'), ['新圈甲', '新圈乙']);
+  });
+
+  await check('不洗掉 先拉最新卻拉不到：不送，留在待送；拉得到再合併', async () => {
+    const cloud = family();
+    cloud.state['g-1'] = { familyFeed: ['大家的'] };
+    const mom = makePhone(cloud, 'mom');
+    await mom.pull(); await later(mom);
+    cloud.state['g-1'].familyFeed = ['兒子剛發的', '大家的'];
+    cloud.fail = (path, body) => (body.action === 'load' ? 503 : 0);
+    mom.app.pushFamilyFeed('媽媽發的'); await settle(150);
+    assert.deepStrictEqual(shelf(cloud, 'g-1', 'familyFeed'), ['兒子剛發的', '大家的']);
+    assert.strictEqual(feed(mom)[0], '媽媽發的');
+    cloud.fail = null; await mom.pull(); await sentAll(mom);
+    assert.deepStrictEqual(shelf(cloud, 'g-1', 'familyFeed'), ['媽媽發的', '兒子剛發的', '大家的']);
+  });
+
+  await check('哪一圈 同一個活動兩圈都有（以前帶過去的）：手機上只有一份，改了送得到現在這一圈', async () => {
+    const cloud = family();
+    const mom = makePhone(cloud, 'mom');
+    await mom.pull(); addAct(mom, act(1, '散步')); await sentAll(mom);
+    cloud.state['g-9'] = { activities: [act(1, '散步')] };
+    moveCircle(cloud, mom); await mom.pull(); await sentAll(mom);
+    assert.deepStrictEqual(acts(mom), ['散步']);
+    saveActs(mom, [act(1, '散步', { rsvp: { 媽媽: 'yes' } })]); await sentAll(mom);
+    assert.deepStrictEqual(cloud.state['g-9'].activities[0].rsvp, { 媽媽: 'yes' });
+  });
+
+  await check('不洗掉 家人剛好也發了跟我手機上舊圈一模一樣的一句：不會被當成我移除的', async () => {
+    const same = '<b>家人</b>已記錄早餐後服藥，寧寧有看著';
+    const cloud = family();
+    const mom = makePhone(cloud, 'mom');
+    await mom.pull(); mom.app.pushFamilyFeed(same); await sentAll(mom);
+    moveCircle(cloud, mom); await mom.pull(); mom.app.pushFamilyFeed('新圈第一則'); await later(mom);
+    assert.deepStrictEqual(feed(mom), ['新圈第一則', same], '前提：舊圈那句還在手機上');
+    cloud.state['g-9'].familyFeed = [same, '新圈第一則'];
+    mom.app.pushFamilyFeed('新圈第二則'); await sentAll(mom);
+    assert.deepStrictEqual(shelf(cloud, 'g-9', 'familyFeed'), ['新圈第二則', same, '新圈第一則']);
+  });
+
+  await check('不洗掉 同一支手機馬上換人登入（同一圈）：前一個人剛看過不算，先拉再送', async () => {
+    const cloud = family();
+    cloud.state['g-1'] = { familyFeed: ['大家的'] };
+    const mom = makePhone(cloud, 'mom');
+    await mom.pull();
+    mom.uid = 'son'; mom.app.syncAccountScopedCaches({ authUserId: 'son' });
+    mom.disk.setItem('munea.familyGroupId', 'g-1'); mom.disk.setItem('munea.cloudPersonId', 'p-son');
+    mom.app.pushFamilyFeed('兒子發的'); await sentAll(mom);
+    assert.deepStrictEqual(shelf(cloud, 'g-1', 'familyFeed'), ['兒子發的', '大家的']);
+  });
+
+  await check('升級 舊版留下來沒有記號的：主機這一圈有的照常用，對不到的不送、也不從手機消失', async () => {
+    for (const pullFirst of [true, false]) {
+      const cloud = family();
+      cloud.state['g-1'] = { familyFeed: ['兒子新發的', '兩邊都有'], activities: [act(1, '兩邊都有', { votes: { 兒子: '鍋' } }), act(4, '兒子揪的')] };
+      const mom = makePhone(cloud, 'mom', { seed: { 'munea.familyFeed2': JSON.stringify(['兩邊都有', '認不出的']),
+        'munea.activities': JSON.stringify([act(1, '兩邊都有'), act(2, '認不出的活動')]) } });
+      if (pullFirst) await mom.pull();
+      mom.app.pushFamilyFeed('升級後發的');
+      const list = mom.disk.json('munea.activities'); list.find(a => a.id === 1).votes = Object.assign({}, list.find(a => a.id === 1).votes, { 媽媽: '飯' });
+      saveActs(mom, list.concat(act(3, '升級後揪的')));
+      await sentAll(mom); await mom.pull(); await sentAll(mom);
+      assert.deepStrictEqual(shelf(cloud, 'g-1', 'familyFeed'), ['升級後發的', '兒子新發的', '兩邊都有']);
+      assert.deepStrictEqual(shelf(cloud, 'g-1', 'activities').sort(), ['兩邊都有', '兒子揪的', '升級後揪的'].sort());
+      assert.deepStrictEqual(cloud.state['g-1'].activities.find(a => a.id === 1).votes, { 兒子: '鍋', 媽媽: '飯' }, '對得到的要照常改得到');
+      assert.ok(acts(mom).includes('認不出的活動'), '活動從手機消失了');
+      if (!pullFirst) assert.ok(feed(mom).includes('認不出的'), '動態從手機消失了');
+      assert.ok(!JSON.stringify(cloud.calls).includes('認不出'), '認不出是哪一圈的送出去了');
+    }
+  });
+
+  await check('升級 主機這一圈還是空的：只送升級後新發的，沒有記號的留在手機', async () => {
+    const cloud = family();
+    const mom = makePhone(cloud, 'mom', { seed: { 'munea.familyFeed2': JSON.stringify(['認不出的']), 'munea.activities': JSON.stringify([act(2, '認不出的活動')]) } });
+    await mom.pull();
+    mom.app.pushFamilyFeed('升級後發的'); addAct(mom, act(3, '升級後揪的')); await sentAll(mom); await mom.pull(); await sentAll(mom);
+    assert.deepStrictEqual([shelf(cloud, 'g-1', 'familyFeed'), shelf(cloud, 'g-1', 'activities')], [['升級後發的'], ['升級後揪的']]);
+    assert.deepStrictEqual([feed(mom), acts(mom).sort()], [['升級後發的', '認不出的'], ['升級後揪的', '認不出的活動'].sort()]);
+  });
+
+  await check('升級 只是升級、什麼都沒動：對不到的留在手機看得到，重開也在', async () => {
+    const cloud = family();
+    cloud.state['g-1'] = { familyFeed: ['甲', '乙', '丙'], activities: [] };
+    let mom = makePhone(cloud, 'mom', { seed: { 'munea.familyFeed2': JSON.stringify(['乙', '認不出的']), 'munea.activities': JSON.stringify([act(2, '認不出的活動')]) } });
+    for (let i = 0; i < 3; i += 1) { await mom.pull(); await sentAll(mom); mom = mom.reopen(); }
+    assert.deepStrictEqual(feed(mom), ['甲', '乙', '丙', '認不出的']);
+    assert.deepStrictEqual(acts(mom), ['認不出的活動']);
+    assert.strictEqual(saves(cloud, 'familyFeed').length + saves(cloud, 'activities').length, 0);
+    // 家人移除的還是會跟著不見：記得是這一圈的
+    cloud.state['g-1'].familyFeed = ['甲', '丙']; await mom.pull();
+    assert.deepStrictEqual(feed(mom), ['甲', '丙', '認不出的']);
   });
 
   reachedEnd = true;

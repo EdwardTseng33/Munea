@@ -88,13 +88,13 @@ const NAMES = ['ACCOUNT_BOOTSTRAP_KEY', 'ACCOUNT_BOOTSTRAP_USER_KEY', 'accountBo
   '_reminderSending', '_reminderTouched', '_reminderRefresh', '_reminderRefreshedAt', 'isCloudReminderId', 'reminderIds', 'reminderRowIds', 'pushReminder', 'sendReminder',
   'sendReminderOnce', 'flushReminderOutbox', 'saveReminderItem', 'syncMedicationReminder', 'syncVisitReminder', 'archiveReminderItem', 'archiveRoutineReminder',
   'reminderToLocalMed', 'reminderToLocalVisit', 'medReminder', 'visitReminder', 'queueReminder', 'REMINDER_ACTIVE_ROWS', 'REMINDER_ALL_ROWS', 'REMINDER_BY_CLOUD', 'newReminderId', 'reminderContent', 'seenReminderRow', 'seenReminderContents', 'localReminderId', 'reminderChangedElsewhere', 'listAllReminders', 'linkReminderRow',
-  'isLostReminderCopy', 'rememberReminderRows', 'separateRepeatedReminders', 'renewWantedReminder', 'noteOthersInCircle', 'justAddedReminder', '_circleFromHost', 'aloneInCircle', 'meantForThisCircle', 'medCourseStarted', 'aiAddMedReminder', 'aiAddVisitReminder', 'aiVisitLabel',
+  'isLostReminderCopy', 'rememberReminderRows', 'separateRepeatedReminders', 'renewWantedReminder', 'noteOthersInCircle', 'justAddedReminder', '_circleFromHost', 'aloneInCircle', 'meantForThisCircle', 'sharedItemId', 'sharedCircles', 'setSharedCircles', 'ownSharedItems', 'localSharedList', 'noteSharedItems', 'familyBaseKey', '_familySeen', 'FAMILY_SEEN_FRESH_MS', 'medCourseStarted', 'aiAddMedReminder', 'aiAddVisitReminder', 'aiVisitLabel',
   'neverUploaded', 'queueReminderBackfill', 'REMINDER_KINDS', 'mergeReminderItems', 'reminderMergeState', 'applyReminderRows', 'listRoutineReminders',
   'refreshRemindersOnce', 'mergeByReminderKey', 'refreshRoutineRemindersFromBackend', 'localFamilyRelayMembers', 'refreshFamilyRelayMembers',
   // 帳號清理
   'ACCOUNT_SCOPE_KEEP_KEYS', 'ACCOUNT_SCOPE_KEEP_PREFIXES', 'ACCOUNT_SCOPE_LAST_USER_KEY', 'ACCOUNT_SCOPE_SIGNED_OUT_MARK', 'isAccountScopeKeepKey',
   'clearAccountScopedLocalData', 'syncAccountScopedCaches', 'loadMeds', 'HEALTH_LOG_RETENTION_DAYS', 'mergeHealthHistory', 'muneaCloudPersonId', 'pushOwnHealthLog',
-  'muneaDeviceId', 'famGroupId', 'myProfileName', 'loadFeed', 'pushFamilyFeed', 'removeFamilyFeedItem', 'pushWallet',
+  'muneaDeviceId', 'famGroupId', 'myProfileName', 'loadFeed', 'pushFamilyFeed', '_lastMedFeed', 'handleMedicationChange', 'removeFamilyFeedItem', 'pushWallet',
   // 家人狀態
   'SYNC_OUTBOX_KEY', 'SYNC_OUTBOX_FAMILY_TTL_MS', '_syncRevSeq', 'nextSyncRev', 'syncOutboxOwner', 'readSyncOutbox', 'writeSyncOutbox', 'holdSyncItem', 'resetSyncMemory',
   'forgetSharedFamilyChanges', 'FAMILY_SYNC_RETIRED', 'FAMILY_SHARED_LISTS', 'FAMILY_REBIND_INTERVAL_MS', '_syncPushTimers', '_syncPushBodies', '_syncPushLastSent',
@@ -123,7 +123,7 @@ function makePhone(cloud, uid, options = {}) {
     VISIT_LEAD_CHOICES: [0, 30, 60, 120, 1440], VISIT_LEAD_DEFAULT: 120,
     muneaIsCleanDisplayText: () => true, muneaIsCleanSpeechText: () => true, canonicalMedicationSlot: slot => slot, canonicalMedicationDuration: days => days || '長期', muneaLocale: () => 'zh-TW',
     myMoodToday: () => null, myMedToday: () => null, maybeNotifySafetyContactsFromVitals() {}, muneaT: (key, fallback) => fallback, toast: text => phone.toasts.push(text),
-    updateMedCount() {}, renderPoints() {}, renderFamilyFeed() {}, renderHomeGreeting() {}, renderDailyTasks() {}, plain: text => String(text), brainCalls: [],
+    updateMedCount() {}, renderPillTask() {}, cname: () => '寧寧', myFeedName: () => '家人', medSlotLabel: slot => slot, renderPoints() {}, renderFamilyFeed() {}, renderHomeGreeting() {}, renderDailyTasks() {}, plain: text => String(text), brainCalls: [],
     muneaInitial: name => name[0], muneaAssignTints: list => list, addEventListener() {}, dispatchEvent() {}, CustomEvent: function CustomEvent(name, init) { this.type = name; this.detail = init.detail; },
     Intl, Number, String, Object, Array,
   };

@@ -476,13 +476,17 @@
       [med.cloudId].concat(med.aliases || []).forEach(old => {
         if (old && String(old) !== String(med.id)) map[String(old)] = String(med.id);
       });
+      // 很舊、沒有編號的藥記在「藥名|時段」底下；同名的可能不只一種，所以連時段一起對
+      if (med.nameKey) [med.time].concat(String(med.time || '').split('、')).forEach(slot => {
+        map[med.nameKey + '|' + String(slot || '').trim()] = String(med.id);
+      });
     });
     return map;
   }
 
   function rekey(value, aliases) {
     const parts = String((value && value.doseKey) || '').split('|');
-    const id = parts.length > 2 ? aliases[parts[1]] : '';
+    const id = parts.length > 2 ? aliases[parts[1] + '|' + parts[2]] || aliases[parts[1]] : '';
     if (!id) return value;
     parts[1] = id;
     return { ...value, doseKey: parts.join('|'), reminderId: id };
@@ -526,7 +530,7 @@
     let changed = false;
     Object.keys(starts).forEach(key => {
       const at = key.indexOf('|');
-      const id = at > 0 ? aliases[key.slice(0, at)] : '';
+      const id = at > 0 ? aliases[key] || aliases[key.slice(0, at)] : '';
       if (!id) return;
       const next = id + key.slice(at);
       if (!starts[next] || String(starts[key]) < String(starts[next])) starts[next] = starts[key];

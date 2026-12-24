@@ -741,26 +741,46 @@ const signIn = async phone => { await phone.app.MuneaMedication.configure({ scop
     assert.deepStrictEqual([summary.taken, summary.expected, tickedAt(a)], [1, 2, [ticked]]);
   });
 
-  await check('明講 同一通裡說兩次仍是一筆（連得上、斷網、主機收下但沒回都一樣）；沒送到的那筆在別處刪掉也不復活', async () => {
-    for (const how of ['online', 'offline', 'silent']) {
+  await check('明講 同一通裡說兩次仍是一筆（連得上、斷網、主機收下但沒回都一樣）；中間剛好在別處刪掉的會回來，也只有一筆', async () => {
+    for (const how of ['online', 'offline', 'silent', 'silent+刪掉']) {
+      const silent = how.startsWith('silent');
       const cloud = solo();
       const a = makePhone(cloud, 'mom'), b = makePhone(cloud, 'mom');
       await refresh(a);
       if (how === 'offline') a.online = false;
-      if (how === 'silent') cloud.before = (path, body) => { if (body.action === 'save') a.online = false; };
+      if (silent) cloud.before = (path, body) => { if (body.action === 'save') a.online = false; };
       await a.app.aiAddMedReminder({ name: '降血壓藥', slots: ['早餐後'] });
-      if (how === 'silent') a.online = true;
+      if (silent) a.online = true;
       await a.app.aiAddVisitReminder(VISIT);
-      if (how === 'silent') a.online = true;
+      if (silent) a.online = true;
       await sayAgain(a);
       cloud.before = null;
-      if (how === 'silent') {
+      if (how === 'silent+刪掉') {
         await refresh(b); assert.deepStrictEqual([meds(b).length, visits(b).length], [1, 1], '前提：主機收下了');
         const visit = visits(b)[0]; b.save('munea.visits', []); b.archive(visit); await removeMed(b);
       }
       a.online = true; await refresh(a); await refresh(a);
-      const left = how === 'silent' ? 0 : 1;
-      assert.deepStrictEqual([meds(a).length, visits(a).length, active(cloud).length], [left, left, left * 2], how);
+      assert.deepStrictEqual([meds(a).length, visits(a).length, active(cloud).length], [1, 1, 2], how);
+    }
+  });
+
+  await check('明講 主機收下但沒回、別支手機馬上刪掉，他再講一次：藥和回診都在（隔多久都一樣）', async () => {
+    for (const minutes of [0, 11]) for (const kind of ['med', 'visit']) {
+      const cloud = solo();
+      const a = makePhone(cloud, 'mom'), b = makePhone(cloud, 'mom');
+      const say = () => (kind === 'med' ? a.app.aiAddMedReminder({ name: '降血壓藥', slots: ['早餐後'] }) : a.app.aiAddVisitReminder(VISIT));
+      const kept = phone => meds(phone).length + visits(phone).length;
+      await refresh(a);
+      cloud.before = (path, body) => { if (body.action === 'save') a.online = false; };
+      await say(); cloud.before = null; a.online = true;
+      await refresh(b); assert.strictEqual(kept(b), 1, '前提：主機收下了');
+      if (kind === 'med') await removeMed(b); else { const visit = visits(b)[0]; b.save('munea.visits', []); b.archive(visit); await settle(30); }
+      const shift = minutes * 60000, now = a.app.Date;
+      a.app.Date = class extends now { constructor(...args) { super(...(args.length ? args : [now.now() + shift])); } static now() { return now.now() + shift; } };
+      await say();
+      for (let i = 0; i < 3; i += 1) await refresh(a);
+      const again = a.reopen(); await refresh(again); await refresh(b);
+      assert.deepStrictEqual([kept(again), kept(b), active(cloud).length], [1, 1, 1], kind + '，' + minutes + ' 分鐘後再講');
     }
   });
 
@@ -878,6 +898,41 @@ const signIn = async phone => { await phone.app.MuneaMedication.configure({ scop
       const count = offset => service.slotsFor(phone.app.loadMeds(), day(offset)).length;
       assert.deepStrictEqual([count(1), count(2)], [2, 0], '療程從今天重新算了');
       assert.strictEqual(active(cloud).length, 2, '只有自己一個人：兩筆都要上雲端');
+    }
+  });
+
+  // 主機那邊的打卡紀錄：存什麼就留什麼，下次開 App 會整批拉回來
+  const withDoses = (phone, shelf) => phone.app.MuneaMedication.configure({ scope: 'p-mom', meds: phone.app.loadMeds, post: async body => {
+    if (body.action === 'list') return { ok: true, doses: Object.values(shelf) };
+    shelf[body.dose.doseKey] = body.dose; return { ok: true, dose: body.dose };
+  } });
+  const tomorrow = phone => {
+    const now = phone.app.Date, shift = 24 * 3600000;
+    phone.app.Date = class extends now { constructor(...args) { super(...(args.length ? args : [now.now() + shift])); } static now() { return now.now() + shift; } };
+    phone.app.MuneaMedication.reconcileMissed();
+  };
+
+  await check('補編號 很舊、沒有編號的藥：紀錄搬到編號底下，隔天看昨天不會多一筆「沒吃」（重開從主機拉回來也一樣）', async () => {
+    for (const reopen of [true, false]) for (const when of ['先打勾再升級', '升級後才打勾', '都沒打勾']) {
+      const cloud = solo(), shelf = {};
+      // 同名不同時段的兩種藥都沒有編號：各搬各的
+      const list = [{ name: '血壓藥', time: '早餐後', days: '長期', by: '本人' }, { name: '血壓藥', time: '晚餐後', days: '長期', by: '本人' }];
+      let phone = makePhone(cloud, 'mom', { medication: true, seed: { 'munea.meds': JSON.stringify(list) } });
+      const tick = () => { const s = phone.app.MuneaMedication; s.setStatus(s.dayEvents(phone.app.loadMeds()).find(e => e.slot === '早餐後'), 'taken', 'home'); };
+      await withDoses(phone, shelf);
+      if (when === '先打勾再升級') tick();
+      await settle(20); assert.ok(shelf[today() + '|血壓藥|早餐後'], '前提：記在藥名底下的已經送上主機');
+      await refresh(phone); await refresh(phone);
+      if (when === '升級後才打勾') tick();
+      await settle(20);
+      if (reopen) { phone = phone.reopen(); await withDoses(phone, shelf); await refresh(phone); await settle(20); }   // 不重開＝App 一直開著過夜
+      const taken = when === '都沒打勾' ? 0 : 1;
+      const now = phone.app.MuneaMedication.daySummary(null, phone.app.loadMeds());
+      assert.deepStrictEqual([now.taken, now.expected], [taken, 2], when + '，今天');
+      tomorrow(phone);
+      const past = phone.app.MuneaMedication.daySummary(today(), phone.app.loadMeds());
+      assert.deepStrictEqual([past.taken, past.expected, past.missed], [taken, 2, 2 - taken], when + '，隔天看昨天');
+      assert.strictEqual(new Set(meds(phone).map(m => m.id)).size, 2);
     }
   });
 

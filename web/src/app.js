@@ -1607,11 +1607,6 @@ function medScheduleTimes(med) {
 // 新加的一律給新編號：同樣的藥再加一次＝新的療程。沿用舊編號會接著舊的開始日算（當天就過期、不提醒），
 // 也會跟以前刪掉的那筆混在一起。上面照內容算的那種只留給很舊、沒有編號的資料。
 function newReminderId(prefix) { return prefix + Date.now().toString(36) + '-' + secureRandomHex(4); }
-// 她在同一通電話裡把同一件事叫了兩次：十分鐘內才加、連第一次都還沒送到的那筆。不算他又明講要加一次。
-function justAddedReminder(item) {
-  const at = /^(?:med|visit)_([0-9a-z]+)-/.exec(String(item.id));
-  return !!at && !item.cloudId && Date.now() - parseInt(at[1], 36) < 10 * 60000;
-}
 function ensureMedReminderId(med) {
   if (!med.id) med.id = stableReminderId('med_', [med.name, med.time, med.days, med.by].join('|'));
   return med.id;
@@ -1850,7 +1845,8 @@ function visitReminder(visit) {
     }
   };
 }
-// wanted：他明講要再加一次、手機上剛好有同樣的一筆，沿用那筆存
+// wanted：用講的再加一次、手機上剛好有同樣的一筆，沿用那筆存。一律算明講要加：
+// 同一通裡叫兩次、中間剛好被別處刪掉也會回來——寧可多一筆，不可以少一顆藥。
 function syncMedicationReminder(med, wanted) {
   return med && med.name ? saveReminderItem(med, medReminder(med), wanted) : Promise.resolve(null);
 }
@@ -2026,7 +2022,7 @@ function rememberReminderRows(rows, startedAt) {
 }
 // 舊版照內容算編號：同名同時段的兩顆藥（靠照片分辨）、重加的同一個療程會撞成同一個編號。後面那筆給新編號，兩筆都留，
 // 今天打的勾和療程開始日兩筆都有。要不要上雲端由下面的補傳決定（splitFrom＝原本的編號，雲端那筆刪掉的話就不傳）。
-// 很舊、沒有編號的也在這裡補上編號：打勾和開始日本來記在藥名底下，一起帶過去，療程才不會從今天重算。
+// 很舊、沒有編號的也在這裡補上編號：打勾和開始日本來記在藥名底下（nameKey），搬到編號底下，療程才不會從今天重算。
 // 回 false＝新編號存不進手機：這次就別往下合併，不然同編號的會被收成一筆。
 function separateRepeatedReminders() {
   return Object.keys(REMINDER_KINDS).every(type => {
@@ -2038,6 +2034,7 @@ function separateRepeatedReminders() {
     (Array.isArray(items) ? items : []).forEach(item => {
       if (!item || isCloudReminderId(item.id)) return;
       const id = localReminderId(kind, item), from = String(item.id || item.name);
+      if (!item.id && type === 'medication') item.nameKey = from;
       if (used.has(id)) {
         Object.assign(item, { id: newReminderId(type === 'medication' ? 'med_' : 'visit_'), splitFrom: id });
         delete item.cloudId; delete item.aliases;
@@ -2050,7 +2047,8 @@ function separateRepeatedReminders() {
     });
     if (!renamed.length) return true;
     try { localStorage.setItem(kind.store, JSON.stringify(items)); } catch (e) { return false; }
-    if (type === 'medication' && window.MuneaMedication) renamed.forEach(([from, item]) => window.MuneaMedication.copyMedicationRecords(from, item));
+    const service = type === 'medication' && window.MuneaMedication;
+    if (service) { renamed.forEach(([from, item]) => service.copyMedicationRecords(from, item)); service.adoptMedicationIds(); }
     return true;
   });
 }
@@ -2334,7 +2332,7 @@ async function aiAddVisitReminder(a) {
   arr.push(visit);
   try { localStorage.setItem('munea.visits', JSON.stringify(arr)); } catch (e) { return { ok: false, error: 'local_write_failed' }; }
   let cloud = null;
-  try { cloud = await syncVisitReminder(visit, !!again && !justAddedReminder(again)); } catch (e) {}
+  try { cloud = await syncVisitReminder(visit, !!again); } catch (e) {}
   try { if (window.MuneaNotify) window.MuneaNotify.sync(); } catch (e) {}
   try { if (window.__muneaRefreshVisitRow) window.__muneaRefreshVisitRow(); } catch (e) {}
   try { if (window.__muneaRenderDailyTasks) window.__muneaRenderDailyTasks(); } catch (e) {}
@@ -3329,7 +3327,7 @@ async function aiAddMedReminder(a) {
   nextMeds.push(med);
   try { localStorage.setItem('munea.meds', JSON.stringify(nextMeds)); } catch (e) { return { ok: false, error: 'local_write_failed' }; }
   let cloud = null;
-  try { cloud = await syncMedicationReminder(med, !!again && !justAddedReminder(again)); } catch (e) {}
+  try { cloud = await syncMedicationReminder(med, !!again); } catch (e) {}
   try { if (typeof updateMedCount === 'function') updateMedCount(); } catch (e) {}
   try { if (typeof renderMedList === 'function') renderMedList(); } catch (e) {}
   try { if (window.MuneaNotify) window.MuneaNotify.sync(); } catch (e) {}
@@ -9487,6 +9485,7 @@ function myFeedName() { try { const p2 = JSON.parse(localStorage.getItem('munea.
 // 斷網、主機忙、登入過期時改的東西先記在手機上，連上再補送；還沒送成功以前，雲端的舊值不可以蓋回來。
 // 存在 localStorage（安裝版是手機加密的存放處）；登出、換帳號、刪帳號時跟其他 munea.* 一起清掉。
 //   base      上次跟雲端一致的家庭活動與動態：分得出「我剛加的」和「家人刪掉的」靠它
+//   circle    手機上每則動態、每個活動是哪一圈的（空的＝認不出）
 //   family    家人狀態，一把鑰匙只留最新一筆
 //   reminders 吃藥與回診提醒，一個編號只留最後一個動作（存檔或刪除）
 //   backfilled 從沒上過雲端的提醒已經補過一次（或圈裡有別人，不補）
@@ -9503,12 +9502,12 @@ function syncOutboxOwner() {
   return last === ACCOUNT_SCOPE_SIGNED_OUT_MARK ? '' : last;
 }
 function readSyncOutbox() {
-  const box = { owner: syncOutboxOwner(), base: {}, family: {}, reminders: {} };
+  const box = { owner: syncOutboxOwner(), base: {}, circle: {}, family: {}, reminders: {} };
   if (!box.owner) return box;
   try {
     const saved = JSON.parse(localStorage.getItem(SYNC_OUTBOX_KEY) || 'null');
     if (!saved || saved.owner !== box.owner) return box;
-    ['base', 'family', 'reminders'].forEach(part => { if (saved[part] && typeof saved[part] === 'object') box[part] = saved[part]; });
+    ['base', 'circle', 'family', 'reminders'].forEach(part => { if (saved[part] && typeof saved[part] === 'object') box[part] = saved[part]; });
     if (saved.backfilled) box.backfilled = true;
     if (saved.seen) box.seen = saved.seen;
     Object.keys(box.family).forEach(key => {
@@ -9534,6 +9533,7 @@ function resetSyncMemory() {
   _syncPushTimers.forEach(timer => clearTimeout(timer));
   [_syncPushTimers, _syncPushLastSent, _familyPushedAt, _familyNotStored, _reminderTouched].forEach(memory => memory.clear());
   _familyRebindAt = 0;
+  _familySeen = null;
   _syncPullCompletedAt = 0;
   _reminderRefresh = null;
   _reminderRefreshedAt = 0;
@@ -9542,7 +9542,8 @@ function resetSyncMemory() {
 // 加入、退出健康圈：還沒送到的活動與動態是說給原本那一圈聽的，不要帶進新的圈
 function forgetSharedFamilyChanges() {
   const box = readSyncOutbox();
-  Object.keys(FAMILY_SHARED_LISTS).forEach(key => { delete box.family[key]; delete box.base[key]; });
+  Object.keys(FAMILY_SHARED_LISTS).forEach(key => { delete box.family[key]; });
+  box.base = {};
   writeSyncOutbox(box);
 }
 
@@ -9551,6 +9552,8 @@ function forgetSharedFamilyChanges() {
 const FAMILY_SYNC_RETIRED = new Set(['meds', 'visit', 'visits', 'circle']);
 const FAMILY_SHARED_LISTS = { activities: 'munea.activities', familyFeed: 'munea.familyFeed2' };   // 全家共用、大家都會改的兩份清單
 const FAMILY_REBIND_INTERVAL_MS = 6 * 3600 * 1000;
+const FAMILY_SEEN_FRESH_MS = 10000;
+let _familySeen = null;   // 上次看到主機那一格是什麼時候、哪一圈
 const _syncPushTimers = new Map();
 const _syncPushLastSent = new Map();
 const _familySending = new Set();
@@ -9580,6 +9583,37 @@ function familySaveBody(key, value) {
   const own = key === 'vitals' ? { [muneaCloudPersonId()]: Object.values(value || {})[0] || {} } : value;
   return JSON.stringify({ action: 'save', key, value: own, familyGroupId: famGroupId(), personId: muneaCloudPersonId() });
 }
+// ── 每則動態、每個活動是哪一圈的（2026-12-24）──
+// 上傳是整份蓋掉主機那一格。換了圈，手機上還留著舊圈的，不能跟著上去：只送現在這一圈的，
+// 別圈的、舊版留下來認不出的都不送，手機上照留。記號跟待送清單存在一起，不上傳、不顯示。
+function sharedItemId(item) { return String(item && typeof item === 'object' ? item.id : item); }
+function localSharedList(key) {
+  try { const items = JSON.parse(localStorage.getItem(FAMILY_SHARED_LISTS[key]) || '[]'); return Array.isArray(items) ? items : []; } catch (e) { return []; }
+}
+// 回跟 items 一樣長的一排圈代號。沒記過的：清單已經在記了＝剛加的，算現在這一圈；從來沒記過＝舊版留下來的，認不出。
+// sending：要送出的那份每一筆都記過了，還查不到的就是送的路上才刪掉的，不算這一圈的。
+function sharedCircles(box, key, items, sending) {
+  const marks = (box.circle[key] || []).slice(), fresh = box.circle[key] && !sending ? famGroupId() : '';
+  return items.map(item => {
+    const at = marks.findIndex(mark => mark[0] === sharedItemId(item));
+    return at < 0 ? fresh : marks.splice(at, 1)[0][1];
+  });
+}
+function setSharedCircles(box, key, items, circles) { box.circle[key] = items.map((item, i) => [sharedItemId(item), circles[i] || '']); }
+function ownSharedItems(box, key, items) {
+  const circles = sharedCircles(box, key, items, true);
+  return items.filter((item, i) => circles[i] === famGroupId());
+}
+// 要改清單之前先叫：舊版留下來的這時候記成認不出，之後多出來的才知道是剛加的。
+// text＝剛發的那則動態：每天的吃藥打勾是同一句話，要明講是新的這句，不能認成舊圈那句。
+function noteSharedItems(key, text) {
+  if (isDeveloperBypassAllowed()) return;
+  const box = readSyncOutbox();
+  if (!box.circle[key]) setSharedCircles(box, key, localSharedList(key), []);
+  if (text !== undefined) box.circle[key].unshift([sharedItemId(text), famGroupId()]);
+  writeSyncOutbox(box);
+}
+function familyBaseKey(key, group) { return key + '|' + group; }
 function syncPush(key, value) {
   if (isDeveloperBypassAllowed()) return;
   if (FAMILY_SYNC_RETIRED.has(key) || _familyNotStored.has(key)) return;
@@ -9587,7 +9621,9 @@ function syncPush(key, value) {
     const box = readSyncOutbox();
     const waiting = box.family[key];
     const previous = _syncPushLastSent.get(key);
-    if (!waiting && previous && previous.body === familySaveBody(key, value) && Date.now() - previous.at < 30000) return;
+    const shared = !!FAMILY_SHARED_LISTS[key];
+    if (shared) setSharedCircles(box, key, value, sharedCircles(box, key, value));
+    if (!waiting && previous && previous.body === familySaveBody(key, shared ? ownSharedItems(box, key, value) : value) && Date.now() - previous.at < 30000) return;
     box.family[key] = { value, at: Date.now(), rev: nextSyncRev(), missed: !!(waiting && waiting.missed), group: famGroupId() };
     writeSyncOutbox(box);
     if (_syncPushTimers.has(key)) clearTimeout(_syncPushTimers.get(key));
@@ -9612,7 +9648,9 @@ async function postFamilyKey(key, item, owner) {
     let scope = '', body = '';
     const response = await familyStatePost(owner, () => {
       if (!meantForThisCircle(key, item)) throw new Error('circle_changed');   // 等著送的時候換了圈
-      scope = familyScope(); body = familySaveBody(key, item.value); return body;
+      scope = familyScope();
+      body = familySaveBody(key, FAMILY_SHARED_LISTS[key] ? ownSharedItems(readSyncOutbox(), key, item.value) : item.value);
+      return body;
     });
     if (!response.status) return { status: 0 };
     // 主機不收的鑰匙回的是「200＋ok:false」：不可以當成送成功
@@ -9645,8 +9683,10 @@ async function sendFamilyKeyOnce(key, merged) {
   const owner = syncOutboxOwner();
   const item = readSyncOutbox().family[key];
   if (!item) return '';
-  // 共用清單曾經沒送到：這段時間家人可能也改了，直接送會把他們的蓋掉。先拉回來合併，拉完會補送（flushFamilyOutbox）。
-  if (item.missed && FAMILY_SHARED_LISTS[key] && !merged) return 'pull';
+  // 共用清單曾經沒送到、或不是剛剛才看過這一圈的：這段時間家人可能也改了，直接送會把他們的蓋掉。
+  // 先拉回來合併，拉完會補送（flushFamilyOutbox）。
+  const seen = !!_familySeen && _familySeen.group === famGroupId() && Date.now() - _familySeen.at < FAMILY_SEEN_FRESH_MS;
+  if (FAMILY_SHARED_LISTS[key] && !merged && (item.missed || !seen)) return 'pull';
   let sent = await postFamilyKey(key, item, owner);
   const expired = sent.error === 'family_access_expired';
   if ((sent.status === 403 || expired || sent.error === 'vitals_person_not_allowed') && (sent.scope !== familyScope() || await rebindFamilyScope(expired))) {
@@ -9664,7 +9704,7 @@ async function sendFamilyKeyOnce(key, merged) {
   if (sent.ok) {
     _syncPushLastSent.set(key, { body: sent.body, at: Date.now() });
     _familyPushedAt.set(key, Date.now());
-    if (FAMILY_SHARED_LISTS[key]) box.base[key] = item.value;
+    if (FAMILY_SHARED_LISTS[key]) box.base[familyBaseKey(key, item.group)] = JSON.parse(sent.body).value;
     if (newer) latest.missed = false; else delete box.family[key];
   } else if (sent.error === 'key_not_allowed') {
     _familyNotStored.add(key);
@@ -9724,21 +9764,28 @@ function applyFamilyState(state, startedAt) {
   Object.keys(FAMILY_SHARED_LISTS).forEach(key => {
     if (outdated(key)) return;
     const waiting = box.family[key];
-    if (!waiting) {
-      if (!has(key)) return;
-      save(FAMILY_SHARED_LISTS[key], state[key]);
-      box.base[key] = state[key];
-      return;
-    }
+    if (!waiting && !has(key)) return;
     const list = value => (Array.isArray(value) ? value : []);
     const merge = key === 'familyFeed' ? mergeFamilyFeed : mergeActivities;
     const theirs = list(state[key]);
+    const group = famGroupId(), baseKey = familyBaseKey(key, group);
+    const here = waiting ? list(waiting.value) : localSharedList(key);
+    const circles = sharedCircles(box, key, here);
+    // 認不出的，主機這一圈有就是這一圈的。活動有編號，編號一樣就是同一個；動態只有內容，記著是別圈的不動它。
+    const left = theirs.map(sharedItemId);
+    here.forEach((item, i) => {
+      const at = circles[i] === group || !circles[i] || key === 'activities' ? left.indexOf(sharedItemId(item)) : -1;
+      if (at >= 0) { left.splice(at, 1); circles[i] = group; }
+    });
     // 雲端連這一格都還沒有（剛換到正確的家人圈）：沒有「家人刪掉的」這回事，手機上的全部留著
-    const merged = merge(has(key) ? list(box.base[key]) : [], list(waiting.value), theirs);
-    save(FAMILY_SHARED_LISTS[key], merged);
-    box.base[key] = theirs;
+    const merged = waiting ? merge(has(key) ? list(box.base[baseKey]) : [], here.filter((item, i) => circles[i] === group), theirs) : theirs;
+    const next = merged.concat(here.filter((item, i) => circles[i] !== group));   // 不是這一圈的留在手機
+    setSharedCircles(box, key, next, merged.map(() => group).concat(circles.filter(circle => circle !== group)));
+    save(FAMILY_SHARED_LISTS[key], next);
+    box.base[baseKey] = theirs;
+    if (!waiting) return;
     if (sameJson(merged, theirs)) delete box.family[key];
-    else if (!sameJson(merged, waiting.value)) { waiting.value = merged; waiting.rev = nextSyncRev(); }
+    else if (!sameJson(next, waiting.value)) { waiting.value = next; waiting.rev = nextSyncRev(); }
   });
   if (has('routine') && !box.family.routine && !outdated('routine')) save('munea.routine', state.routine);
   if (has('vitals') && asObject(state.vitals)) {
@@ -9782,7 +9829,7 @@ function syncPullAll(options) {
     if ((r.status === 403 || expired) && await rebindFamilyScope(expired)) { startedAt = Date.now(); r = await load(); }
     if (r.ok && group !== famGroupId()) { startedAt = Date.now(); r = await load(); }   // 拉到一半換了圈：剛剛那份是舊圈的
     familyOk = !!r.ok && syncOutboxOwner() === owner && group === famGroupId();
-    if (familyOk && asObject(r.data && r.data.state)) applyFamilyState(r.data.state, startedAt);
+    if (familyOk && asObject(r.data && r.data.state)) { applyFamilyState(r.data.state, startedAt); _familySeen = { group, at: startedAt }; }
    } catch (e) {}
    try {
     if (syncOutboxOwner() !== owner || !isLoggedIn()) return;   // 拉到一半換了人：不能把前一位的資料寫進來
@@ -9898,6 +9945,7 @@ function loadFeed() {
   try { const a = JSON.parse(localStorage.getItem('munea.familyFeed2')) || []; return Array.isArray(a) ? a : []; } catch (e) { return []; }
 }
 function pushFamilyFeed(text) {
+  noteSharedItems('familyFeed', text);
   const a = loadFeed();
   a.unshift(text);
   while (a.length > 3) a.pop();
@@ -13823,7 +13871,7 @@ function init() {
     input.min = isoOf(new Date());
   }
   function loadActs() { try { return JSON.parse(localStorage.getItem('munea.activities')) || []; } catch (e) { return []; } }
-  function saveActs(a) { try { localStorage.setItem('munea.activities', JSON.stringify(a)); } catch (e) {} syncPush('activities', a); if (window.MuneaNotify) window.MuneaNotify.sync(); }
+  function saveActs(a) { noteSharedItems('activities'); try { localStorage.setItem('munea.activities', JSON.stringify(a)); } catch (e) {} syncPush('activities', a); if (window.MuneaNotify) window.MuneaNotify.sync(); }
   // 聊聊 AI 記行程（7/16 Edward「約吃飯被設成看診」）：約會/聚餐/出遊走揪一攤這本帳，
   // 同步與「活動前 30 分提醒」都沿用現成水管（saveActs 內建）；看診/用藥帳本完全不碰
   window.__muneaAddPersonalEvent = async function (a) {
