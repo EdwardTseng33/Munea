@@ -265,6 +265,64 @@ const saves = (cloud, key) => cloud.calls.filter(c => c.path === '/family/state'
     assert.deepStrictEqual(mom.disk.json('munea.healthLog'), { '2026-12-24': { steps: 3000 }, '2026-12-23': { steps: 900 } });
   });
 
+  // ── 家人狀態拉不到時，藥、回診、名單照樣同步 ──
+  const withMed = () => {
+    const cloud = family();
+    cloud.addReminder({ uid: 'mom', title: '血壓藥', type: 'medication', schedule: { slotLabels: ['早餐後'], days: '長期', by: '本人', originalReminderId: 'med_a' } });
+    return cloud;
+  };
+  const medNames = phone => (phone.disk.json('munea.meds') || []).map(m => m.name);
+
+  await check('圈過期 被移出健康圈（200＋family_access_expired）：重新對帳換回自己的圈，藥和回診照樣同步', async () => {
+    const cloud = withMed();
+    cloud.expiredGroup = 'g-old';
+    cloud.state['g-1'] = { familyFeed: ['自己圈裡的動態'] };
+    const mom = makePhone(cloud, 'mom', { seed: { 'munea.familyGroupId': 'g-old' } });
+    await mom.pull(); await settle(120);
+    assert.deepStrictEqual(medNames(mom), ['血壓藥'], '新手機拿不到藥');
+    assert.strictEqual(cloud.calls.filter(c => c.path === '/account-bootstrap').length, 1);
+    assert.deepStrictEqual(mom.disk.json('munea.familyFeed2'), ['自己圈裡的動態'], '沒換回自己的圈');
+  });
+
+  await check('圈過期 對完帳還是過期：藥照樣拉得到、斷網時加的藥照樣補送', async () => {
+    const cloud = withMed();
+    cloud.expiredGroup = 'g-1';
+    const mom = makePhone(cloud, 'mom');
+    mom.online = false;
+    const med = { id: 'med_b', name: '鈣片', time: '睡前', days: '長期', by: '本人' };
+    mom.save('munea.meds', [med]); await mom.app.syncMedicationReminder(med);
+    mom.online = true;
+    await mom.pull(); await settle(120);
+    assert.deepStrictEqual(medNames(mom).sort(), ['血壓藥', '鈣片'].sort());
+    assert.deepStrictEqual(cloud.reminders.map(r => r.title).sort(), ['血壓藥', '鈣片'].sort(), '斷網時加的藥沒有補送');
+  });
+
+  await check('圈過期 還沒送到的動態是說給原本那一圈聽的，不會帶進自己的圈（拉的時候、送的時候發現都一樣）', async () => {
+    for (const via of ['pull', 'send']) {
+      const cloud = withMed();
+      cloud.expiredGroup = 'g-old';
+      const mom = makePhone(cloud, 'mom', { seed: { 'munea.familyGroupId': 'g-old' } });
+      if (via === 'pull') mom.online = false;
+      mom.app.pushFamilyFeed('只給原本那一圈看的');
+      await settle();
+      mom.online = true;
+      await mom.pull(); await settle(150); await mom.pull(); await settle(60);
+      assert.ok(!JSON.stringify(cloud.state).includes('只給原本那一圈看的'), via + '：帶進自己的圈了');
+    }
+  });
+
+  await check('圈過期 主機的家人狀態在忙（503）或連不上：藥照樣同步，名單照樣更新', async () => {
+    for (const broken of [() => 503, () => { throw new TypeError('Failed to fetch'); }]) {
+      const cloud = withMed();
+      cloud.members['g-1'] = [{ personId: 'p-son', displayName: '兒子' }];
+      cloud.fail = path => (path === '/family/state' ? broken() : 0);
+      const mom = makePhone(cloud, 'mom');
+      await mom.pull(); await settle(60);
+      assert.deepStrictEqual(medNames(mom), ['血壓藥']);
+      assert.deepStrictEqual((mom.disk.json('munea.circleMembers') || []).map(m => m.name), ['兒子']);
+    }
+  });
+
   reachedEnd = true;
   const failed = results.filter(ok => !ok).length;
   console.log(failed ? `家人狀態同步：${failed}／${results.length} 項沒過` : `家人狀態同步 PASS：${results.length} 項`);

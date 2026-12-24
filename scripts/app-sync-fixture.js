@@ -41,6 +41,7 @@ function makeCloud() {
     if (path === '/account-bootstrap') return answer(200, { ok: true, store: { primaryCareRecipientId: me.person, familyGroup: { id: me.group } } });
     if (path === '/family-members') return answer(200, { ok: true, members: cloud.members[me.group] || [] });
     if (path === '/family/state') {
+      if (cloud.expiredGroup && body.familyGroupId === cloud.expiredGroup) return answer(200, { ok: false, error: 'family_access_expired' });
       // 健康數字帶的不是本人的編號：新版主機回 200＋ok:false，不是 403
       const foreign = value => (Array.isArray(value) ? value.some(foreign) : value && typeof value === 'object'
         && ((value.personId && value.personId !== me.person) || Object.values(value).some(foreign)));
@@ -85,7 +86,9 @@ const NAMES = ['ACCOUNT_BOOTSTRAP_KEY', 'ACCOUNT_BOOTSTRAP_USER_KEY', 'accountBo
   'routineRemindersPost', 'stableReminderId', 'splitReminderSlots', 'medScheduleTimes', 'ensureMedReminderId', 'ensureVisitReminderId',
   '_reminderSending', '_reminderTouched', '_reminderRefresh', '_reminderRefreshedAt', 'isCloudReminderId', 'reminderIds', 'reminderRowIds', 'pushReminder', 'sendReminder',
   'sendReminderOnce', 'flushReminderOutbox', 'saveReminderItem', 'syncMedicationReminder', 'syncVisitReminder', 'archiveReminderItem', 'archiveRoutineReminder',
-  'reminderToLocalMed', 'reminderToLocalVisit', 'medReminder', 'visitReminder', 'queueReminder', 'REMINDER_BACKFILL_LIMIT', 'neverUploaded', 'queueReminderBackfill', 'REMINDER_KINDS', 'mergeReminderItems', 'reminderMergeState', 'applyReminderRows', 'listRoutineReminders',
+  'reminderToLocalMed', 'reminderToLocalVisit', 'medReminder', 'visitReminder', 'queueReminder', 'REMINDER_ACTIVE_ROWS', 'REMINDER_ALL_ROWS', 'REMINDER_BY_CLOUD', 'newReminderId', 'reminderContent', 'seenReminderRow', 'seenReminderContents', 'localReminderId', 'reminderChangedElsewhere', 'listAllReminders', 'linkReminderRow',
+  'isLostReminderCopy', 'rememberReminderRows', 'separateRepeatedReminders', 'medCourseStarted', 'aiAddMedReminder', 'aiAddVisitReminder', 'aiVisitLabel',
+  'neverUploaded', 'queueReminderBackfill', 'REMINDER_KINDS', 'mergeReminderItems', 'reminderMergeState', 'applyReminderRows', 'listRoutineReminders',
   'refreshRemindersOnce', 'mergeByReminderKey', 'refreshRoutineRemindersFromBackend', 'localFamilyRelayMembers', 'refreshFamilyRelayMembers',
   // 帳號清理
   'ACCOUNT_SCOPE_KEEP_KEYS', 'ACCOUNT_SCOPE_KEEP_PREFIXES', 'ACCOUNT_SCOPE_LAST_USER_KEY', 'ACCOUNT_SCOPE_SIGNED_OUT_MARK', 'isAccountScopeKeepKey',
@@ -98,6 +101,7 @@ const NAMES = ['ACCOUNT_BOOTSTRAP_KEY', 'ACCOUNT_BOOTSTRAP_USER_KEY', 'accountBo
   'noteFamilySyncRejected', 'familyScope', 'familySaveBody', 'syncPush', 'familyStatePost', 'postFamilyKey', 'rebindFamilyScope', 'sendFamilyKey', 'sendFamilyKeyOnce',
   'flushFamilyOutbox', 'sameJson', 'asObject', 'mergeFamilyFeed', 'mergeActivityFields', 'mergeActivities', 'applyFamilyState', 'syncPullAll', 'configureMedicationService'];
 
+let randomSeq = 0;
 // 一支手機：uid＝登入的人；disk 換成另一支手機的存放處＝同一支手機關掉重開
 function makePhone(cloud, uid, options = {}) {
   const appPath = options.appPath || process.env.MUNEA_APP_JS || 'web/src/app.js';
@@ -114,7 +118,9 @@ function makePhone(cloud, uid, options = {}) {
     brainRequestWouldBeRejected: (path, headers) => !headers.Authorization,
     muneaAuthHeaders: async base => (phone.uid ? Object.assign({ Authorization: 'Bearer ' + phone.uid }, base) : base),
     isLoggedIn: () => !!phone.uid, accountBootstrapPayload: () => ({}), captureTrustedLocaleContext() {}, applyCompanionProfile() {},
-    trackProductEvent: (name, detail) => phone.events.push([name, detail]), secureRandomHex: () => 'abc', _todayISO: () => new Date().toISOString().slice(0, 10),
+    trackProductEvent: (name, detail) => phone.events.push([name, detail]), secureRandomHex: () => (randomSeq += 1).toString(16).padStart(8, '0'), _todayISO: () => new Date().toISOString().slice(0, 10),
+    VISIT_LEAD_CHOICES: [0, 30, 60, 120, 1440], VISIT_LEAD_DEFAULT: 120,
+    muneaIsCleanDisplayText: () => true, muneaIsCleanSpeechText: () => true, canonicalMedicationSlot: slot => slot, canonicalMedicationDuration: days => days || '長期', muneaLocale: () => 'zh-TW',
     myMoodToday: () => null, myMedToday: () => null, maybeNotifySafetyContactsFromVitals() {}, muneaT: (key, fallback) => fallback, toast: text => phone.toasts.push(text),
     updateMedCount() {}, renderPoints() {}, renderFamilyFeed() {}, renderHomeGreeting() {}, renderDailyTasks() {}, plain: text => String(text), brainCalls: [],
     muneaInitial: name => name[0], muneaAssignTints: list => list, addEventListener() {}, dispatchEvent() {}, CustomEvent: function CustomEvent(name, init) { this.type = name; this.detail = init.detail; },
