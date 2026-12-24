@@ -433,7 +433,8 @@ def gateway_openapi(out_path):
     doc["servers"] = [{"url": os.environ["SCAN_BASE_URL"]}]
     for ops in doc["paths"].values():
         for op in ops.values():       # 標頭由掃描工具另外帶
-            op["parameters"] = [dict(p, example=True if p.get("schema", {}).get("type") == "boolean" else "test")
+            op["parameters"] = [dict(p, example=True if p.get("schema", {}).get("type") == "boolean"
+                                     else ME if p.get("schema", {}).get("format") == "uuid" else "test")   # 只收編號格式的，送 test 會在門口被退
                                 for p in op.get("parameters", []) if p["in"] != "header"]
     for model in doc.get("components", {}).get("schemas", {}).values():
         for name, field in model.get("properties", {}).items():       # 有固定選項的欄位先送第一個選項，不然一律在門口被退
