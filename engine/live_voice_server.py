@@ -293,8 +293,9 @@ def _json_response(payload):
 
 def _file_response(rel):
     fp = os.path.normpath(os.path.join(WEB, rel))
-    # 開發用的頁面（含開門就看到的試打頁）在雲端當作沒有；規則跟大腦共用 web_surface
-    if not fp.startswith(WEB) or not os.path.isfile(fp) or not web_surface.is_public_file(os.path.relpath(fp, WEB)):
+    # 雲端的語音主機只接通話，不給任何網頁檔：App、後台、法務頁都由大腦給，那邊才帶安全標頭。
+    # 自己電腦上照舊開得到（試打頁、App 都從這裡開）。
+    if web_surface.on_cloud() or not fp.startswith(WEB) or not os.path.isfile(fp):
         return Response(404, "Not Found", Headers({"Content-Length": "0"}), b"")
     with open(fp, "rb") as f:
         body = f.read()
