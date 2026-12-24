@@ -114,6 +114,7 @@ try:
     )
 except (TypeError, ValueError):
     _short_opening_recovery_ms = 1350
+SILENT_OPENING_QUIET_S, SILENT_OPENING_MAX_S = 3.0, 10.0
 SHORT_OPENING_RECOVERY_MS = max(50, min(2500, _short_opening_recovery_ms))
 # 通話延長（2026-07-25 · 治「講超過 10 分鐘被硬切斷」）：Gemini Live 對每個底層連線有
 # 時間上限，快到的時候會先送 GoAway 預警（time_left）才真的斷線。GOAWAY_RECONNECT_MARGIN_S
@@ -134,6 +135,22 @@ def _recoverable_provider_session_abort(error, resumption_handle=None):
         and str(code) == "1008"
         and "operation was aborted" in text
     )
+
+
+_FACE_HOSTS = re.compile(
+    r"^(?:[a-z0-9-]+-8188\.proxy\.runpod\.net|tw-\d+\.access\.glows\.ai|[a-z0-9-]+--munea-[a-z0-9-]+\.modal\.run)$")
+
+
+def _face_host_allowed(url):
+    """雲端臉的主機只有這三家的固定寫法（擬真臉目前關著，架構留著）。"""
+    from urllib.parse import urlparse
+    parts = urlparse(url)
+    return parts.scheme == "https" and bool(_FACE_HOSTS.match((parts.hostname or "").lower()))
+
+
+def _browser_line_open(ws):
+    """手機這頭的線還開著嗎。分得出「他掛斷」和「Google 那頭先關」。"""
+    return getattr(ws, "state", None) in (None, websockets.State.OPEN)
 
 
 # ── 兩支儀表的算法（2026-08-01 · Edward 7/31 深夜「變慢＋斷斷續續」查不到證據後重做）──
@@ -847,6 +864,30 @@ def relay_error_fact(function_name, response, locale=None):
     facts = _RELAY_ERROR_FACTS if lang == "zh" else _RELAY_ERROR_FACTS_BY_LANG[lang]
     fact = facts.get(str(response.get("error") or ""))
     return {**response, "message": fact} if fact else response
+
+
+# App 8 秒內沒回報寫好了沒（2026-12-24 排查）：多半其實已經寫進去。說成「沒記進去」，
+# 他會再講一次、藥或提醒就變兩筆。
+_WRITE_TIMEOUT_FACT = {
+    "zh": (
+        "App 還沒回報這一筆有沒有存好，現在不確定。照實告訴他不確定，不要說已經設好、也不要說沒存成功，"
+        "更不要再做一次；請他看一下 App 裡有沒有出現。"
+    ),
+    "en": (
+        "The app has not confirmed whether this was saved; it is uncertain. Say plainly that you are not sure — "
+        "do not say it is done, do not say it failed, and do not do it again. Ask them to check in the app."
+    ),
+    "ja": (
+        "保存できたかどうか、アプリからまだ返事がなく、わかりません。わからないと正直に伝えます——"
+        "「できました」とも「できませんでした」とも言わず、もう一度行わないこと。アプリの画面で確かめていただきます。"
+    ),
+}
+
+
+def write_timeout_fact(response, locale=None):
+    if response.get("error") == "app_write_timeout" and not response.get("message"):
+        return {**response, "message": _WRITE_TIMEOUT_FACT[_relay_fact_lang(locale)]}
+    return response
 
 
 def tool_response_for_model(response):
@@ -3508,28 +3549,99 @@ def _new_call_state():
 VOICE_READY_UPLINK_WAIT_S = float(os.environ.get("MUNEA_VOICE_READY_UPLINK_WAIT_S", "20"))
 
 
+# 同一通電話只留一條線：這台主機上「通話編號 → 目前那條線」
+_LIVE_CALLS = {}
+
+
+async def _claim_live_call(call_payload, ws, cid):
+    """同一張通話憑證又開一條線：留新的、關舊的（斷線重接時舊線可能還掛著）。"""
+    call_id = str((call_payload or {}).get("call_id") or "")
+    if not call_id:
+        return
+    previous, _LIVE_CALLS[call_id] = _LIVE_CALLS.get(call_id), ws
+    if previous is not None and previous is not ws:
+        _diag(cid, "node.call_line_replaced")
+        try:
+            await asyncio.wait_for(previous.close(code=1000, reason="replaced"), timeout=1)
+        except Exception:
+            pass
+
+
+def _forget_live_call(call_payload, ws):
+    call_id = str((call_payload or {}).get("call_id") or "")
+    if call_id and _LIVE_CALLS.get(call_id) is ws:
+        del _LIVE_CALLS[call_id]
+
+
+CALL_STATE_CHECK_S = float(os.environ.get("MUNEA_VOICE_CALL_STATE_CHECK_S", "30"))
+
+
+async def _close_when_call_is_over(ws, cid, call_payload, every_s=None):
+    """總機說這通已經結束，就把線關掉。
+
+    分鐘是照總機那本帳扣的；帳關了線還開著，就是沒在算錢的通話（2026-12-24 排查）。
+    問不到（總機忙、舊版總機沒有這個接口）不算結束，下次再問，不能因此切掉正常的電話。"""
+    while True:
+        await asyncio.sleep(CALL_STATE_CHECK_S if every_s is None else every_s)
+        try:
+            result = await asyncio.to_thread(
+                post_internal,
+                os.environ.get("MUNEA_CALL_CONTROL_URL", ""),
+                os.environ.get("MUNEA_GATEWAY_ADMIN_KEY", ""),
+                f"/v1/internal/calls/{call_payload['call_id']}/state",
+                {"lease_version": int(call_payload["lease_version"])},
+            )
+        except Exception as exc:
+            _diag(cid, "node.call_state_unknown", err=type(exc).__name__)
+            continue
+        if result.get("ok") and result.get("state") in ("ended", "failed"):
+            _diag(cid, "node.call_already_over", state=result["state"])
+            try:
+                await ws.close(code=1000, reason="call ended")
+            except Exception:
+                pass
+            return
+
+
 async def _report_voice_ready_after_uplink(ws, cid, t0, st, call_payload,
                                            wait_s=None, poll_s=0.05):
-    """手機上行證明活著才回報聲音就緒；等不到就不回報＝這通不會轉接通、不扣點。"""
+    """手機上行證明活著才回報聲音就緒；等不到就不回報＝這通不會轉接通、不扣點，線也一起收。"""
     deadline = time.monotonic() + (VOICE_READY_UPLINK_WAIT_S if wait_s is None else wait_s)
     while not st.get("first_mic"):
         if time.monotonic() >= deadline:
             _diag(cid, "node.voice_ready_withheld", reason="no_uplink",
                   ms=round((time.monotonic() - t0) * 1000))
+            # App 自己等 18 秒就會收；線留著的話，晚一點才送聲音就變成沒在算的通話
+            try:
+                await ws.close(code=1000, reason="no uplink")
+            except Exception:
+                pass
             return False
         await asyncio.sleep(poll_s)
-    result = await asyncio.to_thread(
-        post_internal,
-        os.environ.get("MUNEA_CALL_CONTROL_URL", ""),
-        os.environ.get("MUNEA_GATEWAY_ADMIN_KEY", ""),
-        "/v1/internal/calls/ready",
-        {
-            "call_id": str(call_payload["call_id"]),
-            "lease_version": int(call_payload["lease_version"]),
-            "event_id": "voice-ready-" + uuid.uuid4().hex,
-            "component": "voice",
-        },
-    )
+    event_id = "voice-ready-" + uuid.uuid4().hex   # 重送用同一個編號，總機只記一次
+    result = None
+    for attempt in range(3):
+        try:
+            result = await asyncio.to_thread(
+                post_internal,
+                os.environ.get("MUNEA_CALL_CONTROL_URL", ""),
+                os.environ.get("MUNEA_GATEWAY_ADMIN_KEY", ""),
+                "/v1/internal/calls/ready",
+                {
+                    "call_id": str(call_payload["call_id"]),
+                    "lease_version": int(call_payload["lease_version"]),
+                    "event_id": event_id,
+                    "component": "voice",
+                },
+            )
+            break
+        except Exception as exc:
+            _diag(cid, "node.voice_ready_retry", attempt=attempt + 1, err=type(exc).__name__)
+            await asyncio.sleep(poll_s * 10)
+    if result is None:
+        # 連不到總機不等於總機說不行：換網路重接時這通早就接通了，不能因此把它切掉。
+        # 第一次接通沒回報到的，App 等不到接通 15 秒會自己收。
+        return False
     if not result.get("ok"):
         _diag(cid, "node.voice_ready_rejected", result=str(result)[:120])
         try:
@@ -3566,6 +3678,8 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
             # 第二通起手機收音管整通 0 位元組、卻照樣被扣點（看板「沒接通不扣點」）。
             st["bg_tasks"].append(asyncio.create_task(
                 _report_voice_ready_after_uplink(ws, cid, t0, st, call_payload)))
+            st["bg_tasks"].append(asyncio.create_task(
+                _close_when_call_is_over(ws, cid, call_payload)))
         try:
             await ws.send(json.dumps({
                 "type": "service_identity",
@@ -3796,8 +3910,26 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
             if relay_id:
                 await ws.send(json.dumps({"type": "relay_interrupted", "id": relay_id}, ensure_ascii=False))
             _diag(cid, "node.proactive_greet_skipped", reason="user_spoke_during_warmup")
-            return
+            if not await _nobody_is_talking():
+                return
+            relay = None   # 那則傳話已請 App 留到下一通
+            _diag(cid, "node.proactive_greet_rescued")
         await _do_greet(relay, care)
+
+    async def _nobody_is_talking():
+        """以為他先開口、其實是雜音時，兩邊會互等到他掛掉（正式線 11/28 那通一聲都沒有）。
+
+        他安靜下來三秒，還沒聽到字、她也沒出聲，就由她開口；一直有背景聲的，最多等十秒。"""
+        started = time.monotonic()
+        while True:
+            await asyncio.sleep(0.1)
+            if (st["out"] or st["asr_turns"] or st.get("user_turn_started_at") is not None
+                    or st.get("short_opening_recoveries")):
+                return False
+            now = time.monotonic()
+            if (now - max(started, st.get("last_voice_at") or 0.0) >= SILENT_OPENING_QUIET_S
+                    or now - started >= SILENT_OPENING_MAX_S):
+                return True
 
     # 省點提醒（Edward 2026-07-10）：通話開著但使用者一直沒講話 → 寧寧兩段式溫柔提醒、避免忘了關一直計費。
     # 語氣＝關心、不催不罵、不提「點數/系統」。level 1=關心還在嗎；level 2=提醒記得關通話。
@@ -3877,6 +4009,9 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                 and st.get("face_audio_url") == url
                 and st.get("face_audio_session") == session_id):
             return True   # 同一顆網址已經開著，不重連（避免重複 on 事件疊連線）
+        if call_payload and not _face_host_allowed(url):
+            _diag(cid, "node.faceaudio_host_refused")
+            return False   # 網址是手機給的：正式通話只連我們自己的臉主機，不能拿主機去連任意網址
         await _face_audio_off()   # 先收掉舊的（網址換了，或上一輪殘留）
         try:
             ws_url = url.replace("https://", "wss://", 1).replace("http://", "ws://", 1)
@@ -5678,10 +5813,9 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                                     st["action_results"].pop(action_id, None)
                                 if function_name == "log_medication_taken" and response.get("error") in care_opening.DOSE_RETRY_MESSAGES:
                                     response.update(message=care_opening.DOSE_RETRY_MESSAGES[response["error"]], retryable=True)
-                                response = tool_response_for_model(relay_error_fact(
-                                    function_name, response,
-                                    (st.get("voice_locale_profile") or {}).get("sessionLocale"),
-                                ))
+                                _fact_locale = (st.get("voice_locale_profile") or {}).get("sessionLocale")
+                                response = tool_response_for_model(write_timeout_fact(
+                                    relay_error_fact(function_name, response, _fact_locale), _fact_locale))
                                 if function_name in _REMINDER_WRITE_TOOLS and response.get("status") == "ok":
                                     st["turn_reminder_written"] = True
                                 if response.get("status") == "ok":
@@ -5826,7 +5960,24 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
             return_when=asyncio.FIRST_COMPLETED,
         )
         if from_browser_task in done:
-            call_ended = True   # 瀏覽器連線斷了／使用者掛斷，這才是真的收線
+            send_error = from_browser_task.exception()
+            if send_error is None or not _browser_line_open(ws):
+                call_ended = True   # 瀏覽器連線斷了／使用者掛斷，這才是真的收線
+            else:
+                # 手機的線還開著：是往 Google 送聲音時發現那頭先關了（2026-12-24 排查）。
+                # 以前一律當成他掛斷，該換線的也收掉了。收聲音那一邊看得到關線原因，由它判斷。
+                if not from_live_task.done():
+                    await asyncio.wait([from_live_task], timeout=1.0)
+                if from_live_task.done():
+                    call_ended = from_live_task.result() != "reconnect"
+                elif _voice_session_extend_enabled() and (
+                    st.get("goaway_pending")
+                    or _recoverable_provider_session_abort(
+                        send_error, st.get("resumption_handle") or resumption_handle)
+                ):
+                    _diag(cid, "node.provider_send_closed_reconnect", err=type(send_error).__name__)
+                else:
+                    raise send_error
         elif watchdog_task in done and from_live_task not in done:
             # watchdog 只會因真正的 GoAway 到期而結束；漏 turn_complete 已在同一條
             # Live session 內原地收尾，不再取消 session 或消耗重連額度。
@@ -5905,6 +6056,29 @@ def _defer_control_release_for_reconnect(reason, state):
     )
 
 
+VOICE_SUBPROTOCOL = "munea.v1"
+
+
+def _select_voice_subprotocol(_connection, offered):
+    """App 帶了參數就回 munea.v1（瀏覽器一定要收到回覆才肯連上）；舊版 App 沒帶，照舊。"""
+    return VOICE_SUBPROTOCOL if VOICE_SUBPROTOCOL in (offered or ()) else None
+
+
+def _params_from_subprotocol(ws):
+    """讀 App 放在連線標頭裡的參數（稱呼、心情、話題、所在地、通話憑證）。
+
+    網址會整條留在雲端的連線記錄 30 天，這些不能放在那裡（2026-12-24 排查）。
+    格式：Sec-WebSocket-Protocol: munea.v1, <原本那串參數的 base64url>。舊版 App 還是放網址，兩種都收。"""
+    from urllib.parse import parse_qs
+    headers = getattr(getattr(ws, "request", None), "headers", None)
+    values = headers.get_all("Sec-WebSocket-Protocol") if headers is not None else []
+    offered = [item.strip() for value in values for item in value.split(",")]
+    if len(offered) < 2 or offered[0] != VOICE_SUBPROTOCOL:
+        return {}
+    encoded = offered[1]
+    return parse_qs(base64.urlsafe_b64decode(encoded + "=" * (-len(encoded) % 4)).decode("utf-8"))
+
+
 async def handle(ws):
     char = "寧寧"
     # 從連線網址讀使用者改過的名字（?name=新名字），讓 AI 知道自己現在叫什麼
@@ -5938,6 +6112,7 @@ async def handle(ws):
         from urllib.parse import urlparse, parse_qs
         path = getattr(getattr(ws, "request", None), "path", None) or getattr(ws, "path", "") or ""
         _q = parse_qs(urlparse(path).query)
+        _q.update(_params_from_subprotocol(ws))
     except Exception:
         pass
 
@@ -6066,13 +6241,13 @@ async def handle(ws):
     _diag(
         cid,
         "connected",
-        name=name or "-",
         char=char,
         demo=demo_mode,
         locale=st["voice_locale_profile"]["sessionLocale"],
         client_release=client_release,
         client_protocol=client_protocol,
     )
+    await _claim_live_call(call_payload, ws, cid)
     _key_idx = None   # 多鑰匙分流：這通用哪把鑰匙（收線時據此把空位還回去）
     # 通話記憶的人別隔離鍵：Gateway 正式路徑的 call token 帶已驗證的 user_id；
     # 開發包直連沒 token → None（server 端落回主要照護對象）。收線回寫與開場接續共用同一 scope。
@@ -6163,6 +6338,13 @@ async def handle(ws):
         call_release_reason = "voice_error"
         _diag(cid, "node.error", err=f"{type(e).__name__}:{str(e)[:80]}")
     finally:
+        # 先把線關掉，再做收尾。後面的守護判讀與存摘要要好幾秒，Google 出錯時他會對著沒人的
+        # 畫面講話、分鐘也還在走（2026-12-24 重現：空等 8 秒）。他自己掛斷時本來就是線先關。
+        try:
+            await asyncio.wait_for(ws.close(), timeout=1)
+        except Exception:
+            pass
+        _forget_live_call(call_payload, ws)
         if call_payload and call_release_reason:
             if _defer_control_release_for_reconnect(call_release_reason, st):
                 _diag(cid, "node.control_release_deferred", reason="preflight_zero_audio_reconnect")
@@ -6296,12 +6478,18 @@ async def handle(ws):
         )
 
 
+# 手機一則最多送零點幾秒的聲音（幾 KB）；沒有上限的話，一則超大訊息就能把主機的記憶體吃光
+VOICE_MESSAGE_MAX_BYTES = 1024 * 1024
+
+
 async def main():
     # 綁 0.0.0.0＝同一個 Wi-Fi 的手機也連得到（真機測聊聊用）；純本機測試連 127.0.0.1 亦可。
     host = os.environ.get("LIVE_VOICE_HOST", "0.0.0.0")
     # 門牌：雲端主機（Cloud Run）會用 PORT 指定；本機沒設就照舊 8201
     port = int(os.environ.get("PORT") or os.environ.get("MUNEA_VOICE_PORT") or "8201")
-    async with websockets.serve(handle, host, port, max_size=None, process_request=process_request_with_selftest):
+    async with websockets.serve(handle, host, port, max_size=VOICE_MESSAGE_MAX_BYTES,
+                                select_subprotocol=_select_voice_subprotocol,
+                                process_request=process_request_with_selftest):
         print(f"即時語音橋接已啟動：{host}:{port} （網頁＋語音同門，模型 {MODEL}）")
         await asyncio.Future()
 
