@@ -549,6 +549,10 @@ def replay(report, out_path, openapi_path):
         # （資料庫名稱、錯誤樣式），拿去重放一定一模一樣，真的洞會被判成誤報——所以其他型一律不重放、留下來人工看。
         info, word = i.get("otherinfo", ""), i.get("attack", "")
         pair = re.findall(r"\[(.*?)\]", info)[:2] if rule == "40018" and "boolean conditions" in info else []
+        if rule == "40018" and "using the expression [" + word + "]" in info and re.fullmatch(r"\d+[-/]\d+", word):
+            # 「算式」型：送 22-2 跟送 20 的結果一樣，就懷疑資料庫幫它算了。真的有算的話，答案是 0 的算式、
+            # 和根本不是數字的字，結果一定不同；三種都一樣，才代表這個欄位沒有被拿去算。
+            pair = [word, "7-7"]
         if rule == "6" and re.fullmatch(r"[\w-]+", word):
             # 「路徑穿越」裡最弱的一種：只是把網址最後一段塞進欄位、結果沒被退，就懷疑它是檔名。
             # 換成同樣長相、但不是任何檔名的字（倒過來寫），回應還是一樣，就代表這個欄位只看格式、沒有去開檔案。
@@ -557,6 +561,9 @@ def replay(report, out_path, openapi_path):
         row = {"rule": rule, "uri": i["uri"], "param": i.get("param", ""), "attack": i.get("attack", ""), "same": False}
         if i["method"] == "POST" and row["param"] and len(pair) == 2:
             def mask(v, code, body):
+                # 自己送的那段字要最先遮：它裡面常常就包著一個編號，先遮編號的話這段字就認不出來了
+                for sent in (v, v.strip()):
+                    body = body.replace(json.dumps(sent, ensure_ascii=False)[1:-1].encode(), b"<sent>")
                 body = re.sub(rb"\d{4}-\d\d-\d\dT[\d:.]+(?:Z|[+-]\d\d:?\d\d)?", b"<time>", body)
                 body = re.sub(rb'"requestId": "req_\d+"', b'"requestId": "<n>"', body)
                 # 簽章連結裡包著「幾點到期」，每秒都不同：到期時間（10 位數的秒數）與簽章憑證一起遮掉
@@ -564,8 +571,6 @@ def replay(report, out_path, openapi_path):
                 body = re.sub(rb'(At": )1[789]\d{8}\b', rb"\1<epoch>", body)
                 # 每次現生的隨機編號（例如新建帳號的 id），送什麼都不會一樣；只遮編號，筆數與其他內容照比
                 body = re.sub(rb"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}", b"<uuid>", body)
-                for sent in (v, v.strip()):
-                    body = body.replace(json.dumps(sent, ensure_ascii=False)[1:-1].encode(), b"<sent>")
                 return code, body
 
             def ask(v):                 # 連線斷掉（沒收到回應）不是主機的答案：同一句最多再問兩次，一直斷才照實記
@@ -575,7 +580,7 @@ def replay(report, out_path, openapi_path):
                         break
                 return got
 
-            tried = [(v, ask(v)) for _ in range(10) for v in (pair[0], pair[1], "zqplainz" if len(set(pair)) == 2 and " " in pair[0] else pair[1])]
+            tried = [(v, ask(v)) for _ in range(10) for v in (pair[0], pair[1], "zqplainz" if rule == "40018" else pair[1])]
             seen = [r for _, r in tried]
             masked = {mask(v, c, b) for v, (c, b) in tried}
             plain = send(i["uri"], "", None)[0]       # 什麼都不改、原樣送一次：這樣都進不去的話，後面「每次都一樣」只代表每次都被擋
@@ -604,7 +609,9 @@ def replay_selftest():
     case = lambda rule, attack, info: {"pluginid": rule, "instances": [{"uri": url, "method": "POST", "param": "name", "attack": attack, "otherinfo": info}]}
     alerts = [case("40018", "test'", "RDBMS [SQLite] likely, given error message regular expression [\\Qsqlite3.OperationalError\\E] matched by the HTML results."),
               case("40018", "test' AND '1'='1' -- ", "The page results were successfully manipulated using the boolean conditions [test' AND '1'='1' -- ] and [test' AND '1'='2' -- ]"),
-              case("6", "../../etc/passwd", "")]
+              case("6", "../../etc/passwd", ""),
+              case("40018", "3-2", "The original page results were successfully replicated using the expression [3-2] as the parameter value")]
+    alerts[-1]["instances"][0]["uri"] = url.replace("/lookup", "/number")
     with open(os.path.join(d, "report.json"), "w", encoding="utf-8") as f:
         json.dump({"site": [{"alerts": alerts}]}, f)
     canary_openapi(os.path.join(d, "openapi.json"))
@@ -637,7 +644,8 @@ def canary(host="0.0.0.0", port=8200):
                 db.execute("create table people(name text)")
                 db.execute("insert into people values('test')")
                 try:
-                    rows = db.execute(f"select name from people where name = '{name}'").fetchall()
+                    where = f"rowid = {name}" if self.path == "/number" else f"name = '{name}'"     # 洞三：數字直接拼進去，算式會真的被算
+                    rows = db.execute("select name from people where " + where).fetchall()
                     code, body = 200, f"<html><body>rows {len(rows)}</body></html>"
                 except sqlite3.Error as e:
                     code, body = 500, f"<html><body>sqlite3.OperationalError: {e} SQL error near</body></html>"
