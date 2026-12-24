@@ -76,8 +76,9 @@ final class HealthCheckUITests: XCTestCase {
         sleep(1)
     }
 
-    /// 系統的健康授權畫面：先「全部打開」，再「允許」。
-    /// iOS 27 起字樣是「Select All N Topics」，「允許」排在清單最底下，要先往上滑才點得到。
+    /// 系統的健康授權畫面：先「全部打開」，再按最底下那顆送出。
+    /// iOS 27 起跟以前不同：全開叫「Select All N Topics」；送出那顆要滑到底才有；只讀不寫的 App 那顆寫「Continue」，
+    /// 按下去還有第二頁問「只給最近 30 天，還是全部」，選了「Allow」才會亮。所以送出一律認代號，不認字。
     private func allowEverything(in app: XCUIApplication, name: String) {
         let hosts = [app, XCUIApplication(bundleIdentifier: "com.apple.HealthPrivacyService"), XCUIApplication(bundleIdentifier: "com.apple.springboard")]
         let selectAll = NSPredicate(format: "identifier == 'UIA.Health.AuthSheet.AllCategoryButton' OR label BEGINSWITH 'Select All' OR label IN %@",
@@ -88,20 +89,29 @@ final class HealthCheckUITests: XCTestCase {
         all.tap()
         sleep(1)
         shot(name + "-on")
-        let title = NSPredicate(format: "label CONTAINS 'access your Health data' OR label CONTAINS '取用您的' OR identifier == 'UIA.Health.AuthSheet.AllCategoryButton'")
-        for step in 0..<8 {
-            if let allow = find(NSPredicate(format: "label IN %@", ["Allow", "允許"]), in: hosts, timeout: 2) {
+        let submit = NSPredicate(format: "identifier == 'UIA.Health.Allow.Button' OR label IN %@", ["Allow", "允許", "Continue", "繼續"])
+        let wholeHistory = NSPredicate(format: "label BEGINSWITH 'All Recorded Data' OR label BEGINSWITH '所有'")
+        let sheet = NSPredicate(format: "identifier BEGINSWITH 'UIA.Health.A' OR identifier == 'UIA.Health.DoNotAllow.Button' OR label BEGINSWITH 'All Recorded Data'")
+        for step in 0..<10 {
+            if let whole = find(wholeHistory, in: hosts, timeout: 1) {
+                whole.tap()
+                sleep(1)
+                shot(name + "-history-\(step)")
+            }
+            if let button = find(submit, in: hosts, timeout: 2), button.isEnabled {
                 shot(name + "-allow-\(step)")
-                allow.tap()
+                button.tap()
                 sleep(3)
-                if find(title, in: hosts, timeout: 1, needsHit: false) == nil { return }
+                if find(sheet, in: hosts, timeout: 1, needsHit: false) == nil { return }
+                continue
             }
             let list = app.tables.firstMatch
             if list.exists { list.swipeUp() } else { app.swipeUp() }
             sleep(1)
         }
         shot(name + "-stuck")
-        XCTFail("授權畫面關不掉，或找不到「允許」\n\(app.debugDescription)")
+        printScreen("授權畫面關不掉", in: app)
+        XCTFail("授權畫面關不掉，或找不到送出那顆鈕\n\(app.debugDescription)")
     }
 
     private func expect(_ numbers: [String], step: String) {
@@ -170,9 +180,9 @@ final class HealthCheckUITests: XCTestCase {
     }
 
     /// 把畫面上看得到的字印進紀錄：截圖傳不上來時，光看紀錄也知道停在哪一頁（數字全是假的）
-    private func printScreen(_ why: String) {
+    private func printScreen(_ why: String, in app: XCUIApplication? = nil) {
         print("HEALTH-CHECK \(why)，畫面上有：")
-        for line in munea.debugDescription.split(separator: "\n") where line.contains("label: '") {
+        for line in (app ?? munea).debugDescription.split(separator: "\n") where line.contains("label: '") {
             let text = line.trimmingCharacters(in: .whitespaces)
             print("HEALTH-CHECK   " + (text.components(separatedBy: ", 0x").first ?? "") + " " + (text.components(separatedBy: "label: ").last ?? ""))
         }
