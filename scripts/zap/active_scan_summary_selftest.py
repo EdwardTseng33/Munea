@@ -32,7 +32,7 @@ GOOD = {
     "control": {"report": {"site": [{"alerts": [{**alert("40018", "/lookup", "name", ""), "riskcode": "3"}, {**alert("40012", "/echo", "name", ""), "riskcode": "3"}]}]}},
     "brain0": host({"/notifications": {"post": {}}}, {"POST /notifications": {"200": 99}}, alerts=[LIMIT, IN_URL]),
     "gateway": host({"/health": {"get": {}}}, {"GET /health": {"200": 9}}),
-    "voice": host({"/{file}": GET}, {"GET /{file}": {"404": 99}}),
+    "voice": host({"/{file}": GET}, {"GET /{file}": {"404": 99}}, {"tried": 40, "given": {"/healthz": 5, "/version": 5}}),
     "web": host({"/{file}": GET}, {"GET /{file}": {"200": 99, "404": 50}}, {"tried": 40, "given": {"/index.html": 9, "/src/version.js": 3}}),
 }
 

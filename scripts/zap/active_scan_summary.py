@@ -80,15 +80,16 @@ REVIEWED = {
         [(SERVER, "enterprise_seats_sweep_response"), *((SEATS, x) for x in ("sweep_seat_lifecycle", "transition_seat", "grant_enterprise_membership",
                                                                              "revoke_enterprise_membership", "write_seat_event")), (ADAPTER, "enterprise_seat_event_to_row")], "5f7c95ac4f96"),
     ("40018", "/v1/calls"): (
-        {"person_id": "放在內容裡當參數交給資料庫函式，那個參數只收編號格式"},
-        [(GATEWAY, "calls_v2"), (STORE, "request_call"), (STORE, "rpc")], "71f1a6edbb99"),
+        {"person_id": "放在內容裡當參數交給資料庫函式，那個參數只收編號格式",
+         **dict.fromkeys(("character_id", "idempotency_key"), "放在內容裡當文字參數交給資料庫函式，函式裡沒有拼指令"),
+         **dict.fromkeys(("app_version", "app_build"), "只寫進紀錄檔，換行去掉、最多 24 個字，不進查詢")},
+        [(GATEWAY, "calls_v2"), (GATEWAY, "_one_line"), (STORE, "request_call"), (STORE, "rpc")], "ddb3e70fd341"),
     **{("40018", "/admin/" + end): ({"ok": NOT_READ, "days": WHOLE_NUMBER, "limit": WHOLE_NUMBER}, [(SERVER, name)], mark) for end, name, mark in (
         ("north-star", "north_star_summary", "b554b62d37a7"),
         ("usage", "admin_usage_summary", "e37d691b9404"),
         ("credits", "admin_credits_summary", "335d8b96126d"),
         ("subscription-metrics", "admin_subscription_metrics", "c57ed192b565"),
         ("feedback", "admin_feedback_summary", "671797c12007"),
-        ("safety-events", "admin_safety_events_summary", "b163c79b8d63"),
         ("medication-adherence", "admin_medication_adherence", "405938231325"),
         ("family-health", "admin_family_health", "0a836aad77a9"),
         ("mood-trend", "admin_mood_trend", "7b5de106f8fb"),
@@ -97,6 +98,10 @@ REVIEWED = {
         ("voice-diagnostics", "admin_voice_diagnostics_summary", "6cac409402e6"),
         ("conversation-summaries", "admin_conversation_summaries", "1fd1bb342dae"),
     )},
+    ("40018", "/admin/safety-events"): (
+        {"ok": NOT_READ, "days": WHOLE_NUMBER, "limit": WHOLE_NUMBER,
+         **dict.fromkeys(("level", "riskLevel", "risk_level", "category"), "先用固定條件撈出事件，再在記憶體裡比對是否相同，不進查詢")},
+        [(SERVER, "admin_safety_events_summary"), (SERVER, "load_all_accounts_product_events")], "d44b9fc732bd"),
     ("40018", "/admin/audit-events"): (
         dict.fromkeys(("event_type", "eventType", "target_table", "targetTable", "actor_type", "actorType"), "先固定撈最近 500 筆，再在記憶體裡比對是否相同，不進查詢"),
         [(SERVER, "admin_audit_events_summary"), (SERVER, "load_audit_events"), (ADAPTER, "load_audit_events")], "d8325e4b8d26"),
@@ -230,7 +235,7 @@ for part in parts:
             bad.append(f"網頁檔那台只被問過 {files['tried']} 種檔名")
         leaked = sorted(x for x in files["given"] if not public_file(x))
     else:
-        leaked = sorted(files["given"])        # 其他主機一個檔都不該給
+        leaked = sorted(x for x in files["given"] if x.rstrip("/") not in ("/version", "/healthz"))      # 其他主機一個檔都不該給；這兩個是版本與健康檢查
     if leaked:
         bad.append(f"{part} 給出了不該公開的檔：{leaked[:20]}")
     if part == "web":
