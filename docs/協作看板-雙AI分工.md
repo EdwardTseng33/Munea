@@ -238,6 +238,13 @@
 - **版號**：1.0.76／Build 569，還沒打包。1.0.75 仍在蘋果審查。官網與機構網站的圖要跟 App 同一天換，先別單獨上線。
 - **App E2E pending**：真 iPhone、真付款、耳機切換、手機上匯出 PDF 都沒驗。
 
+### 2026-12-22 蘇菲｜🔎 送測前自測工具：封包實錄＋網頁弱點掃描（草稿 · 不動 App 與主機）
+
+- **內容**：`android-packet-capture.yml`（在 Android 模擬器錄 App 實際連到哪些主機、用哪一版加密）、`zap-baseline.yml`（只讀不攻擊的網頁掃描，只收自家網域）、`scripts/netcap/`、`scripts/zap/`、兩份報告。
+- **12/22 補**：安裝檔改成只建 App 本體、下載被擋會隔一下再試（當天兩次卡在下載站 429）。
+- 送測版定案後要再跑一次，報告以那一次為準。
+- 12/23 加兩套：**iPhone 封包實錄**（雲端 Mac 模擬器，`ios-packet-capture.yml`＋`scripts/netcap/ios-*`）與**主動掃描**（封閉網路裡另開三種主機來打，不打正式機，`zap-active-closed-room.yml`＋`scripts/zap/active_scan_*`）。兩套都會自己判「有沒有真的走到／打到」，沒走到就算沒過。只加工具，不動 App、不動主機。
+
 ### 2026-12-23 蘇菲｜🎬 官網與企業版的寧寧示範片換成新聲音（草稿 · call-path risk 無）
 
 - 為什麼：App 的寧寧換成 Laomedeia（#895），網站示範片還是舊聲音，聽起來會像兩個人。
