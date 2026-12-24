@@ -57,26 +57,28 @@ WHOLE_NUMBER = "先轉成整數、夾在固定範圍才用"
 AS_VALUE = "整串當成一個值，轉碼後放在「等於」後面，改不了查詢的條件"
 ADAPTER, SERVER, SEATS = "engine/supabase_adapter.py", "engine/server.py", "engine/enterprise_seats.py"
 GATEWAY, STORE = "deploy/gateway/gateway_server.py", "deploy/gateway/call_control_store.py"
+IS_UUID = [(ADAPTER, "_is_uuid"), (ADAPTER, "UUID_RE")]      # 理由是「不是編號格式就不查」的，這兩樣一定要一起讀
 IN_PATH = "網址裡的那一段"        # 攻擊放在網址裡時，工具報的欄位名是那一段原本的內容，不是名字
 REVIEWED = {
     ("40018", "/notifications"): (
         {"limit": "先轉成整數、夾在 1 到 500 才進查詢", **dict.fromkeys(("event_type", "eventType"), AS_VALUE + "；查詢固定只看本人的"),
          **dict.fromkeys(("eventId", "event_id", "id"), "不是編號格式就不查；看清單時不讀它"),
          **dict.fromkeys(("include_archived", "includeArchived", "unread_only", "unreadOnly"), "只當是或否，決定要不要加一個固定的條件")},
-        [(SERVER, "notification_events_response"), (ADAPTER, "load_notification_events"), (ADAPTER, "mark_notification_event"), (ADAPTER, "_request")], "e072e4b1bf48"),
+        [(SERVER, "notification_events_response"), (SERVER, "load_notification_events"), (SERVER, "update_notification_event"), *IS_UUID, (ADAPTER, "load_notification_events"), (ADAPTER, "mark_notification_event"), (ADAPTER, "_request")], "0b4c32370706"),
     ("40018", "/admin/accounts"): (
         {**dict.fromkeys(("accountId", "account_id"), "只在記憶體裡比對是否相同，不進查詢"), "ok": NOT_READ}, [(SERVER, "admin_accounts_summary")], "c8ab12b37584"),
     ("40018", "/admin/privacy-requests"): (
         {**dict.fromkeys(("accountId", "account_id"), "只在記憶體裡比對是否相同，不進查詢"), "ok": NOT_READ}, [(SERVER, "admin_privacy_requests_summary")], "db469eaec43d"),
     ("40018", "/admin/enterprise/client/detail"): (
         dict.fromkeys(("client_id", "clientId", "id"), "不是編號格式就不查，直接回查無此公司"),
-        [(SERVER, "enterprise_client_detail_response"), (SEATS, "client_detail"), (SEATS, "get_client"), (ADAPTER, "get_enterprise_client")], "6aada6cd40fb"),
+        [(SERVER, "enterprise_client_detail_response"), (SEATS, "client_detail"), (SEATS, "get_client"), (ADAPTER, "get_enterprise_client"), *IS_UUID], "3c9f0166dca2"),
     ("40018", "/admin/enterprise/portal/issue-link"): (
         {"exp": "程式沒有讀這個欄位；回應會不同是連結裡的到期時間"}, [(SERVER, "admin_enterprise_portal_issue_link_response")], "ff3426c7023d"),
     ("40018", "/admin/enterprise/seats/sweep"): (
         {**dict.fromkeys(("client_id", "clientId"), "程式沒有讀這個欄位"), **dict.fromkeys(("dry_run", "dryRun"), "只當是或否"),
          "actor": "只當成「誰做的」寫進紀錄的內容，不進查詢"},
-        [(SERVER, "enterprise_seats_sweep_response"), (SEATS, "sweep_seat_lifecycle")], "2146f8975727"),
+        [(SERVER, "enterprise_seats_sweep_response"), *((SEATS, x) for x in ("sweep_seat_lifecycle", "transition_seat", "grant_enterprise_membership",
+                                                                             "revoke_enterprise_membership", "write_seat_event")), (ADAPTER, "enterprise_seat_event_to_row")], "5f7c95ac4f96"),
     ("40018", "/v1/calls"): (
         {"person_id": "放在內容裡當參數交給資料庫函式，那個參數只收編號格式"},
         [(GATEWAY, "calls_v2"), (STORE, "request_call"), (STORE, "rpc")], "71f1a6edbb99"),
@@ -108,7 +110,8 @@ REVIEWED = {
            ("cancel", "call_cancel_v2", "cancel", [], "094ab530813d"))},
     ("6", "/quiz-questions"): (
         {"dataRegion": "只核對格式，之後沒有人用；這個接口不開檔案"},
-        [(SERVER, "quiz_questions_response"), ("engine/localization.py", "locale_context_from_request"), ("engine/localization.py", "_normalize_text")], "2f344928cb68"),
+        [(SERVER, "quiz_questions_response"), *(("engine/localization.py", x) for x in (
+            "locale_context_from_request", "locale_context_from_account", "build_locale_context", "_normalize_text", "_DATA_REGION_RE"))], "1a96d93e3c38"),
 }
 CODE = os.environ.get("SCAN_CODE") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "../..")
 
@@ -117,12 +120,14 @@ from web_surface import DEVELOPMENT_ONLY_FILES  # noqa: E402
 
 
 def fingerprint(functions):
-    """讀過的那幾個函式現在的樣子；少了任何一個就回空的。"""
+    """讀過的那幾個函式（和它們用到的格式規則）現在的樣子；少了任何一個就回空的。"""
     text = ""
     for file, name in functions:
         with open(os.path.join(CODE, file), encoding="utf-8") as f:
             code = f.read()
-        found = [ast.get_source_segment(code, x) for x in ast.walk(ast.parse(code)) if isinstance(x, (ast.FunctionDef, ast.AsyncFunctionDef)) and x.name == name]
+        found = [ast.get_source_segment(code, x) for x in ast.walk(ast.parse(code))
+                 if isinstance(x, (ast.FunctionDef, ast.AsyncFunctionDef)) and x.name == name
+                 or isinstance(x, ast.Assign) and any(getattr(t, "id", "") == name for t in x.targets)]
         if not found:
             return ""
         text += "\n".join(found)
@@ -144,8 +149,8 @@ def reviewed(rule, i, replays):
         stale.add(f"{path}（現在的指紋 {fingerprint(functions)}）")
         return ""
     again = [r for r in replays if (r.get("rule"), r["uri"], r["param"], r["attack"]) == (rule, i["uri"], param, i.get("attack", ""))]
-    if any(r.get("differs") for r in again):
-        return ""
+    if any(r.get("differs") or 0 < r.get("untouched", 0) < 500 and any(c == 0 or c >= 500 for c in r["statuses"]) for r in again):
+        return ""            # 原樣送好好的、送攻擊就把主機弄壞或斷線，也是有差別
     return f"{fields[param]}；重放{'也沒有差別' if any(r['same'] for r in again) else '沒有做或比不出來'}"
 
 

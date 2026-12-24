@@ -55,6 +55,7 @@ BOOL = "manipulated using the boolean conditions [a] and [b]"
 BAD = {
     "讀過的欄位，但資料庫真的報錯": add(alert("40018", "/notifications", "limit", "RDBMS [SQLite] likely, given error message regular expression [x]")),
     "讀過的欄位，但重放真的有差別": add(alert("40018", "/notifications", "limit", BOOL), {"same": False, "differs": [["1", "2"]]}),
+    "讀過的欄位，但送攻擊會把主機弄壞": add(alert("40018", "/notifications", "limit", BOOL), {"same": False, "untouched": 200, "statuses": [500]}),
     "沒有人讀過的欄位": add(alert("40018", "/notifications", "action", BOOL)),
     "沒有人讀過、重放看不出差別（以前會自動消掉）": add(alert("40018", "/chat", "text", BOOL), {"same": True}),
     "沒有人讀過的網址編號": add(alert("40018", "/v1/calls/x'%20AND%20'1'='1/unknown", "x", BOOL)),
@@ -83,28 +84,36 @@ def run(case, code=REPO):
         return p.returncode, "判定" in p.stdout, (p.stdout + p.stderr)[-600:]
 
 
-def changed_code(d):
-    """讀過的那個函式後來被改掉（舊的那行只留在註解裡）：指紋要對不上。"""
+CHANGED = {        # 讀過的程式後來被改過，指紋要對不上：（檔案, 原本的那段, 改成）
+    "讀過的那行改掉（舊的只留在註解裡）": ("engine/supabase_adapter.py", '"limit": str(max(1, min(int(limit or 100), 500))),',
+                                  '"limit": str(limit),  # "limit": str(max(1, min(int(limit or 100), 500))),'),
+    "中間的函式改掉": ("engine/server.py", "def update_notification_event(event_id, action):\n", "def update_notification_event(event_id, action):\n    event_id = event_id + ''\n"),
+    "編號格式的規則放寬": ("engine/supabase_adapter.py", 'r"^[0-9a-f]{8}-', 'r"^.*[0-9a-f]{8}-'),
+}
+
+
+def changed_code(d, file, old, new):
     for folder in ("engine", "deploy/gateway", "web/src"):
         os.makedirs(os.path.join(d, folder))
         for name in os.listdir(os.path.join(REPO, folder)):
             if name.endswith(".py") or name == "version.js":
                 shutil.copy(os.path.join(REPO, folder, name), os.path.join(d, folder, name))
     shutil.copy(os.path.join(REPO, "web/index.html"), os.path.join(d, "web/index.html"))
-    path, line = os.path.join(d, "engine/supabase_adapter.py"), '"limit": str(max(1, min(int(limit or 100), 500))),'
+    path = os.path.join(d, file)
     with open(path, encoding="utf-8") as f:
         text = f.read()
-    at = text.index(line, text.index("def load_notification_events"))
+    assert old in text, old
     with open(path, "w", encoding="utf-8") as f:
-        f.write(text[:at] + '"limit": str(limit),  # ' + line + text[at + len(line):])
+        f.write(text.replace(old, new))
+    return d
 
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as code, ThreadPoolExecutor(4) as pool:
-        changed_code(code)
         good = pool.submit(run, GOOD)
         bad = {k: pool.submit(run, change(v)) for k, v in BAD.items()}
-        bad["讀過的程式後來改過"] = pool.submit(run, GOOD, code)
+        for i, (k, v) in enumerate(CHANGED.items()):
+            bad[k] = pool.submit(run, GOOD, changed_code(os.path.join(code, str(i)), *v))
         wrong = [k for k, r in bad.items() if r.result()[0] != 1 or not r.result()[1]]       # 要是判不通過，不是程式自己壞掉
         code_, _, text = good.result()
     if code_ or wrong:
