@@ -100,6 +100,25 @@ agree() { # 資料使用同意畫面
   echo "沒有同意紀錄"; return 1
 }
 onboard() { intro "$1"; agree "$1"; }
+forget() { # 清空成全新的手機。先收掉、等舊的真的消失再清
+  adb shell am force-stop "$PKG" >/dev/null 2>&1
+  local i
+  for i in $(seq 1 10); do [ -z "$(adb shell pidof "$PKG" | tr -d '\r')" ] && break; sleep 1; done
+  adb shell pm clear "$PKG" >/dev/null 2>&1
+  sleep 3
+}
+open_app() { # 從桌面點開，8 秒後同一個行程還在才算開好
+  # 2026-12-24 踩到：清空後馬上開，系統延遲收「舊的那個」時把剛開的新行程一起收了，後面全按在空畫面上。
+  local i first now
+  for i in 1 2 3; do
+    adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+    sleep 3; first="$(adb shell pidof "$PKG" | tr -d '\r')"
+    sleep 5; now="$(adb shell pidof "$PKG" | tr -d '\r')"
+    [ -n "$now" ] && [ "$first" = "$now" ] && return 0
+    echo "App 沒開起來或被系統收掉（${first:-無} → ${now:-無}），再開一次"
+  done
+  return 1
+}
 watch_sync() { # 假手錶寫入一組資料
   adb shell am start -W -n "$WRITER/.WriteActivity" --es set "$1" >/dev/null 2>&1
   local i
@@ -182,10 +201,9 @@ wait_js "MuneaHealth.uiState() === 'on'" 20 && pass "再按連接" "接得回來
 shot 12-reconnected
 
 echo "== 7. 全新的手機、在授權畫面按取消 =="
-adb shell pm clear "$PKG" >/dev/null 2>&1
+forget
 for p in STEPS HEART_RATE OXYGEN_SATURATION BLOOD_PRESSURE SLEEP; do adb shell pm revoke "$PKG" "android.permission.health.READ_$p" >/dev/null 2>&1; done
-adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
-sleep 8; onboard 13
+open_app; onboard 13
 js "document.getElementById('setDevices').click(); return true" >/dev/null; sleep 1
 press_connect; sleep 5; shot 13-system-dialog
 tap "Cancel,取消,Don't allow,Don’t allow,不允許" 13-deny 20 || fail "按「取消」" "找不到按鈕" "13-system-dialog.png"
@@ -212,10 +230,9 @@ shot 17-connected-later
 
 echo "== 8. 系統早就允許、但還沒按沐寧的同意 =="
 # 重裝過、或以前開過權限的人就是這樣：系統那邊放行，同意畫面還蓋著。
-adb shell pm clear "$PKG" >/dev/null 2>&1
+forget
 for p in STEPS HEART_RATE OXYGEN_SATURATION BLOOD_PRESSURE SLEEP; do adb shell pm grant "$PKG" "android.permission.health.READ_$p" 2>&1 | head -1; done
-adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
-sleep 8; intro 18; connect_webview; sleep 3; shot 18-before-consent
+open_app; intro 18; connect_webview; sleep 3; shot 18-before-consent
 # direct 是對照：直接問系統拿得到數字，才證明「沒讀」是沐寧自己擋的，不是權限沒開。
 S="$(js "({ pending: window.__muneaDataConsentPending(), direct: (await Capacitor.Plugins.Health.getSummary()).steps, refresh: await MuneaHealth.refresh({ force: true }), ui: MuneaHealth.uiState(), flag: localStorage.getItem('munea.devicesOn'), steps: stepsNum.textContent })")"; echo "$S" > "$OUT/18-before-consent.json"
 if echo "$S" | python3 -c '
