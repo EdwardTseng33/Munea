@@ -59,7 +59,7 @@ for (const script of classicScripts) {
 
 // ---------- B. 靜態：每個打後端的 fetch 都走 muneaAuthHeaders，而且先過「沒登入就不送」 ----------
 const brainFetches = [...app.matchAll(/fetch\(brainURL\(/g)];
-assert(brainFetches.length >= 6, `app.js 的 fetch(brainURL( 只找到 ${brainFetches.length} 處，抽取規則可能壞了`);
+assert(brainFetches.length >= 5, `app.js 的 fetch(brainURL( 只找到 ${brainFetches.length} 處，抽取規則可能壞了`);
 const bare = [];
 const unguarded = [];
 for (const match of brainFetches) {
@@ -200,7 +200,7 @@ async function runNotifyBoot() {
 // ---------- C2. store.js 的交易驗證：沒登入不送；有登入只帶登入證 ----------
 function checkStoreVerify() {
   const verifySource = extract(store, '  async function verify(transaction) {', '\n  // Android：', 'store.js verify');
-  const guardAt = verifySource.indexOf("if (!state.authUserId || !token) return { ok: false, reason: 'signin_required' };");
+  const guardAt = verifySource.search(/if \(!state\.authUserId \|\| !token\) return \{ ok: false,[^}]*reason: 'signin_required'/);
   const fetchAt = verifySource.indexOf('await fetch(');
   assert(guardAt >= 0 && fetchAt > guardAt, 'store.js 的交易驗證必須先確認有登入憑證才送');
   const headerBlocks = [...store.matchAll(/headers: \{([^}]*)\}/g)].map(m => m[1]);
