@@ -3,7 +3,7 @@
 // 語言檔用「鍵@android」寫 Android 的講法，載入時依平台蓋掉原句。這支守住三件事：
 //   1. 機制本身：Android 換、iPhone 與網頁不換，換完之後帶 @ 的鍵都不見。
 //   2. 四個語言檔的 Android 講法一樣多、每一句都有對應的原句、佔位符一致。
-//   3. Android 實際會看到的句子裡，不再出現 Apple／App Store／iPhone（健康與登入除外，那是另外的功能）。
+//   3. Android 實際會看到的句子裡，不再出現 Apple／App Store／iPhone（登入除外，「使用 Apple 登入」是按鈕名稱）。
 const assert = require('assert');
 const fs = require('fs');
 const runtimeApi = require('../web/src/i18n/catalog-runtime.js');
@@ -50,8 +50,8 @@ for (const locale of LOCALES) {
 {
   const android = runtimeApi.applyPlatformVariants(catalogs, 'android');
   const ios = runtimeApi.applyPlatformVariants(catalogs, 'ios');
-  // 健康（Apple 健康是 iPhone 才有的功能）與登入（「使用 Apple 登入」是按鈕名稱）不在這次範圍
-  const outOfScope = /^(health\.|status\.|settings\.appleHealth|connect\.|demo\.status\.|activity\.walkAutoNote|auth\.|avatar\.|quiz\.)/;
+  // 登入（「使用 Apple 登入」是按鈕名稱）不在範圍；健康從 2026-12-22 起安卓接 Google 的健康資料同步，也要守
+  const outOfScope = /^(auth\.|avatar\.|quiz\.)/;
   const leftovers = [];
   for (const locale of ['zh-TW', 'en', 'ja']) {
     assert.ok(Object.keys(android[locale]).every((key) => !key.includes('@')), `${locale}: variants must be stripped`);

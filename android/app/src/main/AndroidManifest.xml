@@ -43,6 +43,28 @@
 
         </activity>
 
+        <!-- 2026-12-22：接 Google 的「健康資料同步」（Health Connect）。使用者在授權畫面點「隱私權政策」時，
+             系統會來開這一頁；沒有登記就不能申請讀取權限。Android 13 以前走第一個入口，14 以後走下面的別名。 -->
+        <activity
+            android:name=".HealthPrivacyActivity"
+            android:exported="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
+            </intent-filter>
+        </activity>
+        <activity-alias
+            android:name=".HealthPermissionUsage"
+            android:exported="true"
+            android:permission="android.permission.START_VIEW_PERMISSION_USAGE"
+            android:targetActivity=".HealthPrivacyActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
+                <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
+            </intent-filter>
+        </activity-alias>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -124,4 +146,23 @@
          App 只拿到購買憑證再交給伺服器查證（android/.../StorePlugin.java）。
          Google 的付款程式庫本身也宣告了這個權限，這裡再寫一次是讓看這份檔的人知道 App 有內購。 -->
     <uses-permission android:name="com.android.vending.BILLING" />
+
+    <!-- 2026-12-22：健康資料（HealthPlugin.kt）。五項都只讀不寫，跟 iPhone 版讀的一樣；
+         使用者在「連接裝置」按連接時，系統會一項一項讓他選，沒開的就讀不到。
+         沒有申請背景讀取，也沒有申請讀 30 天以前的歷史資料。
+         ⚠ 改這份清單＝商店的健康資料申報與隱私說明都要一起改。 -->
+    <uses-permission android:name="android.permission.health.READ_STEPS" />
+    <uses-permission android:name="android.permission.health.READ_HEART_RATE" />
+    <uses-permission android:name="android.permission.health.READ_OXYGEN_SATURATION" />
+    <uses-permission android:name="android.permission.health.READ_BLOOD_PRESSURE" />
+    <uses-permission android:name="android.permission.health.READ_SLEEP" />
+
+    <!-- Google 的健康程式庫要 Android 8 以上，沐寧支援到 Android 7：蓋掉它的要求，
+         執行時由 MainActivity 判斷，Android 9 以下完全不登記這支外掛。 -->
+    <uses-sdk tools:overrideLibrary="androidx.health.connect.client" />
+
+    <!-- Android 13 以前「健康資料同步」是一支獨立的 App，要先寫明才看得到它有沒有裝 -->
+    <queries>
+        <package android:name="com.google.android.apps.healthdata" />
+    </queries>
 </manifest>

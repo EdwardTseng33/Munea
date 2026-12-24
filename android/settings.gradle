@@ -4,3 +4,5 @@ project(':capacitor-cordova-android-plugins').projectDir = new File('./capacitor
 
 apply from: 'capacitor.settings.gradle'
 include ':reminder-test'
+// 只給雲端測試用的「假手錶」，不會進沐寧的安裝檔（2026-12-22）
+include ':health-writer'
