@@ -10084,7 +10084,9 @@ async function connectCall() {
         chatOpened = false; setCallDialing(false); stopCallTimer();
         const ce = document.getElementById('chat'); if (ce) ce.dataset.state = 'idle';
         setFaceState('idle'); setLocalizedCallHint('unavailable');
-        showCallStatusCard('activationPending');
+        // 撥號時還夠、接通那一刻才發現不夠（同時有另一支手機在用）：講分鐘的事，不說是服務沒接通
+        if (String(e && e.message || e).indexOf('insufficient_credits') >= 0) setTimeout(__muneaShowCallCreditBlocked, 0);
+        else showCallStatusCard('activationPending');
         try { FaceIdle.start(); } catch (e2) {}
         return;
       }
