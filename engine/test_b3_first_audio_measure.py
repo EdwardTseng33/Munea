@@ -79,5 +79,15 @@ def test_non_voice_cues_are_tagged():
 
 
 if __name__ == "__main__":
-    import pytest
-    raise SystemExit(pytest.main([__file__, "-q"]))
+    # 掛在 test:launch（python 直接跑），CI 不一定有 pytest：自己跑一遍所有 test_ 函式。
+    failed = 0
+    for _name, _fn in sorted(globals().items()):
+        if _name.startswith("test_") and callable(_fn):
+            try:
+                _fn()
+                print(f"ok   {_name}")
+            except Exception as exc:  # noqa: BLE001
+                failed += 1
+                print(f"FAIL {_name}: {exc!r}")
+    print(f"{failed} failed")
+    raise SystemExit(1 if failed else 0)
