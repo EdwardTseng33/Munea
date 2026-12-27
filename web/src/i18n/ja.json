@@ -1590,7 +1590,7 @@
   "legacyUi.inviteTitle": "家族を招待",
   "legacyUi.joinTitle": "家族サークルに参加",
   "version.webBuild": "Web v{version}",
-  "version.localizedSummary": "画面の「ポイント」の表記を、すべて「分」にそろえました。",
+  "version.localizedSummary": "オフライン中の変更は再接続時に送信され、通話の精算も安定しました。",
   "health.openHealthApp": "ヘルスケアへ",
   "notification.centerStateOn": "オン",
   "notification.centerStateOff": "オフ",
