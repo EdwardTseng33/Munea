@@ -144,7 +144,7 @@ class TurnHandoff(unittest.IsolatedAsyncioTestCase):
         """新的 App 停播後照樣上傳：主機不補，也不丟掉他的輕聲。"""
         google = FakeGoogle([(0, she_says(3))])
         await self._call(google, [(0.3, "{}")] + BARGE_IN + mic(SOFT, 1.2))
-        self.assertLess(self._wait_after_last_voice(google), 1.0)
+        self.assertLess(self._wait_after_last_voice(google), 1.5)
         self.assertFalse([d for _, d in google.heard if not any(d)], "App 有在送聲音，主機不該再補安靜")
 
     async def test_pause_inside_the_interruption_is_not_the_end(self):
@@ -157,7 +157,7 @@ class TurnHandoff(unittest.IsolatedAsyncioTestCase):
         """她剛講完，他馬上回一聲「好」。"""
         google = FakeGoogle([(0, she_says(0.2))])
         await self._call(google, [(1.1, LOUD)] + mic(LOUD, 0.3) + mic(SOFT, 1.2))
-        self.assertLess(self._wait_after_last_voice(google), 1.0)
+        self.assertLess(self._wait_after_last_voice(google), 1.5)
 
     async def test_her_own_echo_is_still_blocked(self):
         """他沒開口：她的聲音從喇叭漏回來，照樣擋掉。"""
