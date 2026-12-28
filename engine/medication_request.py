@@ -35,7 +35,7 @@ _ABOUT_MEDICINE_RE = re.compile(r"吃|藥|药|服用|擦|針|胰島素|眼藥|�
 _OTHER_ACTIVITY_RE = re.compile(r"回診|看醫生|門診|復健|洗腎|運動|爬山|散步|游泳|上課|聚餐|去|回家|洗頭|買菜|領(?:錢|年金|薪水)|唱歌|跳舞|打牌|看(?:孫|兒|女)|hospital|doctor|go\b|walk|病院", re.I)
 
 _FETCH_RE = re.compile(r"(?:領|拿|買|买|開|配|领)\s*(?:藥|药|處方箋)")
-_EVERY_DAY_ANYWAY_RE = re.compile(_WEEK + r"\s*(?:七|7)\s*天|(?:週末|周末|假日|平日)[^，。]{0,3}(?:也|都|一樣)")
+_EVERY_DAY_ANYWAY_RE = re.compile(_WEEK + r"\s*(?:七|7)\s*天|(?:" + _WEEK + r"[" + _WDAY + r"]{1,2}|週末|周末|假日|平日)[^，。]{0,3}(?:也|都|一樣)")
 _TODAY_AND_TOMORROW_RE = re.compile(r"今[天日]\s*[、和跟與及]?\s*明[天日]")
 _OTHER_DAYS_NO_RE = re.compile(r"一次性|單次|单次|只(?:要|設|有|吃)?(?:明天|今天|後天)|(?:設|响|響|提醒)\s*[一1]\s*次\s*就|就這一回|不用重複|不要重複|no\s+daily|one[\s-]time|"
                                r"(?:其他|其它|別)\s*[天日][^，。]{0,3}(?:不用|不要|不吃|不必)")
@@ -48,7 +48,7 @@ _DURATION_RES = [re.compile(p) for p in (
     r"(?:連續|连续|連|持續|持续|(?<![少多漏])(?:吃|喝)|用|點|擦|服|只?要|是|改成?|算|設定?|排|剩下?|接下來|接下来|就這|就这|再|提醒我?|總共|共|為期|療程|疗程|開|拿)\s*(?:藥|药)?\s*(?:到|個|个|了?滿)?\s*" + _COUNT + r"(?!\s*(?:了|前|" + _TIMES + r"))",
     r"(?<![這这前過过近隔每第])" + _COUNT + r"\s*(?:份|的量|就好|就停|而已|為止|的[^，。,.]{0,6}[藥药])",
 )]
-_DURATION_EN_RE = re.compile(r"(?:for|just|only|after)\s+(?:just\s+|only\s+|about\s+|the\s+next\s+|a\s+total\s+of\s+)*(\d{1,3}|a|one|two|three|four|five|six|seven|eight|nine|ten|fourteen|thirty|ninety)\s+(day|week|month)s?", re.I)
+_DURATION_EN_RE = re.compile(r"(?:for|just|only|after)\s+(?:just\s+|only\s+|about\s+|the\s+next\s+|a\s+total\s+of\s+)*(\d{1,3}|a|one|two|three|four|five|six|seven|eight|nine|ten|fourteen|fifteen|twenty|thirty|ninety)\s+(day|week|month)s?", re.I)
 _DURATION_JA_RE = re.compile(r"(\d{1,3}|[" + _NUM + r"]{1,3})\s*(?:(日|週|[かカヶヵ]月)間|(日)分)")
 # 只要提到「幾天」就算，例如「這次六天啦，六天每天都要」。講過去的（吃了五天、三天前、住院五天、這三天忘記吃）不算
 _ANY_DAYS_RE = re.compile(r"(?<![每第隔前過过近上幾几" + _NUM + r"\d])(\d{1,3}|[" + _NUM + r"]{1,3})\s*[個个]?\s*(天|" + _WEEK + r"|月)(?![" + _WDAY + r"份初中底尾])")
@@ -68,14 +68,14 @@ _THAT_DAY_RE = re.compile(_ONE_DATE + r".{0,14}那\s*一?\s*[天次](?!\s*(?:開
 _ONE_DOSE_ON_RE = re.compile(_ONE_DATE + r"[^，。]{0,12}(?:(?<!一次)[一1]\s*[次顆颗粒][^，。]{0,3}(?:就好|就夠|而已|$))")
 _NOT_THAT_LONG_RE = re.compile(r"(?:不用|不要|不必|不是)\s*(?:吃|用)?\s*(?:到|滿)?\s*" + _COUNT)
 _NOT_EVERY_DAY_RE = re.compile(
-    r"(?:不用|不是|不要|不必|不能|不可以|別|没有|沒有?)\s*(?:是|要|吃|設定?成?|提醒)?\s*(?:每\s*一?\s*[天日]|天天|早晚|長期|长期)"
+    r"(?:不用|不是|不要|不必|不能|不可以|別|(?<!有)没有|(?<!有)沒有?)\s*(?:是|要|吃|設定?成?|提醒)?\s*(?:每\s*一?\s*[天日]|天天|早晚|長期|长期)"
     r"|(?:每[天日]|天天)的?那[個个][^，。]{0,4}(?:取消|換掉|换掉|刪|删|不要)"
     r"|not\s+(?:every\s*day|daily)|毎[日晩朝]\s*(?:じゃ|では?|には?)\s*(?:な|し)", re.I)
 _FROM_THEN_ON_RE = re.compile(r"開始|开始|起|以後|以后|之後|之后|start|from|から", re.I)
 _PER_DAY_RE = re.compile(r"(?<![後后第隔])[一1]\s*[天日]\s*(?:要|都|得)?\s*(?:吃|喝|用|點|擦)?\s*[一二兩两三四五六1-6]\s*[次顆颗粒包錠回]|各\s*[一1]\s*[次顆颗粒]|a\s+day", re.I)
 _CLAUSE_RE = re.compile(r"[，。！？,!?；;、]|\.\s|對了|对了|順便|顺便|然後|然后|喔|啊|by the way|ちなみに", re.I)
 
-_EN_NUM = {"a": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10, "fourteen": 14, "thirty": 30, "ninety": 90}
+_EN_NUM = {"a": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10, "fourteen": 14, "fifteen": 15, "twenty": 20, "thirty": 30, "ninety": 90}
 _APP_DAYS = (7, 14, 30, 90)
 
 _ASK_ELSEWHERE = "請他先自己記在手機行事曆或請家人提醒，吃法有疑問就照藥袋上寫的、或問藥師。"
@@ -181,7 +181,7 @@ def _any_days(text):
         days, before, after = _span_days(m.group(1), m.group(2), ""), text[max(0, m.start() - 5):m.start()], text[m.end():m.end() + 6]
         if days < 2 or days in _APP_DAYS or _PAST_RE.search(before + "，" + after):
             continue
-        if before[-1:] in ("這", "这", "那") and not re.match(r"都?(?:每|要|早|晚|中午|三餐)", after):
+        if before[-1:] in ("這", "这", "那") and not re.match(r"[的都，,]*(?:每|要|早|晚|中午|三餐)", after):
             continue       # 「這三天我在女兒家」
         return days
     return None
