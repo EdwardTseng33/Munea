@@ -21,7 +21,7 @@ const build = (data, errors) => new Function("Date", "state", `
   ${cut("  const STEPS=[", "  function acctInitial(nm)")} ${cut("  const COST_LOW=", "  // ══════════ 營收・收入")}
   return { userStep, lastSeenOffset, stepCell, stepSplit, costCards, costHeadline };`)(
   class extends Date { constructor(...a) { super(...(a.length ? a : [NOW])); } static now() { return NOW; } }, { data, errors: errors || {} });
-const text = (html) => html.replace(/<[^>]*>/g, "").replace(/\s+/g, " ");
+const text = (html) => html.split("<").map((part, i) => (i ? part.slice(part.indexOf(">") + 1) : part)).join("").replace(/\s+/g, " "); // 只留畫面上的字
 
 // 一、走到哪一步
 const page = build({});
