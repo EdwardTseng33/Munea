@@ -45,6 +45,7 @@ import gemini_models
 import health_kb
 import health_selector
 import care_opening
+import medication_request
 import localization
 import live_lookup
 import voice_turn_semantics
@@ -5794,6 +5795,13 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                             _diag(cid, "node.tool_call", name=function_name or "?", action_id=action_id)
                             if function_name == live_lookup.TOOL_NAME:
                                 response = await _run_live_lookup(fargs, cue_already_spoken=turn_out > 0)
+                            elif function_name == "set_medication_reminder" and (
+                                    med_problem := medication_request.unsupported(st, fargs)):
+                                # App 排不出來的吃法（隔天、每週、只吃一次…）存了會變成每天響：不送去 App，讓她照實說
+                                _diag(cid, "node.medication_reminder", blocked=med_problem, **medication_request.log_fields(fargs, False))
+                                response = tool_response_for_model({
+                                    "status": "error", "error": med_problem, "message": medication_request.MESSAGES[med_problem]})
+                                st["turn_write_failed"] = function_name
                             else:
                                 future = asyncio.get_running_loop().create_future()
                                 st["action_results"][action_id] = future
