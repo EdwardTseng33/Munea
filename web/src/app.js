@@ -6336,7 +6336,7 @@ const LiveVoice = {
     this._topicSaved = false; this._userBuf = '';   // 每通電話重新抓「你聊了什麼」
     this._playoutUntil = 0; this._newAvatarTurn = true; this._micPackets = 0; this._micRebuilds = 0; this._silentKeepaliveAt = 0;
     this._micRecoveries = 0; this._micRecoverAt = 0; this._micTapHintShown = false;   // 通話中復原（換聲音裝置）的次數每通重算
-    this._playbackTurn = 0; this._playbackUnderruns = 0; this._turnHasScheduledAudio = false; this._mouthLevels = [];
+    this._playbackTurn = 0; this._playbackUnderruns = 0; this._turnHasScheduledAudio = false; this._mouthLevels = []; this._turnReceived = true;
     this._voiceTurnId = 0; this._localVoiceTurnId = 0; this._lastHumanVoiceAt = 0;
     this._slFallbackAfterTurn = ''; this._slSlowLeads = 0; this._slWouldFallbackSent = false;
     try { clearTimeout(this._slBoundaryFallbackT); } catch (e) {} this._slBoundaryFallbackT = null;
@@ -6434,7 +6434,7 @@ const LiveVoice = {
               if (accepted) {
                 this._bargeInActive = true;
                 // 她那句已經整句收完、只是還在播：停掉就好。再等「這輪結束」等不到，會把她下一句整句丟掉。
-                if (!this._newAvatarTurn) this._dropAssistantAudio = true;
+                if (!this._turnReceived) this._dropAssistantAudio = true;
                 this._stopAssistantPlayback();
                 this._postGuardUntil = 0;   // 主機確認是他在講、她也停了：小聲的和講完後的安靜都要送出去，不然會一直等他講完
                 if (this.onListen) this.onListen();
@@ -6560,6 +6560,7 @@ const LiveVoice = {
               }
             }
             if (o.type === 'turn_complete') {
+              this._turnReceived = true;
               const interruptedTurn = !!this._dropAssistantAudio;
               this._dropAssistantAudio = false;
               this._resetBargeInDetector();
@@ -6591,6 +6592,7 @@ const LiveVoice = {
           return;
         }
         if (!this.playCtx) return;
+        this._turnReceived = false;   // 這一輪的聲音還在來；收到 turn_complete 才算整句收完
         if (this._dropAssistantAudio) return;
         const audioData = this._takeAssistantAudio(ev.data);
         if (!audioData) return;
