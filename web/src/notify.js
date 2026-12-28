@@ -226,10 +226,22 @@ window.MuneaNotify = (function () {
     if (slot === '午餐後') return t('medication.slot.afterLunch', '中餐');
     if (slot === '晚餐後') return t('medication.slot.afterDinner', '晚餐');
     if (slot === '睡前') return t('medication.slot.bedtime', '睡前');
+    var own = ownClock(slot);
+    if (own) {
+      var locale = (window.MuneaI18n && window.MuneaI18n.current && window.MuneaI18n.current()) || 'zh-TW';
+      try { return new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' }).format(new Date(2024, 0, 1, own.hour, own.minute)); } catch (e) {}
+    }
     return slot;
   }
 
+  // 自己選的時間：時段直接寫「07:00」
+  function ownClock(slot) {
+    var match = /^(\d{2}):(\d{2})$/.exec(String(slot || ''));
+    return match ? { hour: +match[1], minute: +match[2] } : null;
+  }
+
   function slotTime(slot) {
+    if (ownClock(slot)) return ownClock(slot);
     var map = { '早餐後': ['b', 30], '午餐後': ['l', 30], '晚餐後': ['d', 30], '睡前': ['s', -30] };
     var match = map[slot];
     if (!match) return null;
@@ -307,20 +319,26 @@ window.MuneaNotify = (function () {
       var start = startDateFor(med, starts, !!(duration || explicitEnd));
       var end = explicitEnd ? new Date(explicitEnd + 'T12:00:00') : null;
       if (!end && duration) { end = new Date(start); end.setDate(end.getDate() + duration - 1); }
-      // 還有兩週以上才結束的，先用每天重複：手機一次最多排 60 個，一天一個會把回診擠掉。
+      // 還有兩週以上才結束的（或長期），用每天重複：手機一次最多排 60 個，一天一個會把回診擠掉。
       // 剩兩週時換成一天一個，到最後一天就停。
-      if (end && start <= today && (end - today) / 864e5 >= 14) end = null;
+      var from = start < today ? today : start;
+      var lasting = !end || Math.round((end - from) / 864e5) >= 14;
+      var waitDays = Math.round((from - today) / 864e5);
       String(med.time || '').split('、').forEach(function (raw) {
         var slot = raw.trim();
         var timing = slotTime(slot);
         if (!slot || !timing) return;
         var name = String(med.name || t('medication.genericName', '藥')).split(/\s+/)[0];
-        if (!end) {
+        // 還沒開始的不能用每天重複，今天就會響；明天開始、而今天那個時間已經過了的才可以。
+        // 其他的先一天一個排 14 天，之後打開 App 會自動換成每天重複。
+        var passed = now.getHours() * 60 + now.getMinutes() >= timing.hour * 60 + timing.minute;
+        if (lasting && (waitDays === 0 || (waitDays === 1 && passed))) {
           (recurring[slot] = recurring[slot] || { time: timing, names: [] }).names.push(name);
           return;
         }
-        var cursor = new Date(start < today ? today : start);
-        while (cursor <= end) {
+        var cursor = new Date(from);
+        var last = lasting ? new Date(from.getFullYear(), from.getMonth(), from.getDate() + 13, 12) : end;
+        while (cursor <= last) {
           var dateKey = localDateKey(cursor);
           var key = dateKey + '|' + slot;
           if (!finite[key]) finite[key] = { date: new Date(cursor), slot: slot, time: timing, names: [] };

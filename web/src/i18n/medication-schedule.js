@@ -72,6 +72,30 @@
     return ALIAS_TO_ID.get(comparable(value)) || null;
   }
 
+  // 自己選的時間（2026-12-28）：時段直接寫「07:00」。不是時間就回空字串。
+  function clockSlot(value) {
+    const m = /^([01]?\d|2[0-3])[:：]([0-5]\d)$/.exec(String(value || '').trim());
+    return m ? `${m[1].padStart(2, '0')}:${m[2]}` : '';
+  }
+  function minutesOf(clock) {
+    const text = clockSlot(clock);
+    return text ? Number(text.slice(0, 2)) * 60 + Number(text.slice(3)) : null;
+  }
+  // 舊版 App 只認四個餐別，看到「07:00」會讓整顆藥從清單消失：存上雲端時寫最接近的那一餐，實際時間另外存。
+  // meals＝[{ label: '早餐後', time: '08:00' }, …]
+  function nearestMeal(clock, meals) {
+    const at = minutesOf(clock);
+    let best = '', gap = Infinity;
+    (meals || []).forEach((meal) => {
+      const due = minutesOf(meal.time);
+      if (at === null || due === null) return;
+      const raw = Math.abs(due - at);
+      const distance = Math.min(raw, 1440 - raw);
+      if (distance < gap) { best = meal.label; gap = distance; }
+    });
+    return best;
+  }
+
   const DURATION_ALIAS_TO_STORAGE = new Map();
   for (const [storageValue, aliases] of Object.entries(DURATION_ALIASES)) {
     for (const alias of aliases) {
@@ -172,8 +196,11 @@
     LEGACY_ZH_LABELS,
     SLOT_IDS,
     SLOT_KEYS,
+    clockSlot,
     displaySlot,
     durationDays,
+    minutesOf,
+    nearestMeal,
     normalizeDuration,
     normalizeSlot,
     scheduleSlots,
