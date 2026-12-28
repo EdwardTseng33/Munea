@@ -5153,7 +5153,7 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                 turn_max_gap_ms = 0.0   # 這一輪送聲音時，相鄰兩塊之間最久的一次空檔（抖動指標）
                 turn_last_out = None    # 這一輪送出的上一塊聲音是幾點（2026-08-01：抖動只跟同一輪比）
                 got = False
-                async for msg in medication_request.after_transcript(session.receive(), st):
+                async for msg in session.receive():
                     got = True
                     await turn_recovery_done.wait()
                     _sync_recovered_turn_counters()
@@ -5801,7 +5801,7 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                                 _diag(cid, "node.medication_reminder", blocked=med_problem, **medication_request.log_fields(fargs, False))
                                 response = tool_response_for_model({
                                     "status": "error", "error": med_problem, "message": medication_request.MESSAGES[med_problem],
-                                    "retryable": med_problem in ("medication_not_heard", "medication_confirm_daily")})
+                                    "retryable": med_problem == "medication_confirm_daily"})   # 問到他說每天就能再設
                                 st["turn_write_failed"] = function_name
                             else:
                                 future = asyncio.get_running_loop().create_future()
