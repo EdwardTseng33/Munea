@@ -37,7 +37,7 @@ from env_loader import load_engine_env
 from voice_echo_guard import (frame_rms, in_output_window, should_drop_uplink_frame,
                               note_playout, in_playout_window, guard_enabled, guard_rms_threshold,
                               sustained_voice_evidence, speaker_threshold,
-                              decide_speaker_evidence)
+                              decide_speaker_evidence, his_turn)
 load_engine_env()  # 跟 server.py 同款：自動吃 engine/.env.local 的鑰匙、環境變數優先
 from service_metadata import build_service_metadata
 import chat_engine as eng
@@ -116,6 +116,7 @@ except (TypeError, ValueError):
     _short_opening_recovery_ms = 1350
 SILENT_OPENING_QUIET_S, SILENT_OPENING_MAX_S = 3.0, 10.0
 SHORT_OPENING_RECOVERY_MS = max(50, min(2500, _short_opening_recovery_ms))
+BARGE_QUIET_FILL_S = 2.5   # 插話後最多補多久的安靜（要蓋過 App 停播後 1.8 秒的守門期）
 # 通話延長（2026-07-25 · 治「講超過 10 分鐘被硬切斷」）：Gemini Live 對每個底層連線有
 # 時間上限，快到的時候會先送 GoAway 預警（time_left）才真的斷線。GOAWAY_RECONNECT_MARGIN_S
 # 是提早多少秒動手換線（留給重連握手的緩衝，別真的卡到 0 秒才動）；MAX_SESSION_RECONNECTS
@@ -3509,7 +3510,7 @@ def _new_call_state():
           "leak_scan_text": "", "reasoning_leak_redos": 0,
           "reasoning_leak_cue_sent": False, "reasoning_leak_count": 0,
           "reasoning_leak_drop_captions": False, "reasoning_leak_safety_cues": [],
-          "client_barge_in": False, "pending_barge_in": None,
+          "client_barge_in": False, "pending_barge_in": None, "last_uplink_at": 0.0,
           "barge_in_rejected": 0, "barge_post_duck_accepted": 0,
           "barge_pre_duck_accepted": 0, "asr_turns": 0, "asr_chars": 0,
           "semantic_turn_text": "", "semantic_turn_shadow_total": 0,
@@ -3905,16 +3906,22 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
         # 如果對方真的已開口，就不再同時塞一段主動問候跟他搶話。
         await asyncio.sleep(1.0)
         st["opening_window_complete"] = True
-        if st.get("opening_voice_detected"):
+        # 他在 App 請她開口之前就先講了、她已經在回答：再送招呼會把她自己切斷（正式線 12/24 兩通）。
+        already = _already_talking()
+        if already or st.get("opening_voice_detected"):
             relay_id = str((relay or {}).get("id") or "")[:80] if isinstance(relay, dict) else ""
             if relay_id:
                 await ws.send(json.dumps({"type": "relay_interrupted", "id": relay_id}, ensure_ascii=False))
-            _diag(cid, "node.proactive_greet_skipped", reason="user_spoke_during_warmup")
-            if not await _nobody_is_talking():
+            _diag(cid, "node.proactive_greet_skipped", reason="user_spoke_during_warmup", answering=already)
+            if already or not await _nobody_is_talking():
                 return
             relay = None   # 那則傳話已請 App 留到下一通
             _diag(cid, "node.proactive_greet_rescued")
         await _do_greet(relay, care)
+
+    def _already_talking():
+        return bool(st["out"] or st["asr_turns"] or st.get("user_turn_started_at") is not None
+                    or st.get("short_opening_recoveries"))
 
     async def _nobody_is_talking():
         """以為他先開口、其實是雜音時，兩邊會互等到他掛掉（正式線 11/28 那通一聲都沒有）。
@@ -3923,8 +3930,7 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
         started = time.monotonic()
         while True:
             await asyncio.sleep(0.1)
-            if (st["out"] or st["asr_turns"] or st.get("user_turn_started_at") is not None
-                    or st.get("short_opening_recoveries")):
+            if _already_talking():
                 return False
             now = time.monotonic()
             if (now - max(started, st.get("last_voice_at") or 0.0) >= SILENT_OPENING_QUIET_S
@@ -4720,6 +4726,33 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
             st.get("reasoning_leak_drop_captions") and not getattr(msg, "data", None)
         )
 
+    async def _fill_quiet_after_barge_in():
+        """插話成立後，他一停下來就把「安靜」補送給 Google，不然它會一直等他講完。
+
+        App（1.0.80 以前）停播後有 1.8 秒守門期，不夠大聲的聲音不上傳，他講完後的安靜也就沒送到。
+        正式線 12 月：插話後馬上停的 4 次，她都隔 3.4～4.7 秒才接；平常是 1.1 秒。
+        只在 App 沒送聲音的空檔補，照真實時間補；要多安靜才算講完，仍由 Google 照平常的設定判斷。
+        她開始接下一句就停手。"""
+        seq, out = st["barge_in_count"], st["out"]
+        started = time.monotonic()
+        filled = 0.0
+        try:
+            while (st["out"] == out and st["barge_in_count"] == seq
+                    and time.monotonic() - started < BARGE_QUIET_FILL_S):
+                await asyncio.sleep(0.05)
+                now = time.monotonic()
+                gap = now - st["last_uplink_at"]
+                if gap < (0.1 if filled else 0.25):
+                    continue
+                st["last_uplink_at"] = now
+                filled += gap
+                await session.send_realtime_input(audio=types.Blob(
+                    data=b"\x00\x00" * int(16000 * gap), mime_type="audio/pcm;rate=16000"))
+        except Exception:
+            pass   # 這條底層連線剛好在換，下一條會自己接
+        if filled:
+            _diag(cid, "node.barge_quiet_filled", ms=round(filled * 1000))
+
     async def from_browser():
         async for message in ws:
             if isinstance(message, (bytes, bytearray)):
@@ -4838,7 +4871,8 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                     st["await_first"] = True
                     if st.get("short_opening_recovery_task"):
                         _invalidate_short_opening_recovery("new_user_audio")
-                if _eg_window and guard_enabled() and _eg_rms < _eg_hot:
+                if (_eg_window and guard_enabled() and _eg_rms < _eg_hot
+                        and not his_turn(st.get("last_voice_at"), st.get("last_out"), st.get("playout_head"))):
                     st["echo_dropped"] += 1
                     if st["echo_dropped"] == 1 or st["echo_dropped"] % 200 == 0:
                         _diag(cid, "node.echo_guard_dropped", count=st["echo_dropped"])
@@ -4848,6 +4882,7 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                 ) + len(message)
                 if _eg_rms >= 700:
                     st["short_opening_non_silent"] = True
+                st["last_uplink_at"] = _eg_now
                 await session.send_realtime_input(
                     audio=types.Blob(data=bytes(message), mime_type="audio/pcm;rate=16000")
                 )
@@ -5085,6 +5120,10 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                     await ws.send(json.dumps({"type": "barge_in_ack", "accepted": True,
                                               "evidence_ms": round(_evidence_ms),
                                               "evidence_basis": _evidence_basis}))
+                    st["last_uplink_at"] = time.monotonic()
+                    quiet_task = asyncio.create_task(_fill_quiet_after_barge_in())
+                    st["bg_tasks"].append(quiet_task)
+                    quiet_task.add_done_callback(_forget_bg_task)
                     await _reset_face_audio_turn("client_barge_in")
                     _diag(cid, "node.client_barge_in", evidence_ms=round(_evidence_ms),
                           evidence_basis=_evidence_basis,
@@ -5253,6 +5292,11 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                             if st.get("client_barge_in"):
                                 st["client_barge_in"] = False
                                 _diag(cid, "node.client_barge_in_heard")
+                                if not st.get("provider_turn_active"):
+                                    # 插話時她那句早就送完、只是手機還在播：Google 不會再補一次「這輪結束」，
+                                    # App（1.0.80 以前）就一直停在「丟掉舊聲音」，把她接下來整句回答也丟了
+                                    # （正式線 12 月：30 次插話中 10 次）。替它收掉舊的那一輪。
+                                    await ws.send(json.dumps({"type": "turn_complete", "phase": "barge_in_heard"}))
                             is_hokkien = (
                                 current_profile["responseLocale"] == "zh-TW"
                                 and localization.requires_taiwanese_hokkien_fallback(transcript)
