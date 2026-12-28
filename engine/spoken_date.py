@@ -140,9 +140,11 @@ def problem(st, args, field="date", now=None):
     except ValueError:
         return ""       # 沒填、格式不對：App 自己會擋
     meant = days_meant(said, today)
+    key = day
     if meant is not None and day not in meant:
         times, hint = 2, (f"他說「{said}」，那是{'或'.join(map(_say, sorted(meant)[:2]))}。" if meant else f"他說「{said}」，還不能確定是哪一天。")
     elif now.hour < 5 and meant == {today + datetime.timedelta(days=1)} and not re.search(_WEEK + r"|[月號号]", said):
+        key = said         # 「明天」是哪一天，剛剛若已經跟他確認過就不再問
         times, hint = 1, f"現在是半夜，他說「{said}」可能是睡醒後的今天，也可能是{_say(day)}。"
     elif now.hour < 8 and (meant is None or (day == today and not re.search(r"今|today|tonight", said, re.I))):
         times, hint = 1, ""        # 世界時間還是前一天，她最會少算一天：沒寫他的原話、或直接寫成今天的日期，都先問一次
@@ -150,9 +152,9 @@ def problem(st, args, field="date", now=None):
         return ""
     # 問過他（她說了一輪話）才算一次；同一口氣連送三次不算。問過還是這一天，就照他的意思存，不要一直擋
     asked, turn = st.setdefault("date_asked", {}), (st.get("call_turns") or [None])[-1]      # 紀錄只留最近 120 段，不能數段數
-    count, last = asked.get(day, (0, ""))
+    count, last = asked.get(key, (0, ""))
     if count >= times and turn is not last:
         return ""
-    asked[day] = (count + (turn is not last), turn)
+    asked[day] = asked[said] = (count + (turn is not last), turn)
     return (f"還沒有存。台灣現在是{_say(today)}{_period(now.hour)[0]} {now:%H:%M}。{hint}你填的是{_say(day)}。"
             "請用一句話問他是哪一天，幾月幾號和星期幾都要說出來，他說對了再設。")

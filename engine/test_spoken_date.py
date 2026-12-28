@@ -112,6 +112,10 @@ class SavedDate(unittest.TestCase):
             st["call_turns"].append({})
             self.assertFalse(stopped(now, "2026-12-30", "明天早上", st), "問過了")
             self.assertFalse(stopped(now, "2026-12-30", "明天12月30號"), "他說得很清楚")
+            st = {"call_turns": []}
+            self.assertTrue(stopped(now, "2026-12-29", "明天", st))       # 她先算錯，問他是不是 12 月 30 號
+            st["call_turns"].append({})
+            self.assertFalse(stopped(now, "2026-12-30", "明天", st), "他剛確認過，不要再問一次")
 
     def test_early_morning_without_his_words_asks_once(self):
         for said, date in (("", "2026-12-29"), ("過年前", "2027-02-01"), ("12月29號", "2026-12-29")):
