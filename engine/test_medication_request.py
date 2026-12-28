@@ -144,6 +144,26 @@ class IndependentReview(unittest.TestCase):
         self.assertEqual(mr.unsupported({"user_buf": "每天吃", "call_turns": 5}, {}), ASK)   # 自己出錯就不存
 
 
+class DailyButNotForever(unittest.TestCase):
+    """有說每天，可是只吃幾天；或是他把每天取消了。2026-12-28 沒看過的新題漏掉的。"""
+
+    def _all(self, code, *texts):
+        self.assertEqual({t: _call(t) for t in texts}, {t: code for t in texts})
+
+    def test_any_number_of_days_counts(self):
+        self._all(DAYS, "頭孢呋辛這次六天啦 六天每天都要提醒我", "克拉黴素從明天起十天 每一天早上晚上提醒", "這袋九天 每天下午四點叫我吃 吃完就不用了",
+                  "去氧羥四環黴素幫我設八天 每天午餐後", "富露施每天早餐後泡來喝 先排五天", "這回二十天 每天早飯前提醒", "今天跟明天每天都要吃", "二十日分 毎晩の通知")
+
+    def test_days_about_something_else_do_not(self):
+        self._all("", "我這三天都在女兒家，每天早餐後提醒我吃血壓藥", "住院五天剛回來，血壓藥每天早餐後", "三天前開始不舒服，每天早餐後提醒我吃藥",
+                  "這三天忘記吃，每天早餐後提醒我吃藥", "血壓藥每天早餐後，下個月要去宜蘭玩三天兩夜")
+
+    def test_daily_was_cancelled(self):
+        self._all(NOT_DAILY, "葉酸幫我排星期五 醫生寫一週一次 我剛講每天那個取消", "卡麥角林每個星期四晚上一次 不要設成早晚喔", "二十一天吃藥七天休息 幫我照格子輪",
+                  "降尿酸那顆現在改禮拜二四六了 原來每天的那個提醒幫我換掉", "化療口服藥 吃十四天停七天 再接下一輪", "来週の火曜 そのあとも二週間ごとに声かけて")
+        self._all(ONCE, "明天中午給阿嬤 只設明天 不用每一天")
+
+
 class AskOnceThenSet(unittest.TestCase):
     """沒聽到他說每天：不存，先問一句。他說對，就能設，之後不再問。"""
     QUESTION = "這個是每天都要吃嗎？"
