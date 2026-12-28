@@ -636,7 +636,8 @@
     "記下花費": "Spending recorded",
     "AI 的錢可能已經用完了。": "The AI balance may already be used up.",
     "可能已經用完了，該儲值了。": "Probably used up. Time to top up.",
-    "每月收入減掉這段花費，沒扣蘋果抽成": "Monthly revenue minus this spending, before Apple's cut"
+    "每月收入減掉這段花費，沒扣蘋果抽成": "Monthly revenue minus this spending, before Apple's cut",
+    "——資料跟正式後台是同一份，改了就是真的改。正式後台在": ": it shares live data with the main admin, so changes are real. Main admin:"
   },
   "patterns": [
     {

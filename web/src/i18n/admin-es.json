@@ -636,7 +636,8 @@
     "記下花費": "Gasto registrado",
     "AI 的錢可能已經用完了。": "El saldo de IA quizá ya se agotó.",
     "可能已經用完了，該儲值了。": "Quizá ya se agotó. Hay que recargar.",
-    "每月收入減掉這段花費，沒扣蘋果抽成": "Ingreso mensual menos este gasto, sin la comisión de Apple"
+    "每月收入減掉這段花費，沒扣蘋果抽成": "Ingreso mensual menos este gasto, sin la comisión de Apple",
+    "——資料跟正式後台是同一份，改了就是真的改。正式後台在": ": comparte los datos reales con el panel principal, así que los cambios son reales. Panel principal:"
   },
   "patterns": [
     {
