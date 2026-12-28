@@ -4727,27 +4727,25 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
         )
 
     async def _fill_quiet_after_barge_in():
-        """插話成立後，他一停下來就把「安靜」補送給 Google，不然它會一直等他講完。
+        """插話成立後，App 一直沒送聲音來，就替他補「安靜」給 Google，不然它會一直等他講完。
 
         App（1.0.80 以前）停播後有 1.8 秒守門期，不夠大聲的聲音不上傳，他講完後的安靜也就沒送到。
         正式線 12 月：插話後馬上停的 4 次，她都隔 3.4～4.7 秒才接；平常是 1.1 秒。
-        只在 App 沒送聲音的空檔補，照真實時間補；要多安靜才算講完，仍由 Google 照平常的設定判斷。
-        她開始接下一句就停手。"""
-        seq, out = st["barge_in_count"], st["out"]
+        沒送來也可能是他講得小聲，所以先等半秒才開始補、照真實時間補：停頓一秒內不會被當成講完。"""
+        seq = st["barge_in_count"]
         started = time.monotonic()
-        filled = 0.0
+        filled = last_fill = 0.0
         try:
-            while (st["out"] == out and st["barge_in_count"] == seq
-                    and time.monotonic() - started < BARGE_QUIET_FILL_S):
+            while st["barge_in_count"] == seq and time.monotonic() - started < BARGE_QUIET_FILL_S:
                 await asyncio.sleep(0.05)
                 now = time.monotonic()
                 gap = now - st["last_uplink_at"]
-                if gap < (0.1 if filled else 0.25):
+                if gap < (0.1 if st["last_uplink_at"] == last_fill else 0.5):
                     continue
-                st["last_uplink_at"] = now
-                filled += gap
+                last_fill = st["last_uplink_at"] = now
+                filled += min(gap, 0.15)
                 await session.send_realtime_input(audio=types.Blob(
-                    data=b"\x00\x00" * int(16000 * gap), mime_type="audio/pcm;rate=16000"))
+                    data=b"\x00\x00" * int(16000 * min(gap, 0.15)), mime_type="audio/pcm;rate=16000"))
         except Exception:
             pass   # 這條底層連線剛好在換，下一條會自己接
         if filled:

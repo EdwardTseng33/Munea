@@ -131,7 +131,14 @@ class TurnHandoff(unittest.IsolatedAsyncioTestCase):
         """1.0.80 以前的 App：停播後 1.8 秒完全不上傳，之後才又有底噪。Google 0.1 秒後就回「被打斷、這輪結束」。"""
         google = FakeGoogle([(0, she_says(3)), (0.4, google_says(interrupted=True)), (0.4, google_says(turn_complete=True))])
         await self._call(google, [(0.3, "{}")] + BARGE_IN + [(1.8, SOFT)] + mic(SOFT, 1.2))
-        self.assertLess(self._wait_after_last_voice(google), 1.0)
+        self.assertLess(self._wait_after_last_voice(google), 1.5)
+
+    async def test_old_turn_ending_late_does_not_stop_the_quiet(self):
+        """辨識文字先到、舊的那一輪才收尾：安靜還是要補到他講完為止。"""
+        google = FakeGoogle([(0, she_says(3)), (0.4, he_was_heard("等一下")),
+                             (0.45, google_says(interrupted=True)), (0.45, google_says(turn_complete=True))])
+        await self._call(google, [(0.3, "{}")] + BARGE_IN + [(1.8, SOFT)] + mic(SOFT, 1.2))
+        self.assertLess(self._wait_after_last_voice(google), 1.5)
 
     async def test_short_barge_in_when_the_app_keeps_sending(self):
         """新的 App 停播後照樣上傳：主機不補，也不丟掉他的輕聲。"""
@@ -141,9 +148,9 @@ class TurnHandoff(unittest.IsolatedAsyncioTestCase):
         self.assertFalse([d for _, d in google.heard if not any(d)], "App 有在送聲音，主機不該再補安靜")
 
     async def test_pause_inside_the_interruption_is_not_the_end(self):
-        """「等一下……我是說明天」：中間停半秒，不能被當成講完。"""
+        """「等一下……我是說明天」：中間停 0.9 秒，不能被當成講完。"""
         google = FakeGoogle([(0, she_says(3))])
-        await self._call(google, [(0.3, "{}")] + BARGE_IN + [(0.5, LOUD)] + mic(LOUD, 0.4) + [(0.3, LOUD)])
+        await self._call(google, [(0.3, "{}")] + BARGE_IN + [(0.9, LOUD)] + mic(LOUD, 0.4) + [(0.3, LOUD)])
         self.assertIsNone(google.turn_ended_at())
 
     async def test_short_answer_right_after_she_finishes(self):
