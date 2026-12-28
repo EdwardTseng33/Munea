@@ -116,7 +116,6 @@ except (TypeError, ValueError):
     _short_opening_recovery_ms = 1350
 SILENT_OPENING_QUIET_S, SILENT_OPENING_MAX_S = 3.0, 10.0
 SHORT_OPENING_RECOVERY_MS = max(50, min(2500, _short_opening_recovery_ms))
-BARGE_QUIET_FILL_S = 2.5   # 插話後最多補多久的安靜（要蓋過 App 停播後 1.8 秒的守門期）
 # 通話延長（2026-07-25 · 治「講超過 10 分鐘被硬切斷」）：Gemini Live 對每個底層連線有
 # 時間上限，快到的時候會先送 GoAway 預警（time_left）才真的斷線。GOAWAY_RECONNECT_MARGIN_S
 # 是提早多少秒動手換線（留給重連握手的緩衝，別真的卡到 0 秒才動）；MAX_SESSION_RECONNECTS
@@ -3510,7 +3509,7 @@ def _new_call_state():
           "leak_scan_text": "", "reasoning_leak_redos": 0,
           "reasoning_leak_cue_sent": False, "reasoning_leak_count": 0,
           "reasoning_leak_drop_captions": False, "reasoning_leak_safety_cues": [],
-          "client_barge_in": False, "pending_barge_in": None, "last_uplink_at": 0.0,
+          "client_barge_in": False, "pending_barge_in": None,
           "barge_in_rejected": 0, "barge_post_duck_accepted": 0,
           "barge_pre_duck_accepted": 0, "asr_turns": 0, "asr_chars": 0,
           "semantic_turn_text": "", "semantic_turn_shadow_total": 0,
@@ -4726,31 +4725,6 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
             st.get("reasoning_leak_drop_captions") and not getattr(msg, "data", None)
         )
 
-    async def _fill_quiet_after_barge_in():
-        """插話成立後，App 一直沒送聲音來，就替他補「安靜」給 Google，不然它會一直等他講完。
-
-        App（1.0.80 以前）停播後有 1.8 秒守門期，不夠大聲的聲音不上傳，他講完後的安靜也就沒送到。
-        正式線 12 月：插話後馬上停的 4 次，她都隔 3.4～4.7 秒才接；平常是 1.1 秒。
-        沒送來也可能是他講得小聲，所以先等半秒才開始補、照真實時間補：停頓一秒內不會被當成講完。"""
-        seq = st["barge_in_count"]
-        started = time.monotonic()
-        filled = last_fill = 0.0
-        try:
-            while st["barge_in_count"] == seq and time.monotonic() - started < BARGE_QUIET_FILL_S:
-                await asyncio.sleep(0.05)
-                now = time.monotonic()
-                gap = now - st["last_uplink_at"]
-                if gap < (0.1 if st["last_uplink_at"] == last_fill else 0.5):
-                    continue
-                last_fill = st["last_uplink_at"] = now
-                filled += min(gap, 0.15)
-                await session.send_realtime_input(audio=types.Blob(
-                    data=b"\x00\x00" * int(16000 * min(gap, 0.15)), mime_type="audio/pcm;rate=16000"))
-        except Exception:
-            pass   # 這條底層連線剛好在換，下一條會自己接
-        if filled:
-            _diag(cid, "node.barge_quiet_filled", ms=round(filled * 1000))
-
     async def from_browser():
         async for message in ws:
             if isinstance(message, (bytes, bytearray)):
@@ -4880,7 +4854,6 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                 ) + len(message)
                 if _eg_rms >= 700:
                     st["short_opening_non_silent"] = True
-                st["last_uplink_at"] = _eg_now
                 await session.send_realtime_input(
                     audio=types.Blob(data=bytes(message), mime_type="audio/pcm;rate=16000")
                 )
@@ -5107,6 +5080,10 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                         st["barge_pre_duck_accepted"] += 1
                     st["last_voice_at"] = _bi_now
                     st["await_first"] = True
+                    # 先回 App 再補送他的開頭：補送要一點時間，回覆晚到的話，App 會把她新的一句當成舊的丟掉。
+                    await ws.send(json.dumps({"type": "barge_in_ack", "accepted": True,
+                                              "evidence_ms": round(_evidence_ms),
+                                              "evidence_basis": _evidence_basis}))
                     # Replay from one frame before the detected onset so the
                     # user's first consonant is not lost, without replaying the
                     # whole assistant-echo window.
@@ -5115,13 +5092,6 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                             await session.send_realtime_input(
                                 audio=types.Blob(data=_audio, mime_type="audio/pcm;rate=16000")
                             )
-                    await ws.send(json.dumps({"type": "barge_in_ack", "accepted": True,
-                                              "evidence_ms": round(_evidence_ms),
-                                              "evidence_basis": _evidence_basis}))
-                    st["last_uplink_at"] = time.monotonic()
-                    quiet_task = asyncio.create_task(_fill_quiet_after_barge_in())
-                    st["bg_tasks"].append(quiet_task)
-                    quiet_task.add_done_callback(_forget_bg_task)
                     await _reset_face_audio_turn("client_barge_in")
                     _diag(cid, "node.client_barge_in", evidence_ms=round(_evidence_ms),
                           evidence_basis=_evidence_basis,

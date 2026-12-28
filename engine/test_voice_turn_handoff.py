@@ -3,9 +3,8 @@
 
 正式線紀錄抓到三件事：
 1. 他插話後馬上停下來，她隔 3.4～4.7 秒才接（平常 1.1 秒）。原因是「他安靜了」沒送到 Google：
-   App 停播後 1.8 秒不上傳小聲的聲音，主機在她出聲後 2.5 秒內也把小聲的丟掉。
+   App 停播後 1.8 秒不上傳小聲的聲音（1.0.81 才改），主機在她出聲後 2.5 秒內又把小聲的丟掉。
 2. 他先開口、她已經在回答，主機又叫她打招呼，把她自己切斷。
-
 3. 她整句已經送完、手機還在播的時候插話：手機等不到「這輪結束」，把她下一句整句丟掉（30 次插話中 10 次）。
 
 這裡用假的 App 和假的 Google 走真的通話流程，不連網路、不花額度。
@@ -35,8 +34,8 @@ SOFT = array.array("h", [500, -500] * 341).tobytes()   # 房間底噪、句尾�
 class FakeGoogle:
     """收麥克風聲音、記下幾點收到；她要講的話照 script 的時間送出。"""
 
-    def __init__(self, script=()):
-        self.script, self.heard, self.cues = script, [], []
+    def __init__(self, script=(), slow=0.0):
+        self.script, self.slow, self.heard, self.cues = script, slow, [], []
 
     async def receive(self):
         start = time.monotonic()
@@ -46,6 +45,7 @@ class FakeGoogle:
         await asyncio.Event().wait()
 
     async def send_realtime_input(self, audio=None, **_):
+        await asyncio.sleep(self.slow)
         if audio is not None:
             self.heard.append((time.monotonic(), bytes(audio.data)))
 
@@ -121,43 +121,34 @@ class TurnHandoff(unittest.IsolatedAsyncioTestCase):
             task.cancel()
         return app, st
 
-    def _wait_after_last_voice(self, google):
-        last_loud = max(at for at, data in google.heard if frame_rms(data) >= 1500)
-        ended = google.turn_ended_at()
-        self.assertIsNotNone(ended, "Google 一直沒收到足夠的安靜，會一直等他講完")
-        return ended - last_loud
+    async def test_quiet_after_a_short_barge_in_reaches_google(self):
+        """1.0.80 以前的 App：停播後 1.8 秒不上傳小聲的，之後才又有底噪。那些底噪一格都不能再被主機丟掉。"""
+        google = FakeGoogle([(0, she_says(3)), (0.25, she_says(0.1)),
+                             (0.4, google_says(interrupted=True)), (0.4, google_says(turn_complete=True))])
+        _, st = await self._call(google, [(0.3, "{}")] + BARGE_IN + [(1.8, SOFT)] + [(0, SOFT)] * 19)
+        self.assertEqual(st["echo_dropped"], 0)
+        self.assertIsNotNone(google.turn_ended_at(), "Google 收不到足夠的安靜，會一直等他講完")
 
-    async def test_short_barge_in_from_the_store_app(self):
-        """1.0.80 以前的 App：停播後 1.8 秒完全不上傳，之後才又有底噪。Google 0.1 秒後就回「被打斷、這輪結束」。"""
-        google = FakeGoogle([(0, she_says(3)), (0.4, google_says(interrupted=True)), (0.4, google_says(turn_complete=True))])
-        await self._call(google, [(0.3, "{}")] + BARGE_IN + [(1.8, SOFT)] + mic(SOFT, 1.2))
-        self.assertLess(self._wait_after_last_voice(google), 1.5)
-
-    async def test_old_turn_ending_late_does_not_stop_the_quiet(self):
-        """辨識文字先到、舊的那一輪才收尾：安靜還是要補到他講完為止。"""
-        google = FakeGoogle([(0, she_says(3)), (0.4, he_was_heard("等一下")),
-                             (0.45, google_says(interrupted=True)), (0.45, google_says(turn_complete=True))])
-        await self._call(google, [(0.3, "{}")] + BARGE_IN + [(1.8, SOFT)] + mic(SOFT, 1.2))
-        self.assertLess(self._wait_after_last_voice(google), 1.5)
-
-    async def test_short_barge_in_when_the_app_keeps_sending(self):
-        """新的 App 停播後照樣上傳：主機不補，也不丟掉他的輕聲。"""
+    async def test_soft_voice_after_a_barge_in_reaches_google(self):
+        """新的 App 停播後照樣上傳：他句尾的輕聲不能被當成回音。"""
         google = FakeGoogle([(0, she_says(3))])
-        await self._call(google, [(0.3, "{}")] + BARGE_IN + mic(SOFT, 1.2))
-        self.assertLess(self._wait_after_last_voice(google), 1.5)
-        self.assertFalse([d for _, d in google.heard if not any(d)], "App 有在送聲音，主機不該再補安靜")
+        _, st = await self._call(google, [(0.3, "{}")] + BARGE_IN + [(0, SOFT)] * 20)
+        self.assertEqual(st["echo_dropped"], 0)
+        self.assertIsNotNone(google.turn_ended_at())
 
-    async def test_pause_inside_the_interruption_is_not_the_end(self):
-        """「等一下……我是說明天」：中間停 0.9 秒，不能被當成講完。"""
+    async def test_slow_speaker_is_not_cut_by_the_server(self):
+        """長輩「等一下……（停 1.7 秒）……我是說明天」：App 沒送聲音時分不出是停頓還是小聲講，主機不可以自己替他補安靜。"""
         google = FakeGoogle([(0, she_says(3))])
-        await self._call(google, [(0.3, "{}")] + BARGE_IN + [(0.9, LOUD)] + mic(LOUD, 0.4) + [(0.3, LOUD)])
+        await self._call(google, [(0.3, "{}")] + BARGE_IN + [(1.7, LOUD)] + [(0, LOUD)] * 8)
+        self.assertFalse([d for _, d in google.heard if not any(d)])
         self.assertIsNone(google.turn_ended_at())
 
     async def test_short_answer_right_after_she_finishes(self):
         """她剛講完，他馬上回一聲「好」。"""
         google = FakeGoogle([(0, she_says(0.2))])
-        await self._call(google, [(1.1, LOUD)] + mic(LOUD, 0.3) + mic(SOFT, 1.2))
-        self.assertLess(self._wait_after_last_voice(google), 1.5)
+        _, st = await self._call(google, [(1.1, LOUD)] + [(0, LOUD)] * 6 + [(0, SOFT)] * 20)
+        self.assertEqual(st["echo_dropped"], 0)
+        self.assertIsNotNone(google.turn_ended_at())
 
     async def test_her_own_echo_is_still_blocked(self):
         """他沒開口：她的聲音從喇叭漏回來，照樣擋掉。"""
@@ -166,15 +157,13 @@ class TurnHandoff(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(google.heard, [])
         self.assertGreater(st["echo_dropped"], 30)
 
-    async def test_no_quiet_is_sent_when_nobody_interrupts(self):
-        google = FakeGoogle([(0, she_says(1))])
-        await self._call(google, [(1.5, "{}")])
-        self.assertEqual(google.heard, [])
-
-    async def _reply_after_barge_in(self, script):
+    async def _reply_after_barge_in(self, script, slow=0.0):
         """回傳手機照 1.0.80 的規矩實際會播的「插話之後的聲音」長度。"""
-        google = FakeGoogle(script)
+        google = FakeGoogle(script, slow)
         app, _ = await self._call(google, [(0.6, "{}")] + BARGE_IN + [(1.2, "{}")])
+        accepted = [i for i, x in enumerate(app.sent) if isinstance(x, str) and '"barge_in_ack"' in x]
+        before = sum(x.count(b"\x10") for x in app.sent[:accepted[0]] if isinstance(x, bytes))   # 句尾補的安靜不算
+        self.assertEqual(before, len(b"\x10\x10" * 24000 * 3), "回覆 App 晚了：她新的一句比「插話成立」先到，會被當成舊的丟掉")
         dropping, after_ack, played = False, False, 0
         for item in app.sent:
             if isinstance(item, bytes):
@@ -192,6 +181,13 @@ class TurnHandoff(unittest.IsolatedAsyncioTestCase):
         played = await self._reply_after_barge_in([
             (0, she_says(3)), (0.1, google_says(turn_complete=True)),
             (1.0, he_was_heard("等一下")), (1.1, she_says(1))])
+        self.assertEqual(played, len(b"\x10\x10" * 24000))
+
+    async def test_app_is_told_before_his_opening_words_are_replayed(self):
+        """送去 Google 的路很慢時，她新的一句也不能比「插話成立」先到手機。"""
+        played = await self._reply_after_barge_in([
+            (0, she_says(3)), (0.1, google_says(turn_complete=True)),
+            (0.7, he_was_heard("等一下")), (0.72, she_says(1))], slow=0.05)
         self.assertEqual(played, len(b"\x10\x10" * 24000))
 
     async def test_old_sentence_stays_silent_when_it_was_still_coming(self):
