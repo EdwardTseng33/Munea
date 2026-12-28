@@ -2,9 +2,12 @@
 
 2026-12-28 考題：「每個禮拜一吃骨質疏鬆的藥」4 次有 3 次存成每天，嘴上還說「每個禮拜一會提醒你」。
 """
+import asyncio
 import inspect
 import os
+import time
 import unittest
+from types import SimpleNamespace
 
 os.environ.setdefault("GEMINI_API_KEY", "offline-test-key")
 import live_voice_server as lv  # noqa: E402
@@ -92,6 +95,64 @@ class AcrossTurns(unittest.TestCase):
         self.assertEqual(mr.unsupported({"user_buf": None, "call_turns": None}, {"slots": ["早餐後"]}), "")
 
 
+class IndependentReview(unittest.TestCase):
+    """2026-12-28 Codex 另外審出來的句子，全部留著當回歸測試。"""
+    NAME = "骨鬆藥"
+
+    def _is(self, code, *texts):
+        self.assertEqual({t: _call(t, name=self.NAME) for t in texts}, {t: code for t in texts})
+
+    def test_taiwanese_ways_to_say_not_daily(self):
+        self._is(NOT_DAILY, "骨鬆藥一個禮拜吃一顆", "骨鬆藥一個月吃一顆", "提醒我骨鬆藥七天吃一次", "提醒我骨鬆藥隔七天吃一次",
+                 "提醒我骨鬆藥兩天服用一次", "提醒我骨鬆藥吃一休一", "骨鬆藥拜一吃一顆", "骨鬆藥一三五吃", "骨鬆藥初一十五吃", "骨鬆藥月初吃一次")
+
+    def test_only_today_and_five_days(self):
+        self._is(ONCE, "骨鬆藥今天早晚各吃一次，其他天不用")
+        self.assertEqual(_call("每天早餐後吃骨鬆藥，療程五天", days="5天"), DAYS)
+        self.assertEqual(_call("每天早餐後吃骨鬆藥", days="5天"), DAYS)
+
+    def test_changed_his_mind(self):
+        self._is(NOT_DAILY, "每天早餐後吃，啊不是，改成隔天")
+        self._is("", "隔天吃，啊不是，改成每天早餐後吃")
+
+    def test_daily_with_extra_words(self):
+        self._is("", "每天早餐後吃藥，週末都吃", "每天早餐後吃藥，每週七天都吃", "我每週領藥，提醒我每天早餐後吃藥")
+
+    def test_which_medicine_is_he_talking_about(self):
+        for before in (["骨鬆藥每週吃一次", "血壓藥每天吃"], ["骨鬆藥", "每週吃一次"], ["骨鬆藥", "每個禮拜一次"],
+                       ["骨鬆藥每週一次", "早上", "早餐後", "八點", "一顆", "對", "好"], ["骨質疏鬆的藥每個禮拜一吃", "好"]):
+            self.assertEqual(_call("骨鬆藥早餐後", *before, name=self.NAME), NOT_DAILY, before)
+        self.assertEqual(_call("血壓藥早餐後", "骨鬆藥每週吃一次", name="血壓藥"), "")
+
+    def test_odd_input_never_hangs_or_crashes(self):
+        for text in ("只" + " " * 198 + "X", "一" * 200, "每 " * 100, "吃 1 " * 50, "星期一" * 66, "明天" * 100, "take " * 40, "只 要 " * 50,
+                     "1" * 200, " " * 200, "骨鬆藥 for \u017fix days", None):
+            started = time.perf_counter()
+            mr.unsupported({"user_buf": text, "call_turns": [{"role": "user", "content": text}] * 40}, {"name": "骨鬆藥", "days": "長期"})
+            self.assertLess(time.perf_counter() - started, 0.5, repr(text)[:30])
+        self.assertEqual(_call("骨鬆藥 for \u017fix days"), DAYS)
+        self.assertEqual(mr.unsupported({"user_buf": "每天吃", "call_turns": 5}, {}), "medication_not_heard")   # 自己出錯就不存
+
+
+class NotSureThenAsk(unittest.TestCase):
+    """聽起來可能不是每天、但認不準：不存，先問一句。他說每天才設。"""
+    ASK = "medication_confirm_daily"
+
+    def _after(self, answer, asked="這個是每天都要吃嗎？"):
+        turns = [{"role": "user", "content": "骨鬆藥輪流吃"}, {"role": "assistant", "content": asked}]
+        return mr.unsupported({"user_buf": answer, "call_turns": turns}, {"name": "骨鬆藥", "days": "長期"})
+
+    def test_ask_first(self):
+        for text in ("骨鬆藥輪流吃", "痛的時候吃止痛藥", "骨鬆藥十五號吃"):
+            self.assertEqual(_call(text), self.ASK, text)
+
+    def test_only_a_yes_to_that_question_counts(self):
+        self.assertEqual(self._after("對"), "")
+        self.assertEqual(self._after("對，每天"), "")
+        self.assertEqual(self._after("不是，每個禮拜一次"), NOT_DAILY)
+        self.assertEqual(self._after("好，那就早餐後", asked="要早餐後還是晚餐後？"), self.ASK)
+
+
 class Wiring(unittest.TestCase):
     def test_checked_before_it_reaches_the_app(self):
         source = inspect.getsource(lv)
@@ -99,7 +160,8 @@ class Wiring(unittest.TestCase):
         self.assertLess(guard, source.index('"type": "action", "id": action_id,', guard))
 
     def test_she_is_told_the_truth_and_not_to_retry(self):
-        for code, message in mr.MESSAGES.items():
+        for code in (NOT_DAILY, ONCE, DAYS):
+            message = mr.MESSAGES[code]
             out = lv.tool_response_for_model({"status": "error", "error": code, "message": message})
             self.assertFalse(out["retryable"], code)
             for must in ("沒有存", "設不了", "藥師", "不可以說已經設好", "不可以建議他改成每天"):
@@ -107,6 +169,88 @@ class Wiring(unittest.TestCase):
 
     def test_log_never_has_the_medicine_name(self):
         self.assertEqual(mr.log_fields({"name": "安眠藥", "slots": ["睡前"], "days": "一次"}, False), {"slots": "睡前", "days": "一次", "ok": False})
+
+
+class WaitForTranscript(unittest.IsolatedAsyncioTestCase):
+    """她要設藥時，他那句話的逐字稿可能還沒到。用假的訊息流測，不連模型。"""
+
+    async def _run(self, steps, voice=True, history=(), days="長期"):
+        st = {"user_buf": "", "last_voice_at": 0.0, "call_turns": [{"role": "user", "content": t} for t in history]}
+        seen = []
+
+        async def stream():
+            if voice:
+                st["last_voice_at"] = time.monotonic() + 0.001
+            for wait, kind, text in steps:
+                await asyncio.sleep(wait)
+                sc = SimpleNamespace(
+                    input_transcription=SimpleNamespace(text=text) if kind == "他說" else None,
+                    turn_complete=kind == "講完", interrupted=kind == "插話")
+                call = SimpleNamespace(function_calls=[SimpleNamespace(name=text or "set_medication_reminder")])
+                yield SimpleNamespace(kind=kind, server_content=sc, tool_call=call if kind == "動作" else None)
+
+        started = time.monotonic()
+        async for msg in mr.after_transcript(stream(), st):
+            if msg.kind == "他說":
+                st["user_buf"] += msg.server_content.input_transcription.text
+            if msg.kind == "動作" and msg.tool_call.function_calls[0].name == "set_medication_reminder":
+                seen.append(("設藥", mr.unsupported(st, {"name": "骨鬆藥", "slots": ["早餐後"], "days": days}),
+                             round(time.monotonic() - started, 1)))
+            else:
+                seen.append((msg.kind,))
+            if msg.kind == "講完":
+                st["user_buf"] = ""
+        return seen
+
+    def _verdict(self, seen):
+        return [x[1] for x in seen if x[0] == "設藥"]
+
+    async def test_late_transcript_is_waited_for(self):
+        seen = await self._run([(0, "動作", ""), (0.2, "聲音", ""), (0.2, "他說", "每個禮拜一提醒我"), (0.2, "他說", "吃骨鬆藥"), (1.5, "講完", "")])
+        self.assertEqual(self._verdict(seen), ["medication_not_daily"])
+        self.assertEqual([x[0] for x in seen], ["聲音", "他說", "他說", "設藥", "講完"])   # 其他訊息沒有被卡住
+
+    async def test_second_half_of_the_sentence_arrives_late(self):
+        seen = await self._run([(0, "他說", "提醒我吃骨鬆藥"), (0, "動作", ""), (0.2, "他說", "，每個禮拜一"), (1, "講完", "")])
+        self.assertEqual(self._verdict(seen), ["medication_not_daily"])
+
+    async def test_late_ordinary_request_is_still_set(self):
+        seen = await self._run([(0, "動作", ""), (0.3, "他說", "每天早餐後提醒我吃骨鬆藥"), (1, "講完", "")])
+        self.assertEqual(self._verdict(seen), [""])
+
+    async def test_never_arrives_then_not_saved(self):
+        seen = await self._run([(0, "動作", ""), (4, "講完", "")], history=["每天提醒我吃骨鬆藥"])
+        self.assertEqual(self._verdict(seen), ["medication_not_heard"])
+        self.assertLess(seen[0][2], 3)
+        message = mr.MESSAGES["medication_not_heard"]
+        out = lv.tool_response_for_model({"status": "error", "error": "medication_not_heard", "message": message, "retryable": True})
+        self.assertEqual((out["status"], out["retryable"]), ("error", True))   # 他再說一次之後可以重設
+        for must in ("還沒有設", "再說一次", "不可以說已經設好"):
+            self.assertIn(must, out["message"])
+
+    async def test_turn_ends_or_he_cuts_in_before_transcript(self):
+        for kind in ("講完", "插話"):
+            seen = await self._run([(0, "動作", ""), (0.1, kind, "")])
+            self.assertEqual([x[0] for x in seen], ["設藥", kind])
+            self.assertEqual(self._verdict(seen), ["medication_not_heard"])
+
+    async def test_no_wait_when_transcript_already_here_or_he_did_not_speak(self):
+        early = await self._run([(0, "他說", "每天早餐後提醒我吃骨鬆藥"), (0.6, "動作", ""), (1, "講完", "")])
+        self.assertEqual((early[1][1], early[1][2]), ("", 0.6))
+        followup = await self._run([(0, "動作", ""), (1, "講完", "")], voice=False, history=["每天提醒我吃骨鬆藥"])
+        self.assertEqual((followup[0][1], followup[0][2]), ("", 0.0))
+
+    async def test_other_tools_and_stream_end_are_untouched(self):
+        seen = await self._run([(0, "動作", "add_calendar_event"), (0, "動作", "")])
+        self.assertEqual([x[0] for x in seen], ["動作", "設藥"])
+
+    async def test_connection_error_still_reaches_the_call(self):
+        async def broken():
+            yield SimpleNamespace(tool_call=SimpleNamespace(function_calls=[SimpleNamespace(name="set_medication_reminder")]))
+            raise ConnectionError("斷線")
+        with self.assertRaises(ConnectionError):
+            async for _ in mr.after_transcript(broken(), {"last_voice_at": time.monotonic() + 9}):
+                pass
 
 
 if __name__ == "__main__":
