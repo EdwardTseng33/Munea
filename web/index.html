@@ -1293,7 +1293,7 @@ setTimeout(function () {
         <button class="mchip" data-t="午餐後" data-i18n="medication.slot.afterLunch">中餐</button>
         <button class="mchip" data-t="晚餐後" data-i18n="medication.slot.afterDinner">晚餐</button>
         <button class="mchip" data-t="睡前" data-i18n="medication.slot.bedtime">睡前</button>
-        <label class="mchip own" id="medOwnTime" data-t=""><svg class="ic own-clock" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span data-i18n="medicationManager.ownTime">自己選時間</span><b></b><svg class="ic own-more" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg><input type="time" aria-label="自己選時間" data-i18n-aria-label="medicationManager.ownTime" /></label>
+        <div class="mchip own" data-t=""><label><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span class="own-first" data-i18n="medicationManager.ownTime">自己選時間</span><span class="own-next" data-i18n="medicationManager.ownTimeMore">再加一個時間</span><b></b><input type="time" aria-label="自己選時間" data-i18n-aria-label="medicationManager.ownTime" /></label><button type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
       </div>
       <div class="field-label" data-i18n="medicationManager.duration">吃多久</div>
       <!-- 五顆固定排成一行、不折行（Edward 2026-08-01）。data-d 是存進藥單的內部值，

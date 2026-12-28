@@ -887,6 +887,7 @@
   "medication.slot.bedtime": "寝る前",
   "medication.duration.days": "{count}日間",
   "medication.duration.longTerm": "長期",
+  "medicationManager.ownTimeMore": "時間を追加",
   "medicationManager.ownTime": "時間を選ぶ",
   "medication.part.night": "深夜",
   "medication.part.morning": "朝",

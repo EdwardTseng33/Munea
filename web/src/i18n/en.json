@@ -887,6 +887,7 @@
   "medication.slot.bedtime": "Before bed",
   "medication.duration.days": "{count} days",
   "medication.duration.longTerm": "Long term",
+  "medicationManager.ownTimeMore": "Add another time",
   "medicationManager.ownTime": "Choose a time",
   "medication.part.night": "Overnight",
   "medication.part.morning": "Morning",

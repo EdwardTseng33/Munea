@@ -96,6 +96,16 @@
     return best;
   }
 
+  // 1.0.80 以前的鬧鐘只認 7、14、30、90 天：「1 天」「60 天」會每天響不停，「17 天」只響 7 天。
+  // 雲端的 days 寫它認得、又不會比實際早停的那一格；真正的天數另外放 courseDays。
+  // lead＝幾天後才開始（舊版看不到開始日，從今天就算起）。超過 90 天只能寫長期。
+  function daysForOldApp(days, lead) {
+    const count = durationDays(days);
+    if (!count) return days || '長期';
+    const fits = [7, 14, 30, 90].find((n) => n >= count + Math.max(0, lead || 0));
+    return fits ? `${fits} 天` : '長期';
+  }
+
   const DURATION_ALIAS_TO_STORAGE = new Map();
   for (const [storageValue, aliases] of Object.entries(DURATION_ALIASES)) {
     for (const alias of aliases) {
@@ -198,6 +208,7 @@
     SLOT_KEYS,
     clockSlot,
     displaySlot,
+    daysForOldApp,
     durationDays,
     minutesOf,
     nearestMeal,

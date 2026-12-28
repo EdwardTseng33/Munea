@@ -1827,6 +1827,9 @@ function medReminder(med) {
   // 舊版 App 看到「07:00」整顆藥會從清單消失：雲端寫最接近的那一餐，實際時間放 clock
   const clock = medClock(med.time);
   const meal = clock && medNearestMeal(clock);
+  const shared = window.MuneaMedicationScheduleI18n;
+  const lead = med.startDate ? Math.round((new Date(med.startDate + 'T12:00:00') - new Date(careDayKey(new Date()) + 'T12:00:00')) / 86400000) : 0;
+  const oldDays = shared && shared.daysForOldApp ? shared.daysForOldApp(med.days, lead) : med.days || '\u9577\u671f';
   return {
     id: med.id,
     title: med.name,
@@ -1836,10 +1839,10 @@ function medReminder(med) {
     schedule: Object.assign({
       slotLabels: clock ? [meal] : splitReminderSlots(med.time),
       times: clock ? [{ label: meal, time: clock }] : medScheduleTimes(med),
-      days: med.days || '\u9577\u671f',
+      days: oldDays,
       by: med.by || '',
       source: 'munea-web'
-    }, clock ? { clock } : {}, med.startDate ? { startDate: med.startDate } : {})
+    }, oldDays !== (med.days || '\u9577\u671f') ? { courseDays: med.days } : {}, clock ? { clock } : {}, med.startDate ? { startDate: med.startDate } : {})
   };
 }
 function visitReminder(visit) {
@@ -1879,7 +1882,7 @@ function reminderToLocalMed(reminder) {
     id: reminder.id,
     name: reminder.title || '\u85e5',
     time: medClock(schedule.clock) || (labels.length ? labels : fallbackLabels).join('\u3001'),
-    days: schedule.days || schedule.repeat || '\u9577\u671f',
+    days: (typeof schedule.courseDays === 'string' && schedule.courseDays) || schedule.days || schedule.repeat || '\u9577\u671f',
     by: schedule.by || REMINDER_BY_CLOUD,
     photo: ''
   }, /^\d{4}-\d{2}-\d{2}$/.test(schedule.startDate || '') ? { startDate: schedule.startDate } : {});
@@ -12801,9 +12804,15 @@ function init() {
   if ($('#medSlots')) $('#medSlots').addEventListener('change', e => {
     const ti = e.target.closest('input.ms-time');
     if (ti && ti.dataset.own) {
-      changeOwnMedTime(ti.dataset.own, medClock(ti.value));
-      renderMedSlots();
-      updateMedCount();
+      const commit = () => {
+        changeOwnMedTime(ti.dataset.own, medClock(ti.value));
+        renderMedSlots();
+        updateMedCount();
+      };
+      // iPhone 的轉輪每停一下就送一次：等它關起來才換，不然轉到一半會跟別的時間併成一組
+      const cap = window.Capacitor;
+      if (cap && cap.getPlatform && cap.getPlatform() === 'ios' && document.activeElement === ti) ti.addEventListener('blur', commit, { once: true });
+      else commit();
     } else if (ti && ti.value) {
       const rt = loadRoutine();
       rt[ti.dataset.k] = shiftTime(ti.value, -(+ti.dataset.off || 0));
@@ -12812,16 +12821,35 @@ function init() {
       updateMedCount();
     }
   });
-  // 自己選時間：按了開手機的選時間畫面；清掉就是不選
-  const setOwnTimeChip = clock => {
-    const chip = $('#medOwnTime');
-    if (!chip) return;
-    chip.dataset.t = clock;
-    chip.classList.toggle('on', !!clock);
-    chip.querySelector('input').value = clock;
-    chip.querySelector('b').textContent = clock ? medPartOfDay(clock) + ' ' + clock : '';
+  // 自己選時間：按了開手機的選時間畫面。選好的那顆留著（再按可以改、按 ✕ 拿掉），後面永遠有一顆空的可以再加
+  const ownTimeChips = () => [...document.querySelectorAll('#medTimeChips .mchip.own')];
+  const paintOwnTimes = () => {
+    ownTimeChips().forEach(chip => {
+      const clock = medClock(chip.querySelector('input').value);
+      const text = clock ? medPartOfDay(clock) + ' ' + clock : '';
+      chip.dataset.t = clock;
+      chip.classList.toggle('on', !!clock);
+      chip.querySelector('b').textContent = text;
+      chip.querySelector('button').setAttribute('aria-label', muneaT('common.remove', '移除') + ' ' + text);
+    });
+    const empty = ownTimeChips().filter(chip => !chip.dataset.t);
+    empty.slice(0, -1).forEach(chip => chip.remove());
+    if (empty.length || !ownTimeChips().length) return;
+    const next = ownTimeChips().pop().cloneNode(true);
+    next.querySelector('input').value = '';
+    $('#medTimeChips').appendChild(next);
+    paintOwnTimes();
   };
-  if ($('#medOwnTime')) $('#medOwnTime').addEventListener('change', e => setOwnTimeChip(medClock(e.target.value)));
+  const clearOwnTimes = () => { ownTimeChips().forEach(chip => { chip.querySelector('input').value = ''; }); paintOwnTimes(); };
+  if ($('#medTimeChips')) {
+    $('#medTimeChips').addEventListener('change', paintOwnTimes);
+    $('#medTimeChips').addEventListener('click', e => {
+      const remove = e.target.closest('.own button');
+      if (!remove) return;
+      remove.closest('.own').querySelector('input').value = '';
+      paintOwnTimes();
+    });
+  }
   if ($('#medAddOpen')) $('#medAddOpen').addEventListener('click', () => {
     _medFormOpen = true; _medEditing = false;
     renderMedSlots();
@@ -12833,7 +12861,7 @@ function init() {
   if ($('#medPhotoFile')) $('#medPhotoFile').addEventListener('change', e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return; const box = $('#medPhotoBox'); if (box) box.classList.add('processing'); resizeSquare(f, url => { if (box) box.classList.remove('processing'); _medPendingPhoto = url; if (box) { box.style.backgroundImage = 'url(' + url + ')'; box.classList.add('has'); } }, () => { if (box) box.classList.remove('processing'); toast(muneaT('medicationManager.photoReadError', '這張照片讀不到，請換一張相簿裡的照片。')); }); });
   if ($('#medAddBtn')) $('#medAddBtn').addEventListener('click', () => {
     const name = $('#medName').value.trim();
-    const times = [...document.querySelectorAll('#medTimeChips .mchip.on')].map(b => b.dataset.t);
+    const times = [...new Set([...document.querySelectorAll('#medTimeChips .mchip.on')].map(b => b.dataset.t))];   // 同一個時間選兩次只算一次
     const days = document.querySelector('#medDayChips .mchip.on')?.dataset.d || '長期';
     if (!name) {
       toast(muneaT(
@@ -12857,7 +12885,7 @@ function init() {
     $('#medName').value = '';
     _medPendingPhoto = ''; { const _b = $('#medPhotoBox'); if (_b) { _b.style.backgroundImage = ''; _b.classList.remove('has'); } }
     document.querySelectorAll('#medTimeChips .mchip.on').forEach(x => x.classList.remove('on'));
-    setOwnTimeChip('');
+    clearOwnTimes();
     _medFormOpen = false;
     renderMedList();
     markJustAdded([...document.querySelectorAll('#medSlots .ms-med')].filter(r => r.dataset.name === name && times.includes(r.parentElement.dataset.slot)));

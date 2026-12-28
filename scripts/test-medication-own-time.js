@@ -52,6 +52,10 @@ const pull = async phone => { await phone.app.refreshRoutineRemindersFromBackend
   assert.deepEqual([med.time, med.startDate, med.days], ['07:00', day(1), '1 天']);
   const row = cloud.reminders.find(x => x.title === '魚油');
   assert.deepEqual([row.schedule.slotLabels, row.schedule.clock, row.schedule.startDate], [['早餐後'], '07:00', day(1)], '雲端要寫舊版看得懂的餐別');
+  assert.deepEqual([row.schedule.days, row.schedule.courseDays], ['7 天', '1 天'], '舊版不認得 1 天會每天響不停：days 要寫它認得的，真正天數另外放');
+  // 舊版只認 7、14、30、90 天。寫的那一格不可以比實際短，短了會漏吃；還沒開始的要連等的那幾天一起算
+  const old = (days, lead) => schedule.daysForOldApp(days, lead);
+  assert.deepEqual([old('長期'), old('3 天'), old('7 天'), old('7 天', 1), old('17 天'), old('60 天'), old('88 天', 5), old('120 天'), old('')], ['長期', '7 天', '7 天', '14 天', '30 天', '90 天', '長期', '長期', '長期']);
 
   // 二、另一支新版手機拉回來：還是 07:00、明天；再拉一次不會變兩份
   const b = phoneOf(cloud, uid);
@@ -66,6 +70,12 @@ const pull = async phone => { await phone.app.refreshRoutineRemindersFromBackend
   assert.deepEqual(a.app.MuneaMedication.slotsFor(a.disk.json('munea.meds'), day(0)).map(d => d.slot), ['07:00', '09:00', '晚餐後', '睡前'], '照幾點排，明天才開始的今天不列');
   await pull(b);
   assert.equal(b.disk.json('munea.meds').filter(m => m.name === '眼藥水').length, 3, '另一支手機也是三筆，沒有被併掉');
+
+  await a.app.aiAddMedReminder({ name: '感冒藥', slots: ['晚餐後'], days: '三天' });
+  await a.app.aiAddMedReminder({ name: '鐵劑', slots: ['早餐後'], days: '7 天' });
+  assert.deepEqual(['感冒藥', '鐵劑'].map(name => cloud.reminders.find(x => x.title === name).schedule).map(x => [x.days, x.courseDays || '']), [['7 天', '3 天'], ['7 天', '']], '三餐的藥也一樣，本來就認得的不多寫');
+  await pull(b); await pull(b);
+  assert.deepEqual(b.disk.json('munea.meds').filter(m => ['感冒藥', '鐵劑'].includes(m.name)).map(m => m.name + m.days).sort(), ['感冒藥3 天', '鐵劑7 天'].sort(), '新版手機看到的要是真正的天數');
 
   // 四、聽不懂的整筆不存
   const before = a.disk.json('munea.meds').length;
@@ -125,7 +135,7 @@ const pull = async phone => { await phone.app.refreshRoutineRemindersFromBackend
   assert(app.includes("url += '&cap_med_time=1'") && /times: args\.times, startDate: args\.startDate/.test(app));
   for (const locale of ['zh-TW', 'en', 'ja', 'es']) {
     const copy = JSON.parse(read(`web/src/i18n/${locale}.json`));
-    for (const key of ['medicationManager.ownTime', 'medication.part.morning', 'medication.course.only', 'medication.course.from', 'medication.course.fromFor']) assert(copy[key], `${locale} 缺 ${key}`);
+    for (const key of ['medicationManager.ownTime', 'medicationManager.ownTimeMore', 'medication.part.morning', 'medication.course.only', 'medication.course.from', 'medication.course.fromFor']) assert(copy[key], `${locale} 缺 ${key}`);
   }
   console.log('PASS 自己選幾點、哪天開始：存法、兩支手機、鬧鐘、打勾、改時間');
   process.exit(0);
