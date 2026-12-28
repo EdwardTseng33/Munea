@@ -131,6 +131,12 @@ expect(app.includes("'jitterBufferTarget' in receiver") && app.includes('receive
   'same-line WebRTC has no bounded receiver jitter buffer hint');
 expect(app.includes('showLiveFrame()') && app.includes("bg.classList.add('livevid')") && app.includes('Avatar.showLiveFrame();'),
   'the live Avatar can be exposed before the first validated frame');
+expect(app.includes('if (!this._newAvatarTurn) this._dropAssistantAudio = true;'),
+  'interrupting a sentence that already arrived in full makes the App drop her whole next answer');
+expect(/_stopAssistantPlayback\(\);\s*this\._postGuardUntil = 0;/.test(app),
+  'after an accepted interruption the quiet that ends the user turn is not uploaded');
+expect(app.includes('if (_started && callConnected && !_userSpoke) LiveVoice.greet();'),
+  'a line that drops before the user speaks comes back silent');
 expect(app.includes("trackProductEvent('voice_playback_underrun'"),
   'playback underruns are not observable');
 expect(app.includes("trackProductEvent('voice_sameline_warmup'"),
