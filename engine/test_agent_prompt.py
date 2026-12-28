@@ -14,7 +14,6 @@
 
 跑法：python engine/test_agent_prompt.py（不需要網路或鑰匙）
 """
-import datetime
 import os
 import unittest
 
@@ -59,7 +58,8 @@ class AgentPromptTest(unittest.TestCase):
         prompt = self._agent()
         for marker in ("[你是誰]", "[你的聲音]", "[你現在的處境]", "[你做得到與做不到的事]", "[不能破的底線]"):
             self.assertIn(marker, prompt, marker)
-        self.assertTrue(prompt.startswith("[你是誰]"))
+        self.assertTrue(prompt.startswith("現在是台灣時間 "))   # 時間排第一句，見 spoken_date.py
+        self.assertEqual(prompt.split("\n")[2], "[你是誰]")
         self.assertNotIn("&&", prompt)
 
     def test_replaced_sections_are_gone(self):
@@ -91,13 +91,6 @@ class AgentPromptTest(unittest.TestCase):
         self.assertNotIn("上網查", able)
         self.assertIn("上網查東西", unable.split("\n")[0])
         self.assertIn("叫外送", unable.split("\n")[0])
-
-    def test_time_line_names_the_part_of_day(self):
-        afternoon = voice._agent_time_line(datetime.datetime(2026, 12, 4, 15, 30))
-        self.assertIn("2026年12月4日（星期五）下午 15:30", afternoon)
-        self.assertIn("早上", voice._agent_time_line(datetime.datetime(2026, 12, 4, 8, 0)))
-        self.assertIn("晚上", voice._agent_time_line(datetime.datetime(2026, 12, 4, 21, 0)))
-        self.assertIn("凌晨", voice._agent_time_line(datetime.datetime(2026, 12, 4, 2, 0)))
 
     def test_familiarity_is_one_fact_line(self):
         self.assertIn("你們才剛認識", self._agent(fam=0))
