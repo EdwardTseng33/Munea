@@ -306,6 +306,8 @@ assert(app.includes("muneaT('voice.call.dialing'") && app.includes("muneaT('voic
   // 她固定在同一個位置（12/19 Edward）：只有眨眼和嘴型，不准縮放、上下動、歪頭。
   const face = fs.readFileSync('web/src/companion-face.js', 'utf8');
   assert(!/style\.(transform|scale|translate|rotate|top|left)\s*=/.test(face), 'The companion must stay still: no code may move or scale her');
+  assert(/\.face-screen\.flat-mode \.face-bg > :not\(\.flat-face\) \{[^}]*opacity: 0 !important;[^}]*transition: none !important;/.test(fs.readFileSync('web/src/styles.css', 'utf8')),
+    'The old picture behind the companion must vanish at once: fading it out shows a ghost on the first visit to Chat');
 }
 ['auth.chatSignInRequired', 'voice.caption.enabled', 'voice.caption.disabled', 'accessibility.markComplete'].forEach(key => {
   assert(zhCatalog[key], `Dynamic App catalog key missing for: ${key}`);
