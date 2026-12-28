@@ -3,6 +3,7 @@
 2026-12-28 考題：「每個禮拜一吃骨質疏鬆的藥」4 次有 3 次存成每天，嘴上還說「每個禮拜一會提醒你」。
 """
 import inspect
+import json
 import os
 import time
 import unittest
@@ -10,6 +11,7 @@ import unittest
 os.environ.setdefault("GEMINI_API_KEY", "offline-test-key")
 import live_voice_server as lv  # noqa: E402
 import medication_request as mr  # noqa: E402
+from test_voice_session_extend import VoiceLocaleSession, _FakeSession, _FakeWs, _msg  # noqa: E402
 
 NOT_DAILY, ONCE, DAYS, ASK = "medication_not_daily", "medication_once_unsupported", "medication_days_unsupported", "medication_confirm_daily"
 
@@ -159,6 +161,18 @@ class DailyButNotForever(unittest.TestCase):
                   "這三天忘記吃，每天早餐後提醒我吃藥", "星期六日也要吃啦，血壓藥是每天早上八點", "你幫我看有沒有每天早上吃血壓藥的提醒，沒有就設一個",
                   "血壓藥每天早餐後，下個月要去宜蘭玩三天兩夜")
 
+    def test_days_are_what_he_said_not_what_she_filled(self):
+        def filled(now, days, *before):
+            args = {"name": "消炎藥", "slots": ["早餐後"], "days": days}
+            turns = [{"role": "user", "content": t} for t in before]
+            return mr.unsupported({"user_buf": now, "call_turns": turns}, args), args["days"]
+        self.assertEqual(filled("早餐後提醒我吃消炎藥，吃七天", "長期"), ("", "7天"))
+        self.assertEqual(filled("好，早餐後", "長期", "消炎藥要吃兩個禮拜"), ("", "14天"))
+        self.assertEqual(filled("吃一個月", "一個月"), ("", "30天"))
+        self.assertEqual(filled("每天早餐後吃，連續吃三個月", None), ("", "90天"))
+        self.assertEqual(filled("每天早餐後提醒我吃消炎藥", "長期"), ("", "長期"))     # 沒說天數就不動
+        self.assertEqual(filled("每天早餐後提醒我吃消炎藥", "兩週"), ("", "14天"))
+
     def test_daily_was_cancelled(self):
         self._all(NOT_DAILY, "葉酸幫我排星期五 醫生寫一週一次 我剛講每天那個取消", "卡麥角林每個星期四晚上一次 不要設成早晚喔", "二十一天吃藥七天休息 幫我照格子輪",
                   "降尿酸那顆現在改禮拜二四六了 原來每天的那個提醒幫我換掉", "化療口服藥 吃十四天停七天 再接下一輪", "来週の火曜 そのあとも二週間ごとに声かけて")
@@ -210,6 +224,63 @@ class Wiring(unittest.TestCase):
 
     def test_log_never_has_the_medicine_name(self):
         self.assertEqual(mr.log_fields({"name": "安眠藥", "slots": ["睡前"], "days": "一次"}, False), {"slots": "睡前", "days": "一次", "ok": False})
+
+
+class WholeCall(unittest.IsolatedAsyncioTestCase):
+    """用假的模型和假的 App 走完真的通話流程：他說話 → 她要設藥 → 送不送去手機 → 回她什麼。"""
+
+    async def _talk(self, *turns):
+        """turns：(他說的話, 她填的 days 或 None＝沒設藥, 她說的話)。回 (送到手機的設藥, 回給她的結果)。"""
+        def msg(content=None, tool_call=None):
+            return _msg(go_away=None, session_resumption_update=None, server_content=content, data=None, tool_call=tool_call)
+
+        def content(**kw):
+            return _msg(**{"input_transcription": None, "output_transcription": None, "interrupted": False, "turn_complete": False, **kw})
+
+        batches = []
+        for said, days, reply in turns:
+            batch = [msg(content(input_transcription=_msg(text=said)))] if said else []
+            if days is not None:
+                args = {"name": "骨鬆藥", "slots": ["早餐後"], "days": days}
+                batch.append(msg(tool_call=_msg(function_calls=[_msg(id=f"t{len(batches)}", name="set_medication_reminder", args=args)])))
+            batches.append(batch + [msg(content(output_transcription=_msg(text=reply))), msg(content(turn_complete=True))])
+        session, st, to_app = _FakeSession(batches), lv._new_call_state(), []
+
+        class App(_FakeWs):
+            async def send(self, data):
+                await super().send(data)
+                event = json.loads(data) if isinstance(data, str) else {}
+                if event.get("type") == "action":
+                    to_app.append(event["args"])
+                    st["action_results"][event["id"]].set_result({"ok": True, "result": {"ok": True}})
+
+        await lv._run_voice_session(
+            session, cli=None, ws=App(), cid=9, t0=0.0, st=st, char="寧寧", location=None, topics=None, fam=0, day_call=None,
+            call_payload=None, gate_key="", call_token="", asr_context_terms=["寧寧"], first_connect=False, resumption_handle=None,
+            voice_locale_session=VoiceLocaleSession({}))
+        return to_app, [r.response for sent in session.tool_responses for r in sent["function_responses"]]
+
+    async def test_weekly_never_reaches_the_phone(self):
+        to_app, answers = await self._talk(("每個禮拜一早上九點提醒我吃骨鬆藥", "長期", "這個我現在設不了。"), ("好，那就早餐後", "長期", "還是設不了喔。"))
+        self.assertEqual(to_app, [])
+        self.assertEqual([(a["status"], a["error"]) for a in answers], [("error", NOT_DAILY)] * 2)
+
+    async def test_ask_once_then_it_is_set(self):
+        to_app, answers = await self._talk(("早餐後提醒我吃骨鬆藥", "長期", "這個是每天都要吃嗎？"), ("對", "長期", "好，設好了。"))
+        self.assertEqual([a["days"] for a in to_app], ["長期"])
+        self.assertEqual([a["status"] for a in answers], ["error", "ok"])
+
+    async def test_every_day_goes_straight_through(self):
+        to_app, answers = await self._talk(("每天早餐後提醒我吃骨鬆藥", "長期", "好，設好了。"))
+        self.assertEqual((len(to_app), answers[0]["status"]), (1, "ok"))
+
+    async def test_phone_gets_the_days_he_said(self):
+        to_app, _ = await self._talk(("每天早餐後吃骨鬆藥，吃七天", "長期", "好，設好了。"))
+        self.assertEqual([a["days"] for a in to_app], ["7天"])
+
+    async def test_transcript_never_arrived(self):
+        to_app, answers = await self._talk(("", "長期", "這個是每天都要吃嗎？"))
+        self.assertEqual((to_app, answers[0]["error"]), ([], ASK))
 
 
 if __name__ == "__main__":

@@ -170,7 +170,7 @@ def _says_one_day(text):
 
 
 def _verdict(text):
-    """這句話講了多久吃一次：回錯誤代號、"ok"（App 排得出來）、或空字串（沒講）。改口過就看改口以後的。"""
+    """這句話講了多久吃一次：回錯誤代號、"ok"（每天）、7／14／30／90（每天、吃這麼多天）、或空字串（沒講）。改口過就看改口以後的。"""
     changed = [m.end() for m in _CHANGED_MIND_RE.finditer(text)]
     return (_judge(text[changed[-1]:]) if changed else "") or _judge(text)
 
@@ -201,7 +201,9 @@ def _judge(text):
         days = _any_days(text)
     if _UNTIL_RE.search(text) or _TODAY_AND_TOMORROW_RE.search(text) or (days and days not in _APP_DAYS):
         return "medication_days_unsupported"
-    if days or _DAILY_RE.search(text) or _PER_DAY_RE.search(text):
+    if days:
+        return days
+    if _DAILY_RE.search(text) or _PER_DAY_RE.search(text):
         return "ok"
     if _says_one_day(text):
         return "medication_once_unsupported"
@@ -217,10 +219,14 @@ def _days_field(value):
         return "medication_not_daily"
     if re.fullmatch(r"(?:只|就|這|这)?[有要]?[一1單单]?次(?:性|就好|而已)?|once|[一1][天日]|明天|今天|後天", text, re.I):
         return "medication_once_unsupported"
+    days = _field_days(value)
+    return "medication_days_unsupported" if days and days not in _APP_DAYS else ""
+
+
+def _field_days(value):
+    text = re.sub(r"\s+", "", str(value or ""))
     m = re.fullmatch(_COUNT + r"(?:份)?", text)
-    if m and _span_days(m.group(1), m.group(2), text) not in _APP_DAYS:
-        return "medication_days_unsupported"
-    return ""
+    return _span_days(m.group(1), m.group(2), text) if m else None
 
 
 def _same_medicine(name, text):
@@ -230,7 +236,9 @@ def _same_medicine(name, text):
 
 
 def unsupported(st, args):
-    """這種吃法 App 排不排得出來。排不出來回錯誤代號（見 MESSAGES），可以存回空字串。判斷自己出錯時不存、先問他。"""
+    """這種吃法 App 排不排得出來。排不出來回錯誤代號（見 MESSAGES），可以存回空字串。判斷自己出錯時不存、先問他。
+
+    可以存、而且他說了 7／14／30／90 天時，順手把 args 的 days 改成他說的天數。"""
     try:
         return _unsupported(st, args or {})
     except Exception:
@@ -268,10 +276,16 @@ def _unsupported(st, args):
         if i and (other and named or i >= 7 and not same or not _ABOUT_MEDICINE_RE.search(text) and len(text) > 10):
             continue       # 在講別種藥、太久以前、或是閒聊
         verdict = _verdict(text) or ("ok" if _said_yes_to_daily(asked, text) else "")
-        if verdict == "ok" and i and other:
+        daily = verdict == "ok" or isinstance(verdict, int)
+        if daily and i and other:
             continue       # 「血壓藥每天吃」不能拿來放行骨鬆藥
-        if verdict == "ok":
-            return field if field != "medication_once_unsupported" else ""
+        if daily and field in ("", "medication_once_unsupported"):
+            days = verdict if verdict != "ok" else _field_days(args.get("days"))
+            if days in _APP_DAYS:
+                args["days"] = f"{days}天"     # 他說七天、她填「長期」會一直響；「一個月」「兩週」手機看不懂
+            return ""
+        if daily:
+            return field
         if verdict:
             return verdict
     return field or "medication_confirm_daily"
