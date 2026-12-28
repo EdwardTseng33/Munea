@@ -133,7 +133,7 @@ expect(app.includes('showLiveFrame()') && app.includes("bg.classList.add('livevi
   'the live Avatar can be exposed before the first validated frame');
 expect(app.includes('if (!this._turnReceived) this._dropAssistantAudio = true;'),
   'interrupting a sentence that already arrived in full makes the App drop her whole next answer');
-expect(/_stopAssistantPlayback\(\);\s*this\._postGuardUntil = 0;/.test(app),
+expect(/_stopAssistantPlayback\(\);\s*this\._postGuardUntil = 0;[^\n]*\n\s*window\.__muneaSpeechTs = 0;/.test(app),
   'after an accepted interruption the quiet that ends the user turn is not uploaded');
 expect(app.includes('if (_started && callConnected && !_userSpoke) LiveVoice.greet();'),
   'a line that drops before the user speaks comes back silent');

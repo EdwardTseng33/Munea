@@ -6437,6 +6437,7 @@ const LiveVoice = {
                 if (!this._turnReceived) this._dropAssistantAudio = true;
                 this._stopAssistantPlayback();
                 this._postGuardUntil = 0;   // 主機確認是他在講、她也停了：小聲的和講完後的安靜都要送出去，不然會一直等他講完
+                window.__muneaSpeechTs = 0;   // 她已經停了：不再多算 0.4 秒「她在出聲」，不然安靜照樣送不出去、他同一句話還會被當成第二次插話
                 if (this.onListen) this.onListen();
               } else {
                 this._dropAssistantAudio = false;
