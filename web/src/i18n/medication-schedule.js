@@ -139,6 +139,22 @@
     return count > 0 ? count * (m[2] ? 1 : m[3] ? 7 : 30) : 0;
   }
 
+  // 語音設藥的「吃多久」。看不懂回空字串，不存：以前「3」「只有一次」會默默當成長期，每天響不停。
+  function spokenDuration(value) {
+    const raw = String(value || '').trim();
+    if (!raw) return '長期';
+    const known = normalizeDuration(raw);
+    if (known === '長期' || known === '每天' || durationDays(known)) return known;
+    if (/^\d{1,3}$/.test(raw) && Number(raw) > 0) return `${Number(raw)} 天`;
+    if (/隔[天日]|每[隔週周\d二兩三四五六七八九十]|每個?(?:星期|禮拜|月)/.test(raw)) return '';   // 隔天吃、每週吃：App 還排不出來
+    const text = raw.replace(/[每一1]\s*[天日]\s*[一二兩三四\d]\s*次/g, '每天');   // 「一天三次」講的是次數，不是吃一天
+    const inside = text.match(/[\d一二兩三四五六七八九十]{1,3}\s*(?:天|日|週|周|個?星期|個?禮拜|個月)/);
+    const count = inside ? spokenDays(inside[0]) : 0;
+    if (count) return `${count} 天`;
+    if (/每[天日]|天天|長期|持續|一直|every ?day|daily|long|毎日|diari|todos los/i.test(text)) return '長期';
+    return /^(?:只|就|僅|有|吃|要|提醒|這|一|單)*[這一單]+(?:次|天)(?:性|而已|就好)?$/.test(text) ? '1 天' : '';
+  }
+
   // 療程有幾天：鬧鐘、清單、App 內的提醒都問這一個，才不會清單沒了、鬧鐘還在響。
   // 回 null＝沒有結束日。看不懂的寫法也當成長期：寧可多提醒，不要漏。
   function durationDays(value) {
@@ -213,6 +229,7 @@
     minutesOf,
     nearestMeal,
     normalizeDuration,
+    spokenDuration,
     normalizeSlot,
     scheduleSlots,
     storagePatch,

@@ -3346,13 +3346,16 @@ async function aiAddMedReminder(a) {
     : [];
   slots = [...new Set(slots.concat(times))];
   if (!name || !slots.length) return { ok: false, error: 'medication_name_or_slots_required' };
+  const shared = window.MuneaMedicationScheduleI18n;
+  const days = shared && shared.spokenDuration ? shared.spokenDuration(a && a.days) : canonicalMedicationDuration(a && a.days);
+  if (!days) return { ok: false, error: 'medication_days_unclear' };
   const now = new Date();
   const today = careDayKey(now);
   const from = String((a && a.startDate) || '').trim();
   if (from && (!/^\d{4}-\d{2}-\d{2}$/.test(from) || careDayKey(new Date(from + 'T12:00:00')) !== from || from < today
     || from > careDayKey(new Date(now.getFullYear() + 1, now.getMonth(), now.getDate())))) return { ok: false, error: 'medication_start_date_unclear' };
   const saved = medTimesToSave(slots).map(time => addMedReminder(Object.assign(
-    { name, time, days: canonicalMedicationDuration(a && a.days), by: '', photo: '' },
+    { name, time, days, by: '', photo: '' },
     from > today ? { startDate: from } : {},
   )));
   if (saved.some(item => !item)) return { ok: false, error: 'local_write_failed' };

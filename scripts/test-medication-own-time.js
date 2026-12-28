@@ -77,9 +77,14 @@ const pull = async phone => { await phone.app.refreshRoutineRemindersFromBackend
   await pull(b); await pull(b);
   assert.deepEqual(b.disk.json('munea.meds').filter(m => ['感冒藥', '鐵劑'].includes(m.name)).map(m => m.name + m.days).sort(), ['感冒藥3 天', '鐵劑7 天'].sort(), '新版手機看到的要是真正的天數');
 
+  // 她填的「吃多久」有很多種寫法；認不得的不可以默默當成長期（12/28 考題：她填了「3」，會變成每天響不停）
+  const spoken = { '': '長期', '長期': '長期', '每天': '每天', '每天一次': '長期', '一天三次': '長期', '3': '3 天', '3天': '3 天', '五天': '5 天', '連續吃五天': '5 天', '5天，每天兩次': '5 天', '兩週': '14 天',
+    '一次': '1 天', '只有一次': '1 天', '只吃一天': '1 天', '單次': '1 天', '這一次就好': '1 天', '明天': '', '隔天': '', '每三天一次': '', '每週一': '', '看醫生怎麼說': '' };
+  assert.deepEqual(Object.fromEntries(Object.keys(spoken).map(text => [text, schedule.spokenDuration(text)])), spoken);
+
   // 四、聽不懂的整筆不存
   const before = a.disk.json('munea.meds').length;
-  for (const bad of [{ times: ['早上七點'] }, { times: ['07:00', '25:00'] }, { times: ['07:00'], startDate: '明天' }, { times: ['07:00'], startDate: day(-1) }, { times: ['07:00'], startDate: '2027-02-30' }, {}]) {
+  for (const bad of [{ times: ['早上七點'] }, { times: ['07:00', '25:00'] }, { times: ['07:00'], startDate: '明天' }, { times: ['07:00'], startDate: day(-1) }, { times: ['07:00'], startDate: '2027-02-30' }, { times: ['07:00'], days: '隔天' }, {}]) {
     assert.equal((await a.app.aiAddMedReminder(Object.assign({ name: '鈣片' }, bad))).ok, false, JSON.stringify(bad));
   }
   assert.equal(a.disk.json('munea.meds').length, before, '沒存成的不可以留半筆');
