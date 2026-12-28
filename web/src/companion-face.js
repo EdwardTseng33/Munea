@@ -22,6 +22,7 @@
     // 由 app.js 接上：現在是不是她在講話、目前播出去的音量（0～1；拿不到回 -1）
     speaking: function () { return false; },
     sampleLevel: null,
+    levelNow: null,   // 聲音由手機自己播時：這一格畫面播到的音量，不必等
     _pollTimer: 0, _lvl: -1, _lvlAt: 0, _gainMax: 0.06, _open: 0, _mouth: 'closed', _mouthSince: 0,
     _blinkUntil: 0, _nextBlink: 0, _secondBlinkAt: 0, _syl: 0, _sylUntil: 0, _eyesClosed: false,
 
@@ -162,11 +163,17 @@
     _frame: function (now) {
       var speaking = this.speaking();
 
-      // 嘴：只有她真的在講話才動。音量決定「張多大」，再乘上音節節奏讓嘴一開一合——
+      // 嘴：只有她真的在講話才動。讀得到這一刻的音量就直接照它張合（用寧寧真聲音校準：
+      // 閉 8%／微張 42%／張開 49%，她停頓時嘴會合上）；讀不到才用下面的節奏模擬。
+      // 音量決定「張多大」，再乘上音節節奏讓嘴一開一合——
       // 通話中每 0.09 秒才讀得到一次音量，太粗；只照音量的話用寧寧真聲音模擬有 78% 時間張到最大。
       // 乘上節奏後閉 30%／微張 48%／張開 22%、每秒換 5～6 次，接近真人講話。拿不到音量時就只用節奏。
       var target = 0;
-      if (speaking) {
+      var level = speaking && this.levelNow ? this.levelNow() : -1;
+      if (level >= 0) {
+        this._gainMax = Math.max(this._gainMax * 0.997, level, 0.03);
+        target = Math.max(0, (level / this._gainMax - 0.2) / 0.8);
+      } else if (speaking) {
         if (now >= this._sylUntil) {
           this._syl = Math.random() < 0.2 ? 0.1 : 0.25 + Math.random() * 0.75;
           this._sylUntil = now + 120 + Math.random() * 100;

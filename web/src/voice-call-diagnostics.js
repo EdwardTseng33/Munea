@@ -36,14 +36,14 @@
     }
   }
   function safeValue(key, value, depth) {
-    if (SECRET_KEY.test(String(key || ''))) return undefined;
+    if (key !== 'context' && SECRET_KEY.test(String(key || ''))) return undefined;   // context＝通話環境，不是講話內容
     if (value === null || typeof value === 'boolean' || typeof value === 'number') return value;
     if (typeof value === 'string') {
       if (/url|endpoint|host/i.test(String(key || ''))) return endpoint(value);
       return value.replace(/[?&#](key|token|secret|authorization)=[^\s&]*/ig, '').slice(0, 160);
     }
     if (depth >= 4) return undefined;
-    if (Array.isArray(value)) return value.slice(0, 12).map((item, index) => safeValue(String(index), item, depth + 1)).filter(item => item !== undefined);
+    if (Array.isArray(value)) return value.slice(0, key === 'stages' ? MAX_STAGES : MAX_TURNS).map((item, index) => safeValue(String(index), item, depth + 1)).filter(item => item !== undefined);
     if (value && typeof value === 'object') {
       const out = {};
       Object.keys(value).slice(0, 30).forEach(childKey => {
