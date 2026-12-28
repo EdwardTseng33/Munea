@@ -60,6 +60,7 @@
     bondDepth: ["/admin/bond-depth", { days: 30, limit: 50, stuckDays: 14 }],
     growth: ["/admin/growth-metrics", { days: 30 }],
     voiceDiagnostics: ["/admin/voice-diagnostics", { days: 7, limit: 20 }],
+    costs: ["/admin/costs", {}],
   };
 
   // ══ 每一頁要吃哪幾份資料（2026-10-26 登入提速）══
@@ -74,7 +75,7 @@
     moodTrend: ["moodTrend", "accounts"],
     bondDepth: ["bondDepth", "accounts"],
     growth: ["growth", "subscriptionMetrics", "usage", "voiceDiagnostics", "accounts"],
-    subscription: ["subscriptionMetrics", "accounts"],
+    subscription: ["subscriptionMetrics", "accounts", "costs"],
     todo: ["feedback", "privacy", "accounts"],
     records: ["safety", "accounts", "summaries", "audit", "credits"],
   };
@@ -162,6 +163,7 @@
   function fmtMoney(v){ return (v==null||isNaN(v))?"–":"NT$"+Math.round(Number(v)).toLocaleString("en-US"); }
   function pct(v){ return (v==null||isNaN(v))?"–":Math.round(Number(v)*100)+"%"; }
   function fmtTime(v){ if(!v)return "–"; const d=new Date(v); if(isNaN(d))return String(v); try{ return new Intl.DateTimeFormat(ADMIN_FORMAT_LOCALE,{timeZone:ADMIN_FORMAT_TIME_ZONE,month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit",hour12:false}).format(d);}catch(e){return String(v);} }
+  function fmtDay(v){ const d=new Date(v||""); return isNaN(d)?"–":new Intl.DateTimeFormat(ADMIN_FORMAT_LOCALE,{timeZone:"Asia/Taipei",month:"numeric",day:"numeric"}).format(d); }
   function fmtDate(v){ if(!v)return "–"; const d=new Date(v); if(isNaN(d))return String(v); try{ return new Intl.DateTimeFormat(ADMIN_FORMAT_LOCALE,{timeZone:ADMIN_FORMAT_TIME_ZONE,year:"numeric",month:"numeric",day:"numeric"}).format(d);}catch(e){return String(v);} }
   function zh(map,v,f){ if(v==null||v==="")return f||"–"; return map[String(v).toLowerCase()]||String(v); }
   const RISK_LABEL_BY_LOCALE = {
@@ -345,7 +347,7 @@
   }
 
   const DATA_ZH={ northStar:"陪伴天數", usage:"用量", accounts:"用戶名冊", subscriptionMetrics:"收入", credits:"分鐘進出", feedback:"意見", safety:"安全紀錄", privacy:"隱私申請",
-    summaries:"聊天摘要", audit:"操作紀錄", medication:"用藥", familyHealth:"家人", moodTrend:"心情", bondDepth:"熟悉度", growth:"從註冊到付費", voiceDiagnostics:"通話紀錄" };
+    summaries:"聊天摘要", audit:"操作紀錄", medication:"用藥", familyHealth:"家人", moodTrend:"心情", bondDepth:"熟悉度", growth:"從註冊到付費", voiceDiagnostics:"通話紀錄", costs:"花費" };
   function connectionNoticeHTML(){
     const failed=Object.keys(state.errors||{});
     if(!failed.length) return "";
@@ -613,41 +615,63 @@
     if(!total) return `<span class="sub">還沒聊過</span>`;
     return `<div class="use-cell"><div><span>${n(total)}</span> <span>分</span> <span class="sub">${esc(`本月 ${n(Math.round(month||0))} 分`)}</span></div><div class="meter thin"><i style="width:${total/most*100}%"></i></div></div>`; }
 
-  function planSplit(count, press, on){
-    const total=count.free+count.plus+count.pro;
-    return `<div class="split" role="group" aria-label="方案">${[["free","免費","mute"],["plus","Plus","pay"],["pro","Pro","talk"]].map(([k,t,c])=>`<${press?`button type="button" data-ufilter="${k}" aria-pressed="${on===k}"`:"div"} class="part ${c}${press&&on!=="all"&&on!==k&&on!=="purge-due"?" dim":""}" style="--w:${Math.max(count[k],total*0.04,0.5)}"><span>${t}</span><b class="nowrap"><span>${n(count[k])}</span> <span>戶</span></b></${press?"button":"div"}>`).join("")}</div>`;
+  // ══ 每一戶走到哪一步（2026-12-28 Edward：「有沒有聊過、分鐘用完沒、隔天有沒有回來、停在哪裡」）══
+  // 有月費方案的不分有沒有聊過，都算走到最後一步；分鐘查不到就說讀不到，不能當成還沒聊過。
+  const STEPS=[["silent","還沒聊過","mute","mute"],["talking","聊過，還有分鐘","talk","pro"],["used","分鐘用完，沒再買","risk","hot"],["plan","有月費方案","pay","warn"]];
+  function userStep(a){
+    const spent=(a.usage||{}).lifetimeMinutes;
+    if((a.plan||"free")!=="free") return "plan";
+    if(spent==null) return "unread";
+    return !(spent>0)?"silent":Number(a.points)>0?"talking":"used";
+  }
+  const taipeiDay=(v)=>{ const d=new Date(v||""); return isNaN(d)?null:Math.floor((d.getTime()+8*3600000)/86400000); };
+  // 註冊以後最晚一次出現是第幾天（0＝只有註冊那天）；看 App 開機章、登入與使用紀錄，都沒有就是 null
+  function lastSeenOffset(a){
+    const born=taipeiDay(a.createdAt), days=[a.lastSeenAt,(a.owner||{}).lastSignInAt,(a.usage||{}).lastActiveAt].map(taipeiDay).filter((d)=>d!=null);
+    return born==null||!days.length?null:Math.max(0,Math.max(...days)-born);
+  }
+  function stepCell(a){
+    const step=STEPS.find(([k])=>k===userStep(a)), day=lastSeenOffset(a), age=taipeiDay(Date.now())-taipeiDay(a.createdAt);
+    const back=day==null?"還沒開過 App":age<=0?"今天剛註冊":day===0?"之後沒再來":day===1?"隔天有回來":`第 ${n(day)} 天還有來`;
+    return `<div class="step-cell"><span class="pill ${step?step[3]:"mute"}">${step?step[1]:"聊聊分鐘讀不到"}</span><span class="sub small"><span>${esc(`${fmtDay(a.createdAt)} 註冊`)}</span><span aria-hidden="true"> · </span><span>${esc(back)}</span></span></div>`;
+  }
+  function stepSplit(accts, on){
+    const parts=accts.some((a)=>userStep(a)==="unread")?[...STEPS,["unread","聊聊分鐘讀不到","mute"]]:STEPS; // 讀不到的也要算進來，不然加起來對不上註冊戶數
+    return `<div class="split walk" role="group" aria-label="走到哪一步">${parts.map(([k,t,c])=>{ const v=accts.filter((a)=>userStep(a)===k).length;
+      return `<button type="button" data-ufilter="${k}" aria-pressed="${on===k}" class="part ${c}${parts.some(([x])=>x===on)&&on!==k?" dim":""}" style="--w:${Math.max(v,accts.length*0.04,0.5)}"><span>${t}</span><b class="nowrap"><span>${n(v)}</span> <span>戶</span></b></button>`; }).join("")}</div>`;
   }
   function acctInitial(nm){ return (String(nm).trim()[0]||"家"); }
   function acctTint(nm){ return AV_TINTS[Math.abs(String(nm).split("").reduce((h,ch)=>((h<<5)-h+ch.charCodeAt(0))|0,0))%AV_TINTS.length]; }
   function planCounts(list){ const c={free:0,plus:0,pro:0}; list.forEach((a)=>{ const k=a.plan||"free"; c[k]=(c[k]||0)+1; }); return c; }
   function renderUsers(){
     const acctData=D().accounts||{}, accts=acctData.accounts||[], hidden=acctData.hiddenTestAccountCount||0, showTest=!!state.tabs.showTestAccounts;
-    const count=planCounts(accts), paid=count.plus+count.pro, left=sumOf(accts.map((a)=>a.points)), people=sumOf(accts.map((a)=>(a.familyMembers||{}).count));
+    const people=sumOf(accts.map((a)=>(a.familyMembers||{}).count));
     const usedList=accts.map((a)=>(a.usage||{}).lifetimeMinutes).filter((v)=>v!=null), unknown=accts.length-usedList.length;
-    const purge=accts.filter(dueForPurge).length;
+    const purge=accts.filter(dueForPurge).length, stuck=(k)=>accts.filter((a)=>userStep(a)===k).length, cameBack=accts.filter((a)=>lastSeenOffset(a)>0).length;
     const testToggle=`<label class="test-toggle"><input type="checkbox" id="showTestAccountsChk"${showTest?" checked":""}> <span>顯示測試帳號</span></label>`;
     if(!accts.length){
       return head(["還沒有真實用戶。",hidden?`有 ${n(hidden)} 個測試帳號先藏起來了。`:"有人註冊後，這裡會列出每一家。"],testToggle)+firstOne("fam","第一位用戶登入 App 之後，名字、方案和用掉的分鐘會列在這裡。",true);
     }
     const filt=state.tabs.userFilter||"all", q=(state.tabs.userSearch||"").toLowerCase();
-    const pass=(a)=>filt==="purge-due"?dueForPurge(a):["free","plus","pro"].includes(filt)?(a.plan||"free")===filt:true;
-    const rows=accts.filter((a)=>{ if(!pass(a)) return false; if(!q) return true; const p=a.primaryPerson||{},f=a.familyGroup||{},o=a.owner||{};
+    const pass=(a)=>filt==="purge-due"?dueForPurge(a):filt==="all"||userStep(a)===filt;
+    // 最新註冊的排最上面：要看的是新用戶走到哪裡
+    const rows=accts.slice().sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||""))).filter((a)=>{ if(!pass(a)) return false; if(!q) return true; const p=a.primaryPerson||{},f=a.familyGroup||{},o=a.owner||{};
       return [acctPersonName(a),p.displayName,f.name,o.email,o.signInName,accountMarketSearchText(a)].join(" ").toLowerCase().indexOf(q)>-1; });
     const most=Math.max(1,...accts.map((a)=>Number((a.usage||{}).lifetimeMinutes)||0));
     const trows=rows.map((a)=>{ const nm=acctPersonName(a), p=a.primaryPerson||{}, u=a.usage||{}, tint=acctTint(nm);
       return [
         `<div class="who"><span class="av" style="background:var(--${tint})" aria-hidden="true">${esc(acctInitial(nm))}</span><div class="u-meta"><div class="u-nm"><span>${esc(nm)}</span>${a.isTestAccount?' <span class="pill mute">測試</span>':""}</div><div class="u-sub"><span>${esc(REL_ZH[String(p.relationship||"").toLowerCase()]||"成員")}</span><span aria-hidden="true"> · </span>${ownerSubHTML(a)}</div></div></div>`,
+        stepCell(a),
         accountMarketCell(a),
         planPill(a.plan||"free")+enterpriseNoteHTML(a),
         `<span class="pts-cell"><span>${n(a.points||0)}</span> <span>分</span></span>`,
-        `<span>${esc(companionLabel(a.companion||{}))}</span>`,
         usageCell(u,most),
         `<span class="sub">${esc(a.lastSeenAt?fmtTime(a.lastSeenAt):"—")}</span>`,
         `<button type="button" class="btn-ghost btn-sm" data-acct="${accts.indexOf(a)}" aria-label="查看 ${esc(nm)} 的用戶明細">查看</button>`,
       ]; });
     const chip=(id,label,c)=>`<button type="button" class="chip-filter${filt===id?" on":""}" data-ufilter="${id}" aria-pressed="${filt===id}"><span>${esc(label)}</span> <span class="c">${n(c)}</span></button>`;
-    return head([`${n(accts.length)} 戶註冊。`,paid?`${n(paid)} 戶有月費方案，全部還有 ${n(left)} 分鐘沒用完。`:`還沒有人付月費，全部還有 ${n(left)} 分鐘沒用完。`])+`<div class="grid enter">
-      <div class="c12">${planSplit(count,true,filt)}</div>
+    return head([`${n(accts.length)} 戶註冊，${n(cameBack)} 戶之後有再回來。`,`${n(stuck("silent"))} 戶還沒聊過，${n(stuck("used"))} 戶分鐘用完。`])+`<div class="grid enter">
+      <div class="c12">${stepSplit(accts,filt)}</div>
       ${facts([
         { label:"連家人一起算", value:n(people), unit:"人" },
         { label:"已用掉分鐘", value:n(Math.round(sumOf(usedList))), unit:"分", sub:unknown?`累積用掉，${n(unknown)} 戶查無紀錄`:"累積用掉" },
@@ -655,7 +679,7 @@
       ])}
       <section class="card c12 tbl-card roster-card"><div class="card-head"><div><h2>用戶與家庭圈名冊</h2><div class="card-note">${esc(`列出 ${n(rows.length)} 戶`)}${!showTest&&hidden?` <span>${esc(`已隱藏 ${n(hidden)} 個測試帳號`)}</span>`:""}</div></div><input class="tbl-search" id="userSearch" type="search" aria-label="搜尋用戶名字或家庭" placeholder="搜尋名字或家庭"></div>
       <div class="tbl-tools">${chip("all","全部",accts.length)}${chip("purge-due",`${RETENTION_DAYS} 天未上線`,purge)}<span class="chip-spring"></span>${testToggle}</div>
-      ${rows.length?tableHTML(["用戶",MARKET_TEXT.tableHeader,"方案","剩餘分鐘","陪伴角色","聊聊分鐘","最後上線",""],trows,rows.map(()=>"can-open")):emptyBox("沒有符合的人。")}</section></div>`;
+      ${rows.length?tableHTML(["用戶","走到哪一步",MARKET_TEXT.tableHeader,"方案","剩餘分鐘","聊聊分鐘","最後上線",""],trows,rows.map(()=>"can-open")):emptyBox("沒有符合的人。")}</section></div>`;
   }
 
   // 受暴類（提到受暴／AI 判過受暴）：後端給 handling="abuse"；舊回應沒有這欄就看兩個旗標
@@ -840,13 +864,54 @@
       <section class="card c12 tbl-card"><div class="card-head"><div><h2>一直停在剛認識的</h2><div class="card-note">用得最久的排前面</div></div></div>${list.length?tableHTML(["長輩","家庭","記得幾件事","用了幾天","最近聊天"],withNames(list).map((p)=>[strong(p.displayName),esc(p.familyName),n(p.memories||0),daysPill(p.daysSinceJoin,stuckDays*2),p.lastTalkAt?esc(fmtTime(p.lastTalkAt)):dash])):emptyBox("沒有人停在剛認識。")}</section></div>`+principle(bd.principle||"");
   }
 
+  // ══════════ 營收・花費（2026-12-28）══════════
+  // 每週一從 Google 帳單抄進來的數字。沒有紀錄、讀不到、太久沒更新三種都要講出來，不能畫成 0。
+  const COST_LOW=500, COST_STALE_DAYS=10, COST_BAR=120, AI_BILLING_URL="https://aistudio.google.com/billing";
+  const costMonth=(row,size)=>new Intl.DateTimeFormat(ADMIN_FORMAT_LOCALE,{timeZone:"UTC",month:size||"long"}).format(new Date(`${row.month}-01T00:00:00Z`));
+  const costDay=(d)=>fmtDay(`${d}T04:00:00Z`);
+  const costNow=()=>((D().costs||{}).months||[])[0]||null;
+  const costOpen=(row)=>row.asOf.slice(0,7)===row.month&&new Date(Date.parse(row.asOf)+86400000).getUTCDate()!==1; // 這個月還沒過完
+  const costDate=(row)=>costOpen(row)?`${costMonth(row)}（到 ${costDay(row.asOf)}）`:costMonth(row);
+  const signedMoney=(v)=>v<0?`−${fmtMoney(-v)}`:fmtMoney(v);
+  // AI 的錢：gone＝照之前的用量應該已經用完；low＝快用完
+  function aiMoney(){
+    const left=(D().costs||{}).aiBalance; if(!left) return "";
+    if(left.amountTwd<=0||(left.lastsUntil&&taipeiDay(`${left.lastsUntil}T04:00:00Z`)<taipeiDay(Date.now()))) return "gone";
+    return left.amountTwd<COST_LOW?"low":"";
+  }
+  function costHeadline(){
+    if(unread("costs")) return "花費暫時讀不到。";
+    if(aiMoney()) return aiMoney()==="gone"?"AI 的錢可能已經用完了。":`AI 只剩 ${fmtMoney(D().costs.aiBalance.amountTwd)}，該儲值了。`;
+    const now=costNow();
+    if(!now) return "還沒有花費紀錄。";
+    return costOpen(now)?`${costMonth(now)}到 ${costDay(now.asOf)} 花了 ${fmtMoney(now.totalTwd)}。`:`${costMonth(now)}花了 ${fmtMoney(now.totalTwd)}。`;
+  }
+  function costCards(){
+    const c=D().costs||{}, months=c.months||[], now=costNow(), left=c.aiBalance, db=c.database;
+    if(unread("costs")||!now) return `<section class="card c12"><h2 class="t">每個月花多少</h2>${emptyBox(unread("costs")?"這一格暫時讀不到。":"還沒有花費紀錄，每週一會自動記一次。")}</section>`;
+    const max=Math.max(1,...months.map((m)=>m.totalTwd)), ageOf=(d)=>taipeiDay(Date.now())-taipeiDay(`${d}T04:00:00Z`), age=ageOf(now.asOf), money=aiMoney(), net=(Number(subM().mrr)||0)-now.totalTwd;
+    const key=(cls,name,v)=>`<span><i class="${cls}" aria-hidden="true"></i><span>${name}</span> <span>${n(Math.round(v))}</span></span>`;
+    // 由舊到新，左到右；一個月一根，紫＝AI、灰＝雲端主機
+    const cols=months.slice().reverse().map((m)=>`<li><b>${n(Math.round(m.totalTwd))}</b><i class="cloud" style="height:${m.cloudTwd/max*COST_BAR}px"></i><i class="ai" style="height:${m.aiTwd/max*COST_BAR}px"></i><span>${esc(costOpen(m)?`到 ${costDay(m.asOf)}`:costMonth(m,"short"))}</span><span class="sr-only"><span>AI</span> ${n(Math.round(m.aiTwd))} <span>雲端主機</span> ${n(Math.round(m.cloudTwd))}</span></li>`).join("");
+    const until=money==="gone"?"可能已經用完了，該儲值了。":money&&left.lastsUntil?`快用完了，大約用到 ${costDay(left.lastsUntil)}。`:money?"快用完了，該儲值了。":left&&left.lastsUntil?`照最近的用量，大約用到 ${costDay(left.lastsUntil)}`:"還算不出能用多久。";
+    const spend=`<section class="card c8 mid"><h2 class="t">每個月花多少</h2>
+        <div class="cost"><div class="cost-now"><div><div class="big">${esc(fmtMoney(now.totalTwd))}</div><span class="sub">${esc(costDate(now))}</span></div><div class="cost-key">${key("ai","AI",now.aiTwd)}${key("cloud","雲端主機",now.cloudTwd)}</div>
+          <div><b class="fact">${esc(`${net<0?"賠":"賺"} ${fmtMoney(Math.abs(net))}`)}</b><span class="sub">每月收入減掉這段花費，沒扣蘋果抽成</span></div></div><ol class="cost-cols">${cols}</ol></div>
+        <p class="sub small push padtop">${age>COST_STALE_DAYS?`<span class="danger-text">${esc(`已經 ${n(age)} 天沒更新。`)}</span> `:""}<span>${esc(`Google 帳單的數字，${costDay(now.asOf)} 記的，每週一更新。`)}</span>${db?` <span>${esc(`資料庫月費 US$${db.amountUsd} 另外算。`)}</span>`:""}</p></section>`;
+    const wallet=`<section class="card ${money?"risk":"talk"} c4"><h2 class="t">AI 還剩多少錢</h2>${left?`<div class="big gap12">${esc(signedMoney(left.amountTwd))}</div><p class="gap12">${esc(until)}</p>`:emptyBox("還沒有餘額紀錄。")}
+        <div class="push padtop"><p class="sub small">${left?(ageOf(left.asOf)>COST_STALE_DAYS?`<span class="danger-text">${esc(`已經 ${n(ageOf(left.asOf))} 天沒更新，可能剩更少。`)}</span> `:`<span>${esc(`${costDay(left.asOf)} 記的。`)}</span> `):""}<span>用完的話，聊聊會整個停掉。</span></p><a class="btn gap12" href="${AI_BILLING_URL}" target="_blank" rel="noopener">去儲值</a></div></section>`;
+    return money?wallet+spend:spend+wallet; // 快沒錢時先講錢，手機上才看得到
+  }
+
   // ══════════ 營收・收入 ══════════
   function renderSubscription(){
     const sm=subM(), s=activeSubs(), accts=(D().accounts||{}).accounts||[], left=sumOf(accts.map((a)=>a.points)), count=planCounts(accts), win=sm.windowDays||state.range, road=roadCounts(), gifts=sm.unpaidGrants||{};
-    const lines=s.plus+s.pro?[`每月收入 ${fmtMoney(sm.mrr)}。`,!s.pro?`${n(s.plus)} 戶 Plus，照牌價估。`:!s.plus?`${n(s.pro)} 戶 Pro，照牌價估。`:`${n(s.plus)} 戶 Plus、${n(s.pro)} 戶 Pro，照牌價估。`]:["還沒有月費收入。","有人訂閱，這裡就會出現。"];
+    const lines=s.plus+s.pro?[`每月收入 ${fmtMoney(sm.mrr)}。`,!s.pro?`${n(s.plus)} 戶 Plus，照牌價估。`:!s.plus?`${n(s.pro)} 戶 Pro，照牌價估。`:`${n(s.plus)} 戶 Plus、${n(s.pro)} 戶 Pro，照牌價估。`]:["還沒有月費收入。"];
+    lines[1]=costHeadline();
     const slider=(id,label,v)=>`<label><span class="t"><span>${label}</span><span class="nowrap"><span id="${id}Out"></span> <span>戶</span></span></span><input type="range" id="${id}" min="0" max="${Math.max(300,v*2)}" value="${v}"></label>`;
     const a=loadAssume(), field=(id,label,v)=>`<label class="field"><span>${label}</span><input type="number" min="0" id="${id}" value="${v}"></label>`;
     return head(lines,rangeSeg())+`<div class="grid enter tint">
+      ${costCards()}
       <section class="card pay c8 mid"><div class="t wraps"><h2 class="t">試算：再多幾戶會怎樣</h2><span class="sub nowrap">${esc(`現在 ${fmtMoney(sm.mrr||0)}`)}</span></div><div class="big sim"><small class="pre">NT$</small><span id="simOut">–</span><small>每月</small></div>
         <div class="pair push">${slider("aPlusCount",`Plus ${n(a.plusPrice)} 元`,s.plus)}${slider("aProCount",`Pro ${n(a.proPrice)} 元`,s.pro)}</div></section>
       <section class="card c4"><h2 class="t">還沒用完的分鐘</h2><div class="big"><span>${n(left)}</span><small>分鐘</small></div><p class="sub push">${esc(accts.length?`${n(accts.length)} 戶合計，平均一戶 ${n(Math.round(left/accts.length))} 分鐘`:"還沒有真實用戶")}</p></section>
@@ -937,7 +1002,7 @@
   }
 
   // ══════════ 系統紀錄（右上角圖示進來） ══════════
-  const EVENT_ZH={ admin_credits_granted:"後台發分鐘", admin_plan_changed:"後台改方案", admin_subscription_extended:"後台延長天數", admin_test_account_deleted:"刪除測試帳號",
+  const EVENT_ZH={ admin_costs_recorded:"記下花費", admin_credits_granted:"後台發分鐘", admin_plan_changed:"後台改方案", admin_subscription_extended:"後台延長天數", admin_test_account_deleted:"刪除測試帳號",
     admin_test_account_flag_changed:"改測試標記", apple_server_notification_applied:"蘋果通知已套用", apple_server_notification_rejected:"蘋果通知沒通過", apple_transaction_rejected:"蘋果付款沒通過",
     apple_transaction_verified:"蘋果付款確認", credits_consumed_directly:"扣分鐘", credits_granted:"加分鐘", enterprise_billing_settings_updated:"改開票設定", enterprise_client_created:"新增企業客戶",
     enterprise_seat_code_redeemed:"用了開通碼", entitlements_changed:"權益變動", family_relay:"家人傳話", google_transaction_rejected:"Google 付款沒通過", google_transaction_verified:"Google 付款確認",

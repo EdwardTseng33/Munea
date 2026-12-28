@@ -162,6 +162,7 @@ $adminReadBodies = [ordered]@{
   "/admin/bond-depth" = @{ days = 30; limit = 5; stuckDays = 14 }
   "/admin/growth-metrics" = @{ days = 30 }
   "/admin/voice-diagnostics" = @{ days = 7; limit = 5 }
+  "/admin/costs" = @{ }
 }
 
 Step "Admin page"

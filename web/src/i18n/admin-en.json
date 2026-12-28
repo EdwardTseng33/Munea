@@ -295,7 +295,6 @@
     "一直停在剛認識的": "Those still just met",
     "用得最久的排前面": "Longest use first",
     "還沒有月費收入。": "No monthly revenue yet.",
-    "有人訂閱，這裡就會出現。": "This appears once someone subscribes.",
     "註冊後付費": "Paid after sign-up",
     "目標 8% 以上": "Goal: 8% or more",
     "還沒接上退訂紀錄": "Cancellations are not connected yet",
@@ -614,7 +613,30 @@
     "程度": "Level",
     "類型": "Type",
     "讀不到": "Can't be read",
-    "下面是這台主機上的備份，可能少了幾筆。": "Below is this server's backup. A few entries may be missing."
+    "下面是這台主機上的備份，可能少了幾筆。": "Below is this server's backup. A few entries may be missing.",
+    "花費": "Spending",
+    "聊過，還有分鐘": "Talked, minutes left",
+    "分鐘用完，沒再買": "Used up, not bought",
+    "有月費方案": "On a monthly plan",
+    "今天剛註冊": "signed up today",
+    "之後沒再來": "never came back",
+    "隔天有回來": "came back the next day",
+    "聊聊分鐘讀不到": "Talk minutes unavailable",
+    "花費暫時讀不到。": "Spending is unavailable right now.",
+    "還沒有花費紀錄。": "No spending recorded yet.",
+    "還沒有花費紀錄，每週一會自動記一次。": "No spending recorded yet. It is recorded every Monday.",
+    "每個月花多少": "Spending by month",
+    "雲端主機": "Cloud servers",
+    "快用完了，該儲值了。": "Almost empty. Time to top up.",
+    "還算不出能用多久。": "Too early to tell how long it lasts.",
+    "還沒有餘額紀錄。": "No balance recorded yet.",
+    "AI 還剩多少錢": "AI balance left",
+    "用完的話，聊聊會整個停掉。": "When it runs out, all calls stop.",
+    "去儲值": "Top up",
+    "記下花費": "Spending recorded",
+    "AI 的錢可能已經用完了。": "The AI balance may already be used up.",
+    "可能已經用完了，該儲值了。": "Probably used up. Time to top up.",
+    "每月收入減掉這段花費，沒扣蘋果抽成": "Monthly revenue minus this spending, before Apple's cut"
   },
   "patterns": [
     {
@@ -638,6 +660,10 @@
       "target": "Still missing “{0}”. Monthly invoices will not print the right details."
     },
     {
+      "source": "Google 帳單的數字，{0} 記的，每週一更新。",
+      "target": "From the Google bill, recorded {0}. Updated every Monday."
+    },
+    {
       "source": "近 30 天一共 {0} 件，其中 {1} 件是高風險。",
       "target": "{0} in the past 30 days, {1} of them high risk."
     },
@@ -652,14 +678,6 @@
     {
       "source": "近 90 天一共 {0} 件，其中 {1} 件是高風險。",
       "target": "{0} in the past 90 days, {1} high risk."
-    },
-    {
-      "source": "{0} 戶有月費方案，全部還有 {1} 分鐘沒用完。",
-      "target": "{0} households have a monthly plan, {1} minutes left in total."
-    },
-    {
-      "source": "還沒有人付月費，全部還有 {0} 分鐘沒用完。",
-      "target": "Nobody pays monthly yet, {0} minutes left in total."
     },
     {
       "source": "{0} 戶 Plus、{1} 戶 Pro，照牌價估。",
@@ -722,6 +740,14 @@
       "target": "Of {0} who talked, {1} have not paid yet."
     },
     {
+      "source": "已經 {0} 天沒更新，可能剩更少。",
+      "target": "Not updated for {0} days, may be lower."
+    },
+    {
+      "source": "{0} 戶還沒聊過，{1} 戶分鐘用完。",
+      "target": "{0} have not talked yet, {1} used up their minutes."
+    },
+    {
       "source": "有 {0} 個測試帳號先藏起來了。",
       "target": "{0} test accounts are hidden for now."
     },
@@ -744,6 +770,14 @@
     {
       "source": "{0} 件跟安全有關，排在最前面。",
       "target": "{0} about safety, listed first."
+    },
+    {
+      "source": "{0} 戶註冊，{1} 戶之後有再回來。",
+      "target": "{0} households signed up, {1} came back later."
+    },
+    {
+      "source": "資料庫月費 US${0} 另外算。",
+      "target": "The database, US${0} a month, is not included."
     },
     {
       "source": "近 {0} 天有 {1} 天有人聊聊。",
@@ -794,6 +828,14 @@
       "target": "{0} Pro households, at list price."
     },
     {
+      "source": "照最近的用量，大約用到 {0}",
+      "target": "At the recent pace, lasts until about {0}"
+    },
+    {
+      "source": "AI 只剩 {0}，該儲值了。",
+      "target": "Only {0} of AI balance left. Time to top up."
+    },
+    {
       "source": "近 {0} 天還沒有人聊聊。",
       "target": "Nobody has talked in the past {0} days."
     },
@@ -816,6 +858,10 @@
     {
       "source": "近 {0} 天沒有人撥電話。",
       "target": "Nobody called in the past {0} days."
+    },
+    {
+      "source": "快用完了，大約用到 {0}。",
+      "target": "Almost empty, lasts until about {0}."
     },
     {
       "source": "看了 {0} 次家庭看板。",
@@ -898,6 +944,10 @@
       "target": "{0} could not load."
     },
     {
+      "source": "已經 {0} 天沒更新。",
+      "target": "Not updated for {0} days."
+    },
+    {
       "source": "{0}，聊了 {1} 分鐘。",
       "target": "{0}: {1} minutes of conversation."
     },
@@ -926,6 +976,10 @@
       "target": "Average mood {0}."
     },
     {
+      "source": "第 {0} 天還有來",
+      "target": "still came on day {0}"
+    },
+    {
       "source": "{0} 自動轉回免費",
       "target": "Reverts to Free on {0}"
     },
@@ -948,6 +1002,10 @@
     {
       "source": "Plus {0} 元",
       "target": "Plus NT${0}"
+    },
+    {
+      "source": "{0}到 {1} 花了 {2}。",
+      "target": "{0} to {1}: spent {2}."
     },
     {
       "source": "資料更新到 {0}",
@@ -1090,6 +1148,18 @@
       "target": "{0} stopped"
     },
     {
+      "source": "{0}（到 {1}）",
+      "target": "{0} (to {1})"
+    },
+    {
+      "source": "{0}花了 {1}。",
+      "target": "{0}: spent {1}."
+    },
+    {
+      "source": "{0} 記的。",
+      "target": "Recorded {0}."
+    },
+    {
       "source": "{0} 分鐘",
       "target": "{0} min"
     },
@@ -1104,6 +1174,10 @@
     {
       "source": "碼尾 {0}",
       "target": "Ends in {0}"
+    },
+    {
+      "source": "{0} 註冊",
+      "target": "Joined {0}"
     },
     {
       "source": "{0} 天",
@@ -1132,6 +1206,18 @@
     {
       "source": "{0} 位",
       "target": "{0}"
+    },
+    {
+      "source": "到 {0}",
+      "target": "to {0}"
+    },
+    {
+      "source": "賠 {0}",
+      "target": "Loss {0}"
+    },
+    {
+      "source": "賺 {0}",
+      "target": "Profit {0}"
     },
     {
       "source": "{0}人",
