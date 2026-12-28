@@ -45,7 +45,7 @@ permissions:
   contents: read
 
 env:
-  TARGETS: ${{ inputs.targets || 'https://munea-brain-staging-491603544409.asia-east1.run.app https://munea.net' }}
+  TARGETS: ${{ inputs.targets || 'https://munea-brain-491603544409.asia-east1.run.app https://munea-voice-491603544409.asia-east1.run.app https://munea.net https://app.munea.net' }}
   SPIDER_MINUTES: ${{ inputs.spider_minutes || '2' }}
   ZAP_IMAGE: ${{ inputs.zap_image || 'ghcr.io/zaproxy/zaproxy:stable' }}
   LOCAL_PORT: "8765"
@@ -139,7 +139,7 @@ jobs:
             host="$(printf '%s' "$t" | sed -E 's#^https://([^/:]+).*#\1#')"
             : > zap-work/seeds-remote.txt
             case "$host" in
-              munea-brain-staging-*)
+              munea-brain-*)
                 # 管家腦同一台也供應網頁檔；公開、不用登入的 GET 接口是 /version
                 # （/healthz 這個路徑被 Cloud Run 自己保留，外面打會由 Google 的前端直接回 404，到不了我們的程式，所以不列）
                 printf '%s\n' "https://$host/version" > zap-work/seeds-remote.txt
