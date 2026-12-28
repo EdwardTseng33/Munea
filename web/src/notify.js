@@ -263,7 +263,8 @@ window.MuneaNotify = (function () {
   function startDateFor(med, starts, finite) {
     var key = medKey(med);
     var value = med.startDate || med.start_date || starts[key];
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value || ''))) {
+    // 2000-01-01＝以前沒認出它有天數時蓋的章，不是真的開始日
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value || '')) || (finite && value === '2000-01-01')) {
       value = finite ? localDateKey(new Date()) : '2000-01-01';
       starts[key] = value;
     }
@@ -272,7 +273,10 @@ window.MuneaNotify = (function () {
 
   function durationDays(med) {
     if (med.endDate || med.end_date) return null;
-    var match = String(med.days || '').match(/(7|14|30|90)/);
+    // 以前只認 7、14、30、90：「一次」「60 天」被當成長期，鬧鐘每天響、停不下來（2026-12-28 查到）
+    var shared = window.MuneaMedicationScheduleI18n;
+    if (shared && shared.durationDays) return shared.durationDays(med.days);
+    var match = String(med.days || '').match(/(\d+)/);
     return match ? Number(match[1]) : null;
   }
 
@@ -303,6 +307,9 @@ window.MuneaNotify = (function () {
       var start = startDateFor(med, starts, !!(duration || explicitEnd));
       var end = explicitEnd ? new Date(explicitEnd + 'T12:00:00') : null;
       if (!end && duration) { end = new Date(start); end.setDate(end.getDate() + duration - 1); }
+      // 還有兩週以上才結束的，先用每天重複：手機一次最多排 60 個，一天一個會把回診擠掉。
+      // 剩兩週時換成一天一個，到最後一天就停。
+      if (end && start <= today && (end - today) / 864e5 >= 14) end = null;
       String(med.time || '').split('、').forEach(function (raw) {
         var slot = raw.trim();
         var timing = slotTime(slot);
