@@ -32,6 +32,22 @@ MAX_PENDING = 500     # 佇列防爆：超過就丟最舊的並告警（本機�
 MAX_ATTEMPTS = 120    # 60 秒一輪 ≈ 兩小時仍補不回去 → 放棄＋告警
 INTERVAL_S = 60
 
+# 2026-12-16：「重試也不會好」的錯誤（資料本身被雲端拒收）直接放棄，不再空轉 120 輪才叫。
+# 12/2～12/15 的假告警就是兩筆缺欄位的測試資料（not null 被拒）被當成「等等就好」重試兩小時。
+# 連線層（逾時／連不上／斷路器）與權限、限流仍照舊重試。
+_PERMANENT_ERROR_CODES = {
+    "22P02",     # 格式不對（例：編號不是 uuid）
+    "22001",     # 字串太長
+    "22003",     # 數值超出範圍
+    "22007",     # 時間格式不對
+    "23502",     # 必填欄位是空的
+    "23503",     # 參照的資料不存在（外鍵）
+    "23514",     # 不符合欄位規則（check）
+    "PGRST102",  # 送出的內容格式不對
+    "PGRST204",  # 欄位不存在
+}
+_PERMANENT_HTTP_STATUS = {400, 409, 422}
+
 # 每張桌子的「內容探測鍵」：補寫前先用這些欄位問雲端有沒有一模一樣的那筆（防重複）。
 _STORES = {
     "memory_items": {"probe": ("account_id", "person_id", "memory_type", "content")},
@@ -128,8 +144,22 @@ def _probe_exists(adapter, store, row, failed_at):
     return bool(rows)
 
 
+def _is_permanent_error(e):
+    """雲端明確拒收這筆資料（格式／必填／外鍵／欄位規則）＝重試幾次都一樣。"""
+    if getattr(e, "error_kind", None) in ("unreachable", "permission", "configuration", "missing_table"):
+        return False
+    if getattr(e, "error_code", None) in _PERMANENT_ERROR_CODES:
+        return True
+    return getattr(e, "status_code", None) in _PERMANENT_HTTP_STATUS
+
+
+def _error_label(e):
+    return str(getattr(e, "error_code", None) or getattr(e, "status_code", None) or getattr(e, "error_kind", None) or type(e).__name__)
+
+
 def _replay_one(entry, adapter_factory):
-    """補一筆。回傳 'done'（補上了/雲端已有）、'retry'（下輪再試）、'unreachable'（整輪先睡）。"""
+    """補一筆。回傳 'done'（補上了/雲端已有）、'retry'（下輪再試）、'unreachable'（整輪先睡）、
+    'rejected'（雲端明確拒收、重試也沒用，立刻放棄）。最後一次錯誤代碼記在 entry["lastError"]。"""
     adapter = adapter_factory(entry.get("identity"))
     if not adapter.enabled():
         return "retry"
@@ -145,8 +175,12 @@ def _replay_one(entry, adapter_factory):
         # 撞到「已存在」類錯誤（重複鍵）＝其實已經有了、算補上
         if e.error_code == "23505":
             return "done"
+        entry["lastError"] = _error_label(e)
+        if _is_permanent_error(e):
+            return "rejected"
         return "retry"
-    except Exception:
+    except Exception as e:
+        entry["lastError"] = _error_label(e)
         return "retry"
 
 
@@ -167,7 +201,7 @@ def drain_once(adapter_factory=None, now=None):
             done_ids.add(entry["id"])
             continue
         entry["attempts"] = int(entry.get("attempts") or 0) + 1
-        if entry["attempts"] >= MAX_ATTEMPTS:
+        if result == "rejected" or entry["attempts"] >= MAX_ATTEMPTS:
             done_ids.add(entry["id"])
             gave_up.append(entry)
 
@@ -183,7 +217,16 @@ def drain_once(adapter_factory=None, now=None):
 
     if gave_up:
         stores = ",".join(sorted({e["store"] for e in gave_up}))
-        _alert("cloud resync give-up", f"{len(gave_up)} 筆重試 {MAX_ATTEMPTS} 次仍補不回雲端（{stores}）；原始資料在本機備份檔、需人工回補")
+        reasons = ",".join(sorted({str(e.get("lastError") or "unknown") for e in gave_up}))
+        refs = ",".join(str(e["id"])[:8] for e in gave_up[:5])
+        rejected = sum(1 for e in gave_up if e["attempts"] < MAX_ATTEMPTS)
+        how = f"雲端拒收 {rejected} 筆" if rejected == len(gave_up) else f"重試 {MAX_ATTEMPTS} 次仍失敗"
+        # 不送內容、不送個資：只給表名、錯誤代碼、待補編號前 8 碼（對得上主機日誌）
+        _alert(
+            "cloud resync give-up",
+            f"{len(gave_up)} 筆補不回雲端（{stores}；{how}；錯誤 {reasons}；編號 {refs}）"
+            "；原始資料只在這台主機的本機備份檔，主機收掉就沒了，需盡快人工回補",
+        )
     return {"pending": len(entries), "done": len(done_ids) - len(gave_up), "gaveUp": len(gave_up), "kept": len(kept)}
 
 
