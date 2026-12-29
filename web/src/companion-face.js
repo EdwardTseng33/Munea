@@ -2,6 +2,7 @@
    「人物要保持在同一個位置呈現動態，不要有放大縮小或上下位移」——呼吸起伏也拿掉，只剩眨眼、講話嘴型，
    2026-12-29 加上「在聽」：他講話時眉毛微微抬起，他停下來時眨一下眼；人的位置、大小、頭都不動）。
    素材：一張正面全身圖＋微張／張開嘴＋閉眼三張貼片＋眉毛三層＋一張去背遮罩（哪裡是人；原圖一個像素都沒改）。
+   2026-12-30 嘴形多三種（ㄧ扁寬、ㄨ圓小、ㄛ圓開）：聲音決定張多大、什麼時候閉，字決定是哪一種嘴。
    貼片只留有圖的那一小塊（tools/ningning-rig/crop_parts.py），照 PARTS 記的位置放回去：
    以前每張都是整張畫布大，手機每換一次嘴型都要重畫一整個人。
    蓋在聊聊頁最上層：底下的通話、聲音線路照舊不動。
@@ -17,7 +18,7 @@
 
   // 每塊貼片在原圖（1536×2752）的位置 [左, 上, 寬, 高]；工具重跑後印出來的數字要抄回這裡
   var PARTS = {
-    'avatars/ningning-rig/': { mouth: [684, 1193, 198, 213], eyes: [584, 993, 398, 84], brow: [572, 912, 424, 84] },
+    'avatars/ningning-rig/': { mouth: [684, 1193, 198, 213], word: [678, 1191, 211, 146], eyes: [584, 993, 398, 84], brow: [572, 912, 424, 84] },
     'avatars/mumu-rig/': { mouth: [675, 1206, 226, 211], eyes: [593, 996, 381, 81] },
   };
   // 貼片畫在一張跟原圖同座標的向量畫布上：一般圖片框會被瀏覽器對齊到整數像素，
@@ -41,6 +42,7 @@
     speaking: function () { return false; },
     listening: function () { return false; },   // 他現在是不是正在講（手機收音當場判斷的，不必等主機）
     sampleLevel: null,
+    wordNow: null,    // 這一刻她在講的字是什麼嘴形（mouth-words.js；不知道回 null）
     levelNow: null,   // 聲音由手機自己播時：這一格畫面播到的音量，不必等
     _pollTimer: 0, _lvl: -1, _lvlAt: 0, _gainMax: 0.06, _open: 0, _mouth: 'closed', _mouthSince: 0,
     _blinkUntil: 0, _nextBlink: 0, _secondBlinkAt: 0, _syl: 0, _sylUntil: 0, _eyesClosed: false,
@@ -61,6 +63,7 @@
       this.parts.setAttribute('preserveAspectRatio', 'none');
       this.img.half = this._part('half', this.parts);
       this.img.open = this._part('open', this.parts);
+      ['ee', 'oo', 'oh'].forEach(function (k) { this.img[k] = this._part(k, this.parts); }, this);
       // 眉毛三層：補回的皮膚 → 眉毛（只有它會抬）→ 壓在眉毛上的那絡髮絲。平常整組藏起來，看到的是原圖
       this.brow = svg('g', this.parts);
       this.brow.setAttribute('class', 'ff-brow');
@@ -120,7 +123,12 @@
       this.stage.style.aspectRatio = String(skin.aspect);
       var at = PARTS[skin.dir] || PARTS[DIR];
       this._setAttend(false);
-      this._hasBrow = false;
+      this._hasBrow = this._hasWord = false;
+      if (at.word) {   // 沒有這三張的角色（沐沐）照舊三段嘴
+        var me = this;
+        Promise.all(['ee', 'oo', 'oh'].map(function (k) { return me._loadPart(me.img[k], skin.dir + 'cut-mouth-' + k + '.webp', at.word); }))
+          .then(function (ok) { me._hasWord = me.skin === skin && ok.every(Boolean); });
+      }
       if (at.brow) {   // 沒有眉毛圖的角色（沐沐）就只有眨眼的反應
         var self = this;
         Promise.all([['browSkin', 'brow-skin'], ['browPair', 'brow-pair'], ['browHair', 'brow-hair']].map(function (n) {
@@ -210,8 +218,20 @@
       if (m === this._mouth) return;
       this._mouth = m;
       this._mouthSince = now;
-      this.img.half.style.visibility = m === 'half' ? 'visible' : 'hidden';
-      this.img.open.style.visibility = m === 'open' ? 'visible' : 'hidden';
+      ['half', 'open', 'ee', 'oo', 'oh'].forEach(function (k) { this.img[k].style.visibility = m === k ? 'visible' : 'hidden'; }, this);
+    },
+
+    // 聲音說「張多大」，字說「哪一種」。她停頓就是閉著，不管字幕說什麼；
+    // 一句話講到一半只是小聲，嘴不會整個閉上，只有ㄅㄆㄇ會。
+    _shape: function (want, level) {
+      var word = this._hasWord && this.wordNow ? this.wordNow() : null;
+      if (!word || level < this._gainMax * 0.06) return want;
+      if (word === 'M') return 'closed';
+      if (want === 'closed') want = 'half';
+      if (word === 'U') return 'oo';
+      if (word === 'O') return this._open < 0.4 ? 'oo' : 'oh';
+      if (word === 'I') return this._open < 0.3 ? 'half' : 'ee';
+      return word === 'H' ? 'half' : want;
     },
 
     _setEyes: function (closed) {
@@ -291,6 +311,7 @@
       var tau = target > this._open ? 21 : 51;
       this._open += (target - this._open) * (1 - Math.exp(-dt / tau));
       var want = this._open < 0.16 ? 'closed' : (this._open < 0.55 ? 'half' : 'open');
+      if (level >= 0) want = this._shape(want, level);
       // 嘴形至少停 60 毫秒，避免在兩段之間來回閃
       if (want !== this._mouth && now - this._mouthSince >= 60) this._setMouth(want, now);
 
