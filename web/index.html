@@ -336,7 +336,9 @@ setTimeout(function () {
       </div></div>
 
       <div class="fam-view active" id="viewAll">
-        <div class="sec-head"><div><h2 data-i18n="family.activities">家庭活動</h2></div></div>
+        <!-- 圈裡還沒有家人（2026-12-29 減法）：原本「還沒有活動」「還沒有家人」兩張空卡，併成這一張。露不露出來由 renderFamAlone() 決定。 -->
+        <div class="fam-alone" id="famAlone" hidden><b data-i18n="familyCircle.emptyRosterTitle">圈裡還沒有家人</b><span data-i18n="familyCircle.emptyRosterBody">家人加入後，看得到彼此的狀態，也能一起走路、猜謎。</span><button type="button" class="modal-btn" id="famAloneInvite" data-i18n="family.invite">邀請家人</button></div>
+        <div class="sec-head acts"><div><h2 data-i18n="family.activities">家庭活動</h2></div></div>
         <div class="chal-actions">
           <button class="chal-act new" id="newChalBtn"><svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span data-i18n="family.startActivity">發起活動</span></button>
           <button class="chal-act book" id="bookBtn"><svg class="ic" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20M4 19.5A2.5 2.5 0 0 0 6.5 22H20V2H6.5A2.5 2.5 0 0 0 4 4.5z"/></svg><span data-i18n="family.journal">家庭記錄簿</span></button>
@@ -371,10 +373,15 @@ setTimeout(function () {
         </div>
         <!-- 心情：家庭帳本帶回來的當天／昨天心情；沒有就整張不出現 -->
         <div class="fam-mood" id="moodToday" hidden><span class="hr-face" id="mcFace"></span><p id="mcTitle"></p></div>
+        <!-- 今天的藥（2026-12-29）：只寫幾次裡記了幾次，不列藥名。數字只認他手機今天送上來的，沒有就寫還沒有紀錄。 -->
+        <div class="fam-med" id="famMed" hidden><svg class="ic" viewBox="0 0 24 24"><path d="M10.5 20.5 20 11a4.95 4.95 0 1 0-7-7l-9.5 9.5a4.95 4.95 0 1 0 7 7Z"/><path d="m8.5 8.5 7 7"/></svg><span id="famMedLabel"></span><b id="famMedValue"></b></div>
         <!-- 健康數據：跟狀態頁「今天」同一套方塊。有什麼畫什麼，沒帶到的不擺空格。 -->
         <div id="personGrid"></div>
-        <!-- 走勢：跟狀態頁同一套柱圖（點得下去、可以左右滑），7 天／30 天一起切 -->
+        <!-- 走勢：跟狀態頁同一套柱圖（點得下去、可以左右滑），7 天／30 天一起切。
+             步數與睡眠上面的方塊已經講過今天的，兩張大圖先收成一列，想看再打開（2026-12-29）。 -->
         <div id="famTrends" hidden>
+          <button type="button" class="act-ended ae-head" id="famTrendBtn" aria-expanded="false" aria-controls="famTrendBody"><span data-i18n="family.trendOpen">看 7 天／30 天</span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+          <div id="famTrendBody" hidden>
           <div class="st-seg two" id="famRange">
             <span class="st-thumb" aria-hidden="true"></span>
             <button type="button" data-range="week" aria-pressed="true" data-i18n="status.past7Days">7 天</button>
@@ -392,6 +399,7 @@ setTimeout(function () {
             <div class="st-viz" id="famSleepChart"></div>
             <div class="st-foot"><span class="st-goal"><i></i><span data-i18n="status.sleepGoal">目標 7.5 小時</span></span></div>
           </article>
+          </div>
         </div>
 
         <div class="react-row" id="reactRow" hidden>

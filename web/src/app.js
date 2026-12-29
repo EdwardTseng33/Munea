@@ -12804,6 +12804,20 @@ function init() {
     const text = muneaEscapeHtml(label).replace(/\d+\s*[／/]\s*\d+/, '<span class="hr-frac">$&</span>');
     return '<span class="hr-status med ' + kind + '"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + FAM_MED_ICONS[kind] + '</svg><span class="hr-slabel">' + text + '</span></span>';
   }
+  // 一位家人那頁的「今天的藥 2／3」：跟上面格子同一份資料、同一個規矩（不是今天送來的就不算）。
+  // 他連上了、但今天還沒有這份資料 → 照實寫還沒有紀錄，不寫 0；整個人還沒連上 → 下面那張說明已經講了，這列不出現。
+  function renderPersonMed(p) {
+    const row = $('#famMed'), rv = famVitalsFor(p);
+    if (!row) return;
+    row.hidden = !rv;
+    if (!rv) return;
+    const m = rv.med && rv.med.date === _todayISO() ? rv.med : null;
+    const total = m ? Math.max(0, Math.floor(+m.expected || 0)) : 0;
+    const taken = m ? Math.min(total, Math.max(0, Math.floor(+m.taken || 0))) : 0;
+    $('#famMedLabel').textContent = total ? muneaT('family.med.today', '今天的藥') : muneaT('family.med.label', '用藥');
+    $('#famMedValue').textContent = total ? muneaT('family.med.count', '{done}／{total}', { done: taken, total })
+      : m ? muneaT('family.status.noMedToday', '今天沒有藥') : muneaT('family.med.none', '今天還沒有紀錄');
+  }
   // 家人的心情臉跟首頁那六張同一組（同一張臉、同一個色）。「疲累」「煩躁」沒有自己的臉，
   // 借最接近的那張，字仍寫他真正的心情（Edward 2026-08-01：不要被歸納掉）。
   const FAM_FACE_INDEX = { happy: 0, glad: 1, calm: 2, down: 3, tired: 3, anxious: 4, angry: 5, upset: 5 };
@@ -12867,7 +12881,8 @@ function init() {
         (mood ? '<span class="hr-mood">' + (mood.yesterday ? '<small>' + muneaT('common.yesterday', '昨天') + '</small>' : '') + mood.label + '</span>' : '') + '</span>' +
         '<span class="hr-name">' + muneaEscapeHtml(m.name) + '</span>' +
         (medLine || '<span class="hr-status ' + st.cls + '"><span class="hr-slabel">' + st.label + when + '</span></span>') + '</button>';
-    }).join('') : '<div class="fam-empty"><b>' + muneaT('familyCircle.emptyRosterTitle', '圈裡還沒有家人') + '</b><span>' + muneaT('familyCircle.emptyRosterBody', '點上面「邀請」把家人拉進來，就看得到大家的狀態') + '</span></div>';
+    }).join('') : '';   // 沒有家人：整頁只留一張「邀請家人」（renderFamAlone）
+    renderFamAlone();
     if (currentPerson && !FAM_ORDER.includes(currentPerson)) { currentPerson = FAM_ORDER[0] || ''; if ($('#viewPerson') && $('#viewPerson').classList.contains('active')) showFamAll(); }
     renderFamDots();
   }
@@ -12901,12 +12916,15 @@ function init() {
     if ($('#ptName')) $('#ptName').textContent = p;   // 名字只在這裡出現一次（不再放稱謂副標、不放說明文字）
     renderPersonStats(p);
     renderPersonMood(p);   // 心情監測每個人都有（Edward 7/9）
+    renderPersonMed(p);
+    if (!wasActive) openFamTrends(false);   // 從全家頁點進來一律先收著；左右換人時維持他剛剛的樣子，好比較
     renderFamTrends();     // 活動量/睡眠的走勢跟著換人（跟狀態頁同款圖）
     $$('.fam-switch-item').forEach(b => b.classList.toggle('active', b.dataset.person === p));
     // 左右切換鍵：到邊就變淡（美華在最左、小寶在最右）
     const idx = FAM_ORDER.indexOf(p);
     if ($('#ptPrev')) $('#ptPrev').disabled = idx <= 0;
     if ($('#ptNext')) $('#ptNext').disabled = idx < 0 || idx >= FAM_ORDER.length - 1;
+    ['#ptPrev', '#ptNext'].forEach(id => { if ($(id)) $(id).hidden = FAM_ORDER.length < 2; });   // 只有一位家人：沒有上一位下一位，不擺兩顆按不動的鍵
     // 從全家頁進來＝整頁置頂（第一眼就看到這是誰）；左右換人保持原捲動位置（治晃動 · Edward 7/9）
     if (!wasActive) { const sc = $('#family'); if (sc) sc.scrollTop = 0; }
   }
@@ -14118,6 +14136,13 @@ function init() {
   // ===== 家人頁走勢：跟狀態頁同一套柱圖（index.html window.MMTREND），活動量與睡眠一起切 7 天／30 天 =====
   // 資料＝那位家人同步來的日記帳（v.log，最多 35 天）。30 天內連兩天都湊不到就整張不出現，不畫空柱子。
   let _famRange = 'week';
+  function openFamTrends(open) {
+    const btn = $('#famTrendBtn'), body = $('#famTrendBody');
+    if (!btn || !body) return;
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    body.hidden = !open;
+  }
+  if ($('#famTrendBtn')) $('#famTrendBtn').addEventListener('click', () => { openFamTrends($('#famTrendBody').hidden); renderFamTrends(); });   // 打開才量得到圖的寬度，所以打開後再畫一次
   function renderFamTrends() {
     const wrap = $('#famTrends'), kit = window.MMTREND;
     if (!wrap || !kit) return;
@@ -14708,6 +14733,20 @@ function init() {
       }
     } catch (e) { pushFamilyFeed(muneaT('feed.actEnded', '「{title}」結束了，收進{book}', actEndFeedValues(a))); }
   }
+  // 圈裡只有自己：整頁一張「圈裡還沒有家人／邀請家人」，下面不再擺空的活動區和空的全家狀態（2026-12-29）。
+  // 手上還有活動或記錄簿的人（以前有家人、後來退出）照樣看得到那一區。「本週摘要」看的是自己，一直都在。
+  function renderFamAlone() {
+    const view = $('#viewAll'), card = $('#famAlone');
+    if (!view || !card) return;
+    const alone = !loadCircle().some(m => !m.self);
+    const acts = !!view.querySelector('.quest-card') || !!($('#actEndedList') && $('#actEndedList').children.length) || loadFamilyBook().length > 0;
+    card.hidden = !alone;
+    $('#famSwitch').hidden = alone;
+    view.classList.toggle('alone', alone);
+    view.classList.toggle('no-acts', alone && !acts);
+  }
+  renderFamAlone();
+  if ($('#famAloneInvite')) $('#famAloneInvite').addEventListener('click', () => { const b = $('#famSwitch [data-person="invite"]'); if (b) b.click(); });
   // 空狀態 #actEmpty＝唯一插入錨點（示範卡 7/15 拆掉後，頁上可能一張卡都沒有）
   function updateActEmpty() {
     const empty = document.getElementById('actEmpty');
@@ -14717,6 +14756,7 @@ function init() {
     const ended = $('#actEnded'), count = $('#actEndedList') ? $('#actEndedList').children.length : 0;
     if (ended) ended.hidden = !count;
     if ($('#actEndedLabel')) $('#actEndedLabel').textContent = muneaT('activity.endedGroup', '已結束的活動 {count} 個', { count });
+    renderFamAlone();
   }
   // 過了截止時間、或大家都做完了＝已結束。聚會看那一天過完沒有：飯局正在吃，不能寫「已結束」。
   function actEnded(act) {

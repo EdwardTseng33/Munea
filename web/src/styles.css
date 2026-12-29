@@ -1970,9 +1970,9 @@ html[data-font-scale="xl"] .st-chart .st-n b { font-size: var(--t1); }
 .chal-act { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 8px var(--sp-in); border: none; border-radius: var(--r-pill); background: var(--card); font-family: var(--sans); font-size: var(--t4); line-height: var(--t4-lh); font-weight: 700; color: var(--ink-1); cursor: pointer; }
 .chal-act .ic { flex: 0 0 20px; width: 20px; height: 20px; }
 .chal-act.new { background: var(--btn-1-bg); color: var(--btn-1-fg); }
-.quest-card, .quest-empty, .fam-empty, .fam-feed, .fam-blank { padding: var(--sp-pad); border-radius: var(--r-card); background: var(--card); font-size: var(--t4); line-height: var(--t4-lh); color: var(--ink-2); }
+.quest-card, .quest-empty, .fam-alone, .fam-feed, .fam-blank { padding: var(--sp-pad); border-radius: var(--r-card); background: var(--card); font-size: var(--t4); line-height: var(--t4-lh); color: var(--ink-2); }
 .quest-card + .quest-card, .quest-card + .act-ended, .quest-empty + .act-ended, .act-ended + .fam-feed, .quest-empty + .quest-card { margin-top: var(--sp-in); }
-:is(.quest-empty, .fam-empty) b { display: block; margin-bottom: 4px; font-size: var(--t3); line-height: var(--t3-lh); font-weight: 500; color: var(--ink-1); }
+:is(.quest-empty, .fam-alone) b { display: block; margin-bottom: 4px; font-size: var(--t3); line-height: var(--t3-lh); font-weight: 500; color: var(--ink-1); }
 .quest-card .qc-kicker { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; min-height: 40px; }
 .quest-card .qc-days { flex: 0 0 auto; margin-left: auto; padding: 4px var(--sp-in); border-radius: var(--r-pill); background: var(--soft); color: var(--ink-1); white-space: nowrap; }
 .quest-card .qc-goal { margin-top: var(--sp-in); font-size: var(--t3); line-height: var(--t3-lh); font-weight: 700; color: var(--ink-1); overflow-wrap: anywhere; }
@@ -2004,7 +2004,9 @@ html[data-font-scale="xl"] .st-chart .st-n b { font-size: var(--t1); }
 
 /* 全家狀態：一位家人一格。上面是心情（臉＋詞），下面是平安燈。沒有心情的那格留白底，放名字的第一個字。 */
 .health-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-in); }
-.health-list .fam-empty { grid-column: 1 / -1; }
+/* 圈裡只有自己：一張卡講完，空的活動區與「全家狀態」標題都不擺 */
+#viewAll.no-acts > :is(.sec-head.acts, .chal-actions, .quest-empty), #viewAll.alone > .sec-head:has(#careWeekBtn) > div { display: none; }
+.fam-alone .modal-btn { width: 100%; margin-top: var(--sp-block); }
 .health-row { --hr-face: var(--soft); display: flex; flex-direction: column; align-items: stretch; min-width: 0; min-height: 165px; padding: var(--sp-block); border: none; border-radius: var(--r-card); background: var(--card); font-family: var(--sans); text-align: left; color: var(--ink-1); cursor: pointer; }
 .health-row:last-child:nth-child(odd) { grid-column: 1 / -1; min-height: 0; }
 :is(.health-row, .fam-mood)[data-mood="0"] { --hr-face: var(--mood-0); background: var(--mood-t0); }
@@ -2037,15 +2039,21 @@ html[data-font-scale="xl"] .st-chart .st-n b { font-size: var(--t1); }
 .pt-name { flex: 1; min-width: 0; font-size: var(--t2); line-height: var(--t2-lh); font-weight: 700; color: var(--ink-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fam-mood { display: flex; align-items: center; gap: var(--sp-in); padding: var(--sp-block); border-radius: var(--r-card); }
 .fam-mood[hidden] { display: none; }
-.fam-mood + #personGrid > .fam-blank { margin-top: var(--sp-in); }
-.fam-mood[hidden] + #personGrid > .fam-blank { margin-top: 0; }
+/* 今天的藥：用藥在每一頁都是這個薄荷綠 */
+.fam-med { display: flex; align-items: center; gap: var(--sp-in); margin-top: var(--sp-in); padding: 18px var(--sp-block); border-radius: var(--r-card); background: var(--tint-med); font-size: var(--t3); line-height: var(--t3-lh); font-weight: 500; color: var(--ink-1); }
+.fam-med .ic { flex: 0 0 24px; width: 24px; height: 24px; }
+.fam-med b { margin-left: auto; font-weight: 500; text-align: right; font-variant-numeric: tabular-nums; }
+.fam-mood[hidden] + .fam-med { margin-top: 0; }
+#personGrid > .fam-blank { margin-top: var(--sp-in); }
+.fam-mood[hidden] + .fam-med[hidden] + #personGrid > .fam-blank { margin-top: 0; }
 .fam-mood .hr-face { flex-basis: 64px; width: 64px; height: 64px; }
 .fam-mood p { flex: 1; min-width: 0; font-size: var(--t3); line-height: var(--t3-lh); font-weight: 500; color: var(--ink-1); text-wrap: balance; }
 .fam-when { margin: var(--sp-block) 0 var(--sp-in); font-size: var(--t4); line-height: var(--t4-lh); color: var(--ink-2); }
-.person-top + .fam-mood[hidden] + #personGrid .fam-when { margin-top: 0; }
+.fam-mood[hidden] + .fam-med[hidden] + #personGrid .fam-when { margin-top: 0; }
 #family .st-tile { min-height: 132px; }
 #family .st-grid .st-tile:last-child:nth-child(odd) { grid-column: 1 / -1; min-height: 0; }
-#famTrends { margin-top: var(--sp-sec); }
+#famTrends { margin-top: var(--sp-in); }
+#famTrendBody { margin-top: var(--sp-in); }
 .st-seg.two { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 0; }
 .st-seg.two .st-thumb { width: calc((100% - 8px) / 2); }
 .st-seg.two[data-on="month"] .st-thumb { transform: translateX(100%); }
@@ -2138,7 +2146,7 @@ button.set-row { width: 100%; font-family: var(--sans); text-align: left; cursor
   .pc-bar i, .set-chev { transition: none; }
 }
 /* 說明文字在標點處換行；日文只在標好的地方換行，不從一個詞中間斷開 */
-html:lang(ja) .set-tile :is(.tl-t, .tl-s), :is(.fam-mood p, .fam-blank, .quest-empty span, .fam-empty span, .quest-card .qc-num, .set-about .sr-main small) { word-break: keep-all; overflow-wrap: anywhere; }
+html:lang(ja) .set-tile :is(.tl-t, .tl-s), :is(.fam-mood p, .fam-blank, .quest-empty span, .fam-alone span, .quest-card .qc-num, .set-about .sr-main small) { word-break: keep-all; overflow-wrap: anywhere; }
 /* 大字：兩欄的格子變窄，內距收一點，血壓那種長數字小一級 */
 html[data-font-scale="lg"] .health-row { padding: 16px; }
 html[data-font-scale="lg"]:lang(en) .hr-top { flex-direction: column; align-items: flex-start; }
