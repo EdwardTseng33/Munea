@@ -201,6 +201,35 @@ async function acceptTests() {
   answer({ ok: true, json: async () => ({ settings: { pushEnabled: true, categories: { medication: false, clinic: true, family: true, safety: true } } }) });
   await until(() => differs.last().length === 0);
   assert.strictEqual(differs.last().length, 0, 'When the cloud says medicine reminders are off, the phone must follow');
+  // 手機還在排上一趟，設定又改了：兩趟不能交錯，最後要是最新的那一份
+  const pill = { 'munea.meds': JSON.stringify([{ id: 'm1', name: '魚油', time: '早餐後', days: '長期' }]) };
+  const turns = phone('authorized', Object.assign({ [SETTINGS]: settings(true) }, pill));
+  await turns.scheduled(); await wait(60);
+  let held = [], running = 0, overlapped = false, runs = 0;
+  turns.window.Capacitor.Plugins.Notify.sync = async ({ items }) => {   // 跟真的手機一樣：先看、再拿掉、隔一下才加
+    running += 1; overlapped = overlapped || running > 1;
+    const wanted = Array.from(items, (item) => item.id);
+    held = held.filter((id) => wanted.includes(id));
+    await wait(runs ? 5 : 150);
+    held = Array.from(new Set(held.concat(wanted)));
+    running -= 1; runs += 1;
+    return { scheduled: wanted.length };
+  };
+  turns.notify.sync();
+  await until(() => running);
+  turns.store['munea.meds'] = '[]';
+  turns.notify.sync();
+  await until(() => runs >= 2); await wait(60);
+  assert(!overlapped && runs === 2, 'Only one round at a time');
+  assert.deepStrictEqual(held, [], 'The newest settings must win');
+  // 手機那一趟一直沒回：之後的還是要排得進去
+  const silent = phone('authorized', Object.assign({ [SETTINGS]: settings(true) }, pill));
+  await silent.scheduled(); await wait(60);
+  let asked = 0;
+  silent.window.Capacitor.Plugins.Notify.sync = () => { asked += 1; return asked === 1 ? new Promise(() => {}) : Promise.resolve({ scheduled: 1 }); };
+  silent.notify.sync(); await until(() => asked === 1);
+  silent.notify.sync(); await until(() => asked === 2);
+  assert.strictEqual(asked, 2, 'One round that never answers must not stop every later one');
   // 按「好」的時候網路很慢或登入那一步壞掉：手機裡的提醒不靠雲端，照樣要當場排進去，也不能冒出沒接住的錯
   for (const getAccessToken of [() => new Promise(() => {}), async () => { throw new Error('offline'); }]) {
     const weak = phone('not_determined', { 'munea.meds': JSON.stringify([{ id: 'm1', name: '魚油', time: '早餐後', days: '長期' }]) });

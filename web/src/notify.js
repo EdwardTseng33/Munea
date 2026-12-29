@@ -1080,26 +1080,37 @@ window.MuneaNotify = (function () {
   }
 
   function sync() {
-    var native = plugin();
-    if (!native) return;
+    if (!plugin()) return;
     clearTimeout(_syncTimer);
-    _syncTimer = setTimeout(async function () {
-      var status = await refreshPermission();
-      if (!status.granted) return;
-      var items = fitPhoneLimit(enabledNotificationItems());
-      try {
-        _lastSync = await native.sync({
-          items: items,
-          showSensitiveContent: false
-        });
-        renderSettingsRows();
-        renderNotificationSettings();
-      } catch (e) {
-        _lastSync = { error: true };
-        renderSettingsRows();
-        renderNotificationSettings();
-      }
-    }, 800);
+    _syncTimer = setTimeout(runSync, 800);
+  }
+
+  // 手機換排程是「看現在有哪些 → 拿掉舊的 → 加新的」，兩趟同時跑，後面那趟剛拿掉的會被前面那趟加回去。
+  // 所以一次只跑一趟：正在跑就記著，跑完用當下最新的設定再跑一趟。手機 10 秒沒回就不等了，免得從此都不排。
+  var _syncRunning = false;
+  var _syncAgain = false;
+  async function runSync() {
+    if (_syncRunning) { _syncAgain = true; return; }
+    _syncRunning = true;
+    try {
+      do {
+        _syncAgain = false;
+        await Promise.race([syncOnce(), new Promise(function (resolve) { setTimeout(resolve, 10000); })]);
+      } while (_syncAgain);
+    } finally { _syncRunning = false; }
+  }
+
+  async function syncOnce() {
+    var status = await refreshPermission();
+    if (!status.granted) return;
+    try {
+      _lastSync = await plugin().sync({
+        items: fitPhoneLimit(enabledNotificationItems()),
+        showSensitiveContent: false
+      });
+    } catch (e) { _lastSync = { error: true }; }
+    renderSettingsRows();
+    renderNotificationSettings();
   }
 
   async function boot() {
