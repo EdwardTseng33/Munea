@@ -103,6 +103,7 @@ jobs:
           python engine/test_spoken_date.py
           python engine/test_voice_dead_line.py
           python engine/test_locale_path_safety.py
+          python engine/test_medication_request.py
 
       - name: Run static smoke
         id: static-smoke

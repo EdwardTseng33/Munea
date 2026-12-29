@@ -46,6 +46,7 @@ import health_kb
 import health_selector
 import care_opening
 import spoken_date
+import medication_request
 import localization
 import live_lookup
 import voice_turn_semantics
@@ -5792,6 +5793,13 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                                 _diag(cid, "node.date_check", action=function_name, hour=spoken_date.taiwan_now().hour)
                                 response = tool_response_for_model({
                                     "status": "error", "error": "date_unclear", "message": date_problem, "retryable": True})
+                            elif function_name == "set_medication_reminder" and (
+                                    med_problem := medication_request.unsupported(st, fargs)):
+                                # App 排不出來的吃法（隔天、每週、只吃一次…）存了會變成每天響：不送去 App，讓她照實說
+                                _diag(cid, "node.medication_reminder", blocked=med_problem, **medication_request.log_fields(fargs, False))
+                                response = tool_response_for_model({
+                                    "status": "error", "error": med_problem, "message": medication_request.MESSAGES[med_problem],
+                                    "retryable": med_problem == "medication_confirm_daily"})   # 問到他說每天就能再設
                                 st["turn_write_failed"] = function_name
                             else:
                                 future = asyncio.get_running_loop().create_future()
