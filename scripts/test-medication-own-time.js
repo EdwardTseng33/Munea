@@ -28,7 +28,7 @@ const alarmCode = notify.slice(notify.indexOf('  function slotLabel('), notify.i
 function alarms(meds, now) {
   class Clock extends Date { constructor(...a) { if (a.length) super(...a); else super(now); } }
   const box = { window: { MuneaMedicationScheduleI18n: schedule }, localStorage: { getItem: key => (key === 'munea.meds' ? JSON.stringify(meds) : null), setItem() {} },
-    t: (key, text, values) => String(text).replace(/\{(\w+)\}/g, (all, name) => (values || {})[name] || ''), routineTimes: () => ({ b: '07:30', l: '12:00', d: '18:00', s: '22:00' }), Date: Clock, Intl, items: [] };
+    t: (key, text, values) => String(text).replace(/\{(\w+)\}/g, (all, name) => (values || {})[name] || ''), routineTimes: () => ({ b: '07:30', l: '12:00', d: '18:00', s: '22:00' }), isAndroid: () => false, Date: Clock, Intl, items: [] };
   vm.runInNewContext(alarmCode + '\n;buildMedicationItems(items);', box);
   return box.items.map(i => (i.repeats ? '每天' : i.month + '/' + i.day) + ' ' + i.hour + ':' + String(i.minute).padStart(2, '0'));
 }
@@ -111,9 +111,11 @@ const pull = async phone => { await phone.app.refreshRoutineRemindersFromBackend
   assert.deepEqual(alarms(at('長期'), dawn), ['每天 7:00']);
   assert.deepEqual(alarms(at('長期', '2026-12-29'), night), ['每天 7:00'], '今天 7 點過了，每天重複就是從明天開始');
   const waiting = alarms(at('長期', '2026-12-29'), dawn);
-  assert.deepEqual([waiting.length, waiting[0], waiting[13]], [14, '12/29 7:00', '1/11 7:00'], '今天 7 點還沒到，不可以今天就響');
+  assert.deepEqual([waiting.length > 14, waiting[0], waiting[13], waiting.some(text => text.startsWith('每天'))], [true, '12/29 7:00', '1/11 7:00', false], '今天 7 點還沒到，不可以今天就響');
   const later = alarms(at('60 天', '2027-01-04'), dawn);
-  assert.deepEqual([later.length, later[0]], [14, '1/4 7:00'], '還沒開始的長療程不可以一次佔滿 60 個');
+  assert.deepEqual([later.length, later[0], later[59]], [60, '1/4 7:00', '3/4 7:00'], '還沒開始的長療程：從開始那天排到最後一天就停');
+  assert.deepEqual(alarms(at('長期', '2026-12-29', '07:00、21:00'), night).slice(0, 2), ['每天 7:00', '12/29 21:00'], '同一份藥，今天還會到的那個時間不可以今天就響');
+  assert.deepEqual(alarms(at('90 天', '2026-12-29', '07:00、19:00'), night), ['每天 7:00', '每天 19:00'], '明天才開始、排不下的長療程，今天的時間都過了就可以先每天重複');
   assert.deepEqual(alarms(at('5 天', '2026-12-30'), dawn), ['12/30 7:00', '12/31 7:00', '1/1 7:00', '1/2 7:00', '1/3 7:00']);
   assert.deepEqual(alarms(at('長期', undefined, '早餐後'), dawn), ['每天 8:00'], '四個餐別照舊');
 
