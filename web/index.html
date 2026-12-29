@@ -158,7 +158,7 @@ setTimeout(function () {
            每一則的字由程式寫進 #bcSlides（renderCompanionGreeting），所以這幾個節點都不掛 data-i18n。
            家人帶話那一則刻意不加「家人帶話」標籤（Edward 2026-07-31）：訊息開頭就是「太太要我提醒你」，
            誰帶的話已經講清楚了；太長會收成四行＋「看全部」。
-           卡片裡只有一顆主按鈕（開始聊聊）；定稿圖右下角的播放鍵不做（12/19 決定表）。 -->
+           卡片裡一次只有一顆主按鈕（平常「開始聊聊」；吃藥時間到了換成「我吃過了」）；定稿圖右下角的播放鍵不做（12/19 決定表）。 -->
       <div class="butler-card" id="butlerCard" data-n="1" data-at="0">
         <i class="bc-back bc-back-2" aria-hidden="true"></i>
         <i class="bc-back bc-back-1" aria-hidden="true"></i>
@@ -171,6 +171,8 @@ setTimeout(function () {
           </div>
           <div class="bc-slides" id="bcSlides" aria-live="polite"></div>
           <button class="video-btn" id="startCall" type="button"><svg class="ic" viewBox="0 0 24 24" fill="none"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></svg><span data-i18n="home.startChat">開始聊聊</span></button>
+          <!-- 吃藥時間到了，同一個位置換成這顆（paintHomeCard 決定），跟提醒彈窗的「我吃過了」是同一個動作 -->
+          <button class="video-btn" id="bcTaken" type="button" hidden><svg class="ic" viewBox="0 0 24 24" fill="none"><path d="M20 6L9 17l-5-5"/></svg><span data-i18n="medicationReminder.taken">我吃過了</span></button>
         </div>
       </div>
 
@@ -187,6 +189,12 @@ setTimeout(function () {
         <span class="task-progress" id="taskProgress" hidden></span>
       </div>
       <div class="task-card" id="taskCard">
+        <!-- 一種藥都還沒設才出現的入口（renderPillTask）。它不是任務：不算進右上角的幾分之幾 -->
+        <button class="task-add" id="firstMedRow" type="button" hidden>
+          <span class="task-ico add-med"><svg class="ic" viewBox="0 0 24 24"><path d="M10.5 20.5 20 11a4.95 4.95 0 1 0-7-7l-9.5 9.5a4.95 4.95 0 1 0 7 7Z"/><path d="m8.5 8.5 7 7"/></svg></span>
+          <span class="task-body"><span class="task-title" data-i18n="home.firstMedTitle">加第一種藥</span><span class="task-sub" data-i18n="home.firstMedBody">時間到我提醒你</span></span>
+          <svg class="ic task-go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+        </button>
         <div class="task-item" data-task="pill">
           <span class="task-ico pill"><svg class="ic" viewBox="0 0 24 24"><path d="M10.5 20.5 3.5 13.5a5 5 0 0 1 7-7l7 7a5 5 0 0 1-7 7z"/><path d="M8.5 8.5l7 7"/></svg></span>
           <div class="task-body"><div class="task-title" id="pillTitle" data-i18n="medication.reminderTitle" data-i18n-live>吃藥提醒</div><div class="task-sub" id="pillSub" data-i18n="medication.todayTitle" data-i18n-live>今天的藥</div></div>

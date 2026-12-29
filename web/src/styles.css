@@ -151,6 +151,7 @@ button, input, select, textarea, optgroup { font-family: inherit; }
 .butler-card.mood-on .bc-face { transition: background-color .6s ease; }
 .butler-card.mood-on .bc-wash { clip-path: circle(150% at 48px 48px); transition: clip-path .6s cubic-bezier(.3,.7,.2,1); }
 .butler-card[data-mood="0"] { --bc-mood: var(--mood-t0); } .butler-card[data-mood="1"] { --bc-mood: var(--mood-t1); } .butler-card[data-mood="2"] { --bc-mood: var(--mood-t2); }
+.butler-card[data-mood="taken"] { --bc-mood: var(--tint-med); }   /* 剛記好藥：用藥的淡綠 */
 .butler-card[data-mood="3"] { --bc-mood: var(--mood-t3); } .butler-card[data-mood="4"] { --bc-mood: var(--mood-t4); } .butler-card[data-mood="5"] { --bc-mood: var(--mood-t5); }
 .bc-row { display: flex; align-items: center; gap: var(--sp-in); width: 100%; min-height: 48px; }
 .bc-avatar { flex: 0 0 60px; width: 60px; height: 60px; margin: -6px; border: 6px solid rgba(255,255,255,.55); border-radius: 50%; background: var(--tint-med) padding-box; overflow: hidden; }
@@ -180,6 +181,7 @@ html:lang(en) .bc-role::before, html:lang(ja) .bc-role::before, html:lang(es) .b
 .bc-relay-more[hidden] { display: none; }
 /* 卡片裡唯一的主按鈕：黑色膠囊「開始聊聊」（卡內用小一號：高 44、字 16；頁面級主按鈕仍照按鈕三級）。 */
 .video-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: none; color: var(--btn-1-fg); font-family: var(--sans); cursor: pointer; transition: transform .12s; }
+.video-btn[hidden] { display: none; }
 .video-btn .ic { width: 20px; height: 20px; color: currentColor; }
 .video-btn:active { transform: scale(.98); }
 .butler-card .video-btn { min-height: 44px; margin-top: var(--sp-block); padding: 0 20px 0 16px; font-size: var(--t4); line-height: var(--t4-lh); }
@@ -212,15 +214,22 @@ html[data-font-scale="lg"] .mood-faces, html[data-font-scale="xl"] .mood-faces {
 .task-progress[hidden] { display: none; }
 .task-progress.full { color: var(--ink-1); }
 .task-card { padding: 0 var(--sp-pad); border-radius: var(--r-card); background: var(--card); overflow: hidden; }
-.task-item { display: flex; align-items: center; gap: var(--sp-in); min-height: 84px; padding: 16px 0; cursor: pointer; }
+.task-item, .task-add { display: flex; align-items: center; gap: var(--sp-in); min-height: 84px; padding: 16px 0; cursor: pointer; }
+/* 還沒設藥時的入口：跟任務列同一個長相，右邊是箭頭不是圓圈（點了是開表單，不是打勾） */
+.task-add { width: 100%; text-align: left; font-family: var(--sans); }
+.task-add[hidden] { display: none; }
+.task-add .task-title, .task-add .task-sub { display: block; }
+.task-go { flex: 0 0 20px; width: 20px; height: 20px; margin-right: 3px; color: var(--ink-2); }
 .task-item + .task-item { border-top: 1px solid var(--line); }
+.task-add:not([hidden]) ~ .task-item.is-first { border-top: 1px solid var(--line); }
 .task-item.is-first { border-top: none; }   /* 前面的列被收起來時，第一個看得到的列上面不畫線（refreshTaskProgress 標） */
 .task-ico { flex: 0 0 46px; width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; background: var(--tint-mute); color: var(--ink-1); }
 .task-ico .ic { width: 22px; height: 22px; }
-.task-ico.pill { background: var(--tint-bp); } .task-ico.visit { background: var(--tint-heart); } .task-ico.walk { background: var(--tint-med); }
+.task-ico.pill { background: var(--tint-bp); } .task-ico.visit { background: var(--tint-heart); } .task-ico.walk, .task-ico.add-med { background: var(--tint-med); }
 .task-body { flex: 1; min-width: 0; }
 .task-title { font-size: var(--t3); line-height: var(--t3-lh); font-weight: 500; color: var(--ink-1); overflow-wrap: break-word; }
 .task-sub { margin-top: 2px; font-size: var(--t4); line-height: var(--t4-lh); font-weight: 400; color: var(--ink-2); overflow-wrap: anywhere; }
+.task-count { display: inline-block; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .task-time { flex: 0 0 auto; max-width: 96px; font-family: var(--sans); font-size: var(--t4); line-height: var(--t4-lh); font-weight: 400; color: var(--ink-2); text-align: right; }
 /* 放大字級：時間改放到副標下面一行，中間那欄才夠寬，不會把字一個一個擠成直排 */
 html[data-font-scale="lg"] .task-item, html[data-font-scale="xl"] .task-item { display: grid; grid-template-columns: 46px minmax(0, 1fr) 26px; gap: 2px var(--sp-in); align-content: center; }
@@ -229,8 +238,9 @@ html[data-font-scale="lg"] .task-body, html[data-font-scale="xl"] .task-body { g
 html[data-font-scale="lg"] .task-time, html[data-font-scale="xl"] .task-time { grid-column: 2; grid-row: 2; max-width: none; text-align: left; }
 html[data-font-scale="lg"] .task-check, html[data-font-scale="xl"] .task-check { grid-column: 3; grid-row: 1 / span 2; }
 .task-check { flex: 0 0 26px; width: 26px; height: 26px; border-radius: 50%; border: 2px solid #B8AFA3; display: grid; place-items: center; color: transparent; transition: .2s; }
-.task-item.done .task-check { background: var(--ink-1); border-color: var(--ink-1); color: #fff; }
+:is(.task-item.done, .task-item.just-done) .task-check { background: var(--ink-1); border-color: var(--ink-1); color: #fff; }
 .task-item.done .task-title { color: var(--ink-2); text-decoration: line-through; }
+.task-item[data-task="pill"].done .task-title { text-decoration: none; }   /* 這時寫的是「都完成了」，劃掉反而像取消 */
 /* 一件任務都沒有時（真實情況很少見：走路那列一直都在）：誠實說沒有，不顯示 0／0 */
 .task-empty { padding: var(--sp-pad) 0; }
 .task-empty[hidden] { display: none; }
