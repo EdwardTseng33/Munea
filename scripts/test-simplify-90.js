@@ -321,6 +321,20 @@ const tests = {
     assert(/quiet \? muneaT\('medicationManager\.quietSaved'/.test(add) && /notRingingNote\('medication'\)\.then\(say/.test(add), '存好那句還是一律說「會提醒你」');
     assert(!/會提醒你/.test(zh['medicationManager.quietSaved']));
   },
+  async 'N 看提醒會不會響，不能變成一直問手機'() {
+    // 跟手機上一樣：每問一次通知狀態，就會再收到一次「通知狀態」的消息
+    const wired = app.match(/addEventListener\('munea:notification-permission', ([^\n]*)\);/)[1];
+    const waiting = []; let asked = 0, status = 'not_determined';
+    const box = { $: () => element('q'), document: { querySelector: () => element('p') }, loadMeds: () => MEDS, setTimeout: fn => waiting.push(fn) };
+    box.window = { MuneaNotify: { notRingingNote: async () => { asked += 1; box.heard({ detail: { status } }); return ''; } } };
+    vm.runInNewContext((app.includes('function recheckMedQuiet(') ? "let _medQuietPermission = '';" + grab('recheckMedQuiet') : '') + grab('paintMedQuiet') + ';heard = ' + wired, box);
+    const settle = async () => { for (let i = 0; i < 12 && waiting.length; i++) { waiting.shift()(); await new Promise(done => setImmediate(done)); } };
+    box.heard({ detail: { status } }); await settle();
+    assert(asked <= 2 && !waiting.length, '通知狀態沒變，卻一直問手機：會耗電，讀螢幕的工具也會停不下來');
+    const before = asked; status = 'authorized';
+    box.heard({ detail: { status } }); await settle();
+    assert(asked > before && asked <= before + 2, '他剛打開通知，那一列要跟著更新');
+  },
   'H 回報問題不問哪一區'() {
     assert(!/id="fbCats?(Wrap)?"/.test(html), '「是哪一區的問題」還在');
     assert(handler('#fbSend').includes("const cat = _fbType === 'bug' ? '其他' : '';"), '沒有分類可選時，要給後台一個固定的值');
