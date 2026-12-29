@@ -424,7 +424,7 @@ window.MuneaNotify = (function () {
   }
 
   // iPhone 一個 App 最多排 64 則，我們只用 60 則。以前照「用藥、活動、回診」的順序直接截斷，
-  // 藥一多，三天後的回診就默默不響（2026-12-29 查到）。每天重複的一則管到底，先留；回診與家庭活動留最近的 20 則；
+  // 藥一多，三天後的回診就默默不響（2026-12-29 查到）。每天重複的一則管到底，先留；接著回診、再來家庭活動，合起來留 20 則；
   // 剩下的照時間先後，排不下的是最晚的幾天，下次打開 App 會補上。安卓自己照時間排，不走這裡。
   var IPHONE_LIMIT = 60;
   var IPHONE_VISITS_FIRST = 20;
@@ -434,7 +434,8 @@ window.MuneaNotify = (function () {
     var daily = items.filter(function (item) { return item.repeats; });
     var dated = items.filter(function (item) { return !item.repeats && at(item) > Date.now(); })
       .sort(function (a, b) { return at(a) - at(b); });
-    var visits = dated.filter(function (item) { return item.eventType !== 'medication_due'; }).slice(0, IPHONE_VISITS_FIRST);
+    var pick = function (type) { return dated.filter(function (item) { return item.eventType === type; }); };
+    var visits = pick('clinic_upcoming').concat(pick('family_activity')).slice(0, IPHONE_VISITS_FIRST);
     var rest = dated.filter(function (item) { return visits.indexOf(item) === -1; });
     return daily.concat(visits, rest).slice(0, IPHONE_LIMIT);
   }
@@ -1187,10 +1188,12 @@ window.MuneaNotify = (function () {
   // 真正開通知：跟「設定→通知中心」手動開總開關走同一條路（saveNotificationSettings／
   // requestPermission／enablePushNow），差別只是觸發時機不同；拿不到授權就記「想開」意向，
   // 使用者之後去 iPhone 設定打開、回到沐寧會自動接上（既有 resumePermissionSync 機制）。
-  async function askInContext(reasonKey) {
+  // stillFree：查完手機權限後再確認一次能不能跳；那一下他可能又打了電話。不能跳就回 false，由呼叫的人晚點再問。
+  async function askInContext(reasonKey, stillFree) {
     if (!plugin()) return;                  // 瀏覽器沒有原生外掛，安靜結束
     if (notificationMasterOn()) return;      // 已經開了，什麼都不用做
     await refreshPermission();
+    if (stillFree && !stillFree()) return false;
     if (_permission.status === 'denied') {
       if (askInContextThrottled(reasonKey)) return;
       setAskInContextThrottle(reasonKey);

@@ -89,6 +89,14 @@ async function limitTests() {
   assert.strictEqual(busyIds.length, 60);
   assert(soon.length >= 16 && soon.every((id) => busyIds.includes(id)), 'Many family events must not push out this week\'s medicines');
 
+  // 家庭活動再多，也不能擠掉比較晚的回診（回診先排）
+  const party = phone('authorized', Object.assign({}, seed, {
+    'munea.activities': JSON.stringify(Array.from({ length: 20 }, (_, i) => ({ id: 'c' + i, kind: 'event', title: '聚餐', dateISO: dayKey(1 + i), time: '18:00' }))),
+  }));
+  await wait(120);
+  const partyIds = party.last().map((item) => item.id);
+  assert(partyIds.includes('visit-near') && partyIds.includes('visit-far'), 'Family events must not push out a later visit');
+
   // 驗收清單：早晚各一次、吃 30 天的藥，加一筆三天後的回診（手機上要各自排得到）
   const month = phone('authorized', {
     [SETTINGS]: settings(true), 'munea.visits': JSON.stringify([visits[1]]),
@@ -120,6 +128,10 @@ async function acceptTests() {
   await p.parts['#pushAskAccept'].onclick();
   await wait(120);
   assert.deepStrictEqual(p.last().map((item) => item.id), ['med-recurring-早餐後'], 'The medicine set before saying yes must be scheduled right away');
+  const busy = phone('not_determined', {});
+  await wait(60);
+  assert.strictEqual(await busy.notify.askInContext('medication', () => false), false, 'Not free any more: tell the caller to try later');
+  assert(!busy.shown.includes('card'), 'and show nothing');
 }
 
 async function noteTests() {
@@ -146,49 +158,91 @@ async function callTests() {
   const app = read('web/src/app.js');
   const from = app.indexOf('const VOICE_REMINDER_KIND'), to = app.indexOf('/* ===== VoiceProvider');
   assert(from > 0 && to > from, 'The voice reminder block must exist');
-  assert(app.includes('result = await withRingNote(o.action, await window.__muneaHandleVoiceAction('), 'Every voice action result must pass through withRingNote');
-  const ending = app.slice(app.indexOf('function completeChatSession('), app.indexOf('activeChatTurnCount = 0;', app.indexOf('function completeChatSession(')));
-  assert(ending.indexOf('askNotifyWhenCallEnds();') > 0 && ending.indexOf('askNotifyWhenCallEnds();') < ending.indexOf('if (!activeChatSessionId'), 'Every way of ending a call must reach the question');
-
-  const asked = [];
-  const page = { open: null, busy: { hidden: true } };
-  const box = {
-    window: { MuneaNotify: { notRingingNote: async () => box.note, askInContext: (kind) => asked.push(kind) } },
-    document: { visibilityState: 'visible', getElementById: () => page.busy, querySelector: () => page.open },
-    callConnected: true, callDialing: false, callPreflightPending: false, note: '不會響', setTimeout: quick, Promise, Object,
+  // 存提醒那件事要直接交進去（不能先等完再查通知），主機只等 8 秒
+  assert(app.includes('result = await withRingNote(o.action, window.__muneaHandleVoiceAction('), 'Every voice action result must pass through withRingNote');
+  const start = () => {
+    const asked = [], page = { open: null, busy: { hidden: true } };
+    const box = {
+      window: { MuneaNotify: {
+        notRingingNote: async () => box.note,
+        askInContext: async (kind, stillFree) => { if (box.checking) await box.checking(); if (!stillFree()) return false; asked.push(kind); },
+      } },
+      document: { visibilityState: 'visible', getElementById: () => page.busy, querySelector: () => page.open },
+      planAskUserId: () => box.who, who: 'a',
+      callConnected: true, callDialing: false, callPreflightPending: false, note: '不會響', setTimeout: quick, Promise, Object,
+    };
+    vm.createContext(box);
+    vm.runInContext(app.slice(from, to) + ';this.ring = withRingNote;', box);
+    return { box, asked, page };
   };
-  vm.createContext(box);
-  vm.runInContext(app.slice(from, to) + ';this.ring = withRingNote; this.ended = askNotifyWhenCallEnds;', box);
   const saved = { ok: true, name: '魚油' };
+  const plain = (value) => Object.assign({}, value);
 
-  const told = await box.ring('set_medication_reminder', saved);
-  assert.deepStrictEqual(Object.assign({}, told), { ok: true, name: '魚油', willRing: false, message: '不會響' });
-  await box.ring('set_clinic_reminder', { ok: true });
-  await wait(150);
-  assert.deepStrictEqual(asked, [], 'No question while still on the phone');
+  const one = start();
+  assert.deepStrictEqual(plain(await one.box.ring('set_medication_reminder', saved)), { ok: true, name: '魚油', willRing: false, message: '不會響' });
+  await one.box.ring('set_clinic_reminder', { ok: true });
+  await wait(200);
+  assert.deepStrictEqual(one.asked, [], 'No question while still on the phone');
+  one.box.callConnected = false; one.box.callDialing = true; await wait(200);        // 掛斷又馬上撥，第二通沒接成
+  assert.deepStrictEqual(one.asked, [], 'Dialing again: wait');
+  one.box.callDialing = false; one.page.open = {}; await wait(200);                  // 分鐘用完的視窗還開著
+  assert.deepStrictEqual(one.asked, [], 'Another window is open: wait');
+  one.page.open = null; one.page.busy.hidden = false; await wait(200);
+  assert.deepStrictEqual(one.asked, [], 'The disconnected card is open: wait');
+  one.page.busy.hidden = true; one.box.document.visibilityState = 'hidden'; await wait(200);
+  assert.deepStrictEqual(one.asked, [], 'He is not looking: wait');
+  one.box.document.visibilityState = 'visible'; await wait(200);
+  assert.deepStrictEqual(one.asked, ['medication'], 'Ask once after the call, even when the next call never connected');
+  await wait(200);
+  assert.deepStrictEqual(one.asked, ['medication'], 'Never ask twice for the same call');
 
-  box.callConnected = false; page.open = {};          // 分鐘用完的視窗還開著
-  box.ended(); await wait(200);
-  assert.deepStrictEqual(asked, [], 'Another window is open: wait');
-  page.open = null; page.busy.hidden = false; await wait(200);
-  assert.deepStrictEqual(asked, [], 'The disconnected card is open: wait');
-  page.busy.hidden = true; box.document.visibilityState = 'hidden'; await wait(200);
-  assert.deepStrictEqual(asked, [], 'He is not looking: wait');
-  box.document.visibilityState = 'visible'; await wait(200);
-  assert.deepStrictEqual(asked, ['medication'], 'Ask once after the call');
-  box.ended(); await wait(200);
-  assert.deepStrictEqual(asked, ['medication'], 'Never ask twice for the same call');
+  // 掛斷比查通知快：一樣要問到
+  const quickHangUp = start();
+  const late = quickHangUp.box.ring('set_medication_reminder', saved);
+  quickHangUp.box.callConnected = false;
+  await late; await wait(200);
+  assert.deepStrictEqual(quickHangUp.asked, ['medication'], 'Hanging up before the check is done must not lose the question');
 
-  // 沒存成、會響、不是提醒：原樣回去，也不問
+  // 查手機權限那一下他又打了電話：不跳，講完再問
+  const redial = start();
+  redial.box.callConnected = false;
+  redial.box.checking = async () => { redial.box.callConnected = true; redial.box.checking = null; };
+  await redial.box.ring('set_medication_reminder', saved); await wait(200);
+  assert.deepStrictEqual(redial.asked, [], 'A call that starts during the check must not be interrupted');
+  redial.box.callConnected = false; await wait(200);
+  assert.deepStrictEqual(redial.asked, ['medication']);
+
+  // 換了帳號：不拿上一個人的事問他
+  const other = start();
+  await other.box.ring('set_medication_reminder', saved);
+  other.box.who = 'b'; other.box.callConnected = false; await wait(200);
+  other.box.who = 'a'; await wait(200);
+  assert.deepStrictEqual(other.asked, [], 'The next account must not get the last one\'s question');
+
+  // 查通知跟存提醒同時走：存得慢時，不能再多等一下才回（這裡 1 秒＝50 毫秒）
+  const slow = start();
+  slow.box.window.MuneaNotify.notRingingNote = () => new Promise((resolve) => setTimeout(resolve, 40, '不會響'));
+  const began = Date.now();
+  let savedAt = 0;
+  const told = await slow.box.ring('set_medication_reminder', new Promise((resolve) => setTimeout(() => { savedAt = Date.now(); resolve(saved); }, 120)));
+  assert(savedAt - began >= 100 && Date.now() - savedAt < 25, 'A slow save must not be delayed further by the notification check');
+  assert.strictEqual(told.willRing, false);
+  slow.box.callConnected = false;   // 講完了，讓它問完收工
+
+  // 沒存成、會響、不是提醒、手機沒回答、查的時候出錯：原樣回去，也不問
+  const calm = start();
+  calm.box.callConnected = false;
   const failed = { ok: false, error: 'medication_name_or_slots_required' };
-  assert.strictEqual(await box.ring('set_medication_reminder', failed), failed);
-  assert.strictEqual(await box.ring('add_care_question', saved), saved);
-  box.note = '';
-  assert.strictEqual(await box.ring('set_medication_reminder', saved), saved);
-  box.window.MuneaNotify.notRingingNote = () => new Promise(() => {});      // 手機沒回答：不拖住寧寧
-  assert.strictEqual(await box.ring('set_medication_reminder', saved), saved);
-  box.ended(); await wait(200);
-  assert.deepStrictEqual(asked, ['medication']);
+  assert.strictEqual(await calm.box.ring('set_medication_reminder', failed), failed);
+  assert.strictEqual(await calm.box.ring('add_care_question', saved), saved);
+  calm.box.note = '';
+  assert.strictEqual(await calm.box.ring('set_medication_reminder', saved), saved);
+  calm.box.window.MuneaNotify.notRingingNote = () => new Promise(() => {});
+  assert.strictEqual(await calm.box.ring('set_medication_reminder', saved), saved);
+  calm.box.window.MuneaNotify.notRingingNote = async () => { throw new Error('plugin'); };
+  assert.strictEqual(await calm.box.ring('set_medication_reminder', saved), saved);
+  await wait(200);
+  assert.deepStrictEqual(calm.asked, []);
 }
 
 (async () => {

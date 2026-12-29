@@ -3572,29 +3572,35 @@ async function handleVoiceAction(action, args) {
 window.__muneaHandleVoiceAction = handleVoiceAction;
 
 // 用講的設好提醒，但這支手機的通知沒開（2026-12-29：以前只有在畫面上設才會問，用講的設完就默默不響）。
-// 通話中不跳視窗：先把實情放進回給寧寧的結果，讓她照實說；要不要開通知，掛斷後問一次。
+// 通話中不跳視窗：先把實情放進回給寧寧的結果，讓她照實說；要不要開通知，沒在通話時才問，問一次。
 const VOICE_REMINDER_KIND = { set_medication_reminder: 'medication', set_clinic_reminder: 'clinic', set_personal_event: 'family' };
-let askNotifyAfterCall = '';
-async function withRingNote(action, result) {
+let askNotifyLater = null;
+// 查通知跟存提醒同時進行、最多等 1 秒：語音主機只等 8 秒，不能讓「存好了」因為多查這一下而遲到。
+async function withRingNote(action, saving) {
   const kind = VOICE_REMINDER_KIND[action];
-  if (!kind || !result || !result.ok || !window.MuneaNotify || !window.MuneaNotify.notRingingNote) return result;
-  let note = '';
-  try { note = await Promise.race([window.MuneaNotify.notRingingNote(kind), new Promise(resolve => setTimeout(resolve, 1000, ''))]); } catch (e) {}
+  const notify = window.MuneaNotify;
+  const checking = kind && notify && notify.notRingingNote
+    ? Promise.race([notify.notRingingNote(kind).catch(() => ''), new Promise(resolve => setTimeout(resolve, 1000, ''))]) : '';
+  const result = await saving;
+  const note = result && result.ok ? await checking : '';
   if (!note) return result;
-  askNotifyAfterCall = askNotifyAfterCall || kind;
+  if (!askNotifyLater) { askNotifyLater = { kind, who: planAskUserId() }; setTimeout(askNotifyWhenFree, 1500); }
   return Object.assign({}, result, { willRing: false, message: note });
 }
-// 掛斷後才問。分鐘用完、連線中斷那些視窗還開著，或人不在畫面上，就等他處理完；又打了下一通就等那通講完。
-function askNotifyWhenCallEnds() {
-  if (!askNotifyAfterCall) return;
-  setTimeout(() => {
-    if (callConnected || callDialing || callPreflightPending) return;
-    const card = document.getElementById('busyCard');
-    if (document.visibilityState === 'hidden' || (card && !card.hidden) || document.querySelector('.modal-mask.show, .reader-page.show, .pts-pop')) return askNotifyWhenCallEnds();
-    const kind = askNotifyAfterCall;
-    askNotifyAfterCall = '';
-    try { if (kind) window.MuneaNotify.askInContext(kind); } catch (e) {}
-  }, 1500);
+function freeToAskNotify() {
+  const card = document.getElementById('busyCard');
+  return !callConnected && !callDialing && !callPreflightPending && document.visibilityState !== 'hidden'
+    && !(card && !card.hidden) && !document.querySelector('.modal-mask.show, .reader-page.show, .pts-pop');
+}
+// 還在通話、人不在畫面上、或分鐘用完那些視窗還開著，就晚點再看；換了帳號就不問了。
+async function askNotifyWhenFree() {
+  const ask = askNotifyLater;
+  if (ask && ask.who === planAskUserId()) {
+    let asked = false;
+    try { asked = freeToAskNotify() && await window.MuneaNotify.askInContext(ask.kind, freeToAskNotify) !== false; } catch (e) { asked = true; }
+    if (!asked) { setTimeout(askNotifyWhenFree, 1500); return; }
+  }
+  askNotifyLater = null;
 }
 
 /* ===== VoiceProvider：先立合約，之後可換 Gemini Live / Interactions，不綁死 App 核心 ===== */
@@ -6589,7 +6595,7 @@ const LiveVoice = {
             if (o.type === 'action' && o.action) {   // AI 要「幫你做進 App」（設看診/用藥提醒）→ 執行
               let result = { ok: false, error: 'app_action_unavailable' };
               try {
-                if (window.__muneaHandleVoiceAction) result = await withRingNote(o.action, await window.__muneaHandleVoiceAction(o.action, o.args || {}));
+                if (window.__muneaHandleVoiceAction) result = await withRingNote(o.action, window.__muneaHandleVoiceAction(o.action, o.args || {}));
               } catch (eAct) { result = { ok: false, error: String(eAct && eAct.message || 'app_action_failed') }; }
               try {
                 if (isCurrent() && ws.readyState === 1) ws.send(JSON.stringify({   // 做完時可能已換下一通，結果不能回給別通
@@ -7307,7 +7313,6 @@ function completeChatSession(reason = 'ended') {
   try { if (callConnected && CALL_END_NORMAL_REASONS.has(reason) && _callSec > 3) queueCallEndCard(_callSec, _callBudget); } catch (e) {}
   _callBudget = null;
   stopCallTimer();
-  askNotifyWhenCallEnds();
   if (!activeChatSessionId || !activeChatStartedAt) return;
   const durationMs = Math.max(0, Date.now() - activeChatStartedAt);
   trackProductEvent('voice_session_completed', {
