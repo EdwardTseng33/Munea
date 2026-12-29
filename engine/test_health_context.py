@@ -12,7 +12,9 @@
 
 跑法：python engine/test_health_context.py（純算、不需網路/鑰匙/資料庫）
 """
+import datetime
 import os
+import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -161,14 +163,14 @@ def test_medication():
     line = hc.summarize_medication(doses, "2026-07-17")
     check("用藥：算對今天排幾次（3 次、不含昨天）", "排了 3 次" in line)
     check("用藥：算對吃了幾次", "吃了 2 次" in line)
-    check("用藥：講得出還沒到時間的那次", "晚上" in line)
+    check("用藥：講得出還沒打勾的是哪一次", "晚上" in line)
 
     check("今天沒排藥 → 不講（不無中生有）", hc.summarize_medication([], "2026-07-17") == "")
 
 
 def test_medication_pending_names_the_real_slot_field():
     doses = [{"scheduledDate": "2026-07-17", "status": "scheduled", "slot": "晚餐後"}]   # 資料庫存的欄位叫 slot
-    check("用藥：還沒到時間的那次講得出是哪一餐", "晚餐後" in hc.summarize_medication(doses, "2026-07-17"))
+    check("用藥：還沒打勾的那次講得出是哪一餐", "晚餐後" in hc.summarize_medication(doses, "2026-07-17"))
 
 
 def test_medication_missed():
@@ -178,6 +180,64 @@ def test_medication_missed():
     ]
     line = hc.summarize_medication(doses, "2026-07-17")
     check("用藥：沒吃的那次講得出來", "1 次沒吃" in line)
+
+
+# 2026-12-29：以前沒打勾的一律說「還沒到時間」，晚上九點還說早餐的藥沒到時間。
+MEALS = {"b": "07:30", "l": "12:00", "d": "18:00", "s": "22:00"}
+
+
+def _med_line(clock, slots, meals=MEALS, day="2026-07-17", **extra):
+    now = datetime.datetime.fromisoformat(f"{day}T{clock}:00+08:00")
+    doses = [{"scheduledDate": "2026-07-17", "status": "scheduled", "slot": slot, "timezone": "Asia/Taipei", **extra} for slot in slots]
+    return hc.summarize_medication(doses, "2026-07-17", meal_times=meals, now=now)
+
+
+def test_medication_time_passed_is_not_called_early():
+    line = _med_line("13:00", ["早餐後", "午餐後", "晚餐後", "睡前"])
+    check("用藥：過了時間的說「到現在還沒記到」", "有 2 次時間過了，到現在還沒記到（早餐後、午餐後）" in line)
+    check("用藥：真的還沒到的才說沒到時間", "還有 2 次沒到時間（晚餐後、睡前）" in line)
+    check("用藥：沒打勾不能講成沒吃", "次沒吃" not in line and "不等於沒吃" in line)
+    check("用藥：不准叫他補吃", "不要叫他補吃" in line)
+    check("用藥：差一分鐘還是沒到時間", "次沒到時間" in _med_line("18:29", ["晚餐後"]))
+    check("用藥：到了那一分鐘就算到了", "次時間過了" in _med_line("18:30", ["晚餐後"]))
+    check("用藥：照他自己設的時間，不是照預設", "次沒到時間" in _med_line("10:00", ["早餐後"], {**MEALS, "b": "10:00"}))
+    check("用藥：全部沒到時間就不多唸那句提醒", "不等於沒吃" not in _med_line("06:00", ["早餐後"]))
+    check("用藥：自己選幾點的藥照那個時間", "次時間過了" in _med_line("07:05", ["07:00"], None))
+    check("用藥：按了晚點再說＝時間已經到了", "次時間過了" in _med_line("08:05", ["早餐後"], None, status="snoozed"))
+
+
+def test_medication_unknown_time_is_not_guessed():
+    cases = {
+        "拿不到三餐時間": _med_line("06:00", ["早餐後"], None),
+        "三餐時間缺那一格": _med_line("06:00", ["晚餐後"], {"b": "07:30"}),
+        "三餐時間是壞的": _med_line("06:00", ["早餐後"], {"b": "25:99"}),
+        "三餐時間不是一張表": _med_line("06:00", ["早餐後"], "07:30"),
+        "沒寫是哪一餐": _med_line("06:00", [""]),
+        "過了半夜才睡的人": _med_line("20:00", ["睡前"], {**MEALS, "s": "01:00"}),
+        "剛好跨過半夜": _med_line("00:01", ["睡前"], day="2026-07-18"),
+        "時區認不得": _med_line("06:00", ["早餐後"], timezone="Nowhere/Nothing"),
+    }
+    for name, line in cases.items():
+        check(f"用藥：{name} → 不猜到了沒", "有 1 次還沒記到" in line and "到時間了沒你不知道" in line
+              and "次沒到時間" not in line and "時間過了" not in line and "次沒吃" not in line)
+    check("用藥：人在美國，不拿台灣的晚上說他早餐藥過了時間",
+          "時間過了" not in _med_line("21:00", ["早餐後"], timezone="America/Los_Angeles"))
+
+
+def test_medication_line_reaches_her_instructions():
+    now = datetime.datetime.fromisoformat("2026-07-17T21:00:00+08:00")
+    doses = [{"scheduledDate": "2026-07-17", "status": "scheduled", "slot": "早餐後"}]
+    for name, meals, words in (("有三餐時間", MEALS, "到現在還沒記到（早餐後）"), ("沒有三餐時間", None, "到時間了沒你不知道")):
+        block = hc.instruction_block(hc.build(doses=doses, today="2026-07-17", meal_times=meals, now=now))
+        check(f"用藥：{name}，說明書裡就是那句話", words in block and "次沒到時間" not in block)
+        check(f"用藥：{name}，說明書不夾英文詞", not any(c.isascii() and c.isalpha() for c in block))
+
+
+def test_medication_slots_match_the_app():
+    with open(os.path.join(HERE, "..", "web", "src", "app.js"), encoding="utf-8") as f:
+        block = re.search(r"const MED_SLOT_DEF = \[(.*?)\];", f.read(), re.S).group(1)
+    app = {name: (meal, int(offset)) for name, meal, offset in re.findall(r"\['([^']+)', '(\w)', (-?\d+)\]", block)}
+    check("用藥：四個時段的時間算法跟手機一樣", app == hc.MED_SLOT_MEAL)
 
 
 # ---- 四、心情用已經算好的那條、不重算 ----
@@ -256,6 +316,10 @@ def main():
     test_medication()
     test_medication_pending_names_the_real_slot_field()
     test_medication_missed()
+    test_medication_time_passed_is_not_called_early()
+    test_medication_unknown_time_is_not_guessed()
+    test_medication_line_reaches_her_instructions()
+    test_medication_slots_match_the_app()
     test_mood_reuses_existing_trend()
     test_no_clinical_judgement_in_facts()
     test_gear_two_rules_in_block()

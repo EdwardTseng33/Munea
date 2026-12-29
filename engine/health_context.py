@@ -19,6 +19,8 @@ AI 站在水管外面——她的說明書每一輪都告訴她「你看得到�
 """
 
 import datetime
+import re
+import zoneinfo
 
 # 每項數據的「雜訊地板」：低於這個差距就當量測誤差、不值得她知道。
 # 這不是醫學閾值、跟正常值無關——純粹是「今天跟他自己平常比，差到值不值得注意」。
@@ -180,34 +182,100 @@ def summarize_vitals(log, today=None):
     return {"facts": facts, "notable": notable}
 
 
-def summarize_medication(doses, today):
+# 四個吃藥時段各跟著他作息表的哪一格、差幾分鐘。跟 App 的 MED_SLOT_DEF 是同一份對照（考題會核對兩邊一樣）。
+MED_SLOT_MEAL = {"早餐後": ("b", 30), "午餐後": ("l", 30), "晚餐後": ("d", 30), "睡前": ("s", -30)}
+_CLOCK = re.compile(r"([01]?[0-9]|2[0-3]):([0-5][0-9])")
+
+
+def _clock_minutes(value):
+    match = _CLOCK.fullmatch(str(value or "").strip())
+    return int(match[1]) * 60 + int(match[2]) if match else None
+
+
+def _dose_slot(dose):
+    return str(dose.get("slot") or dose.get("slotLabel") or "").strip()   # 存下來的欄位叫 slot
+
+
+def _dose_due_minutes(dose, meal_times):
+    """這一次該在當天第幾分鐘吃。算不出來回 None，不拿預設的三餐時間代替。"""
+    slot = _dose_slot(dose)
+    own = _clock_minutes(slot)   # 自己選幾點的藥，時段直接寫「07:00」
+    if own is not None:
+        return own
+    meal, offset = MED_SLOT_MEAL.get(slot, ("", 0))
+    base = _clock_minutes(meal_times.get(meal)) if isinstance(meal_times, dict) else None
+    if base is None:
+        return None
+    due = base + offset
+    if slot == "睡前":
+        due %= 1440
+        if due < 720:   # 過了半夜才睡：今天這一格是昨晚還是今晚的，分不出來
+            return None
+    return due if due < 1440 else None
+
+
+def _minutes_into_day(day, zone, now):
+    """他那邊現在是 day 這天的第幾分鐘。時區認不得、或他那邊根本不是這一天，就回 None。"""
+    try:
+        tz = TW_TZ if zone in ("", "Asia/Taipei") else zoneinfo.ZoneInfo(zone)
+    except (KeyError, ValueError, OSError):
+        return None
+    local = (now or datetime.datetime.now(TW_TZ)).astimezone(tz)
+    return local.hour * 60 + local.minute if local.date().isoformat() == day else None
+
+
+def _slot_names(doses):
+    names = list(dict.fromkeys(name for name in map(_dose_slot, doses) if name))
+    return f"（{'、'.join(names[:3])}）" if names else ""
+
+
+def summarize_medication(doses, today, meal_times=None, now=None):
     """今天的藥吃了沒。
 
     doses＝medication_dose_events 的當日紀錄（status: scheduled/taken/snoozed/skipped/missed）
+    meal_times＝他自己設的作息 {"b": "07:30", "l": …, "d": …, "s": …}；沒有就 None
     回一句人話，或空字串（今天沒排藥就不用講）。
+
+    還沒打勾的那幾次要分三種（2026-12-29）：以前一律說「沒到時間」，晚上九點她還以為早餐的藥沒到時間。
+    紀錄上沒打勾只代表「沒記到」，他可能吃了沒按，所以也不能說成「沒吃」。
     """
     today = str(today)[:10]
     rows = [d for d in (doses or []) if (d or {}).get("scheduledDate") == today]
     if not rows:
         return ""
     taken = sum(1 for d in rows if d.get("status") == "taken")
-    total = len(rows)
-    pending = [d for d in rows if d.get("status") in ("scheduled", "snoozed")]
     missed = [d for d in rows if d.get("status") in ("missed", "skipped")]
-    line = f"今天的藥：排了 {total} 次，吃了 {taken} 次"
-    if pending:
-        labels = [label for label in (str(d.get("slot") or d.get("slotLabel") or "").strip() for d in pending) if label]   # 存下來的欄位叫 slot
-        line += f"；還有 {len(pending)} 次沒到時間" + (f"（{'、'.join(labels[:3])}）" if labels else "")
+    waiting, overdue, unsure = [], [], []
+    for dose in rows:
+        if dose.get("status") == "snoozed":   # 提醒響過、他按了晚點再說＝時間已經到了
+            overdue.append(dose)
+        elif dose.get("status") == "scheduled":
+            due = _dose_due_minutes(dose, meal_times)
+            minute = _minutes_into_day(today, str(dose.get("timezone") or ""), now)
+            if due is None or minute is None:
+                unsure.append(dose)
+            else:
+                (overdue if minute >= due else waiting).append(dose)
+    line = f"今天的藥：排了 {len(rows)} 次，吃了 {taken} 次"
+    if waiting:
+        line += f"；還有 {len(waiting)} 次沒到時間{_slot_names(waiting)}"
+    if overdue:
+        line += f"；有 {len(overdue)} 次時間過了，到現在還沒記到{_slot_names(overdue)}"
+    if unsure:
+        line += f"；有 {len(unsure)} 次還沒記到{_slot_names(unsure)}，到時間了沒你不知道"
     if missed:
         line += f"；有 {len(missed)} 次沒吃"
+    if overdue or unsure:
+        line += "。還沒記到不等於沒吃，他可能只是沒按：不要說他沒吃或忘了，也不要叫他補吃"
     return line
 
 
-def build(vitals_entry=None, doses=None, mood_trend=None, today=None):
+def build(vitals_entry=None, doses=None, mood_trend=None, today=None, meal_times=None, now=None):
     """把三邊資料合成一份「她心裡知道的身體狀況」。
 
     vitals_entry＝家庭帳本裡這個人的那一格（含 365 天健康帳本 log）
     doses＝今天的用藥紀錄
+    meal_times＝他自己設的三餐與睡覺時間（拿不到就不給，她會說「不知道到時間了沒」）
     mood_trend＝wellbeing_trend_response 的結果（心情那條已經算好了、直接用）
     回 {"facts": [...], "notable": [...], "hasData": bool}
     沒資料就誠實回空——上游會據此告訴她「你不知道」。
@@ -220,7 +288,7 @@ def build(vitals_entry=None, doses=None, mood_trend=None, today=None):
     facts.extend(vitals["facts"])
     notable.extend(vitals["notable"])
 
-    med_line = summarize_medication(doses, today)
+    med_line = summarize_medication(doses, today, meal_times=meal_times, now=now)
     if med_line:
         facts.append(med_line)
 
