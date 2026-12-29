@@ -9188,6 +9188,15 @@ async function paintMedQuiet() {
   const promise = document.querySelector('#medMgrModal .med-sub [data-i18n="medicationManager.subtitle"]');
   if (promise) promise.hidden = !row.hidden;   // 「時間到，手機會通知你」這句同時收起來，不能兩句互相打架
 }
+// 剛打開（或關掉）通知：等提醒那邊存好再看一次。狀態沒變就不看——看的時候會去問手機，
+// 問完又會收到同一個消息；不擋的話，每 0.6 秒問一次、永遠不停（2026-12-29 雲端模擬器抓到）。
+let _medQuietPermission = '';
+function recheckMedQuiet(event) {
+  const state = JSON.stringify((event && event.detail) || {});
+  if (state === _medQuietPermission) return;
+  _medQuietPermission = state;
+  setTimeout(paintMedQuiet, 600);
+}
 // 今天的藥（2026-12-29）：狀態頁那一格點下去看這裡。看就只是看；要記、要收回，都對著「那一餐的那一種藥」按。
 // 以前點那一格就直接記下一筆，全記完再點又收回一筆：想看一眼的人會不小心改到自己的紀錄。
 let _medTodayLast = { key: '', at: 0 };
@@ -13125,7 +13134,7 @@ function init() {
   });
   if ($('#medMgrClose')) $('#medMgrClose').addEventListener('click', () => $('#medMgrModal').classList.remove('show'));
   if ($('#medQuiet')) $('#medQuiet').addEventListener('click', () => { $('#medMgrModal').classList.remove('show'); const row = $('#notificationCenterRow'); if (row) row.click(); });
-  window.addEventListener('munea:notification-permission', () => setTimeout(paintMedQuiet, 600));   // 剛打開通知：等提醒那邊存好再看一次
+  window.addEventListener('munea:notification-permission', recheckMedQuiet);
   if ($('#medTodayList')) $('#medTodayList').addEventListener('click', e => { const button = e.target.closest('[data-dose]'); if (button) pressMedToday(button); });
   if ($('#medTodayManage')) $('#medTodayManage').addEventListener('click', () => { $('#medTodayModal').classList.remove('show'); if (setReminders) setReminders.click(); });
   if ($('#medMgrModal')) $('#medMgrModal').addEventListener('click', e => { if (e.target === $('#medMgrModal')) $('#medMgrModal').classList.remove('show'); });
