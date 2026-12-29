@@ -59,12 +59,12 @@ function element(id) {
     setAttribute() {}, removeAttribute() {}, querySelector: () => null, closest: () => null };
 }
 
-const NOW = '2026-12-29T09:00:00+08:00';
+const NOW = '2026-12-29T09:00:00';   // 不寫時區：雲端那台是 UTC，要的是「那支手機的早上九點」
 const DAY = '2026-12-29';
 // 一支手機的首頁：真的用藥紀錄、真的打勾、真的排卡片順位
 function phone({ meds = [], visits = [], now = NOW } = {}) {
   class Clock extends Date { constructor(...a) { if (a.length) super(...a); else super(now); } static now() { return new Date(now).getTime(); } }
-  const disk = new Map([['munea.meds', JSON.stringify(meds)], ['munea.visits', JSON.stringify(visits)], ['munea.lastChatAt', String(new Date('2026-12-28T20:00:00+08:00').getTime())]]);
+  const disk = new Map([['munea.meds', JSON.stringify(meds)], ['munea.visits', JSON.stringify(visits)], ['munea.lastChatAt', String(new Date('2026-12-28T20:00:00').getTime())]]);
   const nodes = {};
   const node = id => nodes[id] || (nodes[id] = element(id));
   const pillRow = node('pillRow');
