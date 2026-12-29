@@ -64,7 +64,7 @@ function phone(status, seed, platform = 'ios') {
   context.globalThis = context;
   vm.createContext(context);
   vm.runInContext(read('web/src/notify.js'), context);
-  return { notify: window.MuneaNotify, window, document, store, parts, listeners, synced, shown, state, scheduled: (count = 1) => until(() => synced.length >= count), last: () => Array.from(synced[synced.length - 1] || []) };
+  return { context, notify: window.MuneaNotify, window, document, store, parts, listeners, synced, shown, state, scheduled: (count = 1) => until(() => synced.length >= count), last: () => Array.from(synced[synced.length - 1] || []) };
 }
 
 async function limitTests() {
@@ -188,6 +188,19 @@ async function acceptTests() {
   await p.parts['#pushAskAccept'].onclick();
   await p.scheduled();
   assert.deepStrictEqual(p.last().map((item) => item.id), ['med-recurring-早餐後'], 'The medicine set before saying yes must be scheduled right away');
+  // 先排好了，雲端才回說用藥提醒是關的：手機要跟著拿掉
+  const differs = phone('not_determined', { 'munea.meds': JSON.stringify([{ id: 'm1', name: '魚油', time: '早餐後', days: '長期' }]) });
+  await wait(120);
+  let answer;
+  differs.window.MuneaAuth = { getAccessToken: async () => 'test' };
+  differs.context.fetch = (url) => (String(url).includes('/notifications/settings') ? new Promise((resolve) => { answer = resolve; }) : Promise.reject(new Error('offline')));
+  await differs.notify.askInContext('medication');
+  differs.parts['#pushAskAccept'].onclick();
+  await until(() => differs.last().length === 1 && answer);
+  assert.strictEqual(differs.last().length, 1);
+  answer({ ok: true, json: async () => ({ settings: { pushEnabled: true, categories: { medication: false, clinic: true, family: true, safety: true } } }) });
+  await until(() => differs.last().length === 0);
+  assert.strictEqual(differs.last().length, 0, 'When the cloud says medicine reminders are off, the phone must follow');
   // 按「好」的時候網路很慢或登入那一步壞掉：手機裡的提醒不靠雲端，照樣要當場排進去，也不能冒出沒接住的錯
   for (const getAccessToken of [() => new Promise(() => {}), async () => { throw new Error('offline'); }]) {
     const weak = phone('not_determined', { 'munea.meds': JSON.stringify([{ id: 'm1', name: '魚油', time: '早餐後', days: '長期' }]) });

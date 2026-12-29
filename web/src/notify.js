@@ -718,6 +718,7 @@ window.MuneaNotify = (function () {
     // 提醒是手機自己響，不等雲端存好；等的話，網路慢就晚排、斷在那裡就不排。
     sync();
     var saved = await saving;
+    sync();   // 雲端回來的設定可能不同（例如用藥提醒是關的），照最後的再排一次
     var native = plugin();
     if (native && typeof native.registerRemoteNotifications === 'function') {
       try {
