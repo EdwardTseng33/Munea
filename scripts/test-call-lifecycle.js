@@ -177,7 +177,9 @@ function world({ user = 'user-a', balance = 100, free = false, storage = null, s
     }
     push(message) { if (this.readyState === 1) this.deliver(message); }
     deliver(message) { if (this.onmessage) this.onmessage({ data: JSON.stringify(message) }); }
-    send(raw) { this.sent.push(raw); }
+    // 跟真瀏覽器一樣：送出的先算進積壓，真的離開手機才扣掉。stuck＝還卡在手機裡的量
+    send(raw) { this.sent.push(raw); this.stuck = (this.stuck || 0) + (raw.byteLength || raw.length || 0); }
+    get bufferedAmount() { return Math.round(this.stuck || 0); }
     close() {
       if (this.readyState >= 2) return;
       this.readyState = 2;
@@ -456,6 +458,69 @@ function alive(w, message) {
     await w.advance(3000);
     assert.notStrictEqual(w.voice.ws, first);
     alive(w, '重接之後');
+  });
+
+  // 照收音程式的節奏一直送（每 50 毫秒 1366 位元組，每秒約 27 KB）。rate(第幾秒) 回那時每秒送得出去幾個位元組
+  async function talk(w, seconds, rate) {
+    for (let ms = 0; ms < seconds * 1000; ms += 50) {
+      const ws = w.voice.ws;
+      if (ws) {
+        ws.stuck = Math.max(0, (ws.stuck || 0) - rate(ms / 1000) / 20);
+        w.voice._sendMicBuffer(new ArrayBuffer(1366));
+        assert.strictEqual(w.voice.ws, ws, '送到一半線就不見，後面的程式會踩空');
+      }
+      await w.advance(50);
+    }
+  }
+  const FAST = () => 1e6, DEAD = () => 0;
+  await test('B4 線兩頭都死、沒有任何斷線通知：15 秒送不出去就自己重接', async () => {
+    const w = world();
+    await w.dial(); await w.advance(3000);
+    const first = w.voice.ws;
+    await talk(w, 5, FAST); await talk(w, 14, DEAD);
+    assert.strictEqual(w.voice.ws, first, '還不到 15 秒就重接');
+    await talk(w, 2, DEAD); await w.advance(3000);
+    assert.notStrictEqual(w.voice.ws, first, '線死了卻沒發現');
+    alive(w, '重接之後');
+    const second = w.voice.ws;
+    await talk(w, 20, FAST);
+    assert.strictEqual(w.voice.ws, second, '接回來之後又被切');
+  });
+  await test('B4 線從第一包就死：一樣 15 秒重接', async () => {
+    const w = world();
+    await w.dial(); await w.advance(1000);
+    const first = w.voice.ws; first.stuck = 5000;
+    await talk(w, 17, DEAD); await w.advance(3000);
+    assert.notStrictEqual(w.voice.ws, first, '線死了卻沒發現');
+  });
+  await test('B5 只是塞住或很慢：不能重接，不然他剛講的那句就不見了', async () => {
+    const w = world();
+    await w.dial(); await w.advance(3000);
+    const first = w.voice.ws;
+    await talk(w, 13, DEAD); await talk(w, 5, FAST);       // 塞 13 秒後一次通了
+    await talk(w, 40, () => 12000);                        // 一直有在送，只是比講的慢，越積越多
+    await talk(w, 5, FAST);
+    await talk(w, 9, DEAD); await w.advance(8000); await talk(w, 9, DEAD);   // 中間她在講話、手機沒在送
+    assert.strictEqual(w.voice.ws, first, '訊號差就被切掉重接');
+    alive(w, '塞過之後');
+  });
+  await test('B5 中途送文字（插話、工具結果）：很慢的線不能誤切，死掉的線照樣 15 秒重接', async () => {
+    const w = world();
+    await w.dial(); await w.advance(3000);
+    const first = w.voice.ws;
+    for (let i = 0; i < 15; i++) { first.send('字'.repeat(1000)); await talk(w, 2, () => 400); }
+    assert.strictEqual(w.voice.ws, first, '文字積在裡面，慢線就被切掉');
+    for (let i = 0; i < 9; i++) { first.send('字'.repeat(1000)); await talk(w, 2, DEAD); }
+    await w.advance(3000);
+    assert.notStrictEqual(w.voice.ws, first, '線死了，文字一送就又重新算');
+  });
+  await test('B6 好好的電話講再久都不能自己重接', async () => {
+    const w = world();
+    await w.dial(); await w.advance(3000);
+    const first = w.voice.ws;
+    await talk(w, 60, FAST);
+    assert.strictEqual(w.voice.ws, first, '線沒問題卻被切掉');
+    alive(w, '講了一分鐘');
   });
 
   await test('A8 撥號失敗、結帳還沒回來就取消並再撥：舊的收尾不能收掉新的一通', async () => {

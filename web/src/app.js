@@ -5403,12 +5403,27 @@ const LiveVoice = {
   },
   _sendMicBuffer(buf) {
     if (!this.ws || this.ws.readyState !== 1 || !buf) return;
+    this._watchUplink(this.ws, buf.byteLength || 0);
     this.ws.send(buf);
     this._micPackets = (this._micPackets || 0) + 1;
     if (!this._firstMicPacketRecorded) {
       this._firstMicPacketRecorded = true;
       voiceCallMark('microphone_first_packet', 'pass', { bytes: buf.byteLength || 0, silent: buf === this._silentBuf });
     }
+  },
+  // 線兩頭都死掉時不會有斷線通知，畫面會一直停在「在聽」（12/29 重演：等了一分鐘都沒發現）。
+  // 看得出來的只有：連續 15 秒，一點聲音都沒有真的送出去。只要還有在送，再慢、積再多都不切。
+  // 不能再短：上傳塞 8～12 秒會自己好，太早重接會弄丟他剛講的那句。
+  // 不能只看積壓有沒有變少：剛送出的那塊會先算進去，慢線也會越積越多，兩種都會誤切。
+  _watchUplink(ws, bytes) {
+    const now = Date.now(), up = ws._uplink || (ws._uplink = { given: 0, gone: -1, at: now, moved: now });
+    const gone = up.given - (ws.bufferedAmount || 0);   // 真的離開手機的量
+    if (gone > up.gone || now - up.at > 1000) up.moved = now;   // 停送過一陣子（她在講話）就重新算
+    up.gone = gone; up.at = now; up.given += bytes;   // 只跟上一次比：插話這類文字也會積在裡面，跟最高點比會誤切慢線
+    if (now - up.moved < 15000) return;
+    up.moved = now;
+    // 死掉的線叫它關也等不到回音，直接走斷線那條路，會自動接回來。排到下一輪，不讓正在送聲音的那段程式跑到一半線就不見
+    setTimeout(() => ws.onclose({ code: 0, reason: 'uplink_stuck', wasClean: false }), 0);
   },
   _markOpeningHeard(source, peakRms, threshold) {
     if (this._openingHeardShown || (this._playbackTurn || 0) > 0) return;
@@ -5445,7 +5460,7 @@ const LiveVoice = {
           const pending = this._pendingUserSpeech;
           if (!pending) return;
           this._pendingUserSpeech = null;
-          try { trackProductEvent('voice_user_speech_unrecognized', { waitMs: Math.round(performance.now() - pending.startedAt), peakRms: +pending.peakRms.toFixed(4) }); } catch (e) {}
+          try { trackProductEvent('voice_user_speech_unrecognized', { waitMs: Math.round(performance.now() - pending.startedAt), peakRms: +pending.peakRms.toFixed(4), queuedBytes: (this.ws && this.ws.bufferedAmount) || 0 }); } catch (e) {}
         }, 4000);
       }
       return;
