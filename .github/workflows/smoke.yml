@@ -101,6 +101,7 @@ jobs:
           node scripts/test-launch-covers-ui-contracts.js
           python engine/test_admin_security_headers.py
           python engine/test_spoken_date.py
+          python engine/test_voice_dead_line.py
           python engine/test_locale_path_safety.py
 
       - name: Run static smoke
