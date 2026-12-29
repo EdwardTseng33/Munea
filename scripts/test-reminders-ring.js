@@ -13,6 +13,8 @@ const read = (rel) => fs.readFileSync(path.resolve(__dirname, '..', rel), 'utf8'
 const FAST = 20;   // 程式裡的等待縮短 20 倍
 const quick = (fn, ms, ...args) => setTimeout(fn, (ms || 0) / FAST, ...args);
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+// 該發生的事：等到它發生（電腦忙也不誤判），最多 5 秒；不該發生的事才用固定時間等。
+const until = async (happened) => { for (let i = 0; i < 1000 && !happened(); i++) await wait(5); };
 const SETTINGS = 'munea.notification.settings.v1';
 const THROTTLE = 'munea.notification.askInContext.';
 const settings = (on, categories) => JSON.stringify({ pushEnabled: on, categories: categories || {} });
@@ -56,7 +58,7 @@ function phone(status, seed, platform = 'ios') {
   context.globalThis = context;
   vm.createContext(context);
   vm.runInContext(read('web/src/notify.js'), context);
-  return { notify: window.MuneaNotify, window, document, store, parts, listeners, synced, shown, state, last: () => Array.from(synced[synced.length - 1] || []) };
+  return { notify: window.MuneaNotify, window, document, store, parts, listeners, synced, shown, state, scheduled: (count = 1) => until(() => synced.length >= count), last: () => Array.from(synced[synced.length - 1] || []) };
 }
 
 async function limitTests() {
@@ -70,13 +72,13 @@ async function limitTests() {
     [SETTINGS]: settings(true), 'munea.meds': JSON.stringify(meds), 'munea.visits': JSON.stringify(visits), 'munea.activities': JSON.stringify(activities),
   };
   const ios = phone('authorized', seed);
-  await wait(120);
+  await ios.scheduled();
   const ids = ios.last().map((item) => item.id);
   assert.strictEqual(ids.length, 60, 'An iPhone gets at most 60 reminders');
   for (const id of ['visit-near', 'visit-far', 'act-a0', 'act-a5', 'med-recurring-早餐後']) assert(ids.includes(id), id + ' must never be pushed out by medicines');
   const at = (item) => new Date(item.year, item.month - 1, item.day, item.hour, item.minute).getTime();
   const all = phone('authorized', seed, 'android');
-  await wait(120);
+  await all.scheduled();
   const pills = (items) => items.filter((item) => item.eventType === 'medication_due' && !item.repeats && at(item) > Date.now());
   assert(all.last().length > 60, 'Android sorts and limits by itself, so it still receives everything');
   const kept = pills(ios.last()).map(at), dropped = pills(all.last()).map(at).filter((time) => !kept.includes(time));
@@ -86,7 +88,7 @@ async function limitTests() {
   const busy = phone('authorized', Object.assign({}, seed, {
     'munea.activities': JSON.stringify(Array.from({ length: 80 }, (_, i) => ({ id: 'b' + i, kind: 'event', title: '聚餐', dateISO: dayKey(1 + i), time: '18:00' }))),
   }));
-  await wait(120);
+  await busy.scheduled();
   const soon = pills(all.last()).filter((item) => at(item) < Date.now() + 5 * 864e5).map((item) => item.id);
   const busyIds = busy.last().map((item) => item.id);
   assert.strictEqual(busyIds.length, 60);
@@ -96,7 +98,7 @@ async function limitTests() {
   const party = phone('authorized', Object.assign({}, seed, {
     'munea.activities': JSON.stringify(Array.from({ length: 20 }, (_, i) => ({ id: 'c' + i, kind: 'event', title: '聚餐', dateISO: dayKey(1 + i), time: '18:00' }))),
   }));
-  await wait(120);
+  await party.scheduled();
   const partyIds = party.last().map((item) => item.id);
   assert(partyIds.includes('visit-near') && partyIds.includes('visit-far'), 'Family events must not push out a later visit');
 
@@ -107,7 +109,7 @@ async function limitTests() {
       'munea.medStartDates.v1': JSON.stringify({ 'c|早餐後、晚餐後': dayKey(-(options.passed || 0)) }),
       'munea.meds': JSON.stringify([{ id: 'c', name: '血壓藥', time: '早餐後、晚餐後', days }].concat(options.more || [])),
     }, options.seed), options.platform);
-    await wait(120);
+    await p.scheduled();
     const items = p.last(), pillItems = items.filter((item) => item.eventType === 'medication_due');
     return { items, forever: pillItems.filter((item) => item.repeats), dated: pillItems.filter((item) => !item.repeats).sort((a, b) => at(a) - at(b)) };
   };
@@ -119,7 +121,7 @@ async function limitTests() {
   r = await course('30 天', { seed: { 'munea.visits': JSON.stringify([visits[1]]) } });
   assert(r.forever.length === 0 && dayOf(r.dated[r.dated.length - 1]) === lastDay(29) && r.items.some((item) => item.id === 'visit-near'), 'One visit must not turn it into an endless reminder');
   // 90 天、一天兩次：iPhone 排不下，先每天重複，鎖定畫面看得到到哪一天、但不寫藥名；快吃完時換回照日期
-  const until = new Intl.DateTimeFormat('zh-TW', { month: 'short', day: 'numeric' }).format(new Date(Date.now() + 89 * 864e5));
+  const until = new Intl.DateTimeFormat('zh-TW', { month: 'short', day: 'numeric' }).format(new Date(lastDay(89)));
   r = await course('90 天');
   assert.strictEqual(r.dated.length, 0);
   assert(r.forever.length === 2 && r.forever.every((item) => item.publicBody.includes('到 ' + until + ' 為止') && !item.publicBody.includes('血壓藥')), 'An endless reminder must show its last day, without the medicine name');
@@ -145,7 +147,7 @@ async function limitTests() {
     [SETTINGS]: settings(true), 'munea.visits': JSON.stringify([visits[1]]),
     'munea.meds': JSON.stringify(['早餐後', '晚餐後'].map((time, i) => ({ id: 'h' + i, name: '血壓藥', time, days: '30 天' }))),
   });
-  await wait(120);
+  await month.scheduled();
   const monthIds = month.last().map((item) => item.id);
   assert(monthIds.includes('visit-near'), 'The visit in three days must still be scheduled');
   assert(monthIds.some((id) => id.includes('早餐後')) && monthIds.some((id) => id.includes('晚餐後')), 'Both daily medicines must be scheduled');
@@ -153,13 +155,13 @@ async function limitTests() {
 
   // 沒超過就原樣送
   const few = phone('authorized', { [SETTINGS]: settings(true), 'munea.meds': JSON.stringify([meds[4]]), 'munea.visits': JSON.stringify(visits) });
-  await wait(120);
+  await few.scheduled();
   assert.deepStrictEqual(few.last().map((item) => item.id), ['med-recurring-早餐後', 'visit-far', 'visit-near']);
 
   // 回到 App 要重排一次（名額空出來、有天數的藥換排法）；通知沒開就不排
   const before = few.synced.length;
   few.listeners.visibilitychange();
-  await wait(120);
+  await few.scheduled(before + 1); await wait(120);
   assert.strictEqual(few.synced.length, before + 1, 'Coming back to the App must refresh the reminders');
 }
 
@@ -169,7 +171,7 @@ async function acceptTests() {
   assert.strictEqual(p.synced.length, 0, 'Nothing can be scheduled before notifications are allowed');
   await p.notify.askInContext('medication');
   await p.parts['#pushAskAccept'].onclick();
-  await wait(120);
+  await p.scheduled();
   assert.deepStrictEqual(p.last().map((item) => item.id), ['med-recurring-早餐後'], 'The medicine set before saying yes must be scheduled right away');
   const busy = phone('not_determined', {});
   await wait(60);
@@ -234,7 +236,7 @@ async function callTests() {
   assert.deepStrictEqual(one.asked, [], 'The disconnected card is open: wait');
   one.page.busy.hidden = true; one.box.document.visibilityState = 'hidden'; await wait(200);
   assert.deepStrictEqual(one.asked, [], 'He is not looking: wait');
-  one.box.document.visibilityState = 'visible'; await wait(200);
+  one.box.document.visibilityState = 'visible'; await until(() => one.asked.length);
   assert.deepStrictEqual(one.asked, ['medication'], 'Ask once after the call, even when the next call never connected');
   await wait(200);
   assert.deepStrictEqual(one.asked, ['medication'], 'Never ask twice for the same call');
@@ -243,7 +245,7 @@ async function callTests() {
   const quickHangUp = start();
   const late = quickHangUp.box.ring('set_medication_reminder', saved);
   quickHangUp.box.callConnected = false;
-  await late; await wait(200);
+  await late; await until(() => quickHangUp.asked.length);
   assert.deepStrictEqual(quickHangUp.asked, ['medication'], 'Hanging up before the check is done must not lose the question');
 
   // 查手機權限那一下他又打了電話：不跳，講完再問
@@ -252,7 +254,7 @@ async function callTests() {
   redial.box.checking = async () => { redial.box.callConnected = true; redial.box.checking = null; };
   await redial.box.ring('set_medication_reminder', saved); await wait(200);
   assert.deepStrictEqual(redial.asked, [], 'A call that starts during the check must not be interrupted');
-  redial.box.callConnected = false; await wait(200);
+  redial.box.callConnected = false; await until(() => redial.asked.length);
   assert.deepStrictEqual(redial.asked, ['medication']);
 
   // 換了帳號：不拿上一個人的事問他
@@ -262,13 +264,28 @@ async function callTests() {
   other.box.who = 'a'; await wait(200);
   assert.deepStrictEqual(other.asked, [], 'The next account must not get the last one\'s question');
 
-  // 查通知跟存提醒同時走：存得慢時，不能再多等一下才回（這裡 1 秒＝50 毫秒）
+  const swapped = start();       // 查手機權限那一下剛好換人，也一樣
+  swapped.box.callConnected = false;
+  swapped.box.checking = async () => { swapped.box.who = 'b'; };
+  await swapped.box.ring('set_medication_reminder', saved); await wait(250);
+  assert.deepStrictEqual(swapped.asked, [], 'Switching accounts during the check must not show it to the next person');
+
+  // 手機答得慢（超過 1 秒）：先回「存好了」，掛斷後還是要問
+  const lateAnswer = start();
+  lateAnswer.box.callConnected = false;
+  lateAnswer.box.window.MuneaNotify.notRingingNote = () => new Promise((resolve) => setTimeout(resolve, 150, '不會響'));
+  assert.strictEqual(await lateAnswer.box.ring('set_medication_reminder', saved), saved);
+  await until(() => lateAnswer.asked.length);
+  assert.deepStrictEqual(lateAnswer.asked, ['medication'], 'A late answer must still lead to the question');
+
+  // 查通知跟存提醒同時走：存好的那一刻就要回，不能這時才去查、也不能再等
   const slow = start();
-  slow.box.window.MuneaNotify.notRingingNote = () => new Promise((resolve) => setTimeout(resolve, 40, '不會響'));
-  const began = Date.now();
-  let savedAt = 0;
-  const told = await slow.box.ring('set_medication_reminder', new Promise((resolve) => setTimeout(() => { savedAt = Date.now(); resolve(saved); }, 120)));
-  assert(savedAt - began >= 100 && Date.now() - savedAt < 25, 'A slow save must not be delayed further by the notification check');
+  let checking = false, checkedFirst = false, later = false;
+  slow.box.window.MuneaNotify.notRingingNote = async () => { checking = true; return '不會響'; };
+  const told = await slow.box.ring('set_medication_reminder', new Promise((resolve) => setTimeout(() => {
+    checkedFirst = checking; resolve(saved); setImmediate(() => { later = true; });
+  }, 120)));
+  assert(checkedFirst && !later, 'A slow save must not be delayed further by the notification check');
   assert.strictEqual(told.willRing, false);
   slow.box.callConnected = false;   // 講完了，讓它問完收工
 

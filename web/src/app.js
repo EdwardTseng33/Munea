@@ -3576,16 +3576,21 @@ window.__muneaHandleVoiceAction = handleVoiceAction;
 const VOICE_REMINDER_KIND = { set_medication_reminder: 'medication', set_clinic_reminder: 'clinic', set_personal_event: 'family' };
 let askNotifyLater = null;
 // 查通知跟存提醒同時進行、最多等 1 秒：語音主機只等 8 秒，不能讓「存好了」因為多查這一下而遲到。
+// 手機答得慢，來不及告訴她的，掛斷後還是會問。
 async function withRingNote(action, saving) {
   const kind = VOICE_REMINDER_KIND[action];
   const notify = window.MuneaNotify;
-  const checking = kind && notify && notify.notRingingNote
-    ? Promise.race([notify.notRingingNote(kind).catch(() => ''), new Promise(resolve => setTimeout(resolve, 1000, ''))]) : '';
+  if (!kind || !notify || !notify.notRingingNote) return saving;
+  const checking = notify.notRingingNote(kind).catch(() => '');
+  const inTime = Promise.race([checking, new Promise(resolve => setTimeout(resolve, 1000, ''))]);
   const result = await saving;
-  const note = result && result.ok ? await checking : '';
-  if (!note) return result;
-  if (!askNotifyLater) { askNotifyLater = { kind, who: planAskUserId() }; setTimeout(askNotifyWhenFree, 1500); }
-  return Object.assign({}, result, { willRing: false, message: note });
+  if (!result || !result.ok) return result;
+  const who = planAskUserId();
+  checking.then(note => {
+    if (note && !askNotifyLater) { askNotifyLater = { kind, who }; setTimeout(askNotifyWhenFree, 1500); }
+  });
+  const note = await inTime;
+  return note ? Object.assign({}, result, { willRing: false, message: note }) : result;
 }
 function freeToAskNotify() {
   const card = document.getElementById('busyCard');
@@ -3595,9 +3600,10 @@ function freeToAskNotify() {
 // 還在通話、人不在畫面上、或分鐘用完那些視窗還開著，就晚點再看；換了帳號就不問了。
 async function askNotifyWhenFree() {
   const ask = askNotifyLater;
-  if (ask && ask.who === planAskUserId()) {
+  const sameUser = () => ask.who === planAskUserId();
+  if (ask && sameUser()) {
     let asked = false;
-    try { asked = freeToAskNotify() && await window.MuneaNotify.askInContext(ask.kind, freeToAskNotify) !== false; } catch (e) { asked = true; }
+    try { asked = freeToAskNotify() && await window.MuneaNotify.askInContext(ask.kind, () => sameUser() && freeToAskNotify()) !== false; } catch (e) { asked = true; }
     if (!asked) { setTimeout(askNotifyWhenFree, 1500); return; }
   }
   askNotifyLater = null;
