@@ -7572,6 +7572,9 @@ function startFlatFace() {
   face.speaking = () => {
     try { return !!callConnected && speechActive(); } catch (e) { return false; }
   };
+  face.listening = () => {   // 他正在講：收音那邊每一格都在算，這裡只是讀結果
+    try { return !!callConnected && !!LiveVoice.micOpen && !!LiveVoice._userSpeechLatched; } catch (e) { return false; }
+  };
   face.levelNow = () => LiveVoice.mouthLevelNow();
   face.sampleLevel = async () => {
     try {

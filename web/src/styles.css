@@ -370,6 +370,12 @@ html[data-font-scale="lg"] .task-check, html[data-font-scale="xl"] .task-check {
 .flat-face.ff-ready .ff-stage { visibility: inherit; }   /* 去背好了才亮出來，不會先閃一張方形底圖 */
 .ff-part { position: absolute; inset: 0; }
 .ff-img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; user-select: none; -webkit-user-drag: none; }
+/* 在聽：只有眉毛抬一點（原圖 16 點，手機上約 5 點），人不動。放下回到原位才藏起來 */
+.ff-brow { visibility: hidden; transition: visibility 0s .24s; }
+.ff-brow.up { visibility: inherit; transition: none; }
+.ff-brow-pair { transition: transform .24s cubic-bezier(.2, .8, .2, 1); }
+.ff-brow.up .ff-brow-pair { transform: translateY(-16px); }   /* 這裡的 px 是原圖的點，不是螢幕的 */
+@media (prefers-reduced-motion: reduce) { .ff-brow, .ff-brow-pair { transition: none; } }
 
 /* 撥號準備中以可互動的沐沐接住等待時間；只有 connecting 狀態收手勢。 */
 
