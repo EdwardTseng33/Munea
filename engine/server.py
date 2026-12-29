@@ -4548,7 +4548,7 @@ def build_reply_context(history, char=DEFAULT_CHAR, data=None, recall_memories=T
     }
 
 
-def reply_context_instruction(context):
+def reply_context_instruction(context, clock=True):
     persona = context.get("persona") or {}
     guardian = context.get("guardian") or {}
     perception = context.get("perception") or {}
@@ -4569,7 +4569,8 @@ def reply_context_instruction(context):
     now_ctx = context.get("now") or {}
     time_line = ""
     if now_ctx.get("time"):
-        time_line = (f"（現在時間：{now_ctx.get('date')}（{now_ctx.get('weekday')}）{now_ctx.get('period')} {now_ctx.get('time')}。"
+        # clock=False：語音線的說明書第一句已經寫了時間（spoken_date.clock_line），這裡只留語氣
+        time_line = ("（" + (f"現在時間：{now_ctx.get('date')}（{now_ctx.get('weekday')}）{now_ctx.get('period')} {now_ctx.get('time')}。" if clock else "")
                      + (f"時段語氣：{now_ctx.get('toneHint')}。" if now_ctx.get("toneHint") else "") + "）")
     brief = context.get("dailyBriefing") or {}
     brief_line = ""
@@ -12797,7 +12798,7 @@ def voice_reply_context_response(data):
                    if data.get(k)}
         ctx = build_reply_context([], str(data.get("char") or DEFAULT_CHAR), payload)
         return {"ok": True,
-                "instruction": reply_context_instruction(ctx),
+                "instruction": reply_context_instruction(ctx, clock=False),
                 "memoryCount": len(ctx.get("memories") or []),
                 "hasHealth": bool((ctx.get("healthContext") or {}).get("hasData")),
                 "identityResolved": True}
