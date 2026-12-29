@@ -89,6 +89,17 @@ async function limitTests() {
   assert.strictEqual(busyIds.length, 60);
   assert(soon.length >= 16 && soon.every((id) => busyIds.includes(id)), 'Many family events must not push out this week\'s medicines');
 
+  // 驗收清單：早晚各一次、吃 30 天的藥，加一筆三天後的回診（手機上要各自排得到）
+  const month = phone('authorized', {
+    [SETTINGS]: settings(true), 'munea.visits': JSON.stringify([visits[1]]),
+    'munea.meds': JSON.stringify(['早餐後', '晚餐後'].map((time, i) => ({ id: 'h' + i, name: '血壓藥', time, days: '30 天' }))),
+  });
+  await wait(120);
+  const monthIds = month.last().map((item) => item.id);
+  assert(monthIds.includes('visit-near'), 'The visit in three days must still be scheduled');
+  assert(monthIds.some((id) => id.includes('早餐後')) && monthIds.some((id) => id.includes('晚餐後')), 'Both daily medicines must be scheduled');
+  assert(monthIds.length <= 60);
+
   // 沒超過就原樣送
   const few = phone('authorized', { [SETTINGS]: settings(true), 'munea.meds': JSON.stringify([meds[4]]), 'munea.visits': JSON.stringify(visits) });
   await wait(120);

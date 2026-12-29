@@ -87,7 +87,7 @@ function world({ connected = true, dialing = false, preflight = false, serverCon
     trackProductEvent(name, props) { log.events.push({ name, props }); return Promise.resolve(null); },
     refreshServerCredits() {},
     pushWallet() {}, renderPoints() {}, updateMedCount() {}, toast() {}, muneaT() { return ''; },
-    stopCallTimer() {}, setFaceState() {},
+    stopCallTimer() {}, setFaceState() {}, askNotifyWhenCallEnds() {},
     showCallStatusCard(state) { log.cards.push(state); },
     $(selector) {
       if (selector !== '#callToggle') return null;
