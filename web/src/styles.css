@@ -1210,7 +1210,8 @@ html[data-font-scale="xl"] .pf-birth { grid-template-columns: minmax(0, 1fr); }
 .auth-terms a { font-weight: 500; color: var(--ink-1); }
 .auth-ai { display: block; margin-top: 8px; }
 .auth-dev-btn:not([hidden]) { display: block; width: 100%; min-height: 48px; margin-top: var(--sp-in); text-align: center; text-decoration: underline; }
-:is(.consent-points small, .consent-note, .notification-privacy-note, .notification-setting-row small, .auth-terms, .auth-message, .st-ct, .bc-h, .bc-p, .sub-legal, .cr-note, .vs-pend, .vs-note, .vs-empty, .vs-foot, .vs-line .q, .vs-line em, #visitDateText, :is(#rptBody, #rptTop) .sr-main, .qp-txt):lang(zh) { word-break: keep-all; overflow-wrap: anywhere; }   /* 說明字在標點處換行 */
+:is(.consent-points small, .consent-note, .notification-privacy-note, .notification-setting-row small, .auth-terms, .auth-message, #authSheet .modal-sub, .low-strip span, .st-ct, .bc-h, .bc-p, .sub-legal, .cr-note, .vs-pend, .vs-note, .vs-empty, .vs-foot, .vs-line .q, .vs-line em, #visitDateText, :is(#rptBody, #rptTop) .sr-main, .qp-txt):lang(zh) { word-break: keep-all; overflow-wrap: anywhere; }   /* 說明字在標點處換行 */
+#authSheet.for-chat .modal-sub { display: none; }
 .auth-message { margin: 0 0 var(--sp-block); font-weight: 500; color: var(--ink-1); }
 .auth-message:empty { display: none; }
 .auth-message.is-error { font-weight: 500; color: var(--danger-d); }
@@ -2346,6 +2347,7 @@ html:lang(ja) :is(.fn-status, .ce-today) { word-break: keep-all; }
 .face-bar { position: absolute; left: var(--sp-sec); right: var(--sp-sec); bottom: calc(var(--safe-b) + 36px); z-index: 7; display: flex; align-items: center; gap: var(--sp-in); }
 .call-btn { flex: 1 1 auto; min-width: 0; min-height: var(--round); display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 0 12px; border: none; border-radius: var(--r-pill); background: var(--btn-1-bg); color: #fff; font-size: var(--btn); line-height: 1.3; font-weight: 700; white-space: nowrap; cursor: pointer; transition: transform .12s; }
 .call-btn .ic { width: 22px; height: 22px; }
+#chat.no-minutes[data-phase="idle"] #callToggle { display: none; }   /* 分鐘用完：換成 #chatOutBtn */
 .call-btn .cb-end { display: none; transform: rotate(135deg); }
 .call-btn:active, .ctl-btn:active { transform: scale(.96); }
 #chat:is([data-phase="dialing"], [data-phase="call"]) .call-btn { background: var(--danger); }

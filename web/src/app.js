@@ -754,6 +754,11 @@ function chatPhase() {
   if (callDialing || callPreflightPending) return 'dialing';
   return _callEndState ? 'ended' : 'idle';
 }
+// 主機說剩 0 分鐘（不是手機自己猜的、也不是上次留下來的舊數字）才算用完。還沒問到、訪客、測試身分都照舊可以按開始。
+function chatOutOfMinutes() {
+  try { return isLoggedIn() && !_creditFromSnap && Number.isFinite(POINTS.serverRemaining) && POINTS.serverRemaining <= 0 && !isGatewayDeveloperProfile(); }
+  catch (e) { return false; }
+}
 function renderChatSay() {
   try {
     const chat = document.getElementById('chat');
@@ -764,7 +769,15 @@ function renderChatSay() {
     const inCall = phase === 'call';
     const done = inCall ? chatDone : null;
     let text = '', dots = false;
-    if (phase === 'idle') text = muneaT('voice.call.offline', '');
+    // 待機而且分鐘用完：直接講，底下換成去看方案／加買的那顆（2026-12-29）。以前要按了「開始聊聊」才知道。
+    // 只換待機的字和按鈕；撥號鍵 #callToggle 本身不動，分鐘一回來就換它出來。
+    const out = phase === 'idle' && chatOutOfMinutes(), outBtn = document.getElementById('chatOutBtn');
+    chat.classList.toggle('no-minutes', out);
+    if (outBtn) {
+      outBtn.hidden = !out;
+      outBtn.textContent = !out ? '' : (window.MMPLAN && window.MMPLAN.isFree()) ? muneaT('paywall.seePlans', '看看方案') : muneaT('settings.topUpCredits', '加買分鐘');
+    }
+    if (phase === 'idle') text = out ? muneaT('credits.exhaustedTitle', '') : muneaT('voice.call.offline', '');
     else if (phase === 'dialing') { text = muneaT('voice.call.dialing', ''); dots = true; }
     else if (done) text = done.title;
     else if (inCall && micMuted) text = voiceRuntimeCopy('microphoneMutedHint');
@@ -7515,6 +7528,7 @@ function showView(id) {
   // 2026-11-05 Edward 拍板 C：語音機器沒人用會睡（醒來要 3–6 秒）。進聊聊頁就先輕拍一下，
   // 等他按撥號時已經醒了；不常駐、不多花錢。preDialConnWarm 自帶 60 秒防抖，開 App／回前景已會拍。
   if (id === 'chat') { try { preDialConnWarm('chat_view'); } catch (e) {} }
+  if (id === 'chat' && chatOutOfMinutes()) { try { void refreshServerCredits(); } catch (e) {} }   // 寫著「用完了」就再問一次，剛補進來的分鐘不能被擋在外面
   if (id === 'status') {
     renderStatusCharts();
     if (typeof window.__muneaRefreshMedicationUi === 'function') window.__muneaRefreshMedicationUi();
@@ -7585,6 +7599,7 @@ function requireLogin(reasonText, feature) {
   try {
     if (isLoggedIn()) return true;
     if (typeof openAuthSheet === 'function') openAuthSheet();
+    if ($('#authSheet')) $('#authSheet').classList.toggle('for-chat', feature === 'chat');   // 從聊聊來的那句已經講了送 5 分鐘，上面那段就收起來
     if (typeof setAuthMessage === 'function') {
       setAuthMessage(reasonText || muneaT('auth.signInRequired', '請使用 Google 或 Apple 登入'), 'ok');
     }
@@ -7759,6 +7774,7 @@ function openAuthSheet() {
   try { syncAuthProviderButtons(); } catch (e) {}
   sheet.classList.add('show');
   sheet.setAttribute('aria-hidden', 'false');
+  sheet.classList.remove('for-chat');
   setAuthMessage('');
   const devBtn = $('#authDeveloperBtn');
   if (devBtn) {
@@ -9635,6 +9651,7 @@ function renderPoints() {
   try { if (window.__muneaRenderCreditRow) window.__muneaRenderCreditRow(); } catch (e) {}
   if ($('#ptsBar')) $('#ptsBar').style.width = (POINTS.total > 0 ? Math.round(POINTS.used / POINTS.total * 100) : 0) + '%';
   refreshLowState();
+  try { renderChatSay(); } catch (e) {}   // 分鐘用完／又有分鐘了，聊聊待機那句話和按鈕跟著換
 }
 
 // 主機給的錢包摘要（月額剩多少、加買剩多少、合計）→ 寫進畫面用的那幾個數字。
@@ -11844,6 +11861,8 @@ function init() {
     else if (action === 'reopen-auth') { setTimeout(() => { try { openAuthSheet(); } catch (e2) {} }, 0); }
     else if (action === 'retry-microphone') { setTimeout(() => { try { startVoiceCapture(); } catch (e2) {} }, 0); }
   });
+  // 分鐘用完時的那顆鍵：走現有的方案頁／加買分鐘，不碰撥號
+  if ($('#chatOutBtn')) $('#chatOutBtn').addEventListener('click', () => { const door = $(circlePlan() === 'free' ? '#managePlanBtn' : '#topUpBtn'); if (door) door.click(); });
   if ($('#callToggle')) $('#callToggle').addEventListener('click', () => {
     // 撥通中（含排隊／前置連線）再按一次＝取消撥號、回到待機
     if ((callDialing || callPreflightPending) && !callConnected) {
