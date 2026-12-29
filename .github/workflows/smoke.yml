@@ -92,6 +92,7 @@ jobs:
           PYTHONUTF8: "1"
         run: |
           set -euo pipefail
+          python engine/test_voice_turn_handoff.py
           node scripts/test-app-no-embedded-credentials.js
           node scripts/test-auth-sdk-vendored.js
           node scripts/test-family-names-escaped.js
