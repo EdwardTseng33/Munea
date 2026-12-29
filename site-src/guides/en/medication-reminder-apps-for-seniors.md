@@ -6,7 +6,7 @@ published: 2026-11-18
 updated: 2026-11-18
 readingMinutes: 8
 keywords: medication reminder app for seniors, medication reminder app for elderly, pill reminder app for elderly parents
-related: iphone-medication-reminders-for-a-parent, ai-companion-for-seniors
+related: iphone-medication-reminders-for-a-parent, ai-companion-for-seniors, elliq-alternatives
 ---
 
 The best medication reminder app for an older adult is the one they will still open and hear six months from now. That usually means big, readable text, an alert they can't miss, a simple way to say "taken", and a clear answer to what happens when a dose is missed. Start with the checklist below, then compare a few apps against it. Please leave questions about what to take, when, and how much to your parent's doctor or pharmacist.

@@ -2,7 +2,8 @@
 <!-- ⚠ 這是「版型」，不是網站本體。改這裡或 i18n/*.json 之後要跑 `npm run site:build`。 -->
 <html lang="{{meta.htmlLang}}">
 <head>
-{{>head}}</head>
+{{>head}}<script type="application/ld+json">{{p.crumbLd}}</script>
+</head>
 <body class="page features">
 {{>header}}
 <main id="main">

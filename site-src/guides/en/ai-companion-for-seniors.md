@@ -6,7 +6,7 @@ published: 2026-11-18
 updated: 2026-11-18
 readingMinutes: 7
 keywords: ai companion for seniors, ai companion for elderly, ai companion app for elderly parents
-related: check-in-on-elderly-parent-living-alone, elliq-alternatives
+related: check-in-on-elderly-parent-living-alone, elliq-alternatives, medication-reminder-apps-for-seniors
 ---
 
 An AI companion for seniors is a product that talks with an older person, usually by voice, and often adds simple extras like reminders. It can make a quiet day a little less quiet and give a parent something to talk to between your calls. It is not a doctor, not an emergency service, and not a replacement for the people in your parent's life.

@@ -6,7 +6,7 @@ published: 2026-11-18
 updated: 2026-11-18
 readingMinutes: 8
 keywords: 遠距離介護,高齢の親 一人暮らし 心配,親 電話 話題,離れて暮らす 親 会話,親 電話 何を話す
-related: mimamori-app-guide,ai-hanashiaite-elderly
+related: mimamori-app-guide,ai-hanashiaite-elderly, enkyori-kaigo-tsukareta
 ---
 
 離れて暮らす高齢の親との会話は、「時間を決める」「短く続ける」「聞き役に回る」の3つで、無理なく増やせます。長電話をする必要も、特別な話題を用意する必要もありません。この記事では、遠距離介護の入り口にいる方にも使える、今日から試せる10のコツを紹介します。

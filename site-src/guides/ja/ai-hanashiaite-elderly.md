@@ -6,7 +6,7 @@ published: 2026-11-18
 updated: 2026-11-18
 readingMinutes: 8
 keywords: 高齢者 話し相手 AI,AI 話し相手 アプリ 高齢者,AI 話し相手 親,高齢者 AI 会話
-related: mimamori-app-guide,talking-with-elderly-parents-far-away
+related: mimamori-app-guide,talking-with-elderly-parents-far-away, enkyori-kaigo-tsukareta
 ---
 
 高齢の親にAIの話し相手が向いているかどうかは、「親が話すこと自体を楽しめるか」と「家族や地域の人との関わりが減らないか」の2点でほぼ決まります。AIは、毎日同じ時間に付き合い、同じ話を何度でも聞いてくれる点が得意です。一方で、人の代わりにはなりません。導入する前に確かめたいことを、5つにまとめました。

@@ -6,7 +6,7 @@ published: 2026-11-18
 updated: 2026-11-18
 readingMinutes: 7
 keywords: 長照2.0 申請, 長照 2.0 申請流程, 長照 2.0 服務項目, 長照 1966
-related: services-for-elderly-living-alone, parents-living-alone-7-things
+related: services-for-elderly-living-alone, parents-living-alone-7-things, topics-to-talk-with-elderly-parents
 ---
 
 長照 2.0 的申請，可以撥長照專線 1966、聯絡爸媽所在縣市的長期照顧管理中心（簡稱照管中心），或在住院期間找醫院的出院準備銜接長照服務小組，也可以線上申請。提出申請後，照管專員會到家評估、核定等級，再依等級擬定照顧計畫。本文依衛福部長照專區頁面整理，2026 年 11 月查詢；各縣市作法與金額可能調整，請以各縣市照管中心與衛福部最新公告為準。115 年起政府在長照 2.0 的基礎上推動長照 3.0，申請管道仍是 1966 與各縣市照管中心。

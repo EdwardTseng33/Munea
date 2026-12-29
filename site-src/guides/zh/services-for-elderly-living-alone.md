@@ -6,7 +6,7 @@ published: 2026-11-18
 updated: 2026-11-18
 readingMinutes: 6
 keywords: 獨居老人 關懷服務, 獨居長輩 資源, 獨居老人 補助, 社區照顧關懷據點, 1957
-related: long-term-care-2-application, parents-living-alone-7-things
+related: long-term-care-2-application, parents-living-alone-7-things, topics-to-talk-with-elderly-parents
 ---
 
 獨居長輩可以用的關懷服務，主要有 6 種：社區照顧關懷據點、長照 1966、緊急救援裝置、送餐、關懷訪視，以及縣市社會局的福利諮詢。多數服務的資格與費用由各縣市訂定，子女可以先替爸媽問清楚，再陪他決定。本文整理衛福部公開的資訊，2026 年 11 月查詢，請以爸媽戶籍與居住縣市的社會局及衛福部最新公告為準。

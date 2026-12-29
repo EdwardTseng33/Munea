@@ -6,7 +6,7 @@ published: 2026-11-18
 updated: 2026-11-18
 readingMinutes: 7
 keywords: app to check on elderly parents, aging parents living alone, elderly parent living alone
-related: ai-companion-for-seniors, elliq-alternatives
+related: ai-companion-for-seniors, elliq-alternatives, iphone-medication-reminders-for-a-parent
 ---
 
 The best way to check in on an elderly parent who lives alone is a predictable routine that both of you agree to: a call at a set time, a few specific questions, a local person you can reach, and clear rules about what you will and won't ask. Tools can help, but the relationship does the heavy lifting. The aim is for your parent to feel looked out for, not watched.

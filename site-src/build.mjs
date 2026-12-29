@@ -123,6 +123,14 @@ const b2bUrlFor = (dir) => {
 };
 
 /** og:locale:alternate —— 告訴社群平台這頁還有哪些語言 */
+/** 內頁的「沐寧首頁 › 這一頁」給搜尋引擎看，搜尋結果會顯示路徑、不只一串網址 */
+function crumbLd(l, page, dict) {
+  if (!page.slug) return '';
+  const name = dict[`nav.${page.id}`] || dict[page.title].split(/[｜|:：]/)[0].trim();
+  const items = [[dict['guide.crumbHome'] || '沐寧 Munea', urlFor(l.dir)], [name, urlFor(l.dir, page.slug)]];
+  return inJson({ '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: items.map((it, k) => ({ '@type': 'ListItem', position: k + 1, name: it[0], item: it[1] })) });
+}
+
 // 分享到臉書、LINE 時的預覽圖：各語系一張。圖換了要把日期一起改，不然那些平台會繼續用舊的快取。
 const OG_IMAGE_VERSION = '20261229';
 const ogImageFor = (code) => `${SITE}/assets/og-image${code === 'en' || code === 'ja' ? `-${code}` : ''}.jpg?v=${OG_IMAGE_VERSION}`;
@@ -326,6 +334,7 @@ for (const l of LOCALES) {
       'p.ogTitle': dict[page.ogTitle || page.title],
       'p.ogDescription': dict[page.ogDesc || page.desc],
       'p.color': page.color,
+      'p.crumbLd': crumbLd(l, page, dict),
       'meta.canonical': urlFor(l.dir, page.slug),
       'meta.hreflang': hreflangBlock(page.slug),
       'meta.langMenu': langMenu(l.code, page.slug),
