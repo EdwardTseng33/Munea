@@ -12,11 +12,21 @@
  * 一個新功能面板算「小功能」，走最後一碼；要跳中間碼請先問 Edward。
  */
 window.MuneaVersion = {
-  current: '1.0.79',
+  current: '1.0.80',
   callProtocol: 3,
   voiceProtocol: 'speaker-arbiter-v2',
   channel: '',
   changelog: [
+    {
+      version: '1.0.80',
+      date: '2026-12-27',
+      title: "沒網路時改的資料會補送，通話結帳更穩。",
+      items: [
+        '沒網路時新增或修改的藥、回診和心情，連上網路後會補送，不會變兩份或被家人的蓋掉。',
+        '取消後馬上再撥，不會被上一通掛掉，分鐘也不會重複扣。',
+        '通話憑證、稱呼和所在地不再放在連線網址裡。',
+      ],
+    },
     {
       version: '1.0.79',
       date: '2026-12-24',
