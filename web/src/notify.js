@@ -102,7 +102,8 @@ window.MuneaNotify = (function () {
     if (dataConsentPending()) return null;   // 跟 app.js 的總出口同一條規矩：沒同意就不送（4.1.2.1.2）
     var auth = window.MuneaAuth;
     if (!auth || typeof auth.getAccessToken !== 'function') return null;
-    var token = await auth.getAccessToken();
+    var token = null;
+    try { token = await auth.getAccessToken(); } catch (e) {}   // 登入那一步壞掉＝這次送不出去，跟斷線一樣處理
     if (!token) return null;
     await waitForAccount(false);
     var headers = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token };
@@ -712,7 +713,11 @@ window.MuneaNotify = (function () {
 
   async function enablePushNow(message) {
     clearEnableIntent();
-    var saved = await saveNotificationSettings({ pushEnabled: true });
+    var saving = saveNotificationSettings({ pushEnabled: true });
+    // 通知是現在才開的：開之前設好的藥和回診，要在這裡排進手機，不然要等 App 重開才會響（2026-12-29 查到）。
+    // 提醒是手機自己響，不等雲端存好；等的話，網路慢就晚排、斷在那裡就不排。
+    sync();
+    var saved = await saving;
     var native = plugin();
     if (native && typeof native.registerRemoteNotifications === 'function') {
       try {
@@ -720,7 +725,6 @@ window.MuneaNotify = (function () {
         if (registration && registration.token) await registerToken(registration);
       } catch (e) {}
     }
-    sync();   // 通知是現在才開的：開之前設好的藥和回診，要在這裡排進手機，不然要等 App 重開才會響（2026-12-29 查到）
     if (message) message.textContent = saved.synced
       ? t('notification.enabled', '通知已開啟')
       : t('notification.localEnabledCloudPending', '這支手機已開啟；雲端尚未同步');

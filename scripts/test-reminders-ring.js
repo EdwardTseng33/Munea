@@ -14,7 +14,12 @@ const FAST = 20;   // 程式裡的等待縮短 20 倍
 const quick = (fn, ms, ...args) => setTimeout(fn, (ms || 0) / FAST, ...args);
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // 該發生的事：等到它發生（電腦忙也不誤判），最多 5 秒；不該發生的事才用固定時間等。
-const until = async (happened) => { for (let i = 0; i < 1000 && !happened(); i++) await wait(5); };
+const until = async (happened) => { const from = Date.now(); while (!happened() && Date.now() - from < 5000) await wait(5); };
+// 卡在半路時 Node 會安靜結束、看起來像通過：沒跑到最後一行就算失敗。
+let finished = false;
+process.on('exit', (code) => {
+  if (!finished && !code) { console.error('Error: Reminders really ring stopped before the end'); process.exitCode = 1; }
+});
 const SETTINGS = 'munea.notification.settings.v1';
 const THROTTLE = 'munea.notification.askInContext.';
 const settings = (on, categories) => JSON.stringify({ pushEnabled: on, categories: categories || {} });
@@ -48,7 +53,8 @@ function phone(status, seed, platform = 'ios') {
   };
   const words = JSON.parse(read('web/src/i18n/zh-TW.json'));
   const MuneaI18n = { current: () => 'zh-TW', t: (key, values, fallback) => (words[key] || fallback).replace(/\{(\w+)\}/g, (all, name) => (values && name in values ? values[name] : all)) };
-  const window = { addEventListener() {}, dispatchEvent() {}, __muneaToast: () => shown.push('toast'), MuneaI18n };
+  const window = { addEventListener() {}, dispatchEvent() {}, __muneaToast: () => shown.push('toast'), MuneaI18n,
+    __muneaDataConsentPending: () => false };   // 已同意：開機流程當場跑完，不會晚半秒才替壞掉的程式補排一次
   if (platform === 'android') window.MuneaAndroidNotify = Object.assign({ available: () => true }, Notify);
   if (platform !== 'web') window.Capacitor = { getPlatform: () => platform, isNativePlatform: () => true, Plugins: platform === 'ios' ? { Notify } : {} };
   const context = {
@@ -70,6 +76,7 @@ async function limitTests() {
   const activities = Array.from({ length: 6 }, (_, i) => ({ id: 'a' + i, kind: 'event', title: '聚餐', dateISO: dayKey(5 + i), time: '18:00' }));
   const seed = {
     [SETTINGS]: settings(true), 'munea.meds': JSON.stringify(meds), 'munea.visits': JSON.stringify(visits), 'munea.activities': JSON.stringify(activities),
+    'munea.routine': JSON.stringify({ b: '00:00' }),   // 不管幾點跑測試，今天早餐那則都已經過了
   };
   const ios = phone('authorized', seed);
   await ios.scheduled();
@@ -77,6 +84,7 @@ async function limitTests() {
   assert.strictEqual(ids.length, 60, 'An iPhone gets at most 60 reminders');
   for (const id of ['visit-near', 'visit-far', 'act-a0', 'act-a5', 'med-recurring-早餐後']) assert(ids.includes(id), id + ' must never be pushed out by medicines');
   const at = (item) => new Date(item.year, item.month - 1, item.day, item.hour, item.minute).getTime();
+  assert(ios.last().every((item) => item.repeats || at(item) > Date.now()), 'Reminders already past must not take a place');
   const all = phone('authorized', seed, 'android');
   await all.scheduled();
   const pills = (items) => items.filter((item) => item.eventType === 'medication_due' && !item.repeats && at(item) > Date.now());
@@ -120,6 +128,13 @@ async function limitTests() {
   assert.strictEqual(dayOf(r.dated[r.dated.length - 1]), lastDay(29), 'The last reminder is on the last day');
   r = await course('30 天', { seed: { 'munea.visits': JSON.stringify([visits[1]]) } });
   assert(r.forever.length === 0 && dayOf(r.dated[r.dated.length - 1]) === lastDay(29) && r.items.some((item) => item.id === 'visit-near'), 'One visit must not turn it into an endless reminder');
+  // 差一兩則：照日期排，寧可少最後那一兩則，也不要變成不會停
+  const soonVisits = (count) => ({ 'munea.visits': JSON.stringify(Array.from({ length: count }, (_, i) => ({ id: 'v' + i, title: '回診', dateISO: dayKey(3 + i), time: '10:00' }))) });
+  r = await course('30 天', { seed: soonVisits(4) });
+  assert(r.forever.length === 0 && r.dated.length === 56, 'A course that nearly fits must still stop by itself');
+  // 回診很多、真的差好幾天：要把回診的名額算進去，不能讓最後幾天無聲無息消失
+  r = await course('30 天', { seed: soonVisits(12) });
+  assert(r.forever.length === 2 && r.items.filter((item) => item.id.startsWith('visit-')).length === 12, 'Places kept for visits count when deciding what fits');
   // 90 天、一天兩次：iPhone 排不下，先每天重複，鎖定畫面看得到到哪一天、但不寫藥名；快吃完時換回照日期
   const until = new Intl.DateTimeFormat('zh-TW', { month: 'short', day: 'numeric' }).format(new Date(lastDay(89)));
   r = await course('90 天');
@@ -132,8 +147,8 @@ async function limitTests() {
   const both = Object.fromEntries(r.forever.map((item) => [item.id, item.publicBody]));
   assert(!both['med-recurring-早餐後'].includes('為止') && both['med-recurring-晚餐後'].includes('為止'), 'A slot shared with a long-term medicine has no last day');
   // 排不下時先換最晚結束的那份，短的照日期
-  r = await course('90 天', { more: [{ id: 's', name: '抗生素', time: '午餐後', days: '7 天' }] });
-  assert(r.dated.length >= 6 && r.dated.every((item) => item.id.includes('午餐後')) && r.forever.length === 2, 'Only the longest course may repeat');
+  r = await course('90 天', { more: [{ id: 's', name: '抗生素', time: '午餐後', days: '30 天' }] });
+  assert(r.dated.length >= 29 && r.dated.every((item) => item.id.includes('午餐後')) && r.forever.length === 2, 'Only the longest course may repeat');
   // 安卓排得下就一律照日期；名額滿了也要留住很久以後的回診
   r = await course('90 天', { platform: 'android', seed: { 'munea.visits': JSON.stringify([{ id: 'later', title: '回診', dateISO: dayKey(100), time: '10:00' }]) } });
   assert(r.forever.length === 0 && r.dated.length >= 100 && r.items.length <= 120, 'Android has room, so nothing with an end date may repeat');
@@ -173,6 +188,16 @@ async function acceptTests() {
   await p.parts['#pushAskAccept'].onclick();
   await p.scheduled();
   assert.deepStrictEqual(p.last().map((item) => item.id), ['med-recurring-早餐後'], 'The medicine set before saying yes must be scheduled right away');
+  // 按「好」的時候網路很慢或登入那一步壞掉：手機裡的提醒不靠雲端，照樣要當場排進去，也不能冒出沒接住的錯
+  for (const getAccessToken of [() => new Promise(() => {}), async () => { throw new Error('offline'); }]) {
+    const weak = phone('not_determined', { 'munea.meds': JSON.stringify([{ id: 'm1', name: '魚油', time: '早餐後', days: '長期' }]) });
+    await wait(120);
+    weak.window.MuneaAuth = { getAccessToken };
+    await weak.notify.askInContext('medication');
+    weak.parts['#pushAskAccept'].onclick();
+    await weak.scheduled();
+    assert(weak.synced.length && weak.last().length === 1, 'A slow or broken cloud must not stop the phone from scheduling');
+  }
   const busy = phone('not_determined', {});
   await wait(60);
   assert.strictEqual(await busy.notify.askInContext('medication', () => false), false, 'Not free any more: tell the caller to try later');
@@ -296,6 +321,30 @@ async function callTests() {
   release(); await wait(200);
   assert.deepStrictEqual(stuck.asked, ['medication'], 'A check that never answers must not block the question, nor ask twice');
 
+  // 兩次查詢都卡住、同一刻才回：只能有一次跳出來
+  const both = start();
+  let releaseBoth, waiting = 0;
+  const gate = new Promise((resolve) => { releaseBoth = resolve; });
+  both.box.callConnected = false;
+  both.box.checking = () => { waiting += 1; return gate; };
+  await both.box.ring('set_medication_reminder', saved);
+  await until(() => waiting >= 2);
+  releaseBoth(); await wait(200);
+  assert.deepStrictEqual(both.asked, ['medication'], 'Two late checks must not ask twice');
+
+  // 上一個人的查詢很晚才回：不能蓋掉新的人正在等的那一件
+  const late2 = start();
+  let answerA;
+  late2.box.window.MuneaNotify.notRingingNote = () => new Promise((resolve) => { answerA = resolve; });
+  await late2.box.ring('set_medication_reminder', saved);
+  late2.box.who = 'b';
+  late2.box.window.MuneaNotify.notRingingNote = async () => '不會響';
+  await late2.box.ring('set_clinic_reminder', saved);
+  answerA('不會響'); await wait(20);
+  late2.box.callConnected = false;
+  await until(() => late2.asked.length); await wait(200);
+  assert.deepStrictEqual(late2.asked, ['clinic'], 'A late answer for the last person must not replace the next one\'s');
+
   // 通知在等的時候已經打開了：不用問，也不再看
   const opened = start();
   let looked = 0;
@@ -342,5 +391,5 @@ async function callTests() {
 
 (async () => {
   await Promise.all([limitTests(), acceptTests(), noteTests(), callTests()]);
-  console.log('Reminders really ring: ALL PASS');
+  finished = true; console.log('Reminders really ring: ALL PASS');
 })().catch((error) => { console.error(error); process.exit(1); });
