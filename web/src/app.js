@@ -2699,7 +2699,7 @@ function visitCountdown(v) {
 function visitInfoHtml(v) {
   return visitDateTile(v) + '<div class="vi-info"><b>'
     + rptEsc(muneaSafeDisplayText(v.title, muneaT('visit.defaultTitle', '回診'))) + '</b><span>'
-    + rptEsc([_clock24(v.time), visitCountdown(v)].filter(Boolean).join('・')) + '</span></div>';
+    + rptEsc([_clock12(v.time), visitCountdown(v)].filter(Boolean).join('・')) + '</span></div>';
 }
 function renderVisitQuestions() {
   const top = document.getElementById('rptTop');
@@ -8588,7 +8588,7 @@ const PILL_SLOT_KEYS = Object.freeze({
 function localizedMedicationSlot(slot) {
   const label = String(slot || '').trim();
   const key = PILL_SLOT_KEYS[label];
-  if (!key && medClock(label)) return _clock12(medClock(label));   // 「上午7:00」
+  if (!key && medClock(label)) return _clock12(medClock(label));   // 「上午 7:00」
   return key ? muneaT(key, label) : label;
 }
 function canonicalMedicationSlot(slot) {
@@ -8753,8 +8753,10 @@ function muneaListSeparator() {
   const sep = muneaT('common.listSeparator', '、');
   return (locale === 'en' || locale === 'es') ? sep + ' ' : sep;
 }
+// 給人看的時間只有這一種寫法：中文「下午 2:30」、日文「14:30」、英文「2:30 PM」（2026-12-29；原本首頁、狀態、就診寫 14:30，
+// 用藥寫「下午 14:30」，三種混著看）。存檔、比大小、排鬧鐘仍用 24 小時的 HH:MM，不經過這裡。
 function _clock12(tv) {
-  const p = String(tv || '').split(':'); const hh = +p[0], mm = +p[1] || 0;
+  const p = String(tv || '').split(':'); const hh = parseInt(p[0], 10), mm = +p[1] || 0;
   if (isNaN(hh)) return '';
   const date = new Date(2024, 0, 1, hh, mm);
   // 整點原本會省略分鐘，四個語系印出來差很多：
@@ -8763,13 +8765,7 @@ function _clock12(tv) {
   return new Intl.DateTimeFormat(muneaLocale(), {
     hour: 'numeric',
     minute: '2-digit',
-  }).format(date);
-}
-// 24 小時制，跟用藥任務的「14:00」一致（Edward 2026-07-14）
-function _clock24(tv) {
-  const p = String(tv || '').split(':'); const hh = +p[0], mm = +p[1] || 0;
-  if (isNaN(hh)) return '';
-  return String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0');
+  }).format(date).replace(/^(上午|下午)\s*/, '$1\u00A0');   // 上午／下午跟數字中間留一格，而且不拆成兩行
 }
 // 只要「7/14（週二）」——不帶標題、不帶時間（Edward 2026-07-14）
 function _visitDayShort(v) {
@@ -8801,7 +8797,7 @@ function renderVisitTask() {
     if (qn > 0) sub = muneaT('visit.openForQuestions', '點開看這次要問的 {n} 個問題', { n: qn });
   } catch (e) {}
   if (s) s.textContent = sub;
-  if (tm) tm.textContent = _clock24(v.time) || muneaT('common.today', '今天');
+  if (tm) tm.textContent = _clock12(v.time) || muneaT('common.today', '今天');
   if (typeof refreshTaskProgress === 'function') refreshTaskProgress();
 }
 // 行程（揪一攤約會/聚餐）跟回診同一條規矩：只在「當天」進今日任務（Edward 7/16「今天的行程才顯示今天」）
@@ -8822,7 +8818,7 @@ function renderEventTask() {
   const t = $('#eventTaskTitle'), s = $('#eventTaskSub'), tm = $('#eventTaskTime');
   if (t) t.textContent = muneaSafeDisplayText(ev.title, '') || muneaT('event.familyTitle', '和家人的約');
   if (s) s.textContent = muneaSafeDisplayText(ev.place, '') || muneaT('event.arriveOnTime', '記得準時赴約');
-  if (tm) tm.textContent = _clock24(ev.time) || muneaT('common.today', '今天');
+  if (tm) tm.textContent = _clock12(ev.time) || muneaT('common.today', '今天');
   if (typeof refreshTaskProgress === 'function') refreshTaskProgress();
 }
 // 首頁「今天的計畫」整組重算：用藥（有設才有）＋回診（當天才有）＋行程（當天才有）＋走走
@@ -9056,15 +9052,6 @@ function medSlotTime(rtKey, offset) {
   const total = (parts[0] * 60 + parts[1] + offset + 1440) % 1440;
   return String(Math.floor(total / 60)).padStart(2, '0') + ':' + String(total % 60).padStart(2, '0');
 }
-// 自己選的時間，清單左邊寫「早上」、右邊寫 07:00
-function medPartOfDay(clock) {
-  const hour = Number(clock.slice(0, 2));
-  if (hour < 5) return muneaT('medication.part.night', '半夜');
-  if (hour < 11) return muneaT('medication.part.morning', '早上');
-  if (hour < 13) return muneaT('medication.part.noon', '中午');
-  if (hour < 18) return muneaT('medication.part.afternoon', '下午');
-  return muneaT('medication.part.evening', '晚上');
-}
 function medStartsLater(med) {
   let start = med.startDate || '';
   if (!start && /\d/.test(med.days || '')) {
@@ -9141,10 +9128,10 @@ function renderMedSlots() {
     const slot = def[0], k = def[1], off = def[2];
     const inSlot = meds.filter(m => String(m.time).split('、').map(x => x.trim()).includes(slot));
     if (!inSlot.length) return '';
-    const label = k ? localizedMedicationSlot(slot) : medPartOfDay(slot);
+    const label = k ? localizedMedicationSlot(slot) : muneaT('medicationManager.ownTimeLabel', '自選時間');
     const rows = inSlot.map(m => {
       const safeName = muneaSafeDisplayText(m.name, muneaT('medication.genericName', '藥物'));
-      const removeLabel = muneaT('medicationManager.removeSlot', '從{slot}移除{name}', { slot: label, name: safeName });
+      const removeLabel = muneaT('medicationManager.removeSlot', '從{slot}移除{name}', { slot: k ? label : _clock12(slot), name: safeName });
       return '<div class="ms-med" data-name="' + muneaEscapeHtml(m.name) + '">'
         + (medPhotoUrl(m.photo) ? '<span class="ms-thumb" data-name="' + muneaEscapeHtml(m.name) + '" style="background-image:url(' + muneaEscapeHtml(medPhotoUrl(m.photo)) + ')"></span>' : '')
         + '<b>' + muneaEscapeHtml(safeName) + '</b>'
@@ -9155,7 +9142,7 @@ function renderMedSlots() {
     }).join('');   // 用藥管理清單顯示名守門（data-name 保留原文供刪除比對，Edward 2026-07-15 事故）
     const reminderTime = def[3];
     return '<div class="ms-group" data-slot="' + muneaEscapeHtml(slot) + '"><div class="ms-head"><b>' + muneaEscapeHtml(label) + '</b>'
-      + '<label class="ms-time-control"><span class="ms-time-display" aria-hidden="true">' + reminderTime + '</span>'
+      + '<label class="ms-time-control"><span class="ms-time-display" aria-hidden="true">' + muneaEscapeHtml(_clock12(reminderTime)) + '</span>'
       + '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>'
       + '<input type="time" class="ms-time" data-own="' + (k ? '' : slot) + '" data-k="' + k + '" data-off="' + off + '" value="' + reminderTime + '" aria-label="' + muneaEscapeHtml(muneaT('medicationManager.reminderTime', '提醒時間')) + '" /></label></div>'
       + rows + '</div>';
@@ -9169,7 +9156,7 @@ function renderMedSlots() {
   // 選時段的時候就看得到幾點會響
   document.querySelectorAll('#medTimeChips .mchip').forEach(chip => {
     const def = MED_SLOT_DEF.find(d => d[0] === chip.dataset.t);
-    if (def) chip.dataset.time = medSlotTime(def[1], def[2]);
+    if (def) chip.dataset.time = _clock12(medSlotTime(def[1], def[2]));
   });
 }
 
@@ -12953,7 +12940,7 @@ function init() {
   const paintOwnTimes = () => {
     ownTimeChips().forEach(chip => {
       const clock = medClock(chip.querySelector('input').value);
-      const text = clock ? medPartOfDay(clock) + ' ' + clock : '';
+      const text = _clock12(clock);
       chip.dataset.t = clock;
       chip.classList.toggle('on', !!clock);
       chip.querySelector('b').textContent = text;
@@ -15747,11 +15734,6 @@ function init() {
   }
   function saveVisits(arr) { try { localStorage.setItem('munea.visits', JSON.stringify(arr)); } catch (e) {} if (window.MuneaNotify) window.MuneaNotify.sync(); }
   function nextVisit() { const today = isoOf(new Date()); const arr = loadVisits(); return arr.filter(v => v.dateISO >= today)[0] || arr[0] || null; }
-  function fmtVisitTime(tv) {  // "14:30" → "下午 2:30"
-    const p = String(tv || '09:00').split(':'); const hh = +p[0] || 9, mm = +p[1] || 0;
-    const ap = hh < 12 ? muneaT('common.am', '上午') : muneaT('common.pm', '下午'); const h12 = ((hh + 11) % 12) + 1;
-    return ap + ' ' + h12 + ':' + String(mm).padStart(2, '0');
-  }
   // 設定頁那一格的「什麼時候」：今天／明天／一週內寫星期幾，再遠才寫日期
   function visitWhenBrief(v) {
     const today = new Date(); today.setHours(0, 0, 0, 0);
@@ -15760,7 +15742,7 @@ function init() {
     const day = diff === 0 ? muneaT('common.today', '今天')
       : diff === 1 ? muneaT('common.tomorrow', '明天')
         : new Intl.DateTimeFormat(muneaLocale(), diff < 7 ? { weekday: 'short' } : { month: 'numeric', day: 'numeric' }).format(d);
-    return [day, _clock24(v.time)].filter(Boolean).join(' ');
+    return [day, _clock12(v.time)].filter(Boolean).join(' ');
   }
   function renderVisitRow() {
     const v = nextVisit();
@@ -15844,7 +15826,7 @@ function init() {
     const title = ((($('#visitTitle') && $('#visitTitle').value) || '').trim()) || muneaT('visit.defaultTitle', '回診');
     const tv = ($('#visitTime') && $('#visitTime').value) || '09:00';
     const d = new Date(pickedISO + 'T00:00');
-    const label = fmtDay(d) + ' ' + fmtVisitTime(tv);
+    const label = fmtDay(d) + ' ' + _clock12(tv);
     const visit = { id: Date.now(), title, dateISO: pickedISO, time: tv, label, remindBefore: visitLeadMinutes() };
     const arr = loadVisits(); arr.push(visit);
     saveVisits(arr);
