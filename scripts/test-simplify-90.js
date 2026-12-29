@@ -88,7 +88,7 @@ function phone({ meds = [], visits = [], now = NOW } = {}) {
   box.renderCompanionGreeting = () => { box.top = box.buildHomeSlides(new Clock())[0]; };
   vm.createContext(box);
   vm.runInContext(read('web/src/medication.js'), box, { filename: 'medication.js' });
-  const names = ['_muneaNextPillToday', '_muneaVisitWithinDays', '_visitDayShort', '_clock12', 'buildHomeSlides', 'homeTakenSlide', 'markDosesTaken', 'showDoseOnHome', 'holdPillRow', 'releasePillRow', 'popHomeNode', 'renderPillTask', 'handleMedicationChange', 'toggleTask'];
+  const names = ['_muneaNextPillToday', '_muneaVisitWithinDays', '_visitDayShort', '_clock12', 'buildHomeSlides', 'homeTakenSlide', 'markDosesTaken', 'undoJustTaken', 'showDoseOnHome', 'holdPillRow', 'releasePillRow', 'popHomeNode', 'renderPillTask', 'handleMedicationChange', 'toggleTask'];
   const code = ['HOME_SLIDE_MAX', 'HOME_VISIT_DAYS', 'HOME_TAKEN_MS', 'PILL_HOLD_MS'].map(constant).join('') + 'var _homeTaken = null, _pillHold = 0;\n' + names.map(n => { const f = grab(n); if (!f) missing.push(n); return f; }).join('');
   vm.runInContext(code + '\n' + handler('#medTaken'), box, { filename: 'app.js' });
   box.renderCompanionGreeting();
@@ -176,11 +176,14 @@ const tests = {
     assert(show({}).includes('今天還沒有紀錄'));
     assert.equal(show(null), null, '還沒連上的家人：整列不出現');
   },
-  'E 回診 14 天內就提，吃藥時間到吃藥優先'() {
+  'E 回診三天內排第一則，14 天內排第二則，吃藥時間到吃藥優先'() {
     const visit = add => ({ title: '心臟科回診', dateISO: `2027-01-${String(add - 3 + 1).padStart(2, '0')}`, time: '10:00' });
-    const near = phone({ visits: [visit(11)] }).box.top;
+    const order = add => phone({ visits: [visit(add)] }).box.buildHomeSlides(new Date(NOW)).map(s => s.kind).join();
+    assert.equal(order(3), 'visit,greeting');
+    assert.equal(order(4), 'greeting,visit', '還有 4 天以上只先提一下，不連占主卡');
+    const near = phone({ visits: [visit(11)] }).box.buildHomeSlides(new Date(NOW))[1];
     assert.equal(near.title.replace(/\u00a0/g, ' '), '心臟科回診，還有 11 天');   // 「還有 11 天」用不斷行的空格，特大字才不會拆成兩行
-    assert.notEqual(phone({ visits: [visit(16)] }).box.top.kind, 'visit', '還有 16 天，太早');
+    assert.equal(order(16), 'greeting', '還有 16 天，太早');
     const both = phone({ meds: MEDS, visits: [visit(8)] }).box;
     assert.equal(both.buildHomeSlides(new Date(NOW)).slice(0, 2).map(s => s.kind).join(), 'pill,visit');
   },
@@ -241,6 +244,25 @@ const tests = {
     assert.equal(shown({ kind: 'pill' }), '#startCall');
     assert(/closest\('\.video-btn'\) && performance\.now\(\) - \(_homeCard\.swappedAt \|\| 0\) < 700\) \{ e\.stopPropagation\(\)/.test(app), '卡片剛翻過來那一下還是會按到');
     assert(!/kind: 'visit',[\s\S]{0,900}?\blink:/.test(grab('buildHomeSlides')), '回診那一則又多了一個小連結');
+  },
+  'K 按錯了：只收回剛剛那一下記的，家人那則一起拿掉'() {
+    const two = [{ id: 'a', name: '血壓藥', time: '早餐後', days: '長期' }, { id: 'b', name: '魚油', time: '早餐後', days: '長期' }, { id: 'c', name: '血脂藥', time: '晚餐後', days: '長期' }];
+    const p = phone({ meds: two }), M = p.box.MuneaMedication, count = () => M.daySummary(DAY, two).taken;
+    const feed = [];
+    p.box.pushFamilyFeed = text => { feed.push(text); return text; };
+    p.box.loadFeed = () => feed;
+    p.box.removeFamilyFeedItem = at => feed.splice(at, 1);
+    p.box.markDosesTaken(p.box.top.due);
+    assert.deepEqual([count(), p.box.top.kind, p.box.top.link, feed.length], [2, 'taken', '按錯了', 1]);
+    p.box.undoJustTaken();
+    assert.deepEqual([count(), p.box.top.kind, feed.length], [0, 'pill', 0], '同一餐兩種藥要一起收回，家人那則也要拿掉');
+    p.box.markDosesTaken(p.box.top.due);
+    M.markNext(two, 'home');   // 接著又記了晚餐那筆（同一秒內算同一下）
+    assert.equal(count(), 3);
+    vm.runInContext('_homeTaken.at -= 5000', p.box);
+    M.undoLast(two, 'home-undo'); M.markNext(two, 'home');
+    p.box.undoJustTaken();
+    assert.equal(count(), 2, '只收回最後那一下，早餐記好的不能動');
   },
   'H 回報問題不問哪一區'() {
     assert(!/id="fbCats?(Wrap)?"/.test(html), '「是哪一區的問題」還在');

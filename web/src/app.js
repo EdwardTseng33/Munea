@@ -8245,7 +8245,7 @@ const HOME_TAKEN_MS = 10 * 60 * 1000;   // 「記好了」留多久；之後回�
 const HOME_CARD_HINT_KEY = 'munea.homeCardHinted';
 const _homeCard = { at: 0, slides: [], html: '', timer: 0, startedAt: 0, left: HOME_CARD_MS, held: false, busy: false };
 let _homeMoodReply = null;          // { i, text, day, locale }：只在今天、同一個語言下有效
-let _homeTaken = null;              // { day, at }：剛按了「我吃過了」（不管從哪裡按的）
+let _homeTaken = null;              // { day, at, doses }：剛按了「我吃過了」（不管從哪裡按的）；doses＝這一下記的那幾筆，「按錯了」只收回它們
 function homeCardCalm() {
   try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return false; }
 }
@@ -8321,7 +8321,9 @@ function buildHomeSlides(now = new Date()) {
     if (streak >= 3) lines.push(streakLine(streak));
     slides.push({ kind: 'pill', title: muneaT('home.hero.pillTitle', '接下來，{slot}的藥', { slot: medSlotLabel(pill.slot) }), body: lines.join('\n') });
   }
-  if (laterVisit) pushVisit(laterVisit);
+  // 三天內排在問候前面；更早只是先提一下，固定排第二則（下面），不讓同一件事連占主卡兩個禮拜
+  const visitSoonish = !!_muneaVisitWithinDays(3);
+  if (laterVisit && visitSoonish) pushVisit(laterVisit);
   if (shouldShowProfileNudge()) {
     slides.push({
       kind: 'profile',
@@ -8344,11 +8346,13 @@ function buildHomeSlides(now = new Date()) {
       slides.push(lead ? { kind: 'greeting', title: lead, body: ask } : { kind: 'greeting', title: ask });
     }
   }
+  if (laterVisit && !visitSoonish) { pushVisit(laterVisit); slides.splice(1, 0, slides.pop()); }
   return slides.slice(0, HOME_SLIDE_MAX);
 }
 // 「記好了」那一則：下面一行寫下一次什麼時候；同一餐還有別的藥沒記，就照實講、按鈕留著
 function homeTakenSlide(next) {
-  const slide = { kind: 'taken', title: muneaT('home.hero.takenTitle', '記好了') };
+  // 「我吃過了」跟平常的「開始聊聊」在同一個位置，順手按錯很容易；這張卡還在的時候都能收回
+  const slide = { kind: 'taken', title: muneaT('home.hero.takenTitle', '記好了'), link: muneaT('home.hero.takenUndo', '按錯了') };
   if (next && next.due) {
     slide.due = next.keys;
     slide.body = muneaT('home.hero.takenMore', '還有{names}，吃了也按一下。', { names: next.names.join(muneaListSeparator()) || medSlotLabel(next.slot) });
@@ -8573,6 +8577,7 @@ function setupHomeCard() {
     if (more) { card.classList.add('relay-open'); more.hidden = true; pauseHomeCard(); return; }
     const link = e.target.closest('.bc-link');
     if (!link) return;
+    if (link.dataset.go === 'taken') { undoJustTaken(); return; }
     if (link.dataset.go === 'profile') { fillPersonProfile(); $('#profileModal').classList.add('show'); }
   });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) armHomeCard(); });
@@ -8594,10 +8599,18 @@ function markDosesTaken(keys) {
     if (dose) window.MuneaMedication.setStatus(dose, 'taken', 'notification');
   }
 }
+function undoJustTaken() {
+  const doses = (_homeTaken && _homeTaken.doses) || [];
+  doses.forEach(dose => window.MuneaMedication.setStatus(dose, 'scheduled', 'home-undo'));
+}
 // 吃藥有變動，首頁當場接住：剛記好的，卡片換成「記好了」、那一列的圓圈填成黑勾停一下再換下一次、次數跳一下
 // what：'taken'＝剛記了一筆／'undone'＝他取消或改了／''＝背景更新（雲端拉回、換日排程），只重算、不打斷正在停的那一下
-function showDoseOnHome(what) {
-  if (what === 'taken') _homeTaken = { day: _todayISO(), at: Date.now() };
+function showDoseOnHome(what, dose) {
+  if (what === 'taken') {
+    // 同一餐好幾種藥是一口氣記的：一秒內的算同一下，收回時一起收回
+    const same = _homeTaken && (!dose || Date.now() - _homeTaken.at < 1000) ? _homeTaken.doses : [];
+    _homeTaken = { day: _todayISO(), at: Date.now(), doses: dose ? same.concat(dose) : same };
+  }
   if (what === 'undone') { _homeTaken = null; releasePillRow(); }
   if ($('#medRemindModal.show')) return;   // 提醒彈窗還蓋著首頁：等它收起來再換，他才看得到（#medTaken 收彈窗時會再叫一次）
   const card = $('#butlerCard'), item = $('#taskCard .task-item[data-task="pill"]');
@@ -10339,13 +10352,19 @@ let _lastMedFeed = { key: '', at: 0 };
 function handleMedicationChange(event) {
   const dose = event && event.detail ? event.detail : {};
   const background = ['cloud-refresh', 'configured', 'schedule', 'legacy-import', 'missed-reconciliation'].includes(dose.source);
-  showDoseOnHome(background ? '' : dose.status === 'taken' ? 'taken' : 'undone');
+  showDoseOnHome(background ? '' : dose.status === 'taken' ? 'taken' : 'undone', dose);
   if (typeof window.__muneaRefreshMedicationUi === 'function') window.__muneaRefreshMedicationUi();
   // 家人頁那一格的「今天的藥 2／3」：自己打勾或取消時補推一次（雲端拉回、排程、匯入不算他自己動的，不推）
   if (isLoggedIn() && !['cloud-refresh', 'configured', 'schedule', 'legacy-import'].includes(dose.source)) {
     let log = {};
     try { log = JSON.parse(localStorage.getItem('munea.healthLog') || '{}') || {}; } catch (e) {}
     pushOwnHealthLog(log, { skipSafety: true });
+  }
+  // 收回了：這一餐一筆都不剩，剛剛發給家人的「已記錄早餐服藥」也要拿掉，不能讓家人以為吃了
+  if (!background && dose.status === 'scheduled' && _lastMedFeed.text && _lastMedFeed.key === (dose.date || '') + '|' + (dose.slot || '')
+    && !window.MuneaMedication.dayEvents(loadMeds(), dose.date).some(event => event.slot === dose.slot && event.status === 'taken')) {
+    removeFamilyFeedItem(loadFeed().indexOf(_lastMedFeed.text), true);
+    _lastMedFeed = { key: '', at: 0 };
   }
   if (dose.status !== 'taken' || ['cloud-refresh', 'configured', 'schedule', 'legacy-import'].includes(dose.source)) return;
   trackProductEvent('routine_reminder_completed', {
@@ -10357,7 +10376,7 @@ function handleMedicationChange(event) {
   const feedKey = (dose.date || '') + '|' + (dose.slot || '');
   if (['notification', 'voice'].includes(dose.source) && _lastMedFeed.key === feedKey && Date.now() - _lastMedFeed.at < 5000) return;
   _lastMedFeed = { key: feedKey, at: Date.now() };
-  pushFamilyFeed('<b>' + myFeedName() + '</b>已記錄' + (dose.slot ? medSlotLabel(dose.slot) : '這次') + '服藥，' + cname() + '有看著');
+  _lastMedFeed.text = pushFamilyFeed('<b>' + myFeedName() + '</b>已記錄' + (dose.slot ? medSlotLabel(dose.slot) : '這次') + '服藥，' + cname() + '有看著');
 }
 // 真的連續按下「吃了」幾天（Edward 2026-08-02 送審前抓到）。
 //
@@ -10429,16 +10448,17 @@ function pushFamilyFeed(text) {
   try { localStorage.setItem('munea.familyFeed2', JSON.stringify(a)); } catch (e) {}
   syncPush('familyFeed', a);
   renderFamilyFeed();
+  return text;
 }
 // 蘋果 UGC 審核要求（7/9）：家人動態/傳話/塗鴉要能「移除」「檢舉」——都是真動作，不是假成功
-function removeFamilyFeedItem(idx) {
+function removeFamilyFeedItem(idx, quiet) {
   const a = loadFeed();
   if (idx < 0 || idx >= a.length) return;
   a.splice(idx, 1);
   try { localStorage.setItem('munea.familyFeed2', JSON.stringify(a)); } catch (e) {}
   syncPush('familyFeed', a);
   renderFamilyFeed();
-  toast(muneaT('notification.removedToast', "已經移除這則了"));
+  if (!quiet) toast(muneaT('notification.removedToast', "已經移除這則了"));
 }
 const _feedReporting = new Set();
 async function reportFamilyFeedItem(idx, button) {

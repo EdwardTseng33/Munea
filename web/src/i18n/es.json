@@ -1964,6 +1964,7 @@
   "home.hero.takenNextAt": "La próxima: {time}.",
   "home.hero.takenMore": "Falta {names}. Toca cuando la tomes.",
   "home.hero.takenAll": "Ya tomaste toda la medicación de hoy.",
+  "home.hero.takenUndo": "Deshacer",
   "home.hero.takenNoMore": "Hoy no quedan más medicamentos.",
   "home.firstMedTitle": "Añade tu primer medicamento",
   "home.firstMedBody": "Te aviso cuando sea la hora",

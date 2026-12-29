@@ -439,6 +439,25 @@ const saves = (cloud, key) => cloud.calls.filter(c => c.path === '/family/state'
     }
   });
 
+  await check('吃藥 按錯收回：家人手機上那則「已記錄」也要拿掉，別的動態不動', async () => {
+    const cloud = family(), mom = makePhone(cloud, 'mom'), son = makePhone(cloud, 'son');
+    await mom.pull();
+    mom.app.pushFamilyFeed('散步回來了'); await sentAll(mom);
+    const dose = { date: '2026-12-29', slot: '早餐後' }, line = '<b>家人</b>已記錄早餐後服藥，寧寧有看著';
+    mom.app.handleMedicationChange({ detail: { ...dose, status: 'taken', source: 'notification' } });
+    await sentAll(mom); await son.pull();
+    assert.deepStrictEqual(feed(son), [line, '散步回來了'], '前提：兒子看得到');
+    let left = [{ ...dose, status: 'taken' }];   // 同一餐兩種藥，先收回一種：還有一種是吃了的，那則留著
+    mom.app.window.MuneaMedication = { dayEvents: () => left };
+    mom.app.loadMeds = () => [];
+    const undo = () => mom.app.handleMedicationChange({ detail: { ...dose, status: 'scheduled', source: 'home-undo' } });
+    undo(); assert.ok(feed(mom).includes(line));
+    left = []; undo();
+    await sentAll(mom); await later(son); await son.pull();
+    assert.deepStrictEqual(feed(mom), ['散步回來了']);
+    assert.deepStrictEqual(feed(son), ['散步回來了'], '兒子還以為媽媽吃過了');
+  });
+
   await check('哪一圈 換圈後揪新活動、改舊圈的活動：舊圈的不進新圈，手機上還看得到', async () => {
     for (const theirs of [undefined, [act(50, '新圈的活動')]]) {
       const cloud = family();

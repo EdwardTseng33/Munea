@@ -1964,6 +1964,7 @@
   "home.hero.takenNextAt": "下一次是{time}。",
   "home.hero.takenMore": "還有{names}，吃了也按一下。",
   "home.hero.takenAll": "今天的藥都吃完了。",
+  "home.hero.takenUndo": "按錯了",
   "home.hero.takenNoMore": "今天沒有要再吃的藥了。",
   "home.firstMedTitle": "加第一種藥",
   "home.firstMedBody": "時間到我提醒你",

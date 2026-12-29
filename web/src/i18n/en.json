@@ -1964,6 +1964,7 @@
   "home.hero.takenNextAt": "Next: {time}.",
   "home.hero.takenMore": "There's still {names}. Tap once you've taken it.",
   "home.hero.takenAll": "That's all your medicine for today.",
+  "home.hero.takenUndo": "Undo",
   "home.hero.takenNoMore": "No more medicine to take today.",
   "home.firstMedTitle": "Add your first medicine",
   "home.firstMedBody": "I'll remind you when it's time",

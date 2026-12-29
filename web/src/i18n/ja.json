@@ -1964,6 +1964,7 @@
   "home.hero.takenNextAt": "次は{time}です。",
   "home.hero.takenMore": "{names}がまだです。飲んだら押してくださいね。",
   "home.hero.takenAll": "今日のお薬は全部飲みました。",
+  "home.hero.takenUndo": "取り消す",
   "home.hero.takenNoMore": "今日はもう飲むお薬はありません。",
   "home.firstMedTitle": "最初のお薬を登録",
   "home.firstMedBody": "時間になったらお知らせします",
