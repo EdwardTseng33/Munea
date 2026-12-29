@@ -9,6 +9,9 @@
  *   F 分鐘用完的待機畫面直接講、給對的那顆鍵；還沒問到／訪客／通話中不可以說用完
  *   G 給人看的時間只有一種寫法（不再出現「下午 14:30」）
  *   H 回報問題不問「哪一區」，照樣送得出去
+ *   L 狀態頁「用藥」那一格只是看；記與收回都對著按的那一筆，連按兩下不會剛記好又收回
+ *   M 晚上才加的早餐藥從明天算，今天不會被算成漏一次；今天沒有藥時不寫「0／0 次」
+ *   N 提醒其實不會響的時候，不可以說「會提醒你」
  *
  * 跑的是真的 web/src/app.js 與 medication.js，假的只有畫面元件和時鐘。
  * 跑法：node scripts/test-simplify-90.js [程式庫根目錄]（帶舊版的根目錄可以證明這支真的抓得到） */
@@ -81,7 +84,7 @@ function phone({ meds = [], visits = [], now = NOW } = {}) {
     medClock: s => (/^\d\d:\d\d$/.test(s) ? s : ''), medScheduleTimes: m => [{ time: { 早餐後: '08:00', 午餐後: '12:30', 晚餐後: '18:30' }[m.time] || m.time }],
     homeRelayText: () => '', _muneaTodaySpo2: () => 0, realMedStreak: () => 0, streakLine: () => '', shouldShowProfileNudge: () => false, openCareQuestions: () => [], cname: () => '寧寧',
     _muneaSameCalendarDate: () => false, _muneaAskByHour: () => '', _muneaChattedTodayLine: () => '', _muneaNotChattedTodayLine: () => '平常的問候', _muneaHomeRelay: null, _homeMoodReply: null, _uncheckArm: null,
-    PILL_SLOT_ORDER: ['早餐後', '午餐後', '晚餐後', '睡前'], medShowing: null, toast() {}, isLoggedIn: () => false, trackProductEvent() {}, pushFamilyFeed() {}, myFeedName: () => '', _lastMedFeed: { key: '', at: 0 },
+    PILL_SLOT_ORDER: ['早餐後', '午餐後', '晚餐後', '睡前'], medShowing: null, toast() {}, isLoggedIn: () => false, trackProductEvent() {}, pushFamilyFeed() {}, myFeedName: () => '', _lastMedFeed: { key: '', at: 0, lines: {} },
     refreshTaskProgress() {}, updateMedCount() {}, renderMedSlots() {}, homeCardCalm: () => true, localizedMedicationName: x => x };
   box.window = box; box.window.dispatchEvent = event => box.handleMedicationChange && box.handleMedicationChange(event);
   // 卡片第一則就是他眼前那一則
@@ -264,16 +267,72 @@ const tests = {
     p.box.undoJustTaken();
     assert.equal(count(), 2, '只收回最後那一下，早餐記好的不能動');
   },
+  'L 看用藥不會動到紀錄；記的是按的那一筆'() {
+    const p = phone({ meds: MEDS }), M = p.box.MuneaMedication, opened = [];
+    const marks = () => M.dayEvents(MEDS, DAY).map(event => event.status === 'taken').join();
+    const at = html.indexOf('window.MMMEDCLICK='), tap = html.slice(at, html.indexOf('\n', at));
+    Object.assign(p.box, { mmMeds: () => MEDS, mmSlots: meds => M.slotsFor(meds, DAY), mmDoneMap: () => ({}), __muneaOpenMedToday: () => opened.push(1) });
+    vm.runInContext(tap, p.box);
+    for (let i = 0; i < 4; i += 1) p.box.MMMEDCLICK();
+    assert.deepEqual([marks(), opened.length], ['false,false', 4], '點那一格就改到紀錄了');
+    const clock = { now: 0 }, list = p.node('#medTodayList');
+    p.box.document.querySelectorAll = () => [];
+    vm.runInContext('var _medTodayLast = { key: "", at: 0 };' + ['renderMedToday', 'pressMedToday'].map(grab).join(''), p.box);
+    vm.runInContext('Date.now = () => __clock.now', Object.assign(p.box, { __clock: clock }));
+    const press = (i, to) => p.box.pressMedToday({ dataset: { dose: M.dayEvents(MEDS, DAY)[i].doseKey, to } });
+    clock.now = 10000; press(1, 'taken');
+    assert.equal(marks(), 'false,true', '按晚餐要記晚餐，不是記下一筆');
+    assert(/記好了/.test(list.innerHTML) && /還沒記錄/.test(list.innerHTML) && /按錯了/.test(list.innerHTML), '記過、沒記過要分得出來，不能只靠顏色');
+    clock.now += 200; press(1, 'scheduled');
+    assert.equal(marks(), 'false,true', '連按兩下，剛記好又收回去了');
+    clock.now += 100; press(0, 'taken');
+    assert.equal(marks(), 'true,true', '換按另一種藥不用等');
+    clock.now += 5000; press(1, 'scheduled');
+    assert.equal(marks(), 'true,false', '收回晚餐，早餐不能動');
+  },
+  'M 晚上才加的早餐藥從明天算'() {
+    const med = { id: 'n', name: '血壓藥', time: '早餐後', days: '長期' };
+    const p = phone({ meds: [med], now: '2026-12-29T20:00:00' });
+    Object.assign(p.box, { careClockMinutes: clock => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3)), MuneaMedicationScheduleI18n: { durationDays: () => null } });
+    p.box.localStorage.removeItem('munea.medStartDates.v1');
+    vm.runInContext(['careDayKey', 'startMedCourse'].map(grab).join(''), p.box);
+    p.box.startMedCourse(med);
+    assert.equal(p.box.MuneaMedication.slotsFor([med], DAY).length, 0, '今天早就過了的早餐，被算成漏一次');
+    assert.equal(p.box.MuneaMedication.slotsFor([med], '2026-12-30').length, 1);
+    const said = {}, start = html.indexOf('window.MMMED=function(period){'), code = html.slice(start, html.indexOf('\n};', start) + 3);
+    const nodes = {}, box = { document: { getElementById: id => nodes[id] || (nodes[id] = Object.assign(element(id), { setAttribute: (k, v) => { said[k] = v; } })) },
+      muneaUiT: word, mmMeds: () => [med], mmSlots: () => [], mmDoneMap: () => ({}), __muneaMedStartsText: () => '明天開始' };
+    box.window = box;
+    vm.runInNewContext(code + ';MMMED("today")', box);
+    assert.deepEqual([nodes.medNum.textContent, nodes.medSub.textContent, said['aria-label']], ['', '明天開始', '用藥 明天開始']);
+  },
+  async 'N 提醒不會響就不說會提醒你'() {
+    const quiet = element('q'), promise = element('p');
+    const paint = async (note, meds) => {
+      const box = { $: () => quiet, document: { querySelector: () => promise }, loadMeds: () => meds, window: { MuneaNotify: { notRingingNote: async () => note } } };
+      vm.runInNewContext(grab('paintMedQuiet'), box);
+      await box.paintMedQuiet();
+      return [quiet.hidden, promise.hidden];
+    };
+    assert.deepEqual(await paint('不會響', MEDS), [false, true], '不會響：要講實話，「手機會通知你」那句要收起來');
+    assert.deepEqual(await paint('', MEDS), [true, false], '會響：不要多一塊');
+    assert.deepEqual(await paint('不會響', []), [true, false], '還沒設藥先不講');
+    const add = handler('#medAddBtn');
+    assert(/quiet \? muneaT\('medicationManager\.quietSaved'/.test(add) && /notRingingNote\('medication'\)\.then\(say/.test(add), '存好那句還是一律說「會提醒你」');
+    assert(!/會提醒你/.test(zh['medicationManager.quietSaved']));
+  },
   'H 回報問題不問哪一區'() {
     assert(!/id="fbCats?(Wrap)?"/.test(html), '「是哪一區的問題」還在');
     assert(handler('#fbSend').includes("const cat = _fbType === 'bug' ? '其他' : '';"), '沒有分類可選時，要給後台一個固定的值');
   },
 };
 
+(async () => {
 let failed = 0;
 for (const [name, run] of Object.entries(tests)) {
-  try { run(); console.log('PASS ' + name); }
+  try { await run(); console.log('PASS ' + name); }
   catch (error) { failed += 1; console.log('FAIL ' + name + '\n     ' + String(error.message).split('\n').slice(0, 6).join('\n     ')); }
 }
 console.log(failed ? `減法那一批：${failed}／${Object.keys(tests).length} 項沒過` : 'PASS 減法那一批畫面');
 process.exit(failed ? 1 : 0);
+})();

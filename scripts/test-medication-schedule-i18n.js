@@ -91,7 +91,10 @@ for (const [said, days] of [['一次', 1], ['1次', 1], ['三天', 3], ['5天', 
   assert.equal(startOf('1 天', '午餐後', '20:05'), '2026-12-29', '今天中午過了，從明天算');
   assert.equal(startOf('1 天', '午餐後', '10:00'), undefined, '今天中午還沒到，照舊今天算');
   assert.equal(startOf('7 天', '早餐後、晚餐後', '12:00'), undefined, '今天還有一餐沒到，照舊今天算');
-  assert.equal(startOf('長期', '午餐後', '20:05'), undefined, '長期的不用記開始日');
+  assert.equal(startOf('長期', '午餐後', '20:05'), '2026-12-29', '長期的也從明天算：晚上才加的中午的藥，今天不能被算成漏一次');
+  assert.equal(startOf('長期', '午餐後', '10:00'), undefined, '長期的、今天中午還沒到，照舊今天算');
+  r = run('長期', '2026-12-28', from('2026-12-29'));
+  assert.equal(r.listed('2026-12-28'), false, '明天才開始的長期藥，今天的清單不列');
   assert.equal((app.match(/startMedCourse\(med\);/g) || []).length, 2, '她幫忙加的、自己手動加的，兩條路都要算');
   assert(/function checkDueMeds\(\)[\s\S]*?slotsFor\(loadMeds\(\), careDayKey\(now\)\)/.test(app), 'App 開著時跳的提醒也只跳今天還在療程內的');
 }

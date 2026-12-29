@@ -731,7 +731,7 @@ body:not(.debug) .ai-dev-panel { display: none !important; }
    淡色由容器的 --pick 給，意思跟主頁同一套：用藥薄荷、就診淡黃、全家蜜桃、寧寧淡紫。 */
 .modal-mask, .reader-page, #connect, #viewBook, .onb { --pick: var(--card); --field: #D6D2C8;
   --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M19 7L10 17l-5-5'/%3E%3C/svg%3E"); }
-#medMgrModal, #medRemindModal { --pick: var(--tint-med); }
+#medMgrModal, #medRemindModal, #medTodayModal { --pick: var(--tint-med); }
 #visitModal { --pick: var(--tint-visit); }
 #interestsModal, #companionSheet { --pick: var(--tint-ning); }
 #safetyModal, #famCircleModal, #inviteFamModal { --pick: var(--tint-bp); }
@@ -986,6 +986,23 @@ html:not(:lang(zh)) .med-chips.fit-row, html[data-font-scale="xl"] .med-chips.fi
 .ms-med > span:not(.ms-thumb) { flex: 0 0 auto; white-space: nowrap; }
 :is(.ms-del, .vi-del) { flex: 0 0 auto; min-height: 44px; margin-right: -16px; padding: 8px 16px; border: none; border-radius: var(--r-pill); background: none; font-family: var(--sans); font-size: var(--t4); line-height: var(--t4-lh); font-weight: 500; color: var(--danger-d); cursor: pointer; }
 .vi-del[data-arm="1"] { background: var(--danger-d); color: #fff; }
+/* 今天的藥：一種藥一列，左邊圈圈是狀態、右邊那顆才會動到紀錄 */
+.mt-dose { min-height: 56px; color: var(--ink-1); }
+.mt-dose.taken .task-check { background: var(--ink-1); border-color: var(--ink-1); color: #fff; }
+.mt-dose .task-check .ic { width: 16px; height: 16px; stroke-width: 3; }
+.mt-dose button { flex: 0 0 auto; min-height: 44px; padding: 8px 18px; border: none; border-radius: var(--r-pill); background: var(--card); font-family: var(--sans); font-size: var(--t4); line-height: var(--t4-lh); font-weight: 500; color: var(--ink-1); cursor: pointer; }
+.mt-dose.taken button { padding-right: 0; background: none; text-decoration: underline; text-underline-offset: 3px; }
+html[data-font-scale="xl"] .ms-med.mt-dose { grid-template-columns: auto minmax(0, 1fr); gap: 4px 10px; }   /* 特大字：藥名一行、按鈕自己一行 */
+html[data-font-scale="xl"] .mt-dose .task-check { grid-column: 1; grid-row: 1; }
+html[data-font-scale="xl"] .mt-dose button { grid-column: 1 / -1; grid-row: 2; }
+/* 藥單最上面那句「提醒還沒打開」 */
+.med-quiet { margin: 0 0 var(--sp-block); }
+.med-quiet[hidden] { display: none; }
+/* 從哪天開始 */
+.med-start { position: relative; display: inline-flex; align-items: center; gap: 4px; min-height: 44px; margin-top: var(--sp-in); padding: 0 12px 0 16px; border-radius: var(--r-pill); background: var(--card); font-size: var(--t4); line-height: var(--t4-lh); font-weight: 500; color: var(--ink-1); cursor: pointer; }
+.med-start .ic { width: 18px; height: 18px; stroke-width: 2; }
+.med-start input { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: none; opacity: 0; cursor: pointer; }
+.med-start:focus-within { outline: 2px solid var(--ink-1); }
 .ms-thumb { flex: 0 0 44px; width: 44px; height: 44px; border-radius: 14px; background-size: cover; background-position: center; cursor: pointer; }
 #medAddOpen { margin-top: var(--sp-in); }
 .add-form[hidden] { display: none; }
