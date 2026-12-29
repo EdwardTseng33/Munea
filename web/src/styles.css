@@ -987,8 +987,22 @@ html:not(:lang(zh)) .med-chips.fit-row, html[data-font-scale="xl"] .med-chips.fi
 /* 四餐排成一排，第二行直接寫幾點會響 */
 #medTimeChips { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 #medTimeChips .mchip { display: grid; justify-items: center; gap: 2px; min-height: 68px; padding: 10px 4px; border-radius: 20px; line-height: 20px; }
+#medTimeChips .mchip.own { grid-column: span 2; position: relative; display: flex; align-items: stretch; gap: 0; min-height: 52px; padding: 0; }
+#medTimeChips .mchip.own:last-child:nth-child(odd) { grid-column: 1 / -1; }
+#medTimeChips .mchip.own::after { content: none; }
+.mchip.own label { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; }
+.mchip.own.on label { padding-left: 12px; }
+.mchip.own .ic { width: 18px; height: 18px; stroke-width: 2; }
+.mchip.own b { font-weight: 500; font-variant-numeric: tabular-nums; }
+.mchip.own button { flex: none; width: 44px; display: grid; place-items: center; padding: 0; border: none; background: none; color: inherit; cursor: pointer; }
+.mchip.own.on :is(label .ic, span), .mchip.own:not(.on) :is(b, button), .own-next, .own.on ~ .own .own-first { display: none; }
+.own.on ~ .own:not(.on) .own-next { display: inline; }
+.mchip.own input { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: none; opacity: 0; cursor: pointer; }
+.mchip.own:focus-within { outline: 2px solid var(--ink-1); }
 #medTimeChips .mchip::after { content: attr(data-time); font-weight: 400; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 html[data-font-scale="xl"] #medTimeChips { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* 英日文「Afternoon 15:00」放半排會折成兩行 */
+:is(html:not(:lang(zh)), html[data-font-scale="xl"]) #medTimeChips .mchip.own { grid-column: 1 / -1; }
 :is(.med-photo-box, .pf-avatar).processing::after { content: "處理中"; position: absolute; inset: 0; display: grid; place-items: center; background: rgba(255, 255, 255, .78); font-size: var(--t4); font-weight: 500; color: var(--ink-1); animation: mn-pulse 1s ease-in-out infinite; }
 .med-photo-box.processing::after { content: ""; }
 @keyframes mn-pulse { 50% { opacity: .45; } }
