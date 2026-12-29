@@ -16189,7 +16189,6 @@ function init() {
     s.addEventListener('change', pick);
   }
   function fbApplyType() {
-    if ($('#fbCatWrap')) $('#fbCatWrap').style.display = _fbType === 'bug' ? '' : 'none';
     if ($('#fbNpsWrap')) $('#fbNpsWrap').style.display = _fbType === 'nps' ? '' : 'none';
     const lbl = $('#fbTextLabel'), txt = $('#fbText');
     const feedbackCopy = {
@@ -16240,17 +16239,13 @@ function init() {
     $('#fbTypes').querySelectorAll('.topic-chip').forEach(x => x.classList.toggle('on', x === b));
     fbApplyType();
   });
-  if ($('#fbCats')) $('#fbCats').addEventListener('click', e => {
-    const b = e.target.closest('.topic-chip'); if (!b) return;
-    $('#fbCats').querySelectorAll('.topic-chip').forEach(x => x.classList.toggle('on', x === b));
-  });
   if ($('#fbSend')) $('#fbSend').addEventListener('click', async () => {
     const sendBtn = $('#fbSend');
     if (sendBtn.disabled) return;
     const text = ($('#fbText') && $('#fbText').value.trim()) || '';
     if (_fbType === 'nps' && _fbNps === null) { toast(muneaT('feedback.pickScoreFirst', "先拉一下分數條，選個 0～10 的分數")); return; }
     if (_fbType !== 'nps' && !text) { toast(muneaT('feedback.needText', '說一句就好，我們想聽')); return; }
-    const cat = _fbType === 'bug' ? ((document.querySelector('#fbCats .topic-chip.on') || { dataset: {} }).dataset.c || '其他') : '';
+    const cat = _fbType === 'bug' ? '其他' : '';   // 不再問「是哪一區的問題」（2026-12-29 減法；主機這一欄本來就不是必填），後台看內文就分得出來
     const body = { type: _fbType, category: cat, text: text, score: _fbNps, appVersion: (window.MuneaVersion && window.MuneaVersion.current) || '', plan: (window.MMPLAN && window.MMPLAN.get()) || '' };
     if (_fbImage) body.image = _fbImage;   // 選填附圖（已壓縮）
     // 主機真的收下才說收到；沒送出去就把字和圖留著，讓他等一下再按一次（2026-12-24）
