@@ -123,6 +123,10 @@ const b2bUrlFor = (dir) => {
 };
 
 /** og:locale:alternate —— 告訴社群平台這頁還有哪些語言 */
+// 分享到臉書、LINE 時的預覽圖：各語系一張。圖換了要把日期一起改，不然那些平台會繼續用舊的快取。
+const OG_IMAGE_VERSION = '20261229';
+const ogImageFor = (code) => `${SITE}/assets/og-image${code === 'en' || code === 'ja' ? `-${code}` : ''}.jpg?v=${OG_IMAGE_VERSION}`;
+
 function ogAlternates(active) {
   return LOCALES.filter((l) => l.code !== active)
     .map((l) => `<meta property="og:locale:alternate" content="${l.ogLocale}">`)
@@ -292,7 +296,7 @@ for (const l of LOCALES) {
     'meta.contactEmail': config.contactEmail,
     'meta.b2bUrl': config.b2bUrl,
     'meta.siteUrl': SITE,
-    'meta.ogImage': `${SITE}/assets/og-image.jpg`,
+    'meta.ogImage': ogImageFor(l.code),
     // 品牌識別資料用：把官網／App Store／粉專串成同一個品牌實體（見 index.html 的 ld+json）
     'meta.appStoreUrl': config.appStoreUrl,
     'meta.facebookUrl': config.facebookUrl,
@@ -358,7 +362,7 @@ for (const l of LOCALES) {
           '@type': 'Article', '@id': `${canonical}#article`, headline: g.title, description: g.description,
           inLanguage: l.htmlLang, datePublished: g.published, dateModified: g.updated,
           author: { '@type': 'Organization', name: dict['guide.byline'], url: `${SITE}/` },
-          publisher: { '@id': `${SITE}/#organization` }, mainEntityOfPage: canonical, image: `${SITE}/assets/og-image.jpg`,
+          publisher: { '@id': `${SITE}/#organization` }, mainEntityOfPage: canonical, image: ogImageFor(l.code),
         },
         crumbs([[dict['guide.crumbHome'], urlFor(l.dir)], [dict['guide.navIndex'], guideUrl(l)], [g.title, canonical]]),
       ];
