@@ -3574,20 +3574,23 @@ window.__muneaHandleVoiceAction = handleVoiceAction;
 // 用講的設好提醒，但這支手機的通知沒開（2026-12-29：以前只有在畫面上設才會問，用講的設完就默默不響）。
 // 通話中不跳視窗：先把實情放進回給寧寧的結果，讓她照實說；要不要開通知，沒在通話時才問，問一次。
 const VOICE_REMINDER_KIND = { set_medication_reminder: 'medication', set_clinic_reminder: 'clinic', set_personal_event: 'family' };
-let askNotifyLater = null;
+let askNotifyLater = null;   // { kind, who }：等著要問的那一件，跟著帳號走
+let askNotifyTimer = 0;
 // 查通知跟存提醒同時進行、最多等 1 秒：語音主機只等 8 秒，不能讓「存好了」因為多查這一下而遲到。
 // 手機答得慢，來不及告訴她的，掛斷後還是會問。
 async function withRingNote(action, saving) {
   const kind = VOICE_REMINDER_KIND[action];
   const notify = window.MuneaNotify;
   if (!kind || !notify || !notify.notRingingNote) return saving;
+  const who = planAskUserId();
   const checking = notify.notRingingNote(kind).catch(() => '');
   const inTime = Promise.race([checking, new Promise(resolve => setTimeout(resolve, 1000, ''))]);
   const result = await saving;
   if (!result || !result.ok) return result;
-  const who = planAskUserId();
   checking.then(note => {
-    if (note && !askNotifyLater) { askNotifyLater = { kind, who }; setTimeout(askNotifyWhenFree, 1500); }
+    if (!note || who !== planAskUserId() || (askNotifyLater && askNotifyLater.who === who)) return;
+    askNotifyLater = { kind, who };
+    askNotifySoon();
   });
   const note = await inTime;
   return note ? Object.assign({}, result, { willRing: false, message: note }) : result;
@@ -3597,16 +3600,22 @@ function freeToAskNotify() {
   return !callConnected && !callDialing && !callPreflightPending && document.visibilityState !== 'hidden'
     && !(card && !card.hidden) && !document.querySelector('.modal-mask.show, .reader-page.show, .pts-pop');
 }
-// 還在通話、人不在畫面上、或分鐘用完那些視窗還開著，就晚點再看；換了帳號就不問了。
-async function askNotifyWhenFree() {
+function askNotifySoon() { clearTimeout(askNotifyTimer); askNotifyTimer = setTimeout(askNotifyWhenFree, 1500); }
+// 每 1.5 秒看一次，直到問了、或換了帳號。真的要跳出來的那一刻才認領（claim）：還在通話、人不在畫面上、
+// 別的視窗開著都不跳；手機一直沒回答也不會卡住，因為下一次照樣會看，而且只有一次認領得到。
+function askNotifyWhenFree() {
   const ask = askNotifyLater;
-  const sameUser = () => ask.who === planAskUserId();
-  if (ask && sameUser()) {
-    let asked = false;
-    try { asked = freeToAskNotify() && await window.MuneaNotify.askInContext(ask.kind, () => sameUser() && freeToAskNotify()) !== false; } catch (e) { asked = true; }
-    if (!asked) { setTimeout(askNotifyWhenFree, 1500); return; }
-  }
-  askNotifyLater = null;
+  if (!ask) return;
+  if (ask.who !== planAskUserId()) { askNotifyLater = null; return; }
+  askNotifySoon();
+  if (!freeToAskNotify()) return;
+  const done = () => { if (askNotifyLater === ask) askNotifyLater = null; };
+  const claim = () => {
+    if (askNotifyLater !== ask || ask.who !== planAskUserId() || !freeToAskNotify()) return false;
+    done();
+    return true;
+  };
+  window.MuneaNotify.askInContext(ask.kind, claim).then(asked => { if (asked !== false) done(); }, done);
 }
 
 /* ===== VoiceProvider：先立合約，之後可換 Gemini Live / Interactions，不綁死 App 核心 ===== */

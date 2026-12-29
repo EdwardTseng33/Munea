@@ -214,7 +214,7 @@ async function callTests() {
       } },
       document: { visibilityState: 'visible', getElementById: () => page.busy, querySelector: () => page.open },
       planAskUserId: () => box.who, who: 'a',
-      callConnected: true, callDialing: false, callPreflightPending: false, note: '不會響', setTimeout: quick, Promise, Object,
+      callConnected: true, callDialing: false, callPreflightPending: false, note: '不會響', setTimeout: quick, clearTimeout, Promise, Object,
     };
     vm.createContext(box);
     vm.runInContext(app.slice(from, to) + ';this.ring = withRingNote;', box);
@@ -269,6 +269,41 @@ async function callTests() {
   swapped.box.checking = async () => { swapped.box.who = 'b'; };
   await swapped.box.ring('set_medication_reminder', saved); await wait(250);
   assert.deepStrictEqual(swapped.asked, [], 'Switching accounts during the check must not show it to the next person');
+
+  // 存到一半換人：上一個人的事不能問到新的人
+  const midSave = start();
+  midSave.box.callConnected = false;
+  await midSave.box.ring('set_medication_reminder', new Promise((resolve) => setTimeout(() => { midSave.box.who = 'b'; resolve(saved); }, 30)));
+  await wait(250);
+  assert.deepStrictEqual(midSave.asked, [], 'The question belongs to whoever set the reminder');
+
+  // 上一個人還沒問的，不能吃掉新的人的
+  const next = start();
+  await next.box.ring('set_medication_reminder', saved);
+  next.box.who = 'b';
+  await next.box.ring('set_clinic_reminder', { ok: true });
+  next.box.callConnected = false;
+  await until(() => next.asked.length); await wait(200);
+  assert.deepStrictEqual(next.asked, ['clinic'], 'A leftover question must not swallow the next person\'s');
+
+  // 手機那一次查詢一直沒回：不能從此都問不到；後來才回的也不能再跳一次
+  const stuck = start();
+  let release;
+  stuck.box.callConnected = false;
+  stuck.box.checking = () => { stuck.box.checking = null; return new Promise((resolve) => { release = resolve; }); };
+  await stuck.box.ring('set_medication_reminder', saved);
+  await until(() => stuck.asked.length);
+  release(); await wait(200);
+  assert.deepStrictEqual(stuck.asked, ['medication'], 'A check that never answers must not block the question, nor ask twice');
+
+  // 通知在等的時候已經打開了：不用問，也不再看
+  const opened = start();
+  let looked = 0;
+  opened.box.callConnected = false;
+  opened.box.window.MuneaNotify.askInContext = async () => { looked += 1; };
+  await opened.box.ring('set_medication_reminder', saved);
+  await until(() => looked); await wait(250);
+  assert.strictEqual(looked, 1, 'Nothing left to ask: stop looking');
 
   // 手機答得慢（超過 1 秒）：先回「存好了」，掛斷後還是要問
   const lateAnswer = start();
