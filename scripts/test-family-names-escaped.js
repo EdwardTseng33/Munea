@@ -31,3 +31,5 @@ for (const bad of [/data-person="'\s*\+\s*m\.name/, /'<span class="fs-name">'\s*
 assert.ok((fam.match(/muneaEscapeHtml\(m\.name\)/g) || []).length >= 4, 'renderFamRoster：名字要經過 muneaEscapeHtml（頭像列＋全家狀態）');
 
 console.log('Family names guard PASS：全家健康圈、家人頁頭像列、全家狀態清單的名字都有跳脫');
+
+require('./test-join-circle-errors.js');
