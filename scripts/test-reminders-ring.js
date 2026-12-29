@@ -1,0 +1,186 @@
+// 提醒到時間真的會響（2026-12-29 全盤調研抓到的四個洞）。由 test-notification-platform.js 最後呼叫。
+//  A. iPhone 只排 60 則：藥再多，回診與家庭活動都要排得進去，被捨掉的只能是最晚的藥。
+//  B. 按了「好，開通知」：開之前設好的藥要當場排進手機，不必等 App 重開。
+//  C. 用講的設提醒、通知沒開：通話中不跳視窗，回給寧寧的結果要帶實情；掛斷後才問，而且只問一次。
+// notify.js 整支真的跑（假的手機外掛）；app.js 只切出要測的那一段。
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+const read = (rel) => fs.readFileSync(path.resolve(__dirname, '..', rel), 'utf8');
+const FAST = 20;   // 程式裡的等待縮短 20 倍
+const quick = (fn, ms, ...args) => setTimeout(fn, (ms || 0) / FAST, ...args);
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const SETTINGS = 'munea.notification.settings.v1';
+const THROTTLE = 'munea.notification.askInContext.';
+const settings = (on, categories) => JSON.stringify({ pushEnabled: on, categories: categories || {} });
+const dayKey = (offset) => {
+  const d = new Date(); d.setDate(d.getDate() + offset);
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+};
+
+function phone(status, seed, platform = 'ios') {
+  const store = Object.assign({}, seed);
+  const localStorage = {
+    getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; },
+  };
+  const parts = {}, listeners = {}, synced = [], shown = [];
+  const element = () => ({
+    style: {}, dataset: {}, classList: { add: () => shown.push('card'), remove() {} }, addEventListener() {}, appendChild() {}, setAttribute() {},
+    querySelector: (id) => (parts[id] = parts[id] || { textContent: '' }),
+  });
+  const document = {
+    readyState: 'complete', visibilityState: 'visible', getElementById: () => null, querySelector: () => null, querySelectorAll: () => [],
+    addEventListener: (name, fn) => { listeners[name] = fn; }, createElement: element, body: { appendChild() {} },
+  };
+  const state = { status };
+  const Notify = {
+    getPermissionStatus: async () => ({ status: state.status, granted: state.status === 'authorized' }),
+    requestPermission: async () => { state.status = 'authorized'; return { granted: true, status: 'authorized' }; },
+    registerRemoteNotifications: async () => ({ registered: true }),
+    sync: async (arg) => { synced.push(arg.items); return { scheduled: arg.items.length }; },
+    addListener: async () => ({ remove() {} }),
+    getPendingLaunchNotification: async () => ({ notification: null }),
+  };
+  const window = { addEventListener() {}, dispatchEvent() {}, __muneaToast: () => shown.push('toast') };
+  if (platform === 'android') window.MuneaAndroidNotify = Object.assign({ available: () => true }, Notify);
+  if (platform !== 'web') window.Capacitor = { getPlatform: () => platform, isNativePlatform: () => true, Plugins: platform === 'ios' ? { Notify } : {} };
+  const context = {
+    window, document, localStorage, console, setTimeout: quick, clearTimeout, Date, Intl, JSON, Math, Promise, Number, String, Array, Object, Error,
+    CustomEvent: function () {},
+  };
+  context.globalThis = context;
+  vm.createContext(context);
+  vm.runInContext(read('web/src/notify.js'), context);
+  return { notify: window.MuneaNotify, window, document, store, parts, listeners, synced, shown, state, last: () => Array.from(synced[synced.length - 1] || []) };
+}
+
+async function limitTests() {
+  // 五個時段、吃 14 天＝70 則；再加 25 個月內的回診與活動
+  const slots = ['早餐後', '午餐後', '晚餐後', '睡前'];
+  const meds = slots.map((time, i) => ({ id: 'm' + i, name: '藥' + i, time, days: '14 天' }));
+  meds.push({ id: 'daily', name: '長期藥', time: '早餐後', days: '長期' });
+  const visits = [{ id: 'far', title: '回診', dateISO: dayKey(90), time: '10:00' }, { id: 'near', title: '回診', dateISO: dayKey(3), time: '10:00' }];
+  const activities = Array.from({ length: 6 }, (_, i) => ({ id: 'a' + i, kind: 'event', title: '聚餐', dateISO: dayKey(5 + i), time: '18:00' }));
+  const seed = {
+    [SETTINGS]: settings(true), 'munea.meds': JSON.stringify(meds), 'munea.visits': JSON.stringify(visits), 'munea.activities': JSON.stringify(activities),
+  };
+  const ios = phone('authorized', seed);
+  await wait(120);
+  const ids = ios.last().map((item) => item.id);
+  assert.strictEqual(ids.length, 60, 'An iPhone gets at most 60 reminders');
+  for (const id of ['visit-near', 'visit-far', 'act-a0', 'act-a5', 'med-recurring-早餐後']) assert(ids.includes(id), id + ' must never be pushed out by medicines');
+  const at = (item) => new Date(item.year, item.month - 1, item.day, item.hour, item.minute).getTime();
+  const all = phone('authorized', seed, 'android');
+  await wait(120);
+  const pills = (items) => items.filter((item) => item.eventType === 'medication_due' && !item.repeats && at(item) > Date.now());
+  assert(all.last().length > 60, 'Android sorts and limits by itself, so it still receives everything');
+  const kept = pills(ios.last()).map(at), dropped = pills(all.last()).map(at).filter((time) => !kept.includes(time));
+  assert(dropped.length && Math.min(...dropped) > Math.max(...kept), 'Only the latest medicine reminders may be left out');
+
+  // 活動再多，也不能反過來把這幾天的藥擠掉
+  const busy = phone('authorized', Object.assign({}, seed, {
+    'munea.activities': JSON.stringify(Array.from({ length: 80 }, (_, i) => ({ id: 'b' + i, kind: 'event', title: '聚餐', dateISO: dayKey(1 + i), time: '18:00' }))),
+  }));
+  await wait(120);
+  const soon = pills(all.last()).filter((item) => at(item) < Date.now() + 5 * 864e5).map((item) => item.id);
+  const busyIds = busy.last().map((item) => item.id);
+  assert.strictEqual(busyIds.length, 60);
+  assert(soon.length >= 16 && soon.every((id) => busyIds.includes(id)), 'Many family events must not push out this week\'s medicines');
+
+  // 沒超過就原樣送
+  const few = phone('authorized', { [SETTINGS]: settings(true), 'munea.meds': JSON.stringify([meds[4]]), 'munea.visits': JSON.stringify(visits) });
+  await wait(120);
+  assert.deepStrictEqual(few.last().map((item) => item.id), ['med-recurring-早餐後', 'visit-far', 'visit-near']);
+
+  // 回到 App 要重排一次（名額空出來、有天數的藥換排法）；通知沒開就不排
+  const before = few.synced.length;
+  few.listeners.visibilitychange();
+  await wait(120);
+  assert.strictEqual(few.synced.length, before + 1, 'Coming back to the App must refresh the reminders');
+}
+
+async function acceptTests() {
+  const p = phone('not_determined', { 'munea.meds': JSON.stringify([{ id: 'm1', name: '魚油', time: '早餐後', days: '長期' }]) });
+  await wait(120);
+  assert.strictEqual(p.synced.length, 0, 'Nothing can be scheduled before notifications are allowed');
+  await p.notify.askInContext('medication');
+  await p.parts['#pushAskAccept'].onclick();
+  await wait(120);
+  assert.deepStrictEqual(p.last().map((item) => item.id), ['med-recurring-早餐後'], 'The medicine set before saying yes must be scheduled right away');
+}
+
+async function noteTests() {
+  const note = async (status, seed, kind = 'medication', platform) => {
+    const p = phone(status, seed, platform);
+    await wait(60);
+    return p.notify.notRingingNote(kind);
+  };
+  const throttled = { [THROTTLE + 'medication']: String(Date.now()) };
+  assert.strictEqual(await note('authorized', { [SETTINGS]: settings(true) }), '', 'Notifications on: nothing to say');
+  assert.strictEqual(await note('not_determined', {}, 'medication', 'web'), '', 'A browser cannot know');
+  assert.match(await note('not_determined', {}), /不會響.*掛斷以後，畫面會問/);
+  assert.match(await note('authorized', { [SETTINGS]: settings(false) }), /不會響.*掛斷以後，畫面會問/);
+  assert.match(await note('denied', { [SETTINGS]: settings(true) }), /不會響.*手機的設定/);
+  // 掛斷後不會問的，就不能說會問：七天內說過「先不要」、只關了這一類
+  for (const text of [
+    await note('not_determined', throttled),
+    await note('authorized', { [SETTINGS]: settings(true, { medication: false }) }),
+  ]) { assert.match(text, /不會響.*通知中心/); assert(!/畫面會問/.test(text)); }
+  assert.strictEqual(await note('authorized', { [SETTINGS]: settings(true, { medication: false }) }, 'clinic'), '', 'Only the switched-off kind stays silent');
+}
+
+async function callTests() {
+  const app = read('web/src/app.js');
+  const from = app.indexOf('const VOICE_REMINDER_KIND'), to = app.indexOf('/* ===== VoiceProvider');
+  assert(from > 0 && to > from, 'The voice reminder block must exist');
+  assert(app.includes('result = await withRingNote(o.action, await window.__muneaHandleVoiceAction('), 'Every voice action result must pass through withRingNote');
+  const ending = app.slice(app.indexOf('function completeChatSession('), app.indexOf('activeChatTurnCount = 0;', app.indexOf('function completeChatSession(')));
+  assert(ending.indexOf('askNotifyWhenCallEnds();') > 0 && ending.indexOf('askNotifyWhenCallEnds();') < ending.indexOf('if (!activeChatSessionId'), 'Every way of ending a call must reach the question');
+
+  const asked = [];
+  const page = { open: null, busy: { hidden: true } };
+  const box = {
+    window: { MuneaNotify: { notRingingNote: async () => box.note, askInContext: (kind) => asked.push(kind) } },
+    document: { visibilityState: 'visible', getElementById: () => page.busy, querySelector: () => page.open },
+    callConnected: true, callDialing: false, callPreflightPending: false, note: '不會響', setTimeout: quick, Promise, Object,
+  };
+  vm.createContext(box);
+  vm.runInContext(app.slice(from, to) + ';this.ring = withRingNote; this.ended = askNotifyWhenCallEnds;', box);
+  const saved = { ok: true, name: '魚油' };
+
+  const told = await box.ring('set_medication_reminder', saved);
+  assert.deepStrictEqual(Object.assign({}, told), { ok: true, name: '魚油', willRing: false, message: '不會響' });
+  await box.ring('set_clinic_reminder', { ok: true });
+  await wait(150);
+  assert.deepStrictEqual(asked, [], 'No question while still on the phone');
+
+  box.callConnected = false; page.open = {};          // 分鐘用完的視窗還開著
+  box.ended(); await wait(200);
+  assert.deepStrictEqual(asked, [], 'Another window is open: wait');
+  page.open = null; page.busy.hidden = false; await wait(200);
+  assert.deepStrictEqual(asked, [], 'The disconnected card is open: wait');
+  page.busy.hidden = true; box.document.visibilityState = 'hidden'; await wait(200);
+  assert.deepStrictEqual(asked, [], 'He is not looking: wait');
+  box.document.visibilityState = 'visible'; await wait(200);
+  assert.deepStrictEqual(asked, ['medication'], 'Ask once after the call');
+  box.ended(); await wait(200);
+  assert.deepStrictEqual(asked, ['medication'], 'Never ask twice for the same call');
+
+  // 沒存成、會響、不是提醒：原樣回去，也不問
+  const failed = { ok: false, error: 'medication_name_or_slots_required' };
+  assert.strictEqual(await box.ring('set_medication_reminder', failed), failed);
+  assert.strictEqual(await box.ring('add_care_question', saved), saved);
+  box.note = '';
+  assert.strictEqual(await box.ring('set_medication_reminder', saved), saved);
+  box.window.MuneaNotify.notRingingNote = () => new Promise(() => {});      // 手機沒回答：不拖住寧寧
+  assert.strictEqual(await box.ring('set_medication_reminder', saved), saved);
+  box.ended(); await wait(200);
+  assert.deepStrictEqual(asked, ['medication']);
+}
+
+(async () => {
+  await Promise.all([limitTests(), acceptTests(), noteTests(), callTests()]);
+  console.log('Reminders really ring: ALL PASS');
+})().catch((error) => { console.error(error); process.exit(1); });

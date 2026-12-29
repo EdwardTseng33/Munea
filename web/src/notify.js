@@ -423,6 +423,22 @@ window.MuneaNotify = (function () {
     return items;
   }
 
+  // iPhone 一個 App 最多排 64 則，我們只用 60 則。以前照「用藥、活動、回診」的順序直接截斷，
+  // 藥一多，三天後的回診就默默不響（2026-12-29 查到）。每天重複的一則管到底，先留；回診與家庭活動留最近的 20 則；
+  // 剩下的照時間先後，排不下的是最晚的幾天，下次打開 App 會補上。安卓自己照時間排，不走這裡。
+  var IPHONE_LIMIT = 60;
+  var IPHONE_VISITS_FIRST = 20;
+  function fitIphoneLimit(items) {
+    if (isAndroid() || items.length <= IPHONE_LIMIT) return items;
+    var at = function (item) { return new Date(item.year, item.month - 1, item.day, item.hour, item.minute).getTime(); };
+    var daily = items.filter(function (item) { return item.repeats; });
+    var dated = items.filter(function (item) { return !item.repeats && at(item) > Date.now(); })
+      .sort(function (a, b) { return at(a) - at(b); });
+    var visits = dated.filter(function (item) { return item.eventType !== 'medication_due'; }).slice(0, IPHONE_VISITS_FIRST);
+    var rest = dated.filter(function (item) { return visits.indexOf(item) === -1; });
+    return daily.concat(visits, rest).slice(0, IPHONE_LIMIT);
+  }
+
   function notificationCategory(eventType) {
     var categories = {
       medication_due: 'medication', medication_missed: 'medication',
@@ -659,6 +675,7 @@ window.MuneaNotify = (function () {
         if (registration && registration.token) await registerToken(registration);
       } catch (e) {}
     }
+    sync();   // 通知是現在才開的：開之前設好的藥和回診，要在這裡排進手機，不然要等 App 重開才會響（2026-12-29 查到）
     if (message) message.textContent = saved.synced
       ? t('notification.enabled', '通知已開啟')
       : t('notification.localEnabledCloudPending', '這支手機已開啟；雲端尚未同步');
@@ -1006,8 +1023,7 @@ window.MuneaNotify = (function () {
       // 系統視窗剛關、原本那條流程還在跑的時候不插手，免得同一次按下存兩遍
       if (status.granted && !_notificationSettings.pushEnabled && hasEnableIntent() && !_permissionRequestBusy) {
         await enablePushNow(document.getElementById('notificationSaveState'));
-        sync();
-      }
+      } else if (notificationMasterOn()) sync();   // 名額有限、有天數的藥要換排法：每次回到 App 都重排一次
       renderSettingsRows();
       renderNotificationSettings();
     } finally { _resumeSyncBusy = false; }
@@ -1020,7 +1036,7 @@ window.MuneaNotify = (function () {
     _syncTimer = setTimeout(async function () {
       var status = await refreshPermission();
       if (!status.granted) return;
-      var items = enabledNotificationItems();
+      var items = fitIphoneLimit(enabledNotificationItems());
       try {
         _lastSync = await native.sync({
           items: items,
@@ -1153,6 +1169,21 @@ window.MuneaNotify = (function () {
     if (mask) { mask.classList.remove('show'); mask.setAttribute('aria-hidden', 'true'); }
   }
 
+  // 用講的設好提醒時，這支手機到時間會不會響？會響就回空字串；不會響就回一句實情，讓寧寧照實說。
+  // 瀏覽器沒有原生外掛、說不準，也回空字串。
+  async function notRingingNote(reasonKey) {
+    if (!plugin()) return '';
+    await refreshPermission();
+    if (notificationMasterOn() && _notificationSettings.categories[reasonKey] !== false) return '';
+    if (_permission.status === 'denied') {
+      return t('notification.voiceNote.blocked', '已經存好了，但這支手機把沐寧的通知關掉了，時間到了不會響。要到手機的設定裡打開沐寧的通知。');
+    }
+    if (notificationMasterOn() || askInContextThrottled(reasonKey)) {
+      return t('notification.voiceNote.off', '已經存好了，但沐寧的提醒現在是關著的，時間到了不會響。可以到沐寧的設定，從通知中心打開。');
+    }
+    return t('notification.voiceNote.askAfterCall', '已經存好了，但這支手機還沒打開沐寧的通知，時間到了不會響。掛斷以後，畫面會問要不要打開。');
+  }
+
   // 真正開通知：跟「設定→通知中心」手動開總開關走同一條路（saveNotificationSettings／
   // requestPermission／enablePushNow），差別只是觸發時機不同；拿不到授權就記「想開」意向，
   // 使用者之後去 iPhone 設定打開、回到沐寧會自動接上（既有 resumePermissionSync 機制）。
@@ -1215,6 +1246,7 @@ window.MuneaNotify = (function () {
     mark: function (id, action) { return api('/notifications', { id: id, action: action || 'read' }); },
     openInbox: openNotificationInbox,
     unregisterBeforeSignOut: unregisterBeforeSignOut,
-    askInContext: askInContext
+    askInContext: askInContext,
+    notRingingNote: notRingingNote
   };
 })();

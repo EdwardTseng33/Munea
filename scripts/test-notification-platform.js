@@ -128,3 +128,6 @@ console.log('Notification platform native/web contract: ALL PASS');
 
 // 2026-11-20 補助案 B2：Android 本機提醒（官方 local-notifications 包成跟 iOS Notify 同一套介面）
 require('./test-android-local-notifications.js');
+
+// 2026-12-29：提醒到時間真的會響（60 則上限、按「好」當場排、用講的設也會問）
+require('./test-reminders-ring.js');
