@@ -1481,6 +1481,7 @@
   "notification.close": "通知センターを閉じる",
   "notification.publicTitle": "Muneaからのお知らせ",
   "notification.publicBody": "健康に関するリマインダーがあります。ロックを解除して確認してください。",
+  "notification.publicBodyUntil": "健康に関するリマインダーがあります。ロックを解除して確認してください。このリマインダーは{date}までです。",
   "notification.medicationDueTitle": "お薬の時間です",
   "notification.medicationDueBody": "{slot}のお薬：{medications}。飲んだらMuneaでチェックしてください。",
   "notification.familyDefaultTitle": "家族の集まり",

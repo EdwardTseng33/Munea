@@ -1,5 +1,6 @@
 // 提醒到時間真的會響（2026-12-29 全盤調研抓到的四個洞）。由 test-notification-platform.js 最後呼叫。
 //  A. iPhone 只排 60 則：藥再多，回診與家庭活動都要排得進去，被捨掉的只能是最晚的藥。
+//     有結束日的藥，吃完就要停——就算設好之後再也沒打開 App。
 //  B. 按了「好，開通知」：開之前設好的藥要當場排進手機，不必等 App 重開。
 //  C. 用講的設提醒、通知沒開：通話中不跳視窗，回給寧寧的結果要帶實情；掛斷後才問，而且只問一次。
 // notify.js 整支真的跑（假的手機外掛）；app.js 只切出要測的那一段。
@@ -43,7 +44,9 @@ function phone(status, seed, platform = 'ios') {
     addListener: async () => ({ remove() {} }),
     getPendingLaunchNotification: async () => ({ notification: null }),
   };
-  const window = { addEventListener() {}, dispatchEvent() {}, __muneaToast: () => shown.push('toast') };
+  const words = JSON.parse(read('web/src/i18n/zh-TW.json'));
+  const MuneaI18n = { current: () => 'zh-TW', t: (key, values, fallback) => (words[key] || fallback).replace(/\{(\w+)\}/g, (all, name) => (values && name in values ? values[name] : all)) };
+  const window = { addEventListener() {}, dispatchEvent() {}, __muneaToast: () => shown.push('toast'), MuneaI18n };
   if (platform === 'android') window.MuneaAndroidNotify = Object.assign({ available: () => true }, Notify);
   if (platform !== 'web') window.Capacitor = { getPlatform: () => platform, isNativePlatform: () => true, Plugins: platform === 'ios' ? { Notify } : {} };
   const context = {
@@ -96,6 +99,46 @@ async function limitTests() {
   await wait(120);
   const partyIds = party.last().map((item) => item.id);
   assert(partyIds.includes('visit-near') && partyIds.includes('visit-far'), 'Family events must not push out a later visit');
+
+  // 有結束日的藥：設好之後完全不開 App，也要停在最後一天
+  const course = async (days, options = {}) => {
+    const p = phone('authorized', Object.assign({
+      [SETTINGS]: settings(true),
+      'munea.medStartDates.v1': JSON.stringify({ 'c|早餐後、晚餐後': dayKey(-(options.passed || 0)) }),
+      'munea.meds': JSON.stringify([{ id: 'c', name: '血壓藥', time: '早餐後、晚餐後', days }].concat(options.more || [])),
+    }, options.seed), options.platform);
+    await wait(120);
+    const items = p.last(), pillItems = items.filter((item) => item.eventType === 'medication_due');
+    return { items, forever: pillItems.filter((item) => item.repeats), dated: pillItems.filter((item) => !item.repeats).sort((a, b) => at(a) - at(b)) };
+  };
+  const dayOf = (item) => new Date(item.year, item.month - 1, item.day, 12).toDateString();
+  const lastDay = (offset) => { const d = new Date(); d.setDate(d.getDate() + offset); return d.toDateString(); };
+  let r = await course('30 天');
+  assert.strictEqual(r.forever.length, 0, 'A 30-day course must never repeat forever');
+  assert.strictEqual(dayOf(r.dated[r.dated.length - 1]), lastDay(29), 'The last reminder is on the last day');
+  r = await course('30 天', { seed: { 'munea.visits': JSON.stringify([visits[1]]) } });
+  assert(r.forever.length === 0 && dayOf(r.dated[r.dated.length - 1]) === lastDay(29) && r.items.some((item) => item.id === 'visit-near'), 'One visit must not turn it into an endless reminder');
+  // 90 天、一天兩次：iPhone 排不下，先每天重複，鎖定畫面看得到到哪一天、但不寫藥名；快吃完時換回照日期
+  const until = new Intl.DateTimeFormat('zh-TW', { month: 'short', day: 'numeric' }).format(new Date(Date.now() + 89 * 864e5));
+  r = await course('90 天');
+  assert.strictEqual(r.dated.length, 0);
+  assert(r.forever.length === 2 && r.forever.every((item) => item.publicBody.includes('到 ' + until + ' 為止') && !item.publicBody.includes('血壓藥')), 'An endless reminder must show its last day, without the medicine name');
+  r = await course('90 天', { passed: 62 });
+  assert(r.forever.length === 0 && dayOf(r.dated[r.dated.length - 1]) === lastDay(27), 'Once it fits, it must stop by itself');
+  // 同一個時段還有長期藥：那一則本來就不會停，不能寫結束日
+  r = await course('90 天', { more: [{ id: 'l', name: '長期藥', time: '早餐後', days: '長期' }] });
+  const both = Object.fromEntries(r.forever.map((item) => [item.id, item.publicBody]));
+  assert(!both['med-recurring-早餐後'].includes('為止') && both['med-recurring-晚餐後'].includes('為止'), 'A slot shared with a long-term medicine has no last day');
+  // 排不下時先換最晚結束的那份，短的照日期
+  r = await course('90 天', { more: [{ id: 's', name: '抗生素', time: '午餐後', days: '7 天' }] });
+  assert(r.dated.length >= 6 && r.dated.every((item) => item.id.includes('午餐後')) && r.forever.length === 2, 'Only the longest course may repeat');
+  // 安卓排得下就一律照日期；名額滿了也要留住很久以後的回診
+  r = await course('90 天', { platform: 'android', seed: { 'munea.visits': JSON.stringify([{ id: 'later', title: '回診', dateISO: dayKey(100), time: '10:00' }]) } });
+  assert(r.forever.length === 0 && r.dated.length >= 100 && r.items.length <= 120, 'Android has room, so nothing with an end date may repeat');
+  assert(r.items.some((item) => item.id === 'visit-later'), 'Android must keep a far visit too');
+  // 時間再長也不會把手機塞爆
+  r = await course('3650 天', { platform: 'android' });
+  assert(r.items.length <= 120);
 
   // 驗收清單：早晚各一次、吃 30 天的藥，加一筆三天後的回診（手機上要各自排得到）
   const month = phone('authorized', {

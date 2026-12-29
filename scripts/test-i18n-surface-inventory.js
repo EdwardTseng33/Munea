@@ -249,8 +249,8 @@ const notifications = appWebView.files.find(
 // 2026-12-09：76 → 78＋通知中心裡「收到的通知」那一列（標題＋副標，兩句都綁鍵）。
 // 2026-12-20：78 → 77－設定頁新設計拿掉「通知中心」那一列的副標。
 // 2026-12-20：77 → 79＋「收到的通知」沒資料時的兩顆出口（再試一次、設定用藥提醒），都綁鍵。
-// 2026-12-29：79 → 82＋用講的設提醒、通知沒開時給寧寧的三句實情，都綁鍵。
-assert.equal(notifications.boundHanCandidates, 82);
+// 2026-12-29：79 → 83＋用講的設提醒、通知沒開時給寧寧的三句實情，鎖定畫面多一句「這個提醒到哪一天為止」，都綁鍵。
+assert.equal(notifications.boundHanCandidates, 83);
 assert.equal(notifications.reviewedNonUserFacingHanCandidates, 9);
 assert.equal(notifications.unboundHanCandidates, 0);
 assert.deepEqual(notifications.reviewFailures, []);

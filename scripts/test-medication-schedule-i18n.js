@@ -53,7 +53,7 @@ for (const [said, days] of [['一次', 1], ['1次', 1], ['三天', 3], ['5天', 
     const store = { 'munea.meds': JSON.stringify([{ id: 'm', name: '藥', time: '午餐後', days }]), 'munea.medStartDates.v1': JSON.stringify(starts) };
     class FakeDate extends Date { constructor(...a) { if (a.length) super(...a); else super(today + 'T09:00:00'); } }
     const localStorage = { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } };
-    const box = { window: { MuneaMedicationScheduleI18n: schedule }, localStorage, t: (k, d) => d, routineTimes: () => ({ l: '12:00' }), Date: FakeDate, Intl, items: [] };
+    const box = { window: { MuneaMedicationScheduleI18n: schedule }, localStorage, t: (k, d) => d, routineTimes: () => ({ l: '12:00' }), Date: FakeDate, Intl, items: [], isAndroid: () => false };
     if (alarm) vm.runInNewContext(code + '\n;buildMedicationItems(items);', box);
     const page = { MuneaMedicationScheduleI18n: schedule, localStorage, addEventListener() {}, dispatchEvent() {} }; page.window = page;
     vm.runInNewContext(fs.readFileSync(path.join(root, 'web/src/medication.js'), 'utf8'), Object.assign(page, { Date: FakeDate, Intl, CustomEvent: class {}, setTimeout() {}, setInterval() {}, document: { addEventListener() {} } }));
@@ -66,13 +66,13 @@ for (const [said, days] of [['一次', 1], ['1次', 1], ['三天', 3], ['5天', 
   r = run('1 天', '2026-12-29', from('2026-12-28'));
   assert.deepEqual([r.repeats, r.days.length, r.listed('2026-12-29')], [false, 0, false], '「一次」隔天鬧鐘跟清單都沒有了');
   r = run('60 天', '2026-12-28');
-  assert.deepEqual([r.repeats, r.days.length, r.listed('2027-02-25'), r.listed('2027-02-26')], [true, 0, true, false], '60 天剛開始：每天重複一個，不佔滿手機的 60 個名額');
+  assert.deepEqual([r.repeats, r.days.length, r.days[59], r.listed('2027-02-25'), r.listed('2027-02-26')], [false, 60, '2027-02-25', true, false], '60 天、一天一次：手機排得下，一天一個，之後都沒開 App 也會停在最後一天');
   r = run('60 天', '2027-02-20', from('2026-12-28'));
   assert.deepEqual([r.repeats, r.days.length, r.days[r.days.length - 1]], [false, 6, '2027-02-25'], '60 天最後兩週：一天一個，到最後一天就停');
   r = run('60 天', '2027-02-26', from('2026-12-28'));
   assert.deepEqual([r.repeats, r.days.length], [false, 0], '60 天過完就不響');
   r = run('60 天', '2026-12-28', from('2000-01-01'));
-  assert.equal(r.repeats && r.listed('2026-12-28'), true, '以前蓋錯開始日的，更新後不能突然不提醒');
+  assert.equal(r.days[0] === '2026-12-28' && r.listed('2026-12-28'), true, '以前蓋錯開始日的，更新後不能突然不提醒');
   assert.equal(run('60 天', '2026-12-28', from('2000-01-01'), false).listed('2026-12-28'), true, '以前蓋錯開始日的，清單也要列得出來');
   r = run('7 天', '2026-12-28');
   assert.deepEqual([r.repeats, r.days.length, r.days[6]], [false, 7, '2027-01-03'], '7 天照舊');

@@ -1481,6 +1481,7 @@
   "notification.close": "Close notification center",
   "notification.publicTitle": "Munea reminder",
   "notification.publicBody": "You have a health reminder. Unlock to view it.",
+  "notification.publicBodyUntil": "You have a health reminder. Unlock to view it. This reminder ends on {date}.",
   "notification.medicationDueTitle": "Time for your medication",
   "notification.medicationDueBody": "{slot}: {medications}. Open Munea and check them off once you've taken them.",
   "notification.familyDefaultTitle": "Family gathering",

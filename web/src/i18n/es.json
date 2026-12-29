@@ -1481,6 +1481,7 @@
   "notification.close": "Cerrar el centro de notificaciones",
   "notification.publicTitle": "Recordatorio de Munea",
   "notification.publicBody": "Tienes un recordatorio de salud. Desbloquea el teléfono para verlo.",
+  "notification.publicBodyUntil": "Tienes un recordatorio de salud. Desbloquea el teléfono para verlo. Este recordatorio termina el {date}.",
   "notification.medicationDueTitle": "Es hora de tu medicamento",
   "notification.medicationDueBody": "{slot}: {medications}. Cuando termines, márcalo en Munea.",
   "notification.familyDefaultTitle": "Reunión familiar",

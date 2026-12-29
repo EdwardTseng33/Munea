@@ -1481,6 +1481,7 @@
   "notification.close": "關閉通知中心",
   "notification.publicTitle": "沐寧提醒",
   "notification.publicBody": "你的健康提醒到了，解鎖後查看。",
+  "notification.publicBodyUntil": "你的健康提醒到了，解鎖後查看。這個提醒到 {date} 為止。",
   "notification.medicationDueTitle": "該吃藥了",
   "notification.medicationDueBody": "{slot}的藥：{medications}。吃完回沐寧打個勾。",
   "notification.familyDefaultTitle": "家庭聚會",

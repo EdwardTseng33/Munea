@@ -293,42 +293,83 @@ window.MuneaNotify = (function () {
     };
   }
 
-  function buildMedicationItems(items) {
+  // 手機一次排得下幾則：iPhone 一個 App 最多 64，我們用 60；安卓那層最多 120，而且每天重複的會展開成 14 天。
+  var IPHONE_LIMIT = 60;
+  var ANDROID_LIMIT = 120;
+  var ANDROID_REPEAT_DAYS = 14;
+  var VISITS_FIRST = 20;
+
+  function daysBetween(from, to) { return Math.round((to - from) / 864e5); }
+
+  // 有結束日的一天一則（往後最多 120 天，再多手機也排不下），長期的每天重複一則。
+  function groupMedications(plans, today) {
+    var recurring = {};
+    var finite = {};
+    plans.forEach(function (plan) {
+      var from = plan.start < today ? today : plan.start;
+      var last = new Date(from.getFullYear(), from.getMonth(), from.getDate() + ANDROID_LIMIT, 12);
+      if (plan.end && plan.end < last) last = plan.end;
+      plan.slots.forEach(function (at) {
+        if (plan.repeats) {
+          var group = recurring[at.slot] = recurring[at.slot] || { time: at.time, names: [], until: plan.end };
+          group.names.push(plan.name);
+          group.until = group.until && plan.end && (plan.end > group.until ? plan.end : group.until);   // 有一顆是長期的，就沒有結束日
+          return;
+        }
+        for (var cursor = new Date(from); cursor <= last; cursor.setDate(cursor.getDate() + 1)) {
+          var key = localDateKey(cursor) + '|' + at.slot;
+          if (!finite[key]) finite[key] = { date: new Date(cursor), slot: at.slot, time: at.time, names: [] };
+          finite[key].names.push(plan.name);
+        }
+      });
+    });
+    return { recurring: recurring, finite: finite };
+  }
+
+  // 吃完了還一直叫他吃，比少響一兩次嚴重（2026-12-29）：有結束日的藥先照日期排，到最後一天自己停。
+  // iPhone 真的差很多排不進（例如一天兩次、90 天），才把最晚結束的那份先改成每天重複、寫上到哪一天；
+  // 之後打開 App，排得進就換回照日期。只差最後兩三天，或兩週內就吃完的，不換。
+  function repeatOneThatCannotFit(plans, groups, today, now, reserved) {
+    var dated = Object.keys(groups.finite).map(function (key) { return groups.finite[key]; }).filter(function (group) {
+      return new Date(group.date.getFullYear(), group.date.getMonth(), group.date.getDate(), group.time.hour, group.time.minute) > now;
+    }).sort(function (a, b) { return a.date - b.date; });
+    var room = Math.max(0, IPHONE_LIMIT - reserved - Object.keys(groups.recurring).length);
+    if (dated.length <= room) return false;
+    var firstLost = dated[room].date;
+    var longest = plans.filter(function (plan) {
+      return !plan.repeats && plan.start <= today && daysBetween(today, plan.end) >= 14 && daysBetween(firstLost, plan.end) >= 3;
+    }).sort(function (a, b) { return b.end - a.end; })[0];
+    if (longest) longest.repeats = true;
+    return !!longest;
+  }
+
+  function untilText(date) {
+    var locale = (window.MuneaI18n && window.MuneaI18n.current && window.MuneaI18n.current()) || 'zh-TW';
+    return new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' }).format(date);
+  }
+
+  // reserved：回診與家庭活動要先留幾個名額
+  function buildMedicationItems(items, reserved) {
     var meds = [];
     try { meds = JSON.parse(localStorage.getItem('munea.meds')) || []; } catch (e) {}
     var starts = medStartDates();
-    var recurring = {};
-    var finite = {};
     var now = new Date();
     var today = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12);
-    meds.forEach(function (med) {
+    var plans = meds.map(function (med) {
       var duration = durationDays(med);
       var explicitEnd = med.endDate || med.end_date;
       var start = startDateFor(med, starts, !!(duration || explicitEnd));
       var end = explicitEnd ? new Date(explicitEnd + 'T12:00:00') : null;
       if (!end && duration) { end = new Date(start); end.setDate(end.getDate() + duration - 1); }
-      // 還有兩週以上才結束的，先用每天重複：手機一次最多排 60 個，一天一個會把回診擠掉。
-      // 剩兩週時換成一天一個，到最後一天就停。
-      if (end && start <= today && (end - today) / 864e5 >= 14) end = null;
-      String(med.time || '').split('、').forEach(function (raw) {
-        var slot = raw.trim();
-        var timing = slotTime(slot);
-        if (!slot || !timing) return;
-        var name = String(med.name || t('medication.genericName', '藥')).split(/\s+/)[0];
-        if (!end) {
-          (recurring[slot] = recurring[slot] || { time: timing, names: [] }).names.push(name);
-          return;
-        }
-        var cursor = new Date(start < today ? today : start);
-        while (cursor <= end) {
-          var dateKey = localDateKey(cursor);
-          var key = dateKey + '|' + slot;
-          if (!finite[key]) finite[key] = { date: new Date(cursor), slot: slot, time: timing, names: [] };
-          finite[key].names.push(name);
-          cursor.setDate(cursor.getDate() + 1);
-        }
-      });
+      var slots = String(med.time || '').split('、').map(function (raw) {
+        return { slot: raw.trim(), time: slotTime(raw.trim()) };
+      }).filter(function (at) { return at.slot && at.time; });
+      return { name: String(med.name || t('medication.genericName', '藥')).split(/\s+/)[0], start: start, end: end, repeats: !end, slots: slots };
     });
+    var groups = groupMedications(plans, today);
+    while (!isAndroid() && repeatOneThatCannotFit(plans, groups, today, now, reserved || 0)) groups = groupMedications(plans, today);
+    var recurring = groups.recurring;
+    var finite = groups.finite;
     try { localStorage.setItem('munea.medStartDates.v1', JSON.stringify(starts)); } catch (e) {}
     Object.keys(recurring).forEach(function (slot) {
       var group = recurring[slot];
@@ -344,7 +385,9 @@ window.MuneaNotify = (function () {
           medications: group.names.join(t('common.listSeparator', '、'))
         }),
         'medication_due', slot, 'munea://medications/' + encodeURIComponent(slot)
-      )));
+      ), group.until ? {   // 鎖定畫面只看得到這一句：不寫藥名，只寫到哪一天
+        publicBody: t('notification.publicBodyUntil', '你的健康提醒到了，解鎖後查看。這個提醒到 {date} 為止。', { date: untilText(group.until) })
+      } : null));
     });
     Object.keys(finite).sort().forEach(function (key) {
       var group = finite[key];
@@ -367,7 +410,7 @@ window.MuneaNotify = (function () {
 
   function buildItems() {
     var items = [];
-    buildMedicationItems(items);
+    var medicines = [];
     var activities = [];
     try { activities = JSON.parse(localStorage.getItem('munea.activities')) || []; } catch (e) {}
     if (Array.isArray(activities)) activities.forEach(function (activity) {
@@ -420,24 +463,23 @@ window.MuneaNotify = (function () {
         'clinic_upcoming', visit.id, 'munea://visits/' + visit.id
       )));
     });
-    return items;
+    buildMedicationItems(medicines, Math.min(VISITS_FIRST, items.filter(categoryIsOn).length));
+    return medicines.concat(items);
   }
 
-  // iPhone 一個 App 最多排 64 則，我們只用 60 則。以前照「用藥、活動、回診」的順序直接截斷，
-  // 藥一多，三天後的回診就默默不響（2026-12-29 查到）。每天重複的一則管到底，先留；接著回診、再來家庭活動，合起來留 20 則；
-  // 剩下的照時間先後，排不下的是最晚的幾天，下次打開 App 會補上。安卓自己照時間排，不走這裡。
-  var IPHONE_LIMIT = 60;
-  var IPHONE_VISITS_FIRST = 20;
-  function fitIphoneLimit(items) {
-    if (isAndroid() || items.length <= IPHONE_LIMIT) return items;
+  // 排不下時挑哪些。以前照「用藥、活動、回診」的順序直接截斷，藥一多，三天後的回診就默默不響（2026-12-29 查到）。
+  // 每天重複的先留；接著回診、再來家庭活動，合起來留 20 則；剩下的照時間先後，排不下的是最晚的幾天，下次打開 App 會補上。
+  function fitPhoneLimit(items) {
     var at = function (item) { return new Date(item.year, item.month - 1, item.day, item.hour, item.minute).getTime(); };
     var daily = items.filter(function (item) { return item.repeats; });
+    var room = isAndroid() ? ANDROID_LIMIT - daily.length * ANDROID_REPEAT_DAYS : IPHONE_LIMIT - daily.length;
+    if (items.length - daily.length <= room) return items;
     var dated = items.filter(function (item) { return !item.repeats && at(item) > Date.now(); })
       .sort(function (a, b) { return at(a) - at(b); });
     var pick = function (type) { return dated.filter(function (item) { return item.eventType === type; }); };
-    var visits = pick('clinic_upcoming').concat(pick('family_activity')).slice(0, IPHONE_VISITS_FIRST);
+    var visits = pick('clinic_upcoming').concat(pick('family_activity')).slice(0, VISITS_FIRST);
     var rest = dated.filter(function (item) { return visits.indexOf(item) === -1; });
-    return daily.concat(visits, rest).slice(0, IPHONE_LIMIT);
+    return daily.concat(visits.concat(rest).slice(0, Math.max(visits.length, room)));
   }
 
   function notificationCategory(eventType) {
@@ -451,9 +493,11 @@ window.MuneaNotify = (function () {
 
   function enabledNotificationItems() {
     if (!_notificationSettings.pushEnabled) return [];
-    return buildItems().filter(function (item) {
-      return _notificationSettings.categories[notificationCategory(item.eventType)] !== false;
-    });
+    return buildItems().filter(categoryIsOn);
+  }
+
+  function categoryIsOn(item) {
+    return _notificationSettings.categories[notificationCategory(item.eventType)] !== false;
   }
 
   function emitPermission() {
@@ -1037,7 +1081,7 @@ window.MuneaNotify = (function () {
     _syncTimer = setTimeout(async function () {
       var status = await refreshPermission();
       if (!status.granted) return;
-      var items = fitIphoneLimit(enabledNotificationItems());
+      var items = fitPhoneLimit(enabledNotificationItems());
       try {
         _lastSync = await native.sync({
           items: items,
