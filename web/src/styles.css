@@ -2052,7 +2052,7 @@ html[data-font-scale="xl"] .st-chart .st-n b { font-size: var(--t1); }
 
 /* ============ 設定頁（2026-12-20 新設計） ============
    帳號與方案一張卡 → 最常用四件 → 其他收成一張清單 → 關於 → 登出。 */
-.set-hero { border-radius: var(--r-card); background: var(--card); overflow: hidden; }
+.set-hero { margin-top: var(--sp-in); border-radius: var(--r-card); background: var(--card); overflow: hidden; }
 .auth-card { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-in); padding: var(--sp-block); }
 .auth-card-main { flex: 1 1 170px; display: flex; align-items: center; gap: var(--sp-in); min-width: 0; }
 .auth-ava { flex: 0 0 48px; width: 48px; height: 48px; display: grid; place-items: center; overflow: hidden; border-radius: 50%; background: var(--tint-ning); color: var(--ink-1); }
@@ -2068,30 +2068,26 @@ html[data-font-scale="xl"] .st-chart .st-n b { font-size: var(--t1); }
 .set-hero .auth-primary { min-height: 48px; padding: 8px 24px; font-size: var(--t4); line-height: var(--t4-lh); }
 .auth-actions:not(:has(> button:not([hidden]))) { display: none; }
 
-.plan-card { display: flex; flex-direction: column; margin: 0 var(--sp-block); padding-top: var(--sp-block); border-top: 1px solid var(--line); }
-#planCard .pc-legacy, #planCard:not([data-mode="plan"]) .pc-bar { display: none !important; }
-.pc-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-in); min-height: 32px; font-size: var(--t3); line-height: var(--t3-lh); font-weight: 500; color: var(--ink-1); }
+.plan-card { margin: 0 var(--sp-block); border-top: 1px solid var(--line); }
+#planCard .pc-legacy { display: none !important; }
+.plan-row { display: flex; align-items: center; gap: var(--sp-in); width: 100%; min-height: 64px; padding: 16px 0; font-family: var(--sans); text-align: left; color: var(--ink-1); cursor: pointer; }
+.pc-head { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; font-size: var(--t3); line-height: var(--t3-lh); font-weight: 500; }
+.pc-head .mem-badge { margin-left: 8px; }
+/* 方案頁最上面：現在還有幾分鐘、哪天續訂，右邊是加買 */
+.plan-now { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--sp-in); width: 100%; padding: 16px var(--sp-block); border-radius: var(--r-card); background: var(--card); font-family: var(--sans); text-align: left; color: var(--ink-1); cursor: pointer; }
+.pn-main { flex: 1 1 200px; min-width: 0; }
+.pn-main b { display: block; font-size: var(--t3); line-height: var(--t3-lh); font-weight: 500; }
+.pn-main small { display: flex; flex-wrap: wrap; gap: 0 var(--sp-in); font-size: var(--t4); line-height: var(--t4-lh); color: var(--ink-2); }
+.pn-go { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; min-height: 28px; font-size: var(--t4); line-height: var(--t4-lh); font-weight: 500; }
 .mem-badge { flex: 0 0 auto; padding: 4px var(--sp-in); border-radius: var(--r-pill); background: var(--soft); font-family: var(--sans); font-size: var(--t4); line-height: var(--t4-lh); font-weight: 500; color: var(--ink-1); white-space: nowrap; }
 /* 左邊已經寫「Pro 方案」「免費方案」，右邊不再貼一個一樣的字；只有開發測試帳號要看得出來 */
 .pc-head .mem-badge:not(.test) { display: none; }
-.pc-big { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; min-height: 40px; margin-top: 8px; font-size: var(--t4); line-height: var(--t4-lh); font-weight: 400; color: var(--ink-2); }
-.pc-big .pc-num { font-size: var(--tn); line-height: var(--tn-lh); font-weight: 500; letter-spacing: -.02em; color: var(--ink-1); font-variant-numeric: tabular-nums; }
-.pc-big small { font-size: inherit; }
-.pc-big.is-note { align-items: center; text-wrap: pretty; }
-.pc-big:not(:empty) { animation: mnFadeIn .28s ease-out both; }
-.pc-bar { height: 10px; margin-top: var(--sp-in); border-radius: var(--r-pill); background: var(--soft); overflow: hidden; }
-.pc-bar i { display: block; height: 100%; border-radius: inherit; background: var(--ink-1); transition: width .6s cubic-bezier(.22,.8,.3,1); }
-.pc-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--sp-in); margin-top: 8px; font-size: var(--t4); line-height: var(--t4-lh); color: var(--ink-2); }
-.pc-foot:not(:has(span:not(:empty))) { display: none; }
-.low-strip { display: flex; align-items: flex-start; gap: 8px; margin-top: var(--sp-in); padding: var(--sp-in) 16px; border-radius: 16px; background: var(--tint-bp); font-size: var(--t4); line-height: var(--t4-lh); color: var(--ink-1); }
+.low-strip { display: flex; align-items: flex-start; gap: 8px; margin-top: calc(var(--sp-in) - var(--sp-block)); padding: var(--sp-in) 16px; border-radius: 16px; background: var(--tint-bp); font-size: var(--t4); line-height: var(--t4-lh); color: var(--ink-1); }
 .low-strip .ic { flex: 0 0 20px; width: 20px; height: 20px; margin-top: 2px; }
-.plan-actions { margin-top: var(--sp-block); }
-.plan-btn { width: 100%; min-height: 48px; padding: 8px 20px; border: none; border-radius: var(--r-pill); background: var(--btn-1-bg); font-family: var(--sans); font-size: var(--t4); line-height: var(--t4-lh); font-weight: 700; color: var(--btn-1-fg); cursor: pointer; }
-.set-hero:has(#authSignInBtn:not([hidden])) #managePlanBtn { background: var(--soft); color: var(--ink-1); }
-#planCard[data-mode="free"] #topUpBtn, #planCard[data-mode="plan"] #managePlanBtn { display: none !important; }
-.plan-links { display: flex; flex-wrap: wrap; justify-content: space-around; margin: var(--sp-block) calc(-1 * var(--sp-block)) 0; padding: 6px 8px; border-top: 1px solid var(--line); }
+.plan-links { display: flex; flex-wrap: wrap; justify-content: space-around; padding-top: 6px; border-top: 1px solid var(--field); }
 .plan-link { min-height: 48px; padding: 0 var(--sp-in); border: none; background: none; font-family: var(--sans); font-size: var(--t4); line-height: var(--t4-lh); font-weight: 500; color: var(--ink-1); white-space: nowrap; cursor: pointer; }
-#planCard[data-mode="free"] :is(#planChangeBtn, #planCancelBtn), #planCard[data-mode="plan"] #seatCodeEntry { display: none !important; }
+.set-hero:has(#planCard[data-mode="plan"]) ~ .set-list #seatCodeEntry { display: none; }   /* 有方案的人用不到開通碼 */
+button.set-row { width: 100%; font-family: var(--sans); text-align: left; cursor: pointer; }
 
 /* 最常用四件：同一件事在每一頁都是同一個顏色（用藥＝薄荷、寧寧＝淡紫） */
 .set-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-in); margin-top: var(--sp-in); }

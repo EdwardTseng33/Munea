@@ -430,8 +430,15 @@ setTimeout(function () {
   <section class="screen" id="settings">
     <div class="pad">
       <div class="page-head"><h1 class="page-title" data-i18n="settings.title">設定</h1></div>
-      <!-- 2026-12-20 新設計：①帳號＋方案合成一張卡 ②最常用四件做成四格 ③其他收成一張清單 ④版本與條款收在「關於沐寧」。
+      <!-- 2026-12-29：①最常用四件的四格放最上面 ②帳號＋方案合成一張卡、方案只有一列 ③其他收成一張清單 ④版本與條款收在「關於沐寧」。
            每一格、每一列的 id 與點下去的行為都沒變。四格的第二行只寫真的資料（幾種藥、下一次就診、幾位家人），沒有就不出現。 -->
+      <div class="set-tiles">
+        <button type="button" class="set-tile" id="medEntrySettings" data-k="med"><span class="tl-t" data-i18n="settings.medicationReminders">用藥提醒</span><span class="tl-s" id="medCountSettings"></span><span class="tl-b"><svg class="ic" viewBox="0 0 24 24"><path d="M10.5 20.5 20 11a4.95 4.95 0 1 0-7-7l-9.5 9.5a4.95 4.95 0 1 0 7 7Z"/><path d="m8.5 8.5 7 7"/></svg><span class="tl-go"><svg class="ic" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></span></button>
+        <button type="button" class="set-tile" id="visitEntry" data-k="visit"><span class="tl-t" data-i18n="settings.appointmentReminders">就診提醒</span><span class="tl-s" id="visitLabel"></span><span class="tl-b"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 11h18"/><path d="M9 16l2 2 4-4"/></svg><span class="tl-go"><svg class="ic" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></span></button>
+        <button type="button" class="set-tile" id="famCircleRow" data-k="family"><span class="tl-t" data-i18n="settings.careCircle">全家健康圈</span><span class="tl-s" id="famCountSettings"></span><span class="tl-b"><svg class="ic" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg><span class="tl-go"><svg class="ic" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></span></button>
+        <button type="button" class="set-tile" id="companionRow" data-k="companion"><span class="tl-t" id="settingsCompanionName" data-i18n="companion.nening.name">寧寧</span><span class="tl-s" data-i18n="home.companionRole">AI 健康管家</span><span class="tl-b"><span class="tl-face"><img id="settingsCompanionImg" src="avatars/ningning-face.webp" alt=""></span><span class="tl-go"><svg class="ic" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></span></button>
+      </div>
+
       <div class="set-hero">
         <div class="auth-card" id="authCard" data-auth-state="guest">
           <div class="auth-card-main">
@@ -448,8 +455,8 @@ setTimeout(function () {
             <button class="auth-primary" id="authSignInBtn" type="button" data-i18n="auth.signIn">登入</button>
           </div>
         </div>
-        <!-- 方案卡：data-mode 由 app.js renderPlanCard() 決定。free＝登入送的分鐘還剩多少；plan＝自己的方案這個月還剩多少
-             （2026-11-25／26 Edward：沒有共用分鐘、沒有「免費幾天」）。卡上的字全由程式填，所以不掛 data-i18n。 -->
+        <!-- 方案只留一列（2026-12-29 減法）：寫方案和還有幾分鐘，點進去就是方案頁。加買、換方案、管理訂閱、恢復購買都在那一頁。
+             字全由 app.js renderPlanCard() 填，所以不掛 data-i18n。data-mode：free／plan。 -->
         <div class="plan-card" id="planCard" data-mode="free">
         <div class="plan-title-row pc-legacy">
           <span class="plan-name" id="setPlanName"></span>
@@ -459,34 +466,9 @@ setTimeout(function () {
         <div class="plan-divider pc-legacy"></div>
         <div class="pts-label pc-legacy"><b id="ptsLeft">240</b><span class="pts-used"><i id="setPlanGrant" style="font-style:normal">200</i><i id="ptsUsed" style="font-style:normal">160</i></span></div>
         <div class="pts-bar pc-legacy"><i id="ptsBar" style="width:40%"></i></div>
-          <div class="pc-head pc-modern"><span class="pc-head-title" id="pcHeadTitle"></span><span class="mem-badge free" id="memBadge">FREE</span></div>
-          <div class="pc-big pc-modern" id="pcBig" aria-live="polite"></div>
-          <div class="pc-bar" id="pcBar" aria-hidden="true"></div>
-          <div class="pc-foot pc-modern"><span id="pcHeadMeta"></span><span class="pc-extra" id="pcExtra" hidden></span></div>
-        <div class="low-strip" id="lowPtsStrip" style="display:none"><svg class="ic" viewBox="0 0 24 24"><path d="M12 9v4M12 17h.01"/><circle cx="12" cy="12" r="9"/></svg><span data-i18n="settings.lowPtsStrip">分鐘用完時，聊聊會先停。加買就能繼續。</span></div>
           <div class="pts-note pc-legacy" data-i18n="settings.ptsNote">分鐘用來聊天；用完會先停，加買就能繼續</div>
-          <div class="plan-actions">
-            <!-- 不掛 data-i18n（2026-11-20）：字依方案由 renderPlanState 決定，掛了翻譯鍵會被蓋回固定那一句。 -->
-            <button class="plan-btn" id="managePlanBtn" type="button"></button>
-            <button class="plan-btn" id="topUpBtn" type="button" data-i18n="legacyUi.topUpTitle">加值點數</button>
-          </div>
-          <!-- 「恢復購買」是蘋果的硬性要求（有訂閱就必須提供、可放設定或付費牆）：付了錢權益沒進來的人靠它自救，
-               所以留在卡上、不收到清單裡。「購買紀錄」收進下面的「更多設定」。 -->
-          <div class="plan-links">
-            <button class="plan-link" id="planChangeBtn" type="button" data-i18n="settings.changePlan">換方案</button>
-            <button class="plan-link" id="planCancelBtn" type="button" data-i18n="purchase.manageSubscription" data-i18n-live>管理訂閱</button>
-            <button class="plan-link" id="restoreBtn" type="button" data-i18n="purchase.restore" data-i18n-live>恢復購買</button>
-            <!-- 機構發的紙卡上印「點『設定』→『機構開通碼』」，這顆的字要跟卡片對得上（2026-11-17）。 -->
-            <button class="plan-link" id="seatCodeEntry" type="button" data-i18n="seatCode.entry">機構開通碼</button>
-          </div>
+          <button class="plan-row" id="managePlanBtn" type="button"><span class="pc-head"><span id="pcHeadTitle"></span><span id="pcBig"></span><span class="mem-badge free" id="memBadge">FREE</span></span><span class="sr-arrow" aria-hidden="true">›</span></button>
         </div>
-      </div>
-
-      <div class="set-tiles">
-        <button type="button" class="set-tile" id="medEntrySettings" data-k="med"><span class="tl-t" data-i18n="settings.medicationReminders">用藥提醒</span><span class="tl-s" id="medCountSettings"></span><span class="tl-b"><svg class="ic" viewBox="0 0 24 24"><path d="M10.5 20.5 20 11a4.95 4.95 0 1 0-7-7l-9.5 9.5a4.95 4.95 0 1 0 7 7Z"/><path d="m8.5 8.5 7 7"/></svg><span class="tl-go"><svg class="ic" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></span></button>
-        <button type="button" class="set-tile" id="visitEntry" data-k="visit"><span class="tl-t" data-i18n="settings.appointmentReminders">就診提醒</span><span class="tl-s" id="visitLabel"></span><span class="tl-b"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 11h18"/><path d="M9 16l2 2 4-4"/></svg><span class="tl-go"><svg class="ic" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></span></button>
-        <button type="button" class="set-tile" id="famCircleRow" data-k="family"><span class="tl-t" data-i18n="settings.careCircle">全家健康圈</span><span class="tl-s" id="famCountSettings"></span><span class="tl-b"><svg class="ic" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg><span class="tl-go"><svg class="ic" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></span></button>
-        <button type="button" class="set-tile" id="companionRow" data-k="companion"><span class="tl-t" id="settingsCompanionName" data-i18n="companion.nening.name">寧寧</span><span class="tl-s" data-i18n="home.companionRole">AI 健康管家</span><span class="tl-b"><span class="tl-face"><img id="settingsCompanionImg" src="avatars/ningning-face.webp" alt=""></span><span class="tl-go"><svg class="ic" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></span></button>
       </div>
 
       <h2 class="set-more" data-i18n="settings.moreSettings">更多設定</h2>
@@ -499,6 +481,8 @@ setTimeout(function () {
         <div class="set-row" id="interestsRow" style="cursor:pointer"><span class="sr-ico"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3l2.5 5.4 5.9.7-4.4 4 1.2 5.8L12 16l-5.2 2.9 1.2-5.8-4.4-4 5.9-.7z"/></svg></span><span class="sr-main"><span data-i18n="settings.interests">想聊的話題</span></span><span class="sr-arrow" id="interestsNow">›</span></div>
         <div class="set-row" id="fontRow" style="cursor:pointer"><span class="sr-ico"><svg class="ic" viewBox="0 0 24 24"><path d="M4 7V4h16v3M9 20h6M12 4v16"/></svg></span><span class="sr-main"><span data-i18n="settings.fontDisplay">字體與顯示</span></span><span class="sr-arrow" id="fontNow"></span></div>
         <div class="set-row" id="purchaseHistoryBtn" style="cursor:pointer"><span class="sr-ico"><svg class="ic" viewBox="0 0 24 24"><path d="M5 3v18l2.5-1.5L10 21l2-1.5 2 1.5 2.5-1.5L19 21V3l-2.5 1.5L14 3l-2 1.5L10 3 7.5 4.5 5 3Z"/><path d="M9 9h6M9 13h6"/></svg></span><span class="sr-main"><span data-i18n="purchaseHistory.entry">購買紀錄</span></span><span class="sr-arrow">›</span></div>
+        <!-- 機構發的紙卡上印「點『設定』→『機構開通碼』」，這一列的字要跟卡片對得上，也不能搬離設定頁（2026-11-17）。已經有方案的人不出現。 -->
+        <button class="set-row" id="seatCodeEntry" type="button"><span class="sr-ico"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M7 12h.01M12 12h.01M17 12h.01"/></svg></span><span class="sr-main"><span data-i18n="seatCode.entry">機構開通碼</span></span><span class="sr-arrow">›</span></button>
         <div class="set-row" id="feedbackRow" style="cursor:pointer"><span class="sr-ico"><svg class="ic" viewBox="0 0 24 24"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9 9 0 0 1-3.8-.8L3 20l1-4.9a8.4 8.4 0 1 1 17-3.6Z"/><path d="M8 10h8M8 13.5h5"/></svg></span><span class="sr-main"><span data-i18n="settings.feedback">給開發者的建議</span></span><span class="sr-arrow">›</span></div>
       </div>
       <!-- Edward 2026-07-03 拍板：設定頁不放「AI 境外服務同意」常駐卡；同意收進登入流程（authSheet 條款一行）。請勿再加回。 -->
@@ -1063,6 +1047,14 @@ setTimeout(function () {
       <span class="sub-status" id="planTrialChip" hidden></span>
     </div>
     <div class="sub-body">
+      <!-- 已經訂閱的人：現在還有幾分鐘、哪天續訂；不夠用就按這一列加買。免費的人看不到（免費不能買分鐘）。 -->
+      <button class="plan-now" id="planTopUpRow" type="button" style="display:none">
+        <span class="pn-main"><b id="planNowLeft"></b><small><span id="pcHeadMeta"></span><span class="pc-extra" id="pcExtra" hidden></span></small></span>
+        <span class="pn-go"><span data-i18n="settings.topUpCredits">Buy minutes</span><span class="sub-more-chev" aria-hidden="true">›</span></span>
+      </button>
+      <!-- 加買分鐘只有這一扇門：上面那一列、聊聊分鐘用完、分鐘用完的彈窗，都是按它（開 #topUpModal、向商店要價格）。 -->
+      <button id="topUpBtn" type="button" hidden></button>
+      <div class="low-strip" id="lowPtsStrip" style="display:none"><svg class="ic" viewBox="0 0 24 24"><path d="M12 9v4M12 17h.01"/><circle cx="12" cy="12" r="9"/></svg><span data-i18n="settings.lowPtsStrip">Talking pauses when your minutes run out. Buy more to keep going.</span></div>
       <div class="sub-hero">
         <div class="mate-row"><span class="mate-ava"><img class="ava-img" src="avatars/ningning-face.webp" alt=""></span><span class="mate-who"><span data-i18n="companion.nening.name">Nina</span><span class="mate-role" data-i18n="home.companionRole">AI health companion</span></span></div>
         <h1 class="sub-h" id="subHeadline">A little more time to talk, every month.</h1>
@@ -1096,9 +1088,7 @@ setTimeout(function () {
         <!-- 2026-11-25：自動續訂說明與條款連結搬到訂閱鈕正上方——按鈕黏在畫面下方時，這段不能被它蓋住或被擠到看不到的地方 -->
         <p class="sub-legal">Renews automatically through your Apple Account. Cancel anytime in iPhone Settings; you keep access until the end of the current period. See <a href="#" id="legalTermsLink">Terms of Service</a> and <a href="#" id="legalPrivacyLink">Privacy Policy</a>.</p>
         <button class="sub-cta" id="subCta" type="button">Subscribe to Plus</button>
-        <!-- 「管理訂閱／恢復購買」在設定頁的「我的訂閱」卡（Edward 2026-07-31）：這一頁只留一條路——選方案 → 訂閱。 -->
         <div class="sub-rows">
-        <button class="sub-row" id="planTopUpRow" type="button" style="display:none"><span data-i18n="subscription.topUpEntry">Need more this month? Buy minutes</span><span class="sub-more-chev" aria-hidden="true">›</span></button>
         <details class="sub-more">
           <summary><span data-i18n="subscription.minutesHelp">How minutes work and what happens when they run out</span><span class="sub-more-chev" aria-hidden="true">›</span></summary>
           <p class="sub-intro" id="pointsUnlockNotice"><b data-i18n="subscription.unlockCredits">Subscribe to Plus or Pro to buy extra minutes.</b></p>
@@ -1117,6 +1107,12 @@ setTimeout(function () {
           </div>
         </div>
         </details>
+        </div>
+        <!-- 2026-12-29 從設定頁搬過來（設定頁只留一列方案）。「恢復購買」是蘋果的硬性要求（有訂閱就必須提供、可放設定或付費牆）：
+             付了錢權益沒進來的人靠它自救，所以免費的人也看得到，不可以拿掉、也不可以收進要展開的地方。 -->
+        <div class="plan-links">
+          <button class="plan-link" id="planCancelBtn" type="button" data-i18n="purchase.manageSubscription" data-i18n-live>Subscription</button>
+          <button class="plan-link" id="restoreBtn" type="button" data-i18n="purchase.restore" data-i18n-live>Restore</button>
         </div>
         <span id="planHeroName" hidden></span><span id="planHeroPts" hidden></span><span id="planHeroMeta" hidden></span>
       </div>
