@@ -5509,7 +5509,7 @@ const LiveVoice = {
     (this._srcs || []).forEach(source => { try { source.stop(); } catch (e) {} });
     this._srcs = [];
     if (this.playCtx) this.playHead = this.playCtx.currentTime;
-    this.playLevel = 0;
+    this.playLevel = 0; this._mouthLevels = [];
     this.speaking = false;
     this._playoutUntil = performance.now();
     this._newAvatarTurn = true;
@@ -5661,6 +5661,24 @@ const LiveVoice = {
     const base = (this._playbackTurn || 0) <= 1 ? 0.48 : 0.22;
     return Math.min(0.72, base + Math.min(3, this._playbackUnderruns || 0) * 0.08);
   },
+  // 每 40 毫秒記一格「幾點播出、多大聲」，臉照播放時鐘查，嘴巴才會跟著她真正出聲的時間動
+  _noteMouthLevels(f, startAt) {
+    if (!this._mouthLevels) this._mouthLevels = [];
+    for (let from = 0; from < f.length; from += 960) {
+      const to = Math.min(f.length, from + 960);
+      let sum = 0;
+      for (let i = from; i < to; i++) sum += f[i] * f[i];
+      this._mouthLevels.push({ at: startAt + from / 24000, until: startAt + to / 24000, rms: Math.sqrt(sum / (to - from)) });
+    }
+  },
+  // 此刻喇叭播到的音量；兩段聲音中間的空檔是 0，沒有紀錄（聲音不是從這裡播）回 -1
+  mouthLevelNow() {
+    const levels = this._mouthLevels, ctx = this.playCtx;
+    if (!ctx || !levels || !levels.length) return -1;
+    const at = ctx.currentTime - (ctx.outputLatency || ctx.baseLatency || 0) + 0.03;   // 嘴巴張開要一點時間，提早 30 毫秒
+    while (levels.length > 1 && levels[0].until <= at) levels.shift();
+    return at >= levels[0].at && at < levels[0].until ? levels[0].rms : 0;
+  },
   _scheduleLocalPlayback(f) {
     const b = this.playCtx.createBuffer(1, f.length, 24000); b.getChannelData(0).set(f);
     const s = this.playCtx.createBufferSource(); s.buffer = b; s.connect(this._ensureLocalPlaybackGain() || this._avAnalyser || this.playCtx.destination);
@@ -5680,9 +5698,17 @@ const LiveVoice = {
       this._turnHasScheduledAudio = true;
     } else if (this.playHead < now + 0.06) {
       this._playbackUnderruns = (this._playbackUnderruns || 0) + 1;
+      const ranOutAt = this.playHead;
       this.playHead = now + this._playbackLeadSeconds();
-      try { trackProductEvent('voice_playback_underrun', { turn: this._playbackTurn, count: this._playbackUnderruns }); } catch (e) {}
+      try {
+        trackProductEvent('voice_playback_underrun', {
+          turn: this._playbackTurn, count: this._playbackUnderruns,
+          gapMs: Math.round((this.playHead - ranOutAt) * 1000),   // 他聽到的停頓
+          lateMs: Math.round((now - ranOutAt) * 1000),            // 聲音晚到多少；負的＝還剩一點點沒播完
+        });
+      } catch (e) {}
     }
+    this._noteMouthLevels(f, this.playHead);
     s.start(this.playHead); this.playHead += b.duration;
     if (!this._srcs) this._srcs = [];
     this._srcs.push(s); s.onended = () => { const k2 = this._srcs.indexOf(s); if (k2 >= 0) this._srcs.splice(k2, 1); this._toListening(); };
@@ -6371,7 +6397,7 @@ const LiveVoice = {
     this._topicSaved = false; this._userBuf = '';   // 每通電話重新抓「你聊了什麼」
     this._playoutUntil = 0; this._newAvatarTurn = true; this._micPackets = 0; this._micRebuilds = 0; this._silentKeepaliveAt = 0;
     this._micRecoveries = 0; this._micRecoverAt = 0; this._micTapHintShown = false;   // 通話中復原（換聲音裝置）的次數每通重算
-    this._playbackTurn = 0; this._playbackUnderruns = 0; this._turnHasScheduledAudio = false;
+    this._playbackTurn = 0; this._playbackUnderruns = 0; this._turnHasScheduledAudio = false; this._mouthLevels = []; this._turnReceived = true;
     this._voiceTurnId = 0; this._localVoiceTurnId = 0; this._lastHumanVoiceAt = 0;
     this._slFallbackAfterTurn = ''; this._slSlowLeads = 0; this._slWouldFallbackSent = false;
     try { clearTimeout(this._slBoundaryFallbackT); } catch (e) {} this._slBoundaryFallbackT = null;
@@ -6468,8 +6494,11 @@ const LiveVoice = {
               this._bargeProposalPending = false;
               if (accepted) {
                 this._bargeInActive = true;
-                this._dropAssistantAudio = true;
+                // 她那句已經整句收完、只是還在播：停掉就好。再等「這輪結束」等不到，會把她下一句整句丟掉。
+                if (!this._turnReceived) this._dropAssistantAudio = true;
                 this._stopAssistantPlayback();
+                this._postGuardUntil = 0;   // 主機確認是他在講、她也停了：小聲的和講完後的安靜都要送出去，不然會一直等他講完
+                window.__muneaSpeechTs = 0;   // 她已經停了：不再多算 0.4 秒「她在出聲」，不然安靜照樣送不出去、他同一句話還會被當成第二次插話
                 if (this.onListen) this.onListen();
               } else {
                 this._dropAssistantAudio = false;
@@ -6593,6 +6622,7 @@ const LiveVoice = {
               }
             }
             if (o.type === 'turn_complete') {
+              this._turnReceived = true;
               const interruptedTurn = !!this._dropAssistantAudio;
               this._dropAssistantAudio = false;
               this._resetBargeInDetector();
@@ -6624,6 +6654,7 @@ const LiveVoice = {
           return;
         }
         if (!this.playCtx) return;
+        this._turnReceived = false;   // 這一輪的聲音還在來；收到 turn_complete 才算整句收完
         if (this._dropAssistantAudio) return;
         const audioData = this._takeAssistantAudio(ev.data);
         if (!audioData) return;
@@ -6645,8 +6676,7 @@ const LiveVoice = {
           if (this._openMicAfterGreet) { this._setMicOpen(true); this._openMicAfterGreet = false; }
           this._newAvatarTurn = false;
           this._playoutUntil = 0;
-          this._playbackTurn = (this._playbackTurn || 0) + 1;
-          this._playbackUnderruns = 0;
+          this._playbackTurn = (this._playbackTurn || 0) + 1;   // 斷過聲就整通都多留一點緩衝，不每輪從頭再斷一次
           this._turnHasScheduledAudio = false;
         }
         this._notePlayout(audioData.byteLength);     // Gemini 會快轉送完資料；用「音訊實際長度」算何時真的播完
@@ -7451,6 +7481,7 @@ function startFlatFace() {
   face.speaking = () => {
     try { return !!callConnected && speechActive(); } catch (e) { return false; }
   };
+  face.levelNow = () => LiveVoice.mouthLevelNow();
   face.sampleLevel = async () => {
     try {
       if (!LiveVoice._sameLine) return -1;
@@ -11023,7 +11054,12 @@ async function connectCall() {
       try { trackProductEvent('voice_readiness_timeout', { voiceReady: _voiceReady, faceReady: _faceReady }); } catch (e) {}
     }, 30000);
 
-    LiveVoice.onReady = () => { _voiceReady = true; tryStart(); };   // 語音伺服器接上腦＝語音就緒
+    let _userSpoke = false;
+    LiveVoice.onReady = () => {   // 語音伺服器接上腦＝語音就緒
+      _voiceReady = true; tryStart();
+      // 斷線接回來、他還沒講過話：新的這條線不知道要先開口，沒人出聲會一直安靜，再請她招呼一次
+      if (_started && callConnected && !_userSpoke) LiveVoice.greet();
+    };
     LiveVoice.onConnecting = () => { if (chatEl) chatEl.dataset.state = 'connecting'; setLocalizedCallHint('connecting', true); };
     // 開場後才顯示狀態（撥通中維持待機動畫、不搶戲）
     const onListen = () => { if (!_started) return; if (chatEl) chatEl.dataset.state = 'listening'; setFaceState('listening'); setLocalizedCallHint('ready'); FaceWave.start(); };
@@ -11033,6 +11069,7 @@ async function connectCall() {
     // 斷線自動接回：掉了就自動重連；多次失敗則收整通，不退成純語音。
     let _reconnects = 0;
     const onDrop = () => {
+      _userSpoke = _userSpoke || LiveVoice._firstUserCaptionRecorded === true;
       if (!stillOn()) return;                             // 使用者已掛斷/取消 → 不重連
       if (_reconnects++ > 6) {                            // Voice＋Avatar 是同一項服務；任一邊斷線就收整通
         endCallDisconnected('reconnect_failed');
