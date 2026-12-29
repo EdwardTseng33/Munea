@@ -50,7 +50,7 @@
       var im = document.createElement('img');
       im.className = 'ff-img ff-' + k;
       im.alt = '';
-      im.decoding = 'async';
+      im.decoding = k === 'body' ? 'sync' : 'async';   // 身體要跟拱門同一格出現，不然會先看到空的拱門
       if (k !== 'body') im.style.visibility = 'hidden';
       parent.appendChild(im);
       return im;

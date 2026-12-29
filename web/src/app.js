@@ -7399,6 +7399,15 @@ function startFlatFace() {
   };
   face.start();
 }
+// 開 App 後先把她備好（圖都在手機裡，共約 170KB）：第一次切進聊聊時，她才會跟畫面一起浮現。
+// 要先告訴它現在是誰在陪，不然選沐沐的人會先看到一下寧寧。
+function warmFlatFace() {
+  const face = window.MuneaFlatFace;
+  if (!face || face.root) return;
+  face.skin = flatSkinFor();
+  face.mount(document.querySelector('#chat .face-bg'));
+}
+try { setTimeout(warmFlatFace, 1200); } catch (e) {}
 
 // 登入把關（7/9 Edward 拍板）：聊聊＋家人連線類要登入·用到才問；solo（今日健康/心情/提醒）免登入
 // 回 true=已登入可繼續；回 false=擋下並跳「先登入」提示（不是一開 App 就擋登入牆）
