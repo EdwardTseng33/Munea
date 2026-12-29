@@ -12041,6 +12041,22 @@ function init() {
   if ($('#fcJoinBtn')) $('#fcJoinBtn').addEventListener('click', () => { if (!requireLoginForFamily(muneaT('familyCircle.joinLoginPrompt', '先登入，才能加入家人的健康圈。'))) return; $('#famCircleModal').classList.remove('show'); if ($('#joinCircleModal')) $('#joinCircleModal').classList.add('show'); });
   if ($('#joinCircleClose')) $('#joinCircleClose').addEventListener('click', () => $('#joinCircleModal').classList.remove('show'));
   if ($('#joinCircleModal')) $('#joinCircleModal').addEventListener('click', e => { if (e.target === $('#joinCircleModal')) $('#joinCircleModal').classList.remove('show'); });
+  // 只有主機真的說「查無此碼」才請他核對數字；其他原因照實講，不讓家人白白去對一組沒錯的邀請碼。
+  // 沒有回覆（斷線、逾時、主機出錯）時 brainPost 給的是 null。
+  function joinFailText(j) {
+    if (!j) return muneaT('common.cloudRetryToast', '現在連不上雲端，等網路好一點再試一次。');
+    switch (j.error) {
+      case 'invitation_not_found':
+      case 'short_code_required':
+        return muneaT('familyCircle.inviteCodeNotFound', '找不到這組邀請碼，跟家人核對一下數字。');
+      case 'too_many_attempts':
+        return muneaT('familyCircle.joinTooManyToast', '試太多次了，請晚一點再試。');
+      case 'family_plan_required':
+        return muneaT('familyCircle.joinNotOpenToast', '邀請碼沒有錯，是我們這邊還沒辦法讓你加入，請晚一點再試。');
+      default:   // family_membership_provision_failed 等：碼是對的，沒接好的是我們
+        return muneaT('familyCircle.joinOurSideToast', '是我們這邊沒接好，不是邀請碼的問題，請再試一次。');
+    }
+  }
   if ($('#joinCircleBtn')) $('#joinCircleBtn').addEventListener('click', async () => {
     if (!requireLoginForFamily(muneaT('familyCircle.loginToJoin', '先登入，才能加入家人的健康圈。'))) return;   // 雙保險：訪客不能入別人的圈
     // 2026-07-31：免費也能加入別人的圈（見上方 #fcJoinBtn 的說明）。人數上限由圈主的方案決定，
@@ -12070,7 +12086,7 @@ function init() {
       } else if (j && j.error === 'circle_full') {
         toast(muneaT('familyCircle.circleFullToast', "這個全家健康圈人數已滿，請家人升級方案後再邀請你。"));
       } else {
-        toast(muneaT('familyCircle.inviteCodeNotFound', '找不到這組邀請碼，跟家人核對一下數字。'));
+        toast(joinFailText(j));
       }
     } catch (e) {
       toast(muneaT('common.cloudRetryToast', '現在連不上雲端，等網路好一點再試一次。'));
