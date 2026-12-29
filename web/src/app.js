@@ -5600,6 +5600,7 @@ const LiveVoice = {
     this._srcs = [];
     if (this.playCtx) this.playHead = this.playCtx.currentTime;
     this.playLevel = 0; this._mouthLevels = [];
+    if (this._mouthWords) this._mouthWords.clear();
     this.speaking = false;
     this._playoutUntil = performance.now();
     this._newAvatarTurn = true;
@@ -5760,12 +5761,21 @@ const LiveVoice = {
       for (let i = from; i < to; i++) sum += f[i] * f[i];
       this._mouthLevels.push({ at: startAt + from / 24000, until: startAt + to / 24000, rms: Math.sqrt(sum / (to - from)) });
     }
+    if (!this._mouthWords && typeof window !== 'undefined' && window.MuneaMouthWords) this._mouthWords = new window.MuneaMouthWords();
+    if (this._mouthWords) this._mouthWords.audio(f, startAt, this._mouthClock());
   },
+  // 臉要看播放時鐘的哪一刻：扣掉喇叭的延遲；嘴巴張開要一點時間，提早 30 毫秒
+  _mouthClock() {
+    const ctx = this.playCtx;
+    return ctx.currentTime - (ctx.outputLatency || ctx.baseLatency || 0) + 0.03;
+  },
+  // 此刻她在講的字是什麼嘴形；不知道回 null，臉就只看音量
+  mouthWordNow() { return this.playCtx && this._mouthWords ? this._mouthWords.at(this._mouthClock()) : null; },
   // 此刻喇叭播到的音量；兩段聲音中間的空檔是 0，沒有紀錄（聲音不是從這裡播）回 -1
   mouthLevelNow() {
-    const levels = this._mouthLevels, ctx = this.playCtx;
-    if (!ctx || !levels || !levels.length) return -1;
-    const at = ctx.currentTime - (ctx.outputLatency || ctx.baseLatency || 0) + 0.03;   // 嘴巴張開要一點時間，提早 30 毫秒
+    const levels = this._mouthLevels;
+    if (!this.playCtx || !levels || !levels.length) return -1;
+    const at = this._mouthClock();
     while (levels.length > 1 && levels[0].until <= at) levels.shift();
     return at >= levels[0].at && at < levels[0].until ? levels[0].rms : 0;
   },
@@ -6489,6 +6499,7 @@ const LiveVoice = {
     this._playoutUntil = 0; this._newAvatarTurn = true; this._micPackets = 0; this._micRebuilds = 0; this._silentKeepaliveAt = 0;
     this._micRecoveries = 0; this._micRecoverAt = 0; this._micTapHintShown = false;   // 通話中復原（換聲音裝置）的次數每通重算
     this._playbackTurn = 0; this._playbackUnderruns = 0; this._turnHasScheduledAudio = false; this._mouthLevels = []; this._turnReceived = true;
+    if (this._mouthWords) this._mouthWords.clear();
     this._voiceTurnId = 0; this._localVoiceTurnId = 0; this._lastHumanVoiceAt = 0;
     this._slFallbackAfterTurn = ''; this._slSlowLeads = 0; this._slWouldFallbackSent = false;
     try { clearTimeout(this._slBoundaryFallbackT); } catch (e) {} this._slBoundaryFallbackT = null;
@@ -6635,6 +6646,7 @@ const LiveVoice = {
               if (!this._firstAssistantCaptionRecorded) { this._firstAssistantCaptionRecorded = true; voiceCallMark('assistant_first_caption', 'pass'); }
               this._capBuf = (this._capBuf || '') + o.text;
               if (this.onCaption) this.onCaption(this._capBuf);
+              if (this._mouthWords) this._mouthWords.caption(o.text);
             }
             if (o.type === 'uplink_ok') {
               // 伺服器親口說「你的聲音我收到了」＝上行證明。叮聲與「接通了」等這一句。
@@ -6723,6 +6735,7 @@ const LiveVoice = {
               this._newAvatarTurn = true;
               this._resetAssistantAudioGate();
               this._toListening(); this._capBuf = '';
+              if (this._mouthWords) this._mouthWords.endTurn();
             }   // 她講完 → 換你講、麥克風重開、字幕緩衝清空
             if (o.type === 'relay_spoken' && o.id) { this._relaySpokenId = o.id; rememberSpokenFamilyRelay(this._pendingRelay); }
             if (o.type === 'care_opening_sent') { markCareOpeningAsked(this._careHint); this._careHint = null; }
@@ -7576,6 +7589,7 @@ function startFlatFace() {
     try { return !!callConnected && !!LiveVoice.micOpen && !!LiveVoice._userSpeechLatched; } catch (e) { return false; }
   };
   face.levelNow = () => LiveVoice.mouthLevelNow();
+  face.wordNow = () => LiveVoice.mouthWordNow();
   face.sampleLevel = async () => {
     try {
       if (!LiveVoice._sameLine) return -1;
