@@ -1590,7 +1590,7 @@
   "legacyUi.inviteTitle": "家族を招待",
   "legacyUi.joinTitle": "家族サークルに参加",
   "version.webBuild": "Web v{version}",
-  "version.localizedSummary": "画面の「ポイント」の表記を、すべて「分」にそろえました。",
+  "version.localizedSummary": "オフラインで変更したお薬と通院の予定が、接続後に自動で保存されるようになりました。",
   "health.openHealthApp": "ヘルスケアへ",
   "notification.centerStateOn": "オン",
   "notification.centerStateOff": "オフ",

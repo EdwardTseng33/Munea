@@ -12,11 +12,21 @@
  * 一個新功能面板算「小功能」，走最後一碼；要跳中間碼請先問 Edward。
  */
 window.MuneaVersion = {
-  current: '1.0.79',
+  current: '1.0.80',
   callProtocol: 3,
   voiceProtocol: 'speaker-arbiter-v2',
   channel: '',
   changelog: [
+    {
+      version: '1.0.80',
+      date: '2026-12-24',
+      title: "沒網路時改的用藥和回診，連上網會自動存好。",
+      items: [
+        '沒網路時新增或修改的用藥和回診，會先留在手機上，連上網路後自動補存。',
+        '每個人的藥單分開存，不會再被家人的蓋掉。',
+        'Apple 健康今天還沒有資料時，不再顯示「讀取失敗」。',
+      ],
+    },
     {
       version: '1.0.79',
       date: '2026-12-24',
