@@ -3303,6 +3303,19 @@ function medCourseStarted(med) {
   const start = starts[med.id + '|' + (med.time || '')];
   return !!start && start < _todayISO();
 }
+// 有天數的藥，今天該吃的時間都過了就從明天算起：晚上才說「吃一次中午的藥」，從今天算就一次都不會響。
+function startMedCourse(med, now = new Date()) {
+  const schedule = window.MuneaMedicationScheduleI18n;
+  if (!schedule || !schedule.durationDays(med.days)) return;
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const due = medScheduleTimes(med).map(slot => careClockMinutes(slot.time)).filter(minutes => minutes !== null);
+  if (!due.length || due.some(minutes => minutes > nowMin)) return;
+  try {
+    const starts = JSON.parse(localStorage.getItem('munea.medStartDates.v1') || '{}') || {};
+    starts[med.id + '|' + med.time] = careDayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
+    localStorage.setItem('munea.medStartDates.v1', JSON.stringify(starts));
+  } catch (e) {}
+}
 async function aiAddMedReminder(a) {
   const rawName = String((a && a.name) || '').trim();
   const name = (rawName && muneaIsCleanDisplayText(rawName)) ? rawName : '';
@@ -3326,6 +3339,7 @@ async function aiAddMedReminder(a) {
   const nextMeds = meds.filter(m => m !== med);
   nextMeds.push(med);
   try { localStorage.setItem('munea.meds', JSON.stringify(nextMeds)); } catch (e) { return { ok: false, error: 'local_write_failed' }; }
+  if (!again) startMedCourse(med);
   let cloud = null;
   try { cloud = await syncMedicationReminder(med, !!again); } catch (e) {}
   try { if (typeof updateMedCount === 'function') updateMedCount(); } catch (e) {}
@@ -12727,6 +12741,7 @@ function init() {
     }
     const meds = loadMeds();
     const med = { id: newReminderId('med_'), name, time: times.join('、'), days, by: '本人', photo: _medPendingPhoto };
+    startMedCourse(med);
     meds.push(med);
     try { localStorage.setItem('munea.meds', JSON.stringify(meds)); } catch (e) {}
     syncMedicationReminder(med);
@@ -16189,7 +16204,8 @@ function init() {
     for (const slot of PILL_SLOT_ORDER) {
       const due = slotDueMinutes(slot);
       if (due === null || nowMin < due || (nowMin > due + 20 && !(medCatchUp && due >= medCatchUp.from))) continue;
-      const meds = loadMeds().filter(med => String(med.time).split('、').map(x => x.trim()).includes(slot) && !done[slot + '|' + med.name]);
+      const today = window.MuneaMedication ? window.MuneaMedication.slotsFor(loadMeds(), careDayKey(now)).filter(dose => dose.slot === slot).map(dose => dose.medicationName) : null;   // 療程結束的不再跳
+      const meds = loadMeds().filter(med => String(med.time).split('、').map(x => x.trim()).includes(slot) && !done[slot + '|' + med.name] && (!today || today.includes(med.name)));
       if (!meds.length) continue;
       fireMedReminder({
         name: meds.map(med => muneaSafeDisplayText(med.name, '')).filter(Boolean).join(muneaListSeparator()),

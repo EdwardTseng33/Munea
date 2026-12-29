@@ -50,7 +50,7 @@
       '每天', 'daily', 'every day', '每日', 'todos los días', 'cada día',
     ],
     '1 天': [
-      '一次', 'once', 'one time', '1回', '一回', 'una vez',
+      '一次', '1次', '1 次', 'once', 'one time', '1回', '一回', 'una vez',
     ],
   });
 
@@ -84,8 +84,32 @@
     if (!raw) return null;
     const known = DURATION_ALIAS_TO_STORAGE.get(comparable(raw));
     if (known) return known;
-    const dayMatch = comparable(raw).match(/^(\d+)\s*(?:天|days?|日(?:間)?|dias?)$/);
-    return dayMatch ? `${Number(dayMatch[1])} 天` : raw;
+    const days = spokenDays(comparable(raw));
+    return days ? `${days} 天` : raw;
+  }
+
+  // 她在電話裡會寫成「五天」「兩週」「1個月」：都換成天數
+  const DIGITS = '零一二三四五六七八九';
+  function spokenNumber(text) {
+    if (/^\d+$/.test(text)) return Number(text);
+    const zh = text.replace(/[兩两]/g, '二');
+    const at = zh.indexOf('十');
+    if (at < 0) return zh.length === 1 ? DIGITS.indexOf(zh) : 0;
+    return (at ? DIGITS.indexOf(zh.slice(0, at)) : 1) * 10 + (at < zh.length - 1 ? DIGITS.indexOf(zh.slice(at + 1)) : 0);
+  }
+  function spokenDays(text) {
+    if (/^半個?月$/.test(text)) return 15;
+    const m = text.match(/^(\d{1,3}|[一二兩两三四五六七八九]?十?[一二兩两三四五六七八九]?)\s*(?:(天|日(?:間)?|days?|dias?)|(個?星期|個?禮拜|週間?|周|weeks?|semanas?)|(個月|[かカヶヵ]月間?|months?|mes(?:es)?))$/);
+    if (!m || !m[1]) return 0;
+    const count = spokenNumber(m[1]);
+    return count > 0 ? count * (m[2] ? 1 : m[3] ? 7 : 30) : 0;
+  }
+
+  // 療程有幾天：鬧鐘、清單、App 內的提醒都問這一個，才不會清單沒了、鬧鐘還在響。
+  // 回 null＝沒有結束日。看不懂的寫法也當成長期：寧可多提醒，不要漏。
+  function durationDays(value) {
+    const match = /^(\d+) 天$/.exec(normalizeDuration(value) || '');
+    return match && Number(match[1]) > 0 ? Number(match[1]) : null;
   }
 
   function rawSlotValues(medication) {
@@ -149,6 +173,7 @@
     SLOT_IDS,
     SLOT_KEYS,
     displaySlot,
+    durationDays,
     normalizeDuration,
     normalizeSlot,
     scheduleSlots,

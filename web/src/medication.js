@@ -78,20 +78,23 @@
   function scheduledOn(med, day, starts) {
     med = med || {};
     const identity = medIdentity(med) + '|' + String(med.time || '');
-    const durationMatch = String(med.days || '').match(/(\d+)/);
+    const shared = global.MuneaMedicationScheduleI18n;   // 跟鬧鐘同一套換算
+    const duration = shared && shared.durationDays ? shared.durationDays(med.days)
+      : Number((String(med.days || '').match(/(\d+)/) || [])[1]) || null;
+    const finite = !!(duration || med.endDate || med.end_date);
     let start = med.startDate || med.start_date || starts[identity];
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(start || ''))) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(start || '')) || (finite && start === '2000-01-01')) {
       // Legacy long-term medicines predate this field and must keep their history.
       // Finite treatments start when first created unless an explicit date exists.
-      start = (durationMatch || med.endDate || med.end_date) ? dateKey() : '2000-01-01';
+      start = finite ? dateKey() : '2000-01-01';
       starts[identity] = start;
     }
     if (day < start) return false;
     let end = med.endDate || med.end_date || null;
     if (!end) {
-      if (durationMatch) {
+      if (duration) {
         const value = new Date(start + 'T12:00:00');
-        value.setDate(value.getDate() + Number(durationMatch[1]) - 1);
+        value.setDate(value.getDate() + duration - 1);
         end = dateKey(value);
       }
     }
