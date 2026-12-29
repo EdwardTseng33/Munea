@@ -153,7 +153,7 @@ const show = h => JSON.stringify(h);
     }
     const box = { Date: Clock, Math, JSON, String, Number, console, $: () => modal, PILL_SLOT_ORDER: ['早餐後', '午餐後', '晚餐後', '睡前'],
       loadRoutine: () => ({ b: '07:30', l: '12:00', d: '18:00', s: '22:00' }), isoOf: () => '2026-12-21', loadMeds: () => [BP, SUGAR],
-      localStorage: { getItem: () => JSON.stringify(at.done) }, chatPhase: () => at.phase, renderMedicationReminderCopy: m => at.shown.push(m.time),
+      localStorage: { getItem: () => JSON.stringify(at.done) }, renderCompanionGreeting() {}, chatPhase: () => at.phase, renderMedicationReminderCopy: m => at.shown.push(m.time),
       muneaSafeDisplayText: x => x, muneaListSeparator: () => '、', careDayKey: () => '2026-12-21',
       window: { MuneaMedication: { slotsFor: meds => meds.filter(m => at.today.includes(m.name)).map(m => ({ slot: '早餐後', medicationName: m.name })) } } };
     vm.createContext(box); vm.runInContext(dueBlock + '\nthis.check = checkDueMeds; this.snooze = snoozeMedReminder;', box, { filename: 'app.js#due' });

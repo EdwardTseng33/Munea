@@ -142,7 +142,7 @@ const pull = async phone => { await phone.app.refreshRoutineRemindersFromBackend
   assert(app.includes("url += '&cap_med_time=1'") && /times: args\.times, startDate: args\.startDate/.test(app));
   for (const locale of ['zh-TW', 'en', 'ja', 'es']) {
     const copy = JSON.parse(read(`web/src/i18n/${locale}.json`));
-    for (const key of ['medicationManager.ownTime', 'medicationManager.ownTimeMore', 'medication.part.morning', 'medication.course.only', 'medication.course.from', 'medication.course.fromFor']) assert(copy[key], `${locale} 缺 ${key}`);
+    for (const key of ['medicationManager.ownTime', 'medicationManager.ownTimeMore', 'medicationManager.ownTimeLabel', 'medication.course.only', 'medication.course.from', 'medication.course.fromFor']) assert(copy[key], `${locale} 缺 ${key}`);
   }
   console.log('PASS 自己選幾點、哪天開始：存法、兩支手機、鬧鐘、打勾、改時間');
   process.exit(0);

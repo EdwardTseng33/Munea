@@ -216,7 +216,7 @@ async function readScreen(page) {
       planCardBought: shown('#pcExtra') ? text('#pcExtra') : null,
       planName: text('#setPlanName'),
       manageButton: text('#managePlanBtn'),
-      topUpShown: shown('#topUpBtn'),
+      topUpShown: shown('#planTopUpRow'),
       chatPill: text('.hud-pill.pts'),
       chatPillShown: shown('.hud-pill.pts'),
       settingsBalance: text('#ptsLeft'),
@@ -419,8 +419,9 @@ function judge(screen, expect) {
     if (bought <= 0 && screen.planCardBought) problems.push(`沒有加買分鐘，方案卡卻多了一行「${screen.planCardBought}」`);
     if (screen.planCardMode !== 'plan') problems.push(`方案卡還是免費的排法（${screen.planCardMode}）`);
     if (!String(screen.planCardTitle || '').includes(label)) problems.push(`方案卡標題是「${screen.planCardTitle}」，應該含「${label}」`);
-    if (!String(screen.planCardMinutes || '').includes(num(expect.monthLeft))) {
-      problems.push(`方案卡寫「${screen.planCardMinutes}」，應該是這個月還剩 ${expect.monthLeft} 分鐘`);
+    // 2026-12-29 起設定頁只有一列「Plus 方案・還有 72 分鐘」，寫的是總共還能聊多久（這個月剩的＋加買的），跟聊聊畫面同一個數
+    if (!String(screen.planCardMinutes || '').includes(num(expect.total))) {
+      problems.push(`方案卡寫「${screen.planCardMinutes}」，應該是總共還有 ${expect.total} 分鐘`);
     }
     if (!screen.planCardRenew) problems.push('方案卡沒有寫到期／續訂日');
     if (!screen.topUpShown) problems.push('付費方案應該看得到「加值」按鈕');

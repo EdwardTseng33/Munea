@@ -559,8 +559,8 @@ assert(/\.butler-card\.has-relay \.bc-msg-t \{[^}]*-webkit-line-clamp: 4/s.test(
 // 送出提示不能再說「下次聊聊時轉達」——傳話現在一開 App 就看得到，那句話已經不是事實
 assert(!/下次聊聊/.test(zhCatalog['familyCircle.relayQueuedToast'] || ''),
   'The relay-sent confirmation must match the new behaviour: the message shows on home, not only during the next call');
-// 方案標籤跟著方案名走（2026-12-20 新設計：帳號與方案同一張卡）；左邊已經寫方案名，所以只有開發測試帳號才亮出來。
-assert(/<div class="pc-head[^"]*">[\s\S]{0,120}?id="pcHeadTitle"[\s\S]{0,80}?id="memBadge"[^>]*>[^<]*<\/span><\/div>/.test(html)
+// 方案標籤跟著方案名走（2026-12-20 新設計：帳號與方案同一張卡；2026-12-29 收成一列「Plus 方案・還有 72 分鐘 ›」）；已經寫方案名，所以只有開發測試帳號才亮出來。
+assert(/<button class="plan-row" id="managePlanBtn"[^>]*><span class="pc-head">[\s\S]{0,60}?id="pcHeadTitle"[\s\S]{0,60}?id="pcBig"[\s\S]{0,60}?id="memBadge"[^>]*>[^<]*<\/span><\/span>/.test(html)
   && /\.pc-head \.mem-badge:not\(\.test\) \{ display: none; \}/.test(css),
   'The plan badge sits next to the plan name and only shows for development test accounts');
 assert(/\.auth-actions\s*\{[^}]*justify-content:\s*center/s.test(css),
