@@ -130,7 +130,7 @@ const tests = {
       assert.equal(p.box.top.title, '早餐的藥，吃了嗎？', `${name}：按之前`);
       tap(p);
       assert.equal(p.box.top.title, '記好了', `${name}按完，卡片還停在「${p.box.top.title}」`);
-      assert(/晚餐/.test(p.box.top.body) && /下午\s6:30/.test(p.box.top.body), `${name}：要寫下一次什麼時候，現在是「${p.box.top.body}」`);
+      assert(/晚餐/.test(p.box.top.body) && /18:30/.test(p.box.top.body), `${name}：要寫下一次什麼時候，現在是「${p.box.top.body}」`);
       p.box.toggleTask(p.pillRow);
       assert.equal(p.box.top.body, zh['home.hero.takenAll'], `${name}：最後一次吃完`);
     } catch (error) { stuck.push(error.message.split('\n')[0]); }
@@ -209,8 +209,22 @@ const tests = {
     assert(!/function (_clock24|fmtVisitTime)\(/.test(app), '另一種時間寫法還在');
     const box = { muneaLocale: () => 'zh-TW', Intl, Date, parseInt, isNaN, String };
     vm.runInNewContext(grab('_clock12'), box);
-    assert.equal(box._clock12('14:30').replace(/\s/g, ' '), '下午 2:30');
-    assert.equal(box._clock12('00:05').replace(/\s/g, ' '), '上午 12:05');
+    assert.equal(box._clock12('14:30'), '14:30');
+    assert.equal(box._clock12('00:05'), '00:05');
+  },
+  'I 還沒登入時，設定頁最上面就是登入'() {
+    const order = signedIn => {
+      const page = ['tiles', 'hero', 'list'];
+      const at = name => ({ get nextElementSibling() { return nodes[page[page.indexOf(name) + 1]] || null; }, dataset: {}, closest: () => nodes.hero,
+        after(x) { page.splice(page.indexOf(x.name), 1); page.splice(page.indexOf(name) + 1, 0, x.name); }, before(x) { page.splice(page.indexOf(x.name), 1); page.splice(page.indexOf(name), 0, x.name); }, name });
+      const nodes = {}; ['tiles', 'hero', 'list'].forEach(n => { nodes[n] = at(n); });
+      const code = grab('updateAuthUI').split("const setHero = ")[1].split("const status = ")[0];
+      const box = { card: nodes.hero, signedIn, $: () => nodes.tiles };
+      vm.runInNewContext('const setHero = ' + code + ';', box); vm.runInNewContext('{const setHero = ' + code + '}', box);
+      return page.join();
+    };
+    assert.equal(order(false), 'hero,tiles,list');
+    assert.equal(order(true), 'tiles,hero,list');
   },
   'H 回報問題不問哪一區'() {
     assert(!/id="fbCats?(Wrap)?"/.test(html), '「是哪一區的問題」還在');

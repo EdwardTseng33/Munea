@@ -2003,6 +2003,9 @@ html[data-font-scale="xl"] .st-chart .st-n b { font-size: var(--t1); }
 /* 圈裡只有自己：一張卡講完，空的活動區與「全家狀態」標題都不擺 */
 #viewAll.no-acts > :is(.sec-head.acts, .chal-actions, .quest-empty), #viewAll.alone > .sec-head:has(#careWeekBtn) > div { display: none; }
 .fam-alone .modal-btn { width: 100%; margin-top: var(--sp-block); }
+/* 這時「本週摘要」旁邊沒有標題，單獨一小行字會像掉在那裡，做成跟上面同寬的一列 */
+#viewAll.alone > .sec-head:has(#careWeekBtn) { margin-top: var(--sp-in); }
+#viewAll.alone #careWeekBtn { flex: 1; justify-content: space-between; min-height: 56px; margin: 0; padding: 8px var(--sp-pad); border-radius: var(--r-card); background: var(--card); }
 .health-row { --hr-face: var(--soft); display: flex; flex-direction: column; align-items: stretch; min-width: 0; min-height: 165px; padding: var(--sp-block); border: none; border-radius: var(--r-card); background: var(--card); font-family: var(--sans); text-align: left; color: var(--ink-1); cursor: pointer; }
 .health-row:last-child:nth-child(odd) { grid-column: 1 / -1; min-height: 0; }
 :is(.health-row, .fam-mood)[data-mood="0"] { --hr-face: var(--mood-0); background: var(--mood-t0); }

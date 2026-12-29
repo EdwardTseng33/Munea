@@ -7930,6 +7930,12 @@ function updateAuthUI() {
   renderAuthAvatar(state, signedIn);
   const card = $('#authCard');
   if (card) card.dataset.authState = signedIn ? 'signed-in' : 'guest';
+  // 還沒登入：登入這張放最上面（首頁沒有登入鈕，進設定就要看得到）；登入後四格在前、帳號在後
+  const setHero = card && card.closest('.set-hero'), setTiles = $('#settings .set-tiles');
+  if (setHero && setTiles) {   // 順序對就不動，免得每次更新都重播進場動畫
+    if (signedIn && setTiles.nextElementSibling !== setHero) setTiles.after(setHero);
+    if (!signedIn && setHero.nextElementSibling !== setTiles) setTiles.before(setHero);
+  }
   const status = $('#authStatusText');
   if (status) status.textContent = signedIn
     ? (authDisplayName(state) || muneaT('auth.signedIn', '已登入'))
@@ -8679,7 +8685,7 @@ const PILL_SLOT_KEYS = Object.freeze({
 function localizedMedicationSlot(slot) {
   const label = String(slot || '').trim();
   const key = PILL_SLOT_KEYS[label];
-  if (!key && medClock(label)) return _clock12(medClock(label));   // 「上午 7:00」
+  if (!key && medClock(label)) return _clock12(medClock(label));   // 「07:00」
   return key ? muneaT(key, label) : label;
 }
 function canonicalMedicationSlot(slot) {
@@ -8860,8 +8866,8 @@ function muneaListSeparator() {
   const sep = muneaT('common.listSeparator', '、');
   return (locale === 'en' || locale === 'es') ? sep + ' ' : sep;
 }
-// 給人看的時間只有這一種寫法：中文「下午 2:30」、日文「14:30」、英文「2:30 PM」（2026-12-29；原本首頁、狀態、就診寫 14:30，
-// 用藥寫「下午 14:30」，三種混著看）。存檔、比大小、排鬧鐘仍用 24 小時的 HH:MM，不經過這裡。
+// 給人看的時間只有這一種寫法：中文、日文「14:30」（24 小時制，Edward 2026-07-14），英文「2:30 PM」。
+// 2026-12-29 收成一種；原本就診寫「下午 2:30」、自選吃藥時間寫「下午 14:30」，跟首頁的 14:30 混著看。存檔、比大小、排鬧鐘仍用 24 小時的 HH:MM，不經過這裡。
 function _clock12(tv) {
   const p = String(tv || '').split(':'); const hh = parseInt(p[0], 10), mm = +p[1] || 0;
   if (isNaN(hh)) return '';
@@ -8869,10 +8875,12 @@ function _clock12(tv) {
   // 整點原本會省略分鐘，四個語系印出來差很多：
   //   中文「下午8時」／英文「8 PM」／日文「20時」／西班牙文只剩一個「20」。
   // 西班牙文那個看起來像壞掉（2026-08-01 Edward 指出）。一律帶分鐘就四語一致。
-  return new Intl.DateTimeFormat(muneaLocale(), {
+  const locale = muneaLocale();
+  if (/^zh/i.test(locale)) return String(date.getHours()).padStart(2, '0') + ':' + String(mm).padStart(2, '0');
+  return new Intl.DateTimeFormat(locale, {
     hour: 'numeric',
     minute: '2-digit',
-  }).format(date).replace(/^(上午|下午)\s*/, '$1\u00A0');   // 上午／下午跟數字中間留一格，而且不拆成兩行
+  }).format(date);
 }
 // 只要「7/14（週二）」——不帶標題、不帶時間（Edward 2026-07-14）
 function _visitDayShort(v) {
@@ -8887,7 +8895,7 @@ function _visitDayShort(v) {
       }).format(d);
     }
   }
-  return String(v.label || '').split(/\s*[上下]午/)[0].trim();  // 舊資料兜底
+  return String(v.label || '').split(/\s*(?:[上下]午|\d{1,2}:\d{2})/)[0].trim();  // 舊資料兜底（「下午 2:30」和「14:30」兩種都有）
 }
 function renderVisitTask() {
   const card = document.getElementById('visitTask');
@@ -9159,6 +9167,15 @@ function medSlotTime(rtKey, offset) {
   const total = (parts[0] * 60 + parts[1] + offset + 1440) % 1440;
   return String(Math.floor(total / 60)).padStart(2, '0') + ':' + String(total % 60).padStart(2, '0');
 }
+// 自己選的時間，清單左邊寫「早上」、右邊寫 07:00
+function medPartOfDay(clock) {
+  const hour = Number(clock.slice(0, 2));
+  if (hour < 5) return muneaT('medication.part.night', '半夜');
+  if (hour < 11) return muneaT('medication.part.morning', '早上');
+  if (hour < 13) return muneaT('medication.part.noon', '中午');
+  if (hour < 18) return muneaT('medication.part.afternoon', '下午');
+  return muneaT('medication.part.evening', '晚上');
+}
 function medStartsLater(med) {
   let start = med.startDate || '';
   if (!start && /\d/.test(med.days || '')) {
@@ -9235,7 +9252,7 @@ function renderMedSlots() {
     const slot = def[0], k = def[1], off = def[2];
     const inSlot = meds.filter(m => String(m.time).split('、').map(x => x.trim()).includes(slot));
     if (!inSlot.length) return '';
-    const label = k ? localizedMedicationSlot(slot) : muneaT('medicationManager.ownTimeLabel', '自選時間');
+    const label = k ? localizedMedicationSlot(slot) : medPartOfDay(slot);
     const rows = inSlot.map(m => {
       const safeName = muneaSafeDisplayText(m.name, muneaT('medication.genericName', '藥物'));
       const removeLabel = muneaT('medicationManager.removeSlot', '從{slot}移除{name}', { slot: k ? label : _clock12(slot), name: safeName });
