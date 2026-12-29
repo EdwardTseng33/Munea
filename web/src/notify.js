@@ -227,10 +227,22 @@ window.MuneaNotify = (function () {
     if (slot === '午餐後') return t('medication.slot.afterLunch', '中餐');
     if (slot === '晚餐後') return t('medication.slot.afterDinner', '晚餐');
     if (slot === '睡前') return t('medication.slot.bedtime', '睡前');
+    var own = ownClock(slot);
+    if (own) {
+      var locale = (window.MuneaI18n && window.MuneaI18n.current && window.MuneaI18n.current()) || 'zh-TW';
+      try { return new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' }).format(new Date(2024, 0, 1, own.hour, own.minute)); } catch (e) {}
+    }
     return slot;
   }
 
+  // 自己選的時間：時段直接寫「07:00」
+  function ownClock(slot) {
+    var match = /^(\d{2}):(\d{2})$/.exec(String(slot || ''));
+    return match ? { hour: +match[1], minute: +match[2] } : null;
+  }
+
   function slotTime(slot) {
+    if (ownClock(slot)) return ownClock(slot);
     var map = { '早餐後': ['b', 30], '午餐後': ['l', 30], '晚餐後': ['d', 30], '睡前': ['s', -30] };
     var match = map[slot];
     if (!match) return null;
@@ -302,8 +314,15 @@ window.MuneaNotify = (function () {
 
   function daysBetween(from, to) { return Math.round((to - from) / 864e5); }
 
+  // 每天重複的，今天就會開始響：還沒開始的藥不能用；明天開始、而今天那個時間已經過了的可以。
+  function canRepeat(plan, at, today, now) {
+    var wait = daysBetween(today, plan.start);
+    return wait <= 0 || (wait === 1 && now.getHours() * 60 + now.getMinutes() >= at.time.hour * 60 + at.time.minute);
+  }
+
   // 有結束日的一天一則（往後最多 120 天，再多手機也排不下），長期的每天重複一則。
-  function groupMedications(plans, today) {
+  // 還沒開始的長期藥也先一天一則，開始後打開 App 會換成每天重複；第 15 天起算候補（spare），有空名額才排。
+  function groupMedications(plans, today, now) {
     var recurring = {};
     var finite = {};
     plans.forEach(function (plan) {
@@ -311,7 +330,7 @@ window.MuneaNotify = (function () {
       var last = new Date(from.getFullYear(), from.getMonth(), from.getDate() + ANDROID_LIMIT, 12);
       if (plan.end && plan.end < last) last = plan.end;
       plan.slots.forEach(function (at) {
-        if (plan.repeats) {
+        if (plan.repeats && canRepeat(plan, at, today, now)) {
           var group = recurring[at.slot] = recurring[at.slot] || { time: at.time, names: [], until: plan.end };
           group.names.push(plan.name);
           group.until = group.until && plan.end && (plan.end > group.until ? plan.end : group.until);   // 有一顆是長期的，就沒有結束日
@@ -319,8 +338,9 @@ window.MuneaNotify = (function () {
         }
         for (var cursor = new Date(from); cursor <= last; cursor.setDate(cursor.getDate() + 1)) {
           var key = localDateKey(cursor) + '|' + at.slot;
-          if (!finite[key]) finite[key] = { date: new Date(cursor), slot: at.slot, time: at.time, names: [] };
+          if (!finite[key]) finite[key] = { date: new Date(cursor), slot: at.slot, time: at.time, names: [], spare: true };
           finite[key].names.push(plan.name);
+          if (plan.end || daysBetween(from, cursor) < 14) finite[key].spare = false;
         }
       });
     });
@@ -330,15 +350,16 @@ window.MuneaNotify = (function () {
   // 吃完了還一直叫他吃，比少響一兩次嚴重（2026-12-29）：有結束日的藥先照日期排，到最後一天自己停。
   // iPhone 真的差很多排不進（例如一天兩次、90 天），才把最晚結束的那份先改成每天重複、寫上到哪一天；
   // 之後打開 App，排得進就換回照日期。只差最後兩三天，或兩週內就吃完的，不換。
+  // 還沒開始的藥換了也沒差：canRepeat 不成立，照樣一天一則。
   function repeatOneThatCannotFit(plans, groups, today, now, reserved) {
     var dated = Object.keys(groups.finite).map(function (key) { return groups.finite[key]; }).filter(function (group) {
-      return new Date(group.date.getFullYear(), group.date.getMonth(), group.date.getDate(), group.time.hour, group.time.minute) > now;
+      return !group.spare && new Date(group.date.getFullYear(), group.date.getMonth(), group.date.getDate(), group.time.hour, group.time.minute) > now;
     }).sort(function (a, b) { return a.date - b.date; });
     var room = Math.max(0, IPHONE_LIMIT - reserved - Object.keys(groups.recurring).length);
     if (dated.length <= room) return false;
     var firstLost = dated[room].date;
     var longest = plans.filter(function (plan) {
-      return !plan.repeats && plan.start <= today && daysBetween(today, plan.end) >= 14 && daysBetween(firstLost, plan.end) >= 3;
+      return !plan.repeats && daysBetween(today, plan.end) >= 14 && daysBetween(firstLost, plan.end) >= 3;
     }).sort(function (a, b) { return b.end - a.end; })[0];
     if (longest) longest.repeats = true;
     return !!longest;
@@ -367,8 +388,8 @@ window.MuneaNotify = (function () {
       }).filter(function (at) { return at.slot && at.time; });
       return { name: String(med.name || t('medication.genericName', '藥')).split(/\s+/)[0], start: start, end: end, repeats: !end, slots: slots };
     });
-    var groups = groupMedications(plans, today);
-    while (!isAndroid() && repeatOneThatCannotFit(plans, groups, today, now, reserved || 0)) groups = groupMedications(plans, today);
+    var groups = groupMedications(plans, today, now);
+    while (!isAndroid() && repeatOneThatCannotFit(plans, groups, today, now, reserved || 0)) groups = groupMedications(plans, today, now);
     var recurring = groups.recurring;
     var finite = groups.finite;
     try { localStorage.setItem('munea.medStartDates.v1', JSON.stringify(starts)); } catch (e) {}
@@ -396,7 +417,8 @@ window.MuneaNotify = (function () {
       items.push(Object.assign({
         id: 'med-' + localDateKey(group.date) + '-' + group.slot,
         hour: group.time.hour,
-        minute: group.time.minute
+        minute: group.time.minute,
+        spare: group.spare
       }, parts, privacyFields(
         t('notification.medicationDueTitle', '該吃藥了'),
         t('notification.medicationDueBody', '{slot}的藥：{medications}。吃完回沐寧打個勾。', {
@@ -480,7 +502,9 @@ window.MuneaNotify = (function () {
     var pick = function (type) { return dated.filter(function (item) { return item.eventType === type; }); };
     var visits = pick('clinic_upcoming').concat(pick('family_activity')).slice(0, VISITS_FIRST);
     var rest = dated.filter(function (item) { return visits.indexOf(item) === -1; });
-    return daily.concat(visits.concat(rest).slice(0, Math.max(visits.length, room)));
+    var must = rest.filter(function (item) { return !item.spare; });
+    var spare = rest.filter(function (item) { return item.spare; });
+    return daily.concat(visits.concat(must, spare).slice(0, Math.max(visits.length, room)));
   }
 
   function notificationCategory(eventType) {

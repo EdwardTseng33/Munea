@@ -392,7 +392,7 @@ assert(app.includes('function canonicalMedicationSlot(slot)')
   && app.includes('window.MuneaMedicationScheduleI18n?.normalizeSlot(label)')
   && app.includes('function canonicalMedicationDuration(duration)')
   && app.includes('window.MuneaMedicationScheduleI18n?.normalizeDuration(raw)')
-  && /async function aiAddMedReminder[\s\S]*?days: canonicalMedicationDuration\(a && a\.days\)/.test(app)
+  && /async function aiAddMedReminder[\s\S]*?shared\.spokenDuration\(a && a\.days\) : canonicalMedicationDuration\(a && a\.days\)/.test(app)
   && app.includes('function localizedMedicationDuration(duration)')
   && app.includes('function medicationReminderSpeech(medication)'),
   'Medication storage identifiers, visible durations, and spoken reminders must stay locale-aware');

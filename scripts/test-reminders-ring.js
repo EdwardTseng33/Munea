@@ -168,6 +168,42 @@ async function limitTests() {
   assert(monthIds.some((id) => id.includes('早餐後')) && monthIds.some((id) => id.includes('晚餐後')), 'Both daily medicines must be scheduled');
   assert(monthIds.length <= 60);
 
+  // 過幾天才開始的藥（自己選幾點、一天多次、有天數），加上回診：開始前一則都不能響，最後一天要停，回診要在
+  const later = async (meds, more = {}, platform = 'ios') => {
+    const p = phone('authorized', Object.assign({ [SETTINGS]: settings(true), 'munea.meds': JSON.stringify(meds) }, more), platform);
+    await p.scheduled();
+    const items = p.last(), daily = items.filter((item) => item.repeats).map((item) => item.id);
+    const days = (clock) => items.filter((item) => !item.repeats && item.id.startsWith('med-') && item.id.endsWith(clock)).sort((a, b) => at(a) - at(b)).map(dayOf);
+    return { items, daily, days, has: (id) => items.some((item) => item.id === id) };
+  };
+  const range = (from, count) => Array.from({ length: count }, (_, i) => lastDay(from + i));
+  const med = (id, time, days, start) => Object.assign({ id, name: '藥' + id, time, days }, start === undefined ? {} : { startDate: dayKey(start) });
+  const clinic = { 'munea.visits': JSON.stringify(visits) };
+  r = await later([med('p', '07:00', '14 天', 3), med('q', '13:00、20:30', '14 天', 3)], clinic);
+  assert.deepStrictEqual(r.daily, [], 'A course that has not started must never repeat from today');
+  for (const clock of ['07:00', '13:00', '20:30']) assert.deepStrictEqual(r.days(clock), range(3, 14), clock + ' rings from the first day to the last day');
+  assert(r.has('visit-near') && r.has('visit-far') && r.items.length === 44);
+  // 同一份藥排不下 60 則：回診照樣在，少的只能是最晚幾天
+  r = await later([med('p', '07:00', '40 天', 3), med('q', '13:00、20:30', '40 天', 3)], clinic);
+  assert(r.has('visit-near') && r.has('visit-far') && r.items.length === 60 && !r.daily.length);
+  for (const clock of ['07:00', '13:00', '20:30']) assert.deepStrictEqual(r.days(clock).slice(0, 19), range(3, 19), 'Only the latest days may be left out');
+  // 還沒開始的長期藥：設好就不開 App，也不會兩週後就安靜；但不能把有結束日的藥擠成「每天重複、不會停」
+  r = await later([med('w', '08:00', '長期', 5)], clinic);
+  assert(!r.daily.length && r.has('visit-far'));
+  assert.deepStrictEqual(r.days('08:00'), range(5, 58), 'Spare places keep a long-term medicine ringing');
+  r = await later([med('w', '08:00', '長期', 5), med('c', '00:00', '45 天', 0)], clinic);
+  assert.deepStrictEqual(r.daily, [], 'A waiting medicine must not turn a course into an endless reminder');
+  assert.deepStrictEqual([r.days('00:00').length >= 43, r.days('00:00').slice(-1)[0]], [true, lastDay(44)], 'The course still ends on its last day');
+  r = await later([med('w', '08:00', '長期', 5), med('c', '00:00', '48 天', 0)], clinic);
+  assert.deepStrictEqual(r.days('08:00'), range(5, 14), 'The waiting medicine keeps its first two weeks');
+  // 兩種藥同一個時間：療程那幾天不算候補
+  for (const shared of [[med('w', '08:00', '長期', 2), med('c', '08:00', '50 天', 2)], [med('c', '08:00', '50 天', 2), med('w', '08:00', '長期', 2)]]) {
+    r = await later(shared.concat(med('d', '09:00', '40 天', 2)));
+    assert(r.days('08:00').length === 30 && r.days('09:00').length === 30, 'A course sharing the time is not a spare');
+  }
+  r = await later([med('w', '08:00', '長期', 5)], clinic, 'android');
+  assert(!r.daily.length && r.items.length === 120 && r.has('visit-far') && r.days('08:00')[0] === lastDay(5));
+
   // 沒超過就原樣送
   const few = phone('authorized', { [SETTINGS]: settings(true), 'munea.meds': JSON.stringify([meds[4]]), 'munea.visits': JSON.stringify(visits) });
   await few.scheduled();
@@ -210,7 +246,7 @@ async function acceptTests() {
     running += 1; overlapped = overlapped || running > 1;
     const wanted = Array.from(items, (item) => item.id);
     held = held.filter((id) => wanted.includes(id));
-    await wait(runs ? 5 : 150);
+    await wait(runs ? 5 : 300);   // 電腦忙時第二趟也要來得及撞上；要短於 0.5 秒（手機沒回就不等，10 秒縮 20 倍）
     held = Array.from(new Set(held.concat(wanted)));
     running -= 1; runs += 1;
     return { scheduled: wanted.length };

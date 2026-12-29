@@ -72,6 +72,40 @@
     return ALIAS_TO_ID.get(comparable(value)) || null;
   }
 
+  // 自己選的時間（2026-12-28）：時段直接寫「07:00」。不是時間就回空字串。
+  function clockSlot(value) {
+    const m = /^([01]?\d|2[0-3])[:：]([0-5]\d)$/.exec(String(value || '').trim());
+    return m ? `${m[1].padStart(2, '0')}:${m[2]}` : '';
+  }
+  function minutesOf(clock) {
+    const text = clockSlot(clock);
+    return text ? Number(text.slice(0, 2)) * 60 + Number(text.slice(3)) : null;
+  }
+  // 舊版 App 只認四個餐別，看到「07:00」會讓整顆藥從清單消失：存上雲端時寫最接近的那一餐，實際時間另外存。
+  // meals＝[{ label: '早餐後', time: '08:00' }, …]
+  function nearestMeal(clock, meals) {
+    const at = minutesOf(clock);
+    let best = '', gap = Infinity;
+    (meals || []).forEach((meal) => {
+      const due = minutesOf(meal.time);
+      if (at === null || due === null) return;
+      const raw = Math.abs(due - at);
+      const distance = Math.min(raw, 1440 - raw);
+      if (distance < gap) { best = meal.label; gap = distance; }
+    });
+    return best;
+  }
+
+  // 1.0.80 以前的鬧鐘只認 7、14、30、90 天：「1 天」「60 天」會每天響不停，「17 天」只響 7 天。
+  // 雲端的 days 寫它認得、又不會比實際早停的那一格；真正的天數另外放 courseDays。
+  // lead＝幾天後才開始（舊版看不到開始日，從今天就算起）。超過 90 天只能寫長期。
+  function daysForOldApp(days, lead) {
+    const count = durationDays(days);
+    if (!count) return days || '長期';
+    const fits = [7, 14, 30, 90].find((n) => n >= count + Math.max(0, lead || 0));
+    return fits ? `${fits} 天` : '長期';
+  }
+
   const DURATION_ALIAS_TO_STORAGE = new Map();
   for (const [storageValue, aliases] of Object.entries(DURATION_ALIASES)) {
     for (const alias of aliases) {
@@ -103,6 +137,22 @@
     if (!m || !m[1]) return 0;
     const count = spokenNumber(m[1]);
     return count > 0 ? count * (m[2] ? 1 : m[3] ? 7 : 30) : 0;
+  }
+
+  // 語音設藥的「吃多久」。看不懂回空字串，不存：以前「3」「只有一次」會默默當成長期，每天響不停。
+  function spokenDuration(value) {
+    const raw = String(value || '').trim();
+    if (!raw) return '長期';
+    const known = normalizeDuration(raw);
+    if (known === '長期' || known === '每天' || durationDays(known)) return known;
+    if (/^\d{1,3}$/.test(raw) && Number(raw) > 0) return `${Number(raw)} 天`;
+    if (/隔[天日]|每[隔週周\d二兩三四五六七八九十]|每個?(?:星期|禮拜|月)/.test(raw)) return '';   // 隔天吃、每週吃：App 還排不出來
+    const text = raw.replace(/[每一1]\s*[天日]\s*[一二兩三四\d]\s*次/g, '每天');   // 「一天三次」講的是次數，不是吃一天
+    const inside = text.match(/[\d一二兩三四五六七八九十]{1,3}\s*(?:天|日|週|周|個?星期|個?禮拜|個月)/);
+    const count = inside ? spokenDays(inside[0]) : 0;
+    if (count) return `${count} 天`;
+    if (/每[天日]|天天|長期|持續|一直|every ?day|daily|long|毎日|diari|todos los/i.test(text)) return '長期';
+    return /^(?:只|就|僅|有|吃|要|提醒|這|一|單)*[這一單]+(?:次|天)(?:性|而已|就好)?$/.test(text) ? '1 天' : '';
   }
 
   // 療程有幾天：鬧鐘、清單、App 內的提醒都問這一個，才不會清單沒了、鬧鐘還在響。
@@ -172,9 +222,14 @@
     LEGACY_ZH_LABELS,
     SLOT_IDS,
     SLOT_KEYS,
+    clockSlot,
     displaySlot,
+    daysForOldApp,
     durationDays,
+    minutesOf,
+    nearestMeal,
     normalizeDuration,
+    spokenDuration,
     normalizeSlot,
     scheduleSlots,
     storagePatch,

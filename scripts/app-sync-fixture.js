@@ -84,7 +84,7 @@ const NAMES = ['ACCOUNT_BOOTSTRAP_KEY', 'ACCOUNT_BOOTSTRAP_USER_KEY', 'accountBo
   'currentAuthUserId', 'syncAccountBootstrap', 'accountScopeRetryFailedAt', 'accountScopeRetryOkAt', 'accountScopeAlreadyKnown', 'waitForAccountBootstrap',
   'isAccountScopeMissing', 'BRAIN_PATIENCE', 'dataConsentHeld', 'brainPost', 'BRAIN_GUEST_PATHS',
   // 提醒
-  'routineRemindersPost', 'stableReminderId', 'splitReminderSlots', 'medScheduleTimes', 'ensureMedReminderId', 'ensureVisitReminderId',
+  'routineRemindersPost', 'stableReminderId', 'splitReminderSlots', 'medClock', 'medNearestMeal', 'medTimesToSave', 'medFirstDue', 'addMedReminder', 'careDayKey', 'careClockMinutes', 'medScheduleTimes', 'ensureMedReminderId', 'ensureVisitReminderId',
   '_reminderSending', '_reminderTouched', '_reminderRefresh', '_reminderRefreshedAt', 'isCloudReminderId', 'reminderIds', 'reminderRowIds', 'pushReminder', 'sendReminder',
   'sendReminderOnce', 'flushReminderOutbox', 'saveReminderItem', 'syncMedicationReminder', 'syncVisitReminder', 'archiveReminderItem', 'archiveRoutineReminder',
   'reminderToLocalMed', 'reminderToLocalVisit', 'medReminder', 'visitReminder', 'queueReminder', 'REMINDER_ACTIVE_ROWS', 'REMINDER_ALL_ROWS', 'REMINDER_BY_CLOUD', 'newReminderId', 'reminderContent', 'seenReminderRow', 'seenReminderContents', 'localReminderId', 'reminderChangedElsewhere', 'listAllReminders', 'linkReminderRow',
