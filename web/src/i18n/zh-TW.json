@@ -1958,6 +1958,7 @@
   "status.medDosesOfTotal": "／{total} 次",
   "home.hero.spo2LowTitle": "今天血氧 {value}%，偏低一些",
   "home.hero.spo2LowBody": "先休息一下，晚點再量一次。不舒服的話，跟家人說一聲。",
+  "home.hero.visitAction": "準備回診",
   "home.hero.takenTitle": "記好了",
   "home.hero.takenNext": "下一次是{slot}，{time}。",
   "home.hero.takenNextAt": "下一次是{time}。",

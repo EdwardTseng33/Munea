@@ -226,6 +226,22 @@ const tests = {
     assert.equal(order(false), 'hero,tiles,list');
     assert.equal(order(true), 'tiles,hero,list');
   },
+  'J 寧寧卡一次只有一顆主按鈕，字剛換掉的那一下不算數'() {
+    const paint = grab('paintHomeCard');
+    const pick = paint.slice(paint.indexOf('const buttons = '), paint.indexOf("card.classList.toggle('has-relay'"));
+    const shown = slide => {
+      const node = { '#startCall': { hidden: false }, '#bcTaken': { hidden: true }, '#bcVisit': { hidden: true } };
+      const box = { $: id => node[id], slide, _homeCard: {}, performance: { now: () => 5 } };
+      vm.runInNewContext(pick, box);
+      return Object.keys(node).filter(id => !node[id].hidden).join();
+    };
+    assert.equal(shown({ kind: 'greeting' }), '#startCall');
+    assert.equal(shown({ kind: 'visit' }), '#bcVisit');
+    assert.equal(shown({ kind: 'pill', due: ['早餐後|血壓藥'] }), '#bcTaken');
+    assert.equal(shown({ kind: 'pill' }), '#startCall');
+    assert(/closest\('\.video-btn'\) && performance\.now\(\) - \(_homeCard\.swappedAt \|\| 0\) < 700\) \{ e\.stopPropagation\(\)/.test(app), '卡片剛翻過來那一下還是會按到');
+    assert(!/kind: 'visit',[\s\S]{0,900}?\blink:/.test(grab('buildHomeSlides')), '回診那一則又多了一個小連結');
+  },
   'H 回報問題不問哪一區'() {
     assert(!/id="fbCats?(Wrap)?"/.test(html), '「是哪一區的問題」還在');
     assert(handler('#fbSend').includes("const cat = _fbType === 'bug' ? '其他' : '';"), '沒有分類可選時，要給後台一個固定的值');

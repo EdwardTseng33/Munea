@@ -1958,6 +1958,7 @@
   "status.medDosesOfTotal": "/ {total} dosis",
   "home.hero.spo2LowTitle": "Tu SpO₂ de hoy es {value}%, un poco baja",
   "home.hero.spo2LowBody": "Descansa un poco y vuelve a medir más tarde. Si no te sientes bien, avísale a tu familia.",
+  "home.hero.visitAction": "Preparar la cita",
   "home.hero.takenTitle": "Anotado",
   "home.hero.takenNext": "La próxima: {slot}, {time}.",
   "home.hero.takenNextAt": "La próxima: {time}.",

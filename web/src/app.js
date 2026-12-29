@@ -8311,7 +8311,6 @@ function buildHomeSlides(now = new Date()) {
       body: date + '\n' + (asks
         ? muneaT('home.hero.visitAsk', '想問醫生的 {count} 題，都記好了。', { count: asks })
         : muneaT('home.hero.visitNote', '有想問醫生的嗎？先記下來。')),
-      link: muneaT('home.care.open', '去看看'),
     });
   };
   const soonVisit = _muneaVisitWithinDays(1), laterVisit = soonVisit ? null : _muneaVisitWithinDays(HOME_VISIT_DAYS);
@@ -8424,9 +8423,10 @@ function paintHomeCard() {
   if (slide.kind === 'mood') card.dataset.mood = String(slide.mood);
   if (slide.kind === 'taken') card.dataset.mood = 'taken';
   card.classList.toggle('mood-on', slide.kind === 'mood' || slide.kind === 'taken');
-  // 卡片只有一顆主按鈕：吃藥時間到了是「我吃過了」，其他時候都是「開始聊聊」
-  const talk = $('#startCall'), took = $('#bcTaken'), due = !!(slide.due && slide.due.length);
-  if (talk && took && took.hidden === due) { talk.hidden = due; took.hidden = !due; _homeCard.swappedAt = performance.now(); }
+  // 卡片只有一顆主按鈕：吃藥時間到了是「我吃過了」、回診那一則是「準備回診」，其他時候都是「開始聊聊」
+  const buttons = [$('#startCall'), $('#bcTaken'), $('#bcVisit')];
+  const want = slide.due && slide.due.length ? 1 : slide.kind === 'visit' ? 2 : 0;
+  if (buttons.every(Boolean) && buttons[want].hidden) { buttons.forEach((b, i) => { b.hidden = i !== want; }); _homeCard.swappedAt = performance.now(); }
   card.classList.toggle('has-relay', slide.kind === 'relay');
   const msg = $('#bcSlides .bc-msg-t'), more = $('#bcSlides .bc-relay-more');
   if (msg && more) more.hidden = !(slide.kind === 'relay' && !card.classList.contains('relay-open') && msg.scrollHeight > msg.clientHeight + 1);
@@ -8558,11 +8558,14 @@ function setupHomeCard() {
   };
   window.addEventListener('pointerup', up);
   window.addEventListener('pointercancel', up);
+  // 卡片剛自己翻過來、那顆按鈕才換字：這一下多半是要按原本那顆，不算數（不能誤記成吃過了，也不能誤撥電話）
+  card.addEventListener('click', e => {
+    if (e.target.closest('.video-btn') && performance.now() - (_homeCard.swappedAt || 0) < 700) { e.stopPropagation(); e.preventDefault(); }
+  }, true);
   card.addEventListener('click', e => {
     if (e.target.closest('#bcCount')) { moveHomeCard(1); return; }
+    if (e.target.closest('#bcVisit')) { openVisitSummary('home-card'); return; }
     if (e.target.closest('#bcTaken')) {
-      // 卡片剛自己翻過來、按鈕才換成「我吃過了」：這一下多半是要按原本那顆，不能當成吃過了
-      if (performance.now() - (_homeCard.swappedAt || 0) < 700) return;
       markDosesTaken((_homeCard.slides[_homeCard.at] || {}).due);
       return;
     }
@@ -8571,7 +8574,6 @@ function setupHomeCard() {
     const link = e.target.closest('.bc-link');
     if (!link) return;
     if (link.dataset.go === 'profile') { fillPersonProfile(); $('#profileModal').classList.add('show'); }
-    else if (link.dataset.go === 'visit') openVisitSummary('home-card');
   });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) armHomeCard(); });
   window.addEventListener('resize', paintHomeCard);
@@ -13539,11 +13541,16 @@ function init() {
         ? muneaT('settings.planRowGuest', '{plan} · 5 free minutes when you sign in', { plan: '\u0001' })
         : '\u0001';
     const headTitle = $('#pcHeadTitle'), big = $('#pcBig'), nowLeft = $('#planNowLeft');
-    if (headTitle) headTitle.textContent = planName;
-    if (big) big.textContent = line.split('\u0001')[1] || '';
+    // 中間那個「・」跟著方案名：字大或英日文折成兩行時，第二行才不會用標點開頭
+    const [, joint, rest] = (line.split('\u0001')[1] || '').match(/^([\s・·:：]*)([\s\S]*)$/);
+    if (headTitle) headTitle.textContent = planName + joint;
+    if (big) big.textContent = rest;
     if (nowLeft) nowLeft.textContent = line.replace('\u0001', planName);
     const renew = facts ? muneaShortDate(facts.renewsAt) : '';
     const headMeta = $('#pcHeadMeta'), extra = $('#pcExtra');
+    // Plus 的人：下面不再擺一張一樣的「目前方案」卡，它講的「每月幾分鐘、家人圈幾人」併到這裡
+    const brief = $('#planNowBrief'), mine = document.querySelector('.ppk[data-t="' + circlePlan() + '"] .ppk-bt');
+    if (brief) brief.textContent = mine ? mine.textContent : '';
     if (headMeta) headMeta.textContent = !renew ? '' : facts.ends
       ? muneaT('settings.endsOn', 'Ends {date}', { date: renew })   // 已取消續訂：不能再寫「續訂」
       : muneaT('settings.renewsOn', 'Renews {date}', { date: renew });
@@ -14344,6 +14351,26 @@ function init() {
       return (part.type === 'weekday' && !alreadySeparated ? ' ' : '') + part.value;
     }).join('').trim();
   }
+  // 選時間的欄位：手機自己印的是「上午 09:00」，跟全 App 的 14:30 不是同一種寫法。
+  // 照日期欄的做法：字由我們寫，手機那顆欄位透明蓋在上面，點下去還是開手機的選時間畫面。
+  function paintTimeFields() {
+    document.querySelectorAll('.visit-time, .chal-input[type="time"]').forEach(input => {
+      let face = input.previousElementSibling;
+      if (!face || !face.classList.contains('time-face')) {
+        const box = document.createElement('label');
+        box.className = 'visit-datefield';
+        face = document.createElement('span');
+        face.className = 'visit-datetext time-face';
+        face.setAttribute('aria-hidden', 'true');
+        input.replaceWith(box);
+        box.append(face, input);
+        ['input', 'change'].forEach(type => input.addEventListener(type, paintTimeFields));
+      }
+      face.textContent = _clock12(input.value);
+    });
+  }
+  paintTimeFields();
+  ['munea:locale-ready', 'munea:locale-change'].forEach(type => window.addEventListener(type, paintTimeFields));
   function syncVisitDateField() {
     const input = $('#visitDate');
     const text = $('#visitDateText');
@@ -15923,7 +15950,7 @@ function init() {
     resetVisitDate();
     resetVisitLead();
     if ($('#visitTitle')) $('#visitTitle').value = '';
-    if ($('#visitTime')) $('#visitTime').value = '09:00';
+    if ($('#visitTime')) { $('#visitTime').value = '09:00'; paintTimeFields(); }
     _visitEditing = false; _visitFormOpen = false;
     renderVisitList();
     $('#visitModal').classList.add('show');

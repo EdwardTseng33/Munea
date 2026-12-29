@@ -211,6 +211,8 @@ html[data-font-scale="lg"] .mood-faces, html[data-font-scale="xl"] .mood-faces {
 
 /* 今天的計畫：白卡，一列一件真的任務（吃藥／看診／活動／走路）。圖示＝粉彩圓底＋黑線；時間與副標是次要字。 */
 .task-progress { font-size: var(--t4); line-height: var(--t4-lh); font-weight: 400; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* 還沒設藥：第一列是「加第一種藥」、不算任務，旁邊的「0／1」會像在數它，先不擺 */
+.home-plan-head:has(+ #taskCard > #firstMedRow:not([hidden])) .task-progress { display: none; }
 .task-progress[hidden] { display: none; }
 .task-progress.full { color: var(--ink-1); }
 .task-card { padding: 0 var(--sp-pad); border-radius: var(--r-card); background: var(--card); overflow: hidden; }
@@ -782,11 +784,12 @@ select:is(.chal-input, .pz-count) { -webkit-appearance: none; appearance: none; 
 .visit-time, .chal-input[type="date"], .chal-input[type="time"] { -webkit-appearance: none; appearance: none; }
 :is(.visit-time, .chal-input)::-webkit-date-and-time-value { text-align: left; }
 .dt-row { display: grid; grid-template-columns: 1.3fr 1fr; gap: var(--sp-in); }
-.dt-row .chal-input { padding-inline: 14px; font-size: var(--t4); }
+.dt-row :is(.chal-input, .visit-datefield) { padding-inline: 14px; font-size: var(--t4); }
+.visit-datefield .time-face:empty::before { content: "--:--"; color: var(--ink-2); }
 .goal-hint, .rc-hint { margin: var(--sp-in) 0 0; color: var(--ink-2); }
 .visit-datefield { position: relative; display: flex; align-items: center; cursor: pointer; }
 .visit-datetext { pointer-events: none; }
-.visit-datefield input[type="date"] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; padding: 0; border: 0; cursor: pointer; }
+.visit-datefield input:is([type="date"], [type="time"]) { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; padding: 0; border: 0; cursor: pointer; }
 
 /* 分段：白膠囊裡一顆黑膠囊 */
 .seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); padding: 4px; margin: 0 0 var(--sp-block); border-radius: var(--r-pill); background: var(--card); }
@@ -1478,6 +1481,7 @@ html:is(:lang(en), :lang(ja), :lang(es)) .mate-role::before { content: none; }
 .ppk-price small { font-size: var(--t4); font-weight: 400; color: var(--ink-2); }
 /* 目前用的方案：不放圈圈（已經是了，沒有要選）、不放價格，只寫「目前方案」 */
 .ppk.is-cur .ppk-radio, .ppk.is-cur .ppk-price { display: none; }
+.ppk.plus.is-cur { display: none; }   /* Plus 的人：最上面那一列已經寫了目前方案，這裡只留可以換的 Pro */
 .ppk-cur { margin-left: auto; padding: 4px 14px; border-radius: var(--r-pill); background: var(--soft); font-weight: 500; white-space: nowrap; }
 .ppk.sel .ppk-cur { background: var(--card); }
 /* 攤開與收起：高度跟著滑，字不會跳 */
@@ -2052,6 +2056,7 @@ html[data-font-scale="xl"] .st-chart .st-n b { font-size: var(--t1); }
 #family .st-tile { min-height: 132px; }
 #family .st-grid .st-tile:last-child:nth-child(odd) { grid-column: 1 / -1; min-height: 0; }
 #famTrends { margin-top: var(--sp-in); }
+#famTrendBtn { background: var(--card); }   /* 跟「本週摘要」同一種白色一列，不是散在頁面上的字 */
 #famTrendBody { margin-top: var(--sp-in); }
 .st-seg.two { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 0; }
 .st-seg.two .st-thumb { width: calc((100% - 8px) / 2); }

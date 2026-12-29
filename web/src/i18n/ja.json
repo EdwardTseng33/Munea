@@ -1958,6 +1958,7 @@
   "status.medDosesOfTotal": "/ {total}回",
   "home.hero.spo2LowTitle": "今日の血中酸素は{value}%、少し低めです",
   "home.hero.spo2LowBody": "少し休んで、あとでもう一度測りましょう。具合が悪いときは、家族に伝えてくださいね。",
+  "home.hero.visitAction": "受診の準備",
   "home.hero.takenTitle": "記録しました",
   "home.hero.takenNext": "次は{slot}、{time}です。",
   "home.hero.takenNextAt": "次は{time}です。",
