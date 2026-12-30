@@ -1,0 +1,40 @@
+name: zz iOS mood skit check (temporary)
+on:
+  push:
+    branches: ["test/ios-mood-skit-1230"]
+permissions:
+  contents: read
+concurrency:
+  group: ios-mood-skit-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  record:
+    name: record
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with: { path: harness }
+      - uses: actions/checkout@v5
+        with: { path: base, ref: be154499336dbbf3d5c698a940110a46e26215e8 }
+      - uses: maxim-lobanov/setup-xcode@v1
+        with: { xcode-version: "27" }
+      - uses: actions/setup-node@v5
+        with: { node-version: "22" }
+      - run: npm ci && npx cap sync ios
+        working-directory: base
+      - run: bash "$GITHUB_WORKSPACE/harness/moodskit/mood.sh" "$GITHUB_WORKSPACE/harness/moodskit" "$GITHUB_WORKSPACE/out"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: mood, path: "out/", retention-days: 14 }
+  show:
+    name: show
+    needs: record
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with: { name: mood, path: out }
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq python3-numpy python3-pil >/dev/null
+      - run: python3 moodskit/show.py out
