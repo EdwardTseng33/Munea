@@ -12733,11 +12733,14 @@ function init() {
   if ($('#fcInviteBtn')) $('#fcInviteBtn').addEventListener('click', e => { if (!requireLoginForFamily(muneaT('familyCircle.loginToInvite', '先登入，家人才連得到你。'))) return; if (e.currentTarget.dataset.full) { toast(muneaT('familyCircle.fullUpgradeToast', '全家健康圈滿了，升級方案可以邀請更多家人。')); return; } $('#famCircleModal').classList.remove('show'); if ($('#inviteFamModal')) { fillInvCode(true); $('#inviteFamModal').classList.add('show'); } });
   // 邀請碼：跟雲端拿真的（6 位數、72 小時內有效、綁自己的家庭編號）；連不上雲端就先給本機碼並提示
   async function ensureCloudInvite() {
-    // 已有 48 小時內拿到的雲端碼就沿用（雲端碼 72 小時有效，留 24 小時緩衝）
+    // 已有 48 小時內拿到的雲端碼就沿用（雲端碼 72 小時有效，留 24 小時緩衝）。
+    // 一組碼只能加入一位：名單跟拿碼那時不一樣了，那組多半用掉了，就換一組新的（2026-12-30），
+    // 不然第 2 位家人拿到的是用過的碼，會看到「找不到這組邀請碼」。
+    const circleNow = JSON.stringify(loadCircle().filter(m => m && !m.self).map(m => m.personId || m.name).sort());
     try {
       const at = +(localStorage.getItem('munea.inviteCodeAt') || 0);
       const cached = localStorage.getItem('munea.inviteCode') || '';
-      if (/^MUNEA-\d{6}$/.test(cached) && Date.now() - at < 172800000) return { code: cached, error: null };
+      if (/^MUNEA-\d{6}$/.test(cached) && Date.now() - at < 172800000 && localStorage.getItem('munea.inviteCodeCircle') === circleNow) return { code: cached, error: null };
     } catch (e) {}
     try {
       // Plan, circle id, owner and member limit are derived on the server.
@@ -12745,7 +12748,7 @@ function init() {
       const j = await brainPost('/family/invitations', { action: 'create' });
       if (j && j.ok && j.invitation && j.invitation.shortCode) {
         const code = 'MUNEA-' + j.invitation.shortCode;
-        try { localStorage.setItem('munea.inviteCode', code); localStorage.setItem('munea.inviteCodeAt', String(Date.now())); } catch (e) {}
+        try { localStorage.setItem('munea.inviteCode', code); localStorage.setItem('munea.inviteCodeAt', String(Date.now())); localStorage.setItem('munea.inviteCodeCircle', circleNow); } catch (e) {}
         return { code, error: null };
       }
       // 雲端有回但拒絕：把理由帶回去，畫面照理由講人話（不再混成一句）
@@ -12758,7 +12761,7 @@ function init() {
     auth_required: () => muneaT('familyCircle.failAuth', '先登入帳號，才能邀請家人。'),
     family_cloud_identity_required: () => muneaT('familyCircle.failAuth', '先登入帳號，才能邀請家人。'),
     family_owner_required: () => muneaT('familyCircle.failOwner', '只有家庭健康圈的圈主能建立邀請碼。'),
-    family_plan_required: () => muneaT('familyCircle.failPlan', '邀請家人是付費方案的功能，升級後就能建立邀請碼。'),
+    family_plan_required: () => muneaT('familyCircle.failPlan', '免費方案的家人圈最多 2 個人，包含你。升級後可以邀請更多家人。'),
     network: () => muneaT('familyCircle.failNetwork', '網路不通，請檢查連線後再試一次。'),
   };
   function fillInvCode(withCloud) {

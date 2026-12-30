@@ -1424,10 +1424,9 @@ setTimeout(function () {
       return Math.max(0, CHAT_FREE_SEC - chatUsedToday());
     }
     var MSG=function(v){ v=v||{}; return {
-      'family-invite':{t:window.muneaUiT('paywall.familyInviteTitle','邀請家人，升級就解鎖'),m:window.muneaUiT('paywall.familyInviteBody','免費方案可以一起看家人的狀態；想邀請家人進全家健康圈、大家互相照應，升級 Plus 就可以囉。')},
+      'family-invite':{t:window.muneaUiT('paywall.familyInviteTitle','想邀更多家人，可以升級'),m:window.muneaUiT('paywall.familyInviteBody','免費方案的家人圈最多 2 個人，包含你。Plus 最多 4 人，Pro 最多 12 人。')},
       'status-history':{t:window.muneaUiT('paywall.statusHistoryTitle','看更久的變化，升級解鎖'),m:window.muneaUiT('paywall.statusHistoryBody','免費方案可以看「今天」的狀態；想看過去 7 天、30 天的身體與心情變化，升級 Plus 解鎖。')},
-      'chat-daily':{t:window.muneaUiT('paywall.chatDailyTitle','免費分鐘用完了'),m:window.muneaUiT('paywall.chatDailyBody','登入送的 5 分鐘用完了。訂閱 Plus 或 Pro，每個月都有分鐘可以聊。')},
-      'join-circle':{t:window.muneaUiT('paywall.joinCircleTitle','加入家人的健康圈，升級解鎖'),m:window.muneaUiT('paywall.joinCircleBody','免費方案可以自己用沐寧、記自己的提醒；想加入家人的健康圈、大家一起看著長輩，升級 Plus 就可以囉。')}
+      'chat-daily':{t:window.muneaUiT('paywall.chatDailyTitle','免費分鐘用完了'),m:window.muneaUiT('paywall.chatDailyBody','登入送的 5 分鐘用完了。訂閱 Plus 或 Pro，每個月都有分鐘可以聊。')}
     }; };
     function upsell(feature, values){
       try{ if(typeof trackProductEvent==='function') trackProductEvent('paywall_shown',{feature:feature||''}); }catch(e){}
