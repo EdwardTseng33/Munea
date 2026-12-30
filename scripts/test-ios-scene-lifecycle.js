@@ -32,12 +32,11 @@ for (const [needle, why] of [
   ['connectionOptions.notificationResponse', 'notification tap that starts the App'],
 ]) assert(scene.includes(needle), `SceneDelegate must handle: ${why}`);
 
-// 頂端不可以多一塊深色的底（Edward 2026-12-30 在 iPhone 上看到）：iOS 26 以後的 SDK 會自動在捲動畫面上下緣加一層，沐寧用不到
-const main = read('ios/App/App/MuneaViewController.swift');
-for (const edge of ['topEdgeEffect', 'bottomEdgeEffect']) {
-  assert(main.includes(`scrollView.${edge}.isHidden = true`), `The web view must hide the system ${edge} (dark band over the status bar)`);
-}
-assert(/capacitorDidLoad\(\) \{[\s\S]*?hideScrollEdgeEffects\(\)\n    \}/.test(main), 'capacitorDidLoad must call hideScrollEdgeEffects()');
+// 沐寧只有淺色畫面。手機開深色模式時，系統會在頂端疊一層黑色漸層、把時間變成白字（Edward 2026-12-30 在 iPhone 上看到）。
+// 兩件事一起守：App 固定用淺色外觀；網頁還沒畫好時露出來的底色也是淺色，不用系統底色（深色模式是黑的）。
+assert(/<key>UIUserInterfaceStyle<\/key>\s*<string>Light<\/string>/.test(plist), 'Info.plist must lock the App to the light appearance (dark gradient and white clock over a light page otherwise)');
+const shell = JSON.parse(read('capacitor.config.json'));
+assert.strictEqual(shell.ios && shell.ios.backgroundColor, shell.plugins.SplashScreen.backgroundColor, 'capacitor.config.json ios.backgroundColor must be set to the page ground (system black shows through at the top otherwise)');
 
 const at = (text) => { const i = release.indexOf(text); assert(i > 0, `ios-release.yml is missing: ${text}`); return i; };
 const launch = at('bash scripts/ios-launch-check.sh');
