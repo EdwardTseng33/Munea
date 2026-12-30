@@ -2067,12 +2067,13 @@ html[data-font-scale="xl"] .st-chart .st-n b { font-size: var(--t1); }
 /* 一位家人：心情 → 數值方塊 → 走勢。方塊與柱圖跟狀態頁同一套。 */
 .person-top { display: flex; align-items: center; gap: var(--sp-in); margin-bottom: var(--sp-block); }
 .pt-name { flex: 1; min-width: 0; font-size: var(--t2); line-height: var(--t2-lh); font-weight: 700; color: var(--ink-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 339px) { html[data-font-scale="xl"] .person-top { flex-wrap: wrap; } html[data-font-scale="xl"] .person-top .pt-name { flex: 1 0 100%; order: 1; } html[data-font-scale="xl"] #ptPrev { margin-left: auto; } }   /* 窄螢幕＋特大字：名字自己一行，不然「媽媽」會被切成「媽…」 */
 .fam-mood { display: flex; align-items: center; gap: var(--sp-in); padding: var(--sp-block); border-radius: var(--r-card); }
 .fam-mood[hidden] { display: none; }
 /* 今天的藥：用藥在每一頁都是這個薄荷綠 */
 .fam-med { display: flex; align-items: center; gap: var(--sp-in); margin-top: var(--sp-in); padding: 18px var(--sp-block); border-radius: var(--r-card); background: var(--tint-med); font-size: var(--t3); line-height: var(--t3-lh); font-weight: 500; color: var(--ink-1); }
 .fam-med .ic { flex: 0 0 24px; width: 24px; height: 24px; }
-.fam-med b { margin-left: auto; font-weight: 500; text-align: right; font-variant-numeric: tabular-nums; }
+.fam-med b { flex: 0 0 auto; max-width: 60%; margin-left: auto; font-weight: 500; text-align: right; font-variant-numeric: tabular-nums; }   /* 「2／3」不能拆成兩行；長的那句（今天還沒有紀錄）最多佔六成、照常換行 */
 .fam-mood[hidden] + .fam-med { margin-top: 0; }
 #personGrid > .fam-blank { margin-top: var(--sp-in); }
 .fam-mood[hidden] + .fam-med[hidden] + #personGrid > .fam-blank { margin-top: 0; }

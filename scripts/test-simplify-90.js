@@ -11,6 +11,7 @@
  *   H 回報問題不問「哪一區」，照樣送得出去
  *   L 狀態頁「用藥」那一格只是看；記與收回都對著按的那一筆，連按兩下不會剛記好又收回
  *   M 晚上才加的早餐藥從明天算，今天不會被算成漏一次；今天沒有藥時不寫「0／0 次」
+ *     有設藥、但今天一次都不用吃（明天才開始、療程吃完）：首頁不打勾、不說「都完成了」
  *   N 提醒其實不會響的時候，不可以說「會提醒你」
  *
  * 跑的是真的 web/src/app.js 與 medication.js，假的只有畫面元件和時鐘。
@@ -305,6 +306,20 @@ const tests = {
     box.window = box;
     vm.runInNewContext(code + ';MMMED("today")', box);
     assert.deepEqual([nodes.medNum.textContent, nodes.medSub.textContent, said['aria-label']], ['', '明天開始', '用藥 明天開始']);
+  },
+  'M 今天一次都不用吃，就不可以說都完成了'() {
+    const cases = {
+      明天才開始: { id: 'n', name: '血壓藥', time: '早餐後', days: '長期', startDate: '2026-12-30' },
+      療程昨天吃完: { id: 'f', name: '感冒藥', time: '早餐後', days: '7 天', startDate: '2026-12-22' },
+    };
+    for (const [name, med] of Object.entries(cases)) {
+      const p = phone({ meds: [med] });
+      assert.equal(p.box.MuneaMedication.slotsFor([med], DAY).length, 0, `${name}：題目出錯，今天應該沒有`);
+      assert(!p.pillRow.classList.contains('done') && p.pillRow.style.display === 'none',
+        `${name}：首頁打了勾寫「${p.node('#pillTitle').textContent}・${p.node('#pillSub').textContent}」，散步走完會跟家人說今天都完成了`);
+      assert.equal(p.node('#firstMedRow').hidden, true, `${name}：已經有設藥，不用再請他加第一種`);
+    }
+    assert.notEqual(phone({ meds: MEDS }).pillRow.style.display, 'none', '今天有藥要吃，那一列不能不見');
   },
   async 'N 提醒不會響就不說會提醒你'() {
     const quiet = element('q'), promise = element('p');
