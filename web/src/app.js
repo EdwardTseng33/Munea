@@ -8840,6 +8840,15 @@ function renderPillTask() {
     slots.sort((a, b) => PILL_SLOT_ORDER.indexOf(a.slot) - PILL_SLOT_ORDER.indexOf(b.slot));
   }
   const total = slots.length;
+  if (!total) {
+    // 有設藥、但今天一次都不用吃（明天才開始、療程吃完了）：整條收起來。
+    // 以前會打勾寫「都完成了・今天 0 次都記到了」，散步走完還會跟家人說「今天把該做的都完成了」（2026-12-30 查到）
+    releasePillRow();
+    card.style.display = 'none';
+    card.classList.remove('done');
+    if (typeof refreshTaskProgress === 'function') refreshTaskProgress();
+    return;
+  }
   const doneN = slots.filter(s => s.status === 'taken').length;
   const next = slots.find(s => s.status !== 'taken' && s.status !== 'skipped');
   // 右邊的時間＝下一次提醒的時間，跟提醒通知同一個來源；以前畫面檔寫死 14:00，每個人都看到一樣的假時間（2026-12-19 查到）
