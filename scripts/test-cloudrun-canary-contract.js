@@ -31,6 +31,11 @@ assert.match(
   prodDeploy,
   /--remove-env-vars "[^"]*\bMUNEA_VOICE_SILENCE_MS\b[^"]*"[\s\S]*--update-env-vars "MUNEA_SERVICE=voice,/
 );
+// 2026-12-28：排查用的「通話結束檢查間隔」測試設定不可隨正式部署帶上語音線（munea-voice-00205-yaj 那次）。
+assert.match(
+  prodDeploy,
+  /--remove-env-vars "[^"]*\bMUNEA_VOICE_CALL_STATE_CHECK_S\b[^"]*"[\s\S]*--update-env-vars "MUNEA_SERVICE=voice,/
+);
 
 assert.match(verify, /\[ "\$PERCENT" = "0" \]/);
 assert.match(verify, /item\.get\("type"\) == "Ready"/);

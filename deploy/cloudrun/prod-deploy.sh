@@ -130,10 +130,13 @@ if [ "$WHAT" = "brain" ]; then
 else
   VERIFY_LOCALE_MODE="compatibility"
   echo "== 部署 ${SVC}（正式語音橋・--no-traffic + --tag=${TAG}，不影響目前正式流量）=="
+  # 2026-12-28：MUNEA_VOICE_CALL_STATE_CHECK_S 是排查用的測試設定（拉長「總機說通話結束就關線」的檢查間隔）。
+  #   --update-env-vars 是在「最新一版」的設定上合併，有人出過帶測試設定的語音測試版，正式部署就會一起帶走——
+  #   12/28 的 munea-voice-00205-yaj 就這樣變成一天才查一次，結束的通話可能一直開著、沒在算分鐘。正式一律清掉、用程式預設 30 秒。
   gcloud_run run deploy "$SVC" --source "$TMP" --clear-base-image --region "$REGION" --project "$PROJECT" \
     --no-traffic --tag "$TAG" \
     --update-secrets "GEMINI_API_KEY=munea-gemini-key-staging:latest,MUNEA_GATEWAY_ADMIN_KEY=munea-gateway-admin-key:latest,MUNEA_CALL_TOKEN_SECRET=munea-call-token-secret:latest,MUNEA_VOICE_BRAIN_SECRET=munea-voice-brain-secret:latest,MUNEA_SLACK_ALERT_WEBHOOK=munea-slack-alert-webhook:latest" \
-    --remove-env-vars "MUNEA_VOICE_SILENCE_MS,MUNEA_VOICE_EXPLICIT_TURN_TAIL_MS,MUNEA_VERTEX_LOCATION,MUNEA_VOICE_MODEL_OVERRIDE" \
+    --remove-env-vars "MUNEA_VOICE_SILENCE_MS,MUNEA_VOICE_EXPLICIT_TURN_TAIL_MS,MUNEA_VERTEX_LOCATION,MUNEA_VOICE_MODEL_OVERRIDE,MUNEA_VOICE_CALL_STATE_CHECK_S" \
     --update-env-vars "MUNEA_SERVICE=voice,MUNEA_APP_KEY=$KEY,MUNEA_ENV_NAME=production,MUNEA_RELEASE_VERSION=$RELEASE_VERSION,MUNEA_RELEASE_COMMIT=$RELEASE_COMMIT,MUNEA_CALL_CONTROL_URL=https://munea-call-control-fiu65jd4da-de.a.run.app,MUNEA_CALL_CONTROL_REQUIRED=1,MUNEA_CALL_PROTOCOL_REQUIRED=3,MUNEA_VOICE_FACE_DIRECT=1,MUNEA_VOICE_ALLOW_LEGACY_LOCALE_CONTEXT=1,MUNEA_VOICE_ENGINE=$VOICE_ENGINE,MUNEA_VOICE_SHARD_ID=gemini-live-asia-east1-01,MUNEA_BRAIN_INTERNAL_URL=https://munea-brain-491603544409.asia-east1.run.app" \
     --timeout 3600 --session-affinity --memory 1Gi --min-instances 0 --max-instances 2 --concurrency 20 \
     --allow-unauthenticated --quiet
