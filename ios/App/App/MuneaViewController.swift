@@ -22,6 +22,17 @@ class MuneaViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(CertPinningPlugin())
         // capacitorDidLoad 在網頁開始載入之前（loadView 裡叫的，載入在 viewDidLoad），這時掛上去趕得上第一支程式
         vault.attach(to: webView, serverURL: bridge?.config.serverURL)
+        hideScrollEdgeEffects()
+    }
+
+    /// 關掉系統在畫面頂端、底端自動加的那層「捲動邊緣效果」（Edward 2026-12-30 在 iPhone 上看到上面多一塊黑黑的）。
+    ///
+    /// 用 iOS 26 以後的 SDK 打包，系統會替每個捲動畫面的上緣、下緣加一層模糊或整塊的底，
+    /// 給有原生標題列的 App 用。沐寧整頁是網頁、沒有原生標題列，頁面自己留了瀏海的空位，用不到這一層。
+    private func hideScrollEdgeEffects() {
+        guard #available(iOS 26.0, *), let scrollView = webView?.scrollView else { return }
+        scrollView.topEdgeEffect.isHidden = true
+        scrollView.bottomEdgeEffect.isHidden = true
     }
 }
 

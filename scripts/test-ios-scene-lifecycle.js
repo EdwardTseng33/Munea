@@ -32,6 +32,13 @@ for (const [needle, why] of [
   ['connectionOptions.notificationResponse', 'notification tap that starts the App'],
 ]) assert(scene.includes(needle), `SceneDelegate must handle: ${why}`);
 
+// 頂端不可以多一塊深色的底（Edward 2026-12-30 在 iPhone 上看到）：iOS 26 以後的 SDK 會自動在捲動畫面上下緣加一層，沐寧用不到
+const main = read('ios/App/App/MuneaViewController.swift');
+for (const edge of ['topEdgeEffect', 'bottomEdgeEffect']) {
+  assert(main.includes(`scrollView.${edge}.isHidden = true`), `The web view must hide the system ${edge} (dark band over the status bar)`);
+}
+assert(/capacitorDidLoad\(\) \{[\s\S]*?hideScrollEdgeEffects\(\)\n    \}/.test(main), 'capacitorDidLoad must call hideScrollEdgeEffects()');
+
 const at = (text) => { const i = release.indexOf(text); assert(i > 0, `ios-release.yml is missing: ${text}`); return i; };
 const launch = at('bash scripts/ios-launch-check.sh');
 assert(launch > at('npm run ios:archive') && launch < at('- name: Export and upload App Store package (cloud-managed'), 'The release must open the App in a simulator before uploading');
