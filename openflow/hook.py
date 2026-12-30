@@ -22,6 +22,8 @@ final class EdgeProbe {
         if #available(iOS 26.0, *) {
             let e = ProcessInfo.processInfo.environment["EDGE"]
             if e == "hard" { web.scrollView.topEdgeEffect.style = .hard }
+            if e == "lighthide" { web.scrollView.topEdgeEffect.isHidden = true; web.scrollView.bottomEdgeEffect.isHidden = true }
+            if e == "light" || e == "lighthide" { for d in [0.0, 1.0, 3.0] { DispatchQueue.main.asyncAfter(deadline: .now() + d) { web.window?.overrideUserInterfaceStyle = .light } } }
             if e == "soft" { web.scrollView.topEdgeEffect.style = .soft }
         }
         let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]

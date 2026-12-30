@@ -38,10 +38,10 @@ start() { # 版本 外觀 EDGE
   sc 60 terminate "$UDID" $BUNDLE >/dev/null 2>&1 || true
   sc 60 ui "$UDID" appearance "$2" || true
   sc 60 uninstall "$UDID" $BUNDLE >/dev/null 2>&1 || true; sc 180 install "$UDID" "$(app "$1")"
-  SIMCTL_CHILD_EDGE="$3" sc 90 launch "$UDID" $BUNDLE | tail -1; sleep 9
+  SIMCTL_CHILD_EDGE="$3" sc 90 launch "$UDID" $BUNDLE -AppleLanguages "(zh-Hant)" -AppleLocale zh_TW | tail -1; sleep 9
   js "$1-$2-$3-00prep" 'localStorage.setItem("munea.onboardingIntroSeen.v1","true");localStorage.setItem("munea.onboardingCompleted.v1","true");var a=document.getElementById("dataConsentAgree");document.getElementById("dataConsentSheet").classList.contains("show")&&a.click();"ok"'
   sc 60 terminate "$UDID" $BUNDLE || true; sleep 2
-  SIMCTL_CHILD_EDGE="$3" sc 90 launch "$UDID" $BUNDLE | tail -1; sleep 8
+  SIMCTL_CHILD_EDGE="$3" sc 90 launch "$UDID" $BUNDLE -AppleLanguages "(zh-Hant)" -AppleLocale zh_TW | tail -1; sleep 8
   js "$1-$2-$3-00agree" 'var c=document.getElementById("dataConsentSheet");c&&c.classList.contains("show")&&document.getElementById("dataConsentAgree").click();"ok"'
 }
 short() { start "$1" "$2" "$3"; js "$1-$2-$3-01home" "$TAB(\"home\")"; js "$1-$2-$3-02scroll" "$SCROLL"; }
@@ -57,5 +57,26 @@ full() {
   sc 60 launch "$UDID" com.apple.Preferences >/dev/null 2>&1 || true; sleep 4
   sc 60 launch "$UDID" $BUNDLE >/dev/null 2>&1 || true; sleep 3
   js "$n-11return" '"returned"'
+}
+SHOW='(function(id){document.querySelectorAll(".modal-mask.show,.reader-page.show").forEach(function(e){e.classList.remove("show")});if(id)document.getElementById(id).classList.add("show");return id})'
+tour() { # 每一頁的頂端
+  local n="$1-$2-$3"
+  sc 60 terminate "$UDID" $BUNDLE >/dev/null 2>&1 || true
+  sc 60 ui "$UDID" appearance "$2" || true
+  sc 60 uninstall "$UDID" $BUNDLE >/dev/null 2>&1 || true; sc 180 install "$UDID" "$(app "$1")"
+  SIMCTL_CHILD_EDGE="$3" sc 90 launch "$UDID" $BUNDLE -AppleLanguages "(zh-Hant)" -AppleLocale zh_TW | tail -1; sleep 9
+  js "$n-01first" '"first "+document.documentElement.lang'
+  js "$n-02intro" 'document.getElementById("onboarding").hidden=false;"intro"'
+  js "$n-03consent" "document.getElementById(\"onboarding\").hidden=true;$SHOW(\"dataConsentSheet\")"
+  js "$n-04agree" 'document.getElementById("dataConsentAgree").click();"agree"'
+  js "$n-05login" "$SHOW(\"authSheet\")"
+  js "$n-06home" "$SHOW();$TAB(\"home\")"; js "$n-07home-scroll" "$SCROLL"
+  for t in status family settings; do js "$n-08$t" "$TAB(\"$t\")"; js "$n-09$t-scroll" "$SCROLL"; done
+  js "$n-10plan" "$SHOW(\"planModal\")"; js "$n-11report" "$SHOW(\"reportModal\")"; js "$n-12reader" "$SHOW(\"readerPage\")"; js "$n-13companion" "$SHOW(\"companionSheet\")"
+  js "$n-14chat" "$SHOW();$TAB(\"chat\")"; js "$n-15call" 'document.getElementById("chat").dataset.phase="call";"call"'
+  js "$n-16home" "document.getElementById(\"chat\").dataset.phase=\"idle\";$TAB(\"home\")"
+  sc 60 launch "$UDID" com.apple.Preferences >/dev/null 2>&1 || true; sleep 4
+  sc 60 launch "$UDID" $BUNDLE >/dev/null 2>&1 || true; sleep 3
+  js "$n-17return" '"returned"'
 }
 eval "$PLAN"
