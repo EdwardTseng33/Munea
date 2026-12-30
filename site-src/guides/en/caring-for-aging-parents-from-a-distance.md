@@ -3,7 +3,7 @@ title: Caring for Aging Parents From a Distance: A 10-Point Checklist
 description: Caring for elderly parents from a distance comes down to ten habits: local contacts, a call rhythm, shared records and a plan for you. Start here.
 slug: caring-for-aging-parents-from-a-distance
 published: 2026-11-18
-updated: 2026-11-18
+updated: 2026-12-30
 readingMinutes: 8
 keywords: caring for elderly parents from a distance, long distance caregiving
 related: check-in-on-elderly-parent-living-alone, medication-reminder-apps-for-seniors, iphone-medication-reminders-for-a-parent
@@ -79,7 +79,7 @@ Distance doesn't make this lighter. It often adds guilt. Decide what you can rea
 
 ## Where Munea fits, and what it doesn't do
 
-Munea is an iPhone app (iOS 15 or later) in which your parent can chat by voice with an AI character, Nina or Milo, and get medication and appointment reminders. Family members in your parent’s family circle can see their health and mood updates, and every member of a circle needs a Plus or Pro plan right now. It has no fall detection, emergency button, location sharing, cameras or sensors, and it won't call your parent or alert you if the app isn't opened. It is on the App Store in the US and Canada, and not currently available in the UK or Australia.
+Munea is an iPhone app (iOS 15 or later) in which your parent can chat by voice with an AI character, Nina or Milo, and get medication and appointment reminders. Family members in your parent’s family circle can see their health and mood updates, and a circle of two is free; from the third person on, the person who created it needs a Plus or Pro plan. It has no fall detection, emergency button, location sharing, cameras or sensors, and it won't call your parent or alert you if the app isn't opened. It is on the App Store in the US and Canada, and not currently available in the UK or Australia.
 
 ## FAQ
 
