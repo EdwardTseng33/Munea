@@ -1,7 +1,7 @@
-name: zz iOS open flow (temporary)
+name: zz iOS top band (temporary)
 on:
   push:
-    branches: ["test/ios-open-flow-*"]
+    branches: ["test/ios-open-flow-fix2"]
 permissions:
   contents: read
 concurrency:
@@ -9,45 +9,43 @@ concurrency:
   cancel-in-progress: true
 jobs:
   record:
-    strategy:
-      fail-fast: false
-      matrix:
-        include: [{name: upgrade80, ref: be154499336dbbf3d5c698a940110a46e26215e8}]
-    name: record ${{ matrix.name }}
+    name: record
     runs-on: xcode-27
-    timeout-minutes: 60
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v5
         with: { path: harness }
       - uses: actions/checkout@v5
-        with: { path: app, ref: "${{ matrix.ref }}" }
-      - uses: actions/checkout@v5
         with: { path: old, ref: e1de119f85007d2e5e8cadbd9541131997763ae4 }
+      - uses: actions/checkout@v5
+        with: { path: base, ref: be154499336dbbf3d5c698a940110a46e26215e8 }
+      - uses: actions/checkout@v5
+        with: { path: fix, ref: 9d0667b5a255d0a059ffa841d5e877bb0f347c35 }
       - uses: maxim-lobanov/setup-xcode@v1
         with: { xcode-version: "27" }
       - uses: actions/setup-node@v5
         with: { node-version: "22" }
       - run: npm ci && npx cap sync ios
-        working-directory: app
-      - run: npm ci && npx cap sync ios
         working-directory: old
-      - run: bash "$GITHUB_WORKSPACE/harness/openflow/run.sh" "$GITHUB_WORKSPACE/harness/openflow" "$GITHUB_WORKSPACE/out" "$GITHUB_WORKSPACE/old" "$GITHUB_WORKSPACE/app"
-        working-directory: app
+      - run: npm ci && npx cap sync ios
+        working-directory: base
+      - run: npm ci && npx cap sync ios
+        working-directory: fix
+      - run: bash "$GITHUB_WORKSPACE/harness/openflow/band.sh" "$GITHUB_WORKSPACE/harness/openflow" "$GITHUB_WORKSPACE/out"
+        env:
+          BUILDS: "old base fix"
+          PLAN: "full base dark none; short base light none; short old dark none; short base dark hard; short base light hard; short fix dark hard; short fix light hard; full fix dark none"
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: "openflow-${{ matrix.name }}", path: out/, retention-days: 14 }
-  analyse:
+        with: { name: band, path: "out/*.png", retention-days: 14 }
+  show:
+    name: show
     needs: record
     if: always()
-    strategy:
-      fail-fast: false
-      matrix:
-        include: [{name: upgrade80, ref: be154499336dbbf3d5c698a940110a46e26215e8}]
-    name: analyse ${{ matrix.name }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
-        with: { name: "openflow-${{ matrix.name }}", path: out }
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg python3-numpy python3-pil >/dev/null
-      - run: python3 openflow/analyze.py out
+        with: { name: band, path: out }
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq python3-numpy python3-pil >/dev/null
+      - run: python3 openflow/bandshow.py out
