@@ -268,9 +268,13 @@ jobs:
       - smoke-no-api
       - auth-gate
       - launch-tests
+    # 2026-12-24：main 連推兩次時，上面的 concurrency 會取消舊的那輪；取消的工作沒有結果、欄位全空白，
+    # 原本照樣發「需要處理」到 #munea-alerts（12/17～12/24 那幾則全空白＋cancelled 的就是它）。
+    # 被取消的那輪不發；新的那輪會照常跑完，真的失敗仍會通知。
     if: >-
       ${{
         always() &&
+        !cancelled() &&
         github.event_name == 'push' &&
         github.ref == 'refs/heads/main' &&
         (
