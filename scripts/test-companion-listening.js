@@ -78,7 +78,8 @@ async function face(skin = 'avatars/ningning-rig/') {
   assert(/face\.listening = \(\) => \{[^}]*callConnected[^}]*LiveVoice\.micOpen[^}]*LiveVoice\._userSpeechLatched/.test(app), 'The call must tell her when he is talking, only with the microphone open');
   // 6. 抬的只有眉毛
   const css = fs.readFileSync(path.join(root, 'web/src/styles.css'), 'utf8');
-  assert((css.match(/\.ff-[^{}]*\{[^}]*transform: translateY/g) || []).length === 1 && css.includes('.ff-brow.up .ff-brow-pair { transform: translateY(-16px); }'), 'Only the brows may move');
+  const moves = css.match(/[^{}\n]*\.ff-[^{}\n]*\{[^}]*transform: (?:translateY|rotate|scale)[^}]*\}/g) || [];
+  assert(moves.length === 3 && moves.every(m => /^\.ff-brow\.(up|care) \.ff-brow-[lr]/.test(m)) && css.includes('.ff-brow.up .ff-brow-l, .ff-brow.up .ff-brow-r { transform: translateY(-16px); }'), 'Only the brows may move');
   for (const f of ['cut-mouth-half', 'cut-mouth-open', 'cut-eyes-closed']) for (const d of ['ningning-rig', 'mumu-rig'])
     assert(fs.existsSync(path.join(root, 'web/avatars', d, f + '.webp')), `Missing ${d}/${f}`);
   console.log('companion listening: PASS');

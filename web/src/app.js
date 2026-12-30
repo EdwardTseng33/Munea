@@ -5771,6 +5771,7 @@ const LiveVoice = {
   },
   // 此刻她在講的字是什麼嘴形；不知道回 null，臉就只看音量
   mouthWordNow() { return this.playCtx && this._mouthWords ? this._mouthWords.at(this._mouthClock()) : null; },
+  feelingNow() { return this.playCtx && this._mouthWords && this._mouthWords.feel ? this._mouthWords.feel.at(this._mouthClock(), speechActive()) : null; },
   // 此刻喇叭播到的音量；兩段聲音中間的空檔是 0，沒有紀錄（聲音不是從這裡播）回 -1
   mouthLevelNow() {
     const levels = this._mouthLevels;
@@ -6712,6 +6713,7 @@ const LiveVoice = {
             }   // 腦開機完成 → 語音就緒＋立刻開麥；記下「聊過了」；ready 後 5 秒雙向無聲＝死線重接
             if (o.type === 'caption' && o.who === 'user' && o.text) {
               this._ackUserSpeech();
+              if (this.playCtx && this._mouthWords && this._mouthWords.feel) this._mouthWords.feel.him(o.text, this._mouthClock());
               if (!this._firstUserCaptionRecorded) { this._firstUserCaptionRecorded = true; voiceCallMark('asr_first_caption', 'pass'); }
               if (!this._topicSaved) {
                 // 首頁「記得你說…」的在地記憶：抓這通電話你說的第一句話
@@ -7590,6 +7592,7 @@ function startFlatFace() {
   };
   face.levelNow = () => LiveVoice.mouthLevelNow();
   face.wordNow = () => LiveVoice.mouthWordNow();
+  face.feelNow = () => { try { return callConnected ? LiveVoice.feelingNow() : null; } catch (e) { return null; } };
   face.sampleLevel = async () => {
     try {
       if (!LiveVoice._sameLine) return -1;
