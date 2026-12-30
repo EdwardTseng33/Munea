@@ -15,6 +15,9 @@
       "androidScaleType": "CENTER",
       "showSpinner": false
     },
+    "SystemBars": {
+      "style": "LIGHT"
+    },
     "LocalNotifications": {
       "smallIcon": "ic_stat_munea_reminder",
       "iconColor": "#3AA8A0"
