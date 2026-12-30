@@ -90,7 +90,7 @@ const NAMES = ['ACCOUNT_BOOTSTRAP_KEY', 'ACCOUNT_BOOTSTRAP_USER_KEY', 'accountBo
   'reminderToLocalMed', 'reminderToLocalVisit', 'medReminder', 'visitReminder', 'queueReminder', 'REMINDER_ACTIVE_ROWS', 'REMINDER_ALL_ROWS', 'REMINDER_BY_CLOUD', 'newReminderId', 'reminderContent', 'seenReminderRow', 'seenReminderContents', 'localReminderId', 'reminderChangedElsewhere', 'listAllReminders', 'linkReminderRow',
   'isLostReminderCopy', 'rememberReminderRows', 'separateRepeatedReminders', 'renewWantedReminder', 'noteOthersInCircle', 'justAddedReminder', '_circleFromHost', 'aloneInCircle', 'meantForThisCircle', 'sharedItemId', 'sharedCircles', 'setSharedCircles', 'ownSharedItems', 'localSharedList', 'noteSharedItems', 'familyBaseKey', '_familySeen', 'FAMILY_SEEN_FRESH_MS', 'medCourseStarted', 'aiAddMedReminder', 'aiAddVisitReminder', 'aiVisitLabel',
   'neverUploaded', 'queueReminderBackfill', 'REMINDER_KINDS', 'mergeReminderItems', 'reminderMergeState', 'applyReminderRows', 'listRoutineReminders',
-  'refreshRemindersOnce', 'mergeByReminderKey', 'refreshRoutineRemindersFromBackend', 'localFamilyRelayMembers', 'refreshFamilyRelayMembers',
+  'refreshRemindersOnce', 'mergeByReminderKey', 'refreshRoutineRemindersFromBackend', 'localFamilyRelayMembers', 'forgetUsedInviteCode', 'refreshFamilyRelayMembers',
   // 帳號清理
   'ACCOUNT_SCOPE_KEEP_KEYS', 'ACCOUNT_SCOPE_KEEP_PREFIXES', 'ACCOUNT_SCOPE_LAST_USER_KEY', 'ACCOUNT_SCOPE_SIGNED_OUT_MARK', 'isAccountScopeKeepKey',
   'clearAccountScopedLocalData', 'syncAccountScopedCaches', 'loadMeds', 'HEALTH_LOG_RETENTION_DAYS', 'mergeHealthHistory', 'muneaCloudPersonId', 'pushOwnHealthLog',

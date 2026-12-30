@@ -2193,6 +2193,13 @@ function localFamilyRelayMembers() {
     return Array.isArray(items) ? items : [];
   } catch (e) { return []; }
 }
+// 一組邀請碼只能加入一位。名單變了（有人加入、離開），留在手機上的那組多半用掉了，丟掉，下次邀請拿新的（2026-12-30）；
+// 不然第 2 位家人拿到用過的碼，會看到「找不到這組邀請碼」。
+function forgetUsedInviteCode(before, after) {
+  const others = list => (list || []).filter(m => m && !m.self).map(m => String(m.personId || m.name)).sort().join('\n');
+  if (others(before) === others(after)) return;
+  try { localStorage.removeItem('munea.inviteCode'); localStorage.removeItem('munea.inviteCodeAt'); } catch (e) {}
+}
 let _circleFromHost = null;   // 主機剛給的名單：誰登入、哪一圈、有哪些人
 async function refreshFamilyRelayMembers() {
   if (!isLoggedIn()) return localFamilyRelayMembers();
@@ -2219,6 +2226,7 @@ async function refreshFamilyRelayMembers() {
   });
   if (syncOutboxOwner() === owner) _circleFromHost = { owner, group, ids: members.map(m => String(m.personId || '')) };
   noteOthersInCircle();
+  forgetUsedInviteCode(old, members);
   try { localStorage.setItem('munea.circleMembers', JSON.stringify(muneaAssignTints(members))); } catch (e) {}
   if (typeof window.__muneaAfterCircleSync === 'function') window.__muneaAfterCircleSync();
   return members;
@@ -12442,6 +12450,7 @@ function init() {
   // 只存在這支手機上：名單正本在主機的 /family-members，加入、移除、退出都由主機改，再拉回來（2026-12-24）
   function saveCircle(a2) {
     noteOthersInCircle();
+    forgetUsedInviteCode(localFamilyRelayMembers(), a2);
     try { localStorage.setItem('munea.circleMembers', JSON.stringify(a2)); } catch (e) {}
   }
   window.__muneaAfterCircleSync = function () { try { renderFamRoster(); renderFcRoster(); updateSafetyCount(); } catch (e) {} };
@@ -12758,7 +12767,7 @@ function init() {
     auth_required: () => muneaT('familyCircle.failAuth', '先登入帳號，才能邀請家人。'),
     family_cloud_identity_required: () => muneaT('familyCircle.failAuth', '先登入帳號，才能邀請家人。'),
     family_owner_required: () => muneaT('familyCircle.failOwner', '只有家庭健康圈的圈主能建立邀請碼。'),
-    family_plan_required: () => muneaT('familyCircle.failPlan', '邀請家人是付費方案的功能，升級後就能建立邀請碼。'),
+    family_plan_required: () => muneaT('familyCircle.failPlan', '免費方案的家人圈最多 2 個人，包含你。升級後可以邀請更多家人。'),
     network: () => muneaT('familyCircle.failNetwork', '網路不通，請檢查連線後再試一次。'),
   };
   function fillInvCode(withCloud) {

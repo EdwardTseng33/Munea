@@ -33,3 +33,4 @@ assert.ok((fam.match(/muneaEscapeHtml\(m\.name\)/g) || []).length >= 4, 'renderF
 console.log('Family names guard PASS：全家健康圈、家人頁頭像列、全家狀態清單的名字都有跳脫');
 
 require('./test-join-circle-errors.js');
+require('./test-family-circle-free-two.js');

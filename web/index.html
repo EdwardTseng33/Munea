@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self' capacitor:; script-src 'self' capacitor: 'sha256-+Gd7luYJpPIkv6CzBWjLr/r0L+FA5CGq+bivfeA+iuU=' 'sha256-UChQErcTRHvMr7/xYP5tNXxLig33tXXLniiv2UsXaaI=' 'sha256-F4bDnxuWoOYzdVoamSoRZQEDHs8rPB+MhshYzHj3vV8=' 'sha256-Q0NSw4bdBal3gU1hJ+HKaqSPum2w5WJxDeUoWL459E0=' 'sha256-9TevaFZkTnUdRtPooHRnw7Ic/ZRXYqUmlb2t+yINxa8=' 'sha256-le+Bwi6xvldW7XJGzabJXd81NYzNlWJOAKedI99ps5I='; style-src 'self' capacitor: 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' capacitor: data: https://fonts.gstatic.com; img-src 'self' capacitor: data: blob: https:; media-src 'self' capacitor: data: blob: https:; connect-src 'self' capacitor: data: blob: https://*.run.app wss://*.run.app https://*.supabase.co wss://*.supabase.co https://api.open-meteo.com https://geocoding-api.open-meteo.com https://*.glows.ai:* wss://*.glows.ai:* https://*.proxy.runpod.net wss://*.proxy.runpod.net https://*.modal.run wss://*.modal.run http://127.0.0.1:* ws://127.0.0.1:* http://localhost:* ws://localhost:*; worker-src 'self' capacitor: blob:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' capacitor:; script-src 'self' capacitor: 'sha256-+Gd7luYJpPIkv6CzBWjLr/r0L+FA5CGq+bivfeA+iuU=' 'sha256-aA72ivopJPMQLctHS0SW9FYyV9lkCfFYB3y/zwLeW1s=' 'sha256-F4bDnxuWoOYzdVoamSoRZQEDHs8rPB+MhshYzHj3vV8=' 'sha256-Q0NSw4bdBal3gU1hJ+HKaqSPum2w5WJxDeUoWL459E0=' 'sha256-9TevaFZkTnUdRtPooHRnw7Ic/ZRXYqUmlb2t+yINxa8=' 'sha256-le+Bwi6xvldW7XJGzabJXd81NYzNlWJOAKedI99ps5I='; style-src 'self' capacitor: 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' capacitor: data: https://fonts.gstatic.com; img-src 'self' capacitor: data: blob: https:; media-src 'self' capacitor: data: blob: https:; connect-src 'self' capacitor: data: blob: https://*.run.app wss://*.run.app https://*.supabase.co wss://*.supabase.co https://api.open-meteo.com https://geocoding-api.open-meteo.com https://*.glows.ai:* wss://*.glows.ai:* https://*.proxy.runpod.net wss://*.proxy.runpod.net https://*.modal.run wss://*.modal.run http://127.0.0.1:* ws://127.0.0.1:* http://localhost:* ws://localhost:*; worker-src 'self' capacitor: blob:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'" />
   <!-- 手機端本機資料加密儲存（資安檢測 4.1.2.3.6）：一定要是整頁第一支程式，才接得住後面每一次 localStorage 讀寫 -->
   <script src="src/secure-store.js?v=20261224-v1080"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
@@ -1424,10 +1424,9 @@ setTimeout(function () {
       return Math.max(0, CHAT_FREE_SEC - chatUsedToday());
     }
     var MSG=function(v){ v=v||{}; return {
-      'family-invite':{t:window.muneaUiT('paywall.familyInviteTitle','邀請家人，升級就解鎖'),m:window.muneaUiT('paywall.familyInviteBody','免費方案可以一起看家人的狀態；想邀請家人進全家健康圈、大家互相照應，升級 Plus 就可以囉。')},
+      'family-invite':{t:window.muneaUiT('paywall.familyInviteTitle','想邀更多家人，可以升級'),m:window.muneaUiT('paywall.familyInviteBody','免費方案的家人圈最多 2 個人，包含你。Plus 最多 4 人，Pro 最多 12 人。')},
       'status-history':{t:window.muneaUiT('paywall.statusHistoryTitle','看更久的變化，升級解鎖'),m:window.muneaUiT('paywall.statusHistoryBody','免費方案可以看「今天」的狀態；想看過去 7 天、30 天的身體與心情變化，升級 Plus 解鎖。')},
-      'chat-daily':{t:window.muneaUiT('paywall.chatDailyTitle','免費分鐘用完了'),m:window.muneaUiT('paywall.chatDailyBody','登入送的 5 分鐘用完了。訂閱 Plus 或 Pro，每個月都有分鐘可以聊。')},
-      'join-circle':{t:window.muneaUiT('paywall.joinCircleTitle','加入家人的健康圈，升級解鎖'),m:window.muneaUiT('paywall.joinCircleBody','免費方案可以自己用沐寧、記自己的提醒；想加入家人的健康圈、大家一起看著長輩，升級 Plus 就可以囉。')}
+      'chat-daily':{t:window.muneaUiT('paywall.chatDailyTitle','免費分鐘用完了'),m:window.muneaUiT('paywall.chatDailyBody','登入送的 5 分鐘用完了。訂閱 Plus 或 Pro，每個月都有分鐘可以聊。')}
     }; };
     function upsell(feature, values){
       try{ if(typeof trackProductEvent==='function') trackProductEvent('paywall_shown',{feature:feature||''}); }catch(e){}
