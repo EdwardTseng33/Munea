@@ -2193,6 +2193,13 @@ function localFamilyRelayMembers() {
     return Array.isArray(items) ? items : [];
   } catch (e) { return []; }
 }
+// 一組邀請碼只能加入一位。名單變了（有人加入、離開），留在手機上的那組多半用掉了，丟掉，下次邀請拿新的（2026-12-30）；
+// 不然第 2 位家人拿到用過的碼，會看到「找不到這組邀請碼」。
+function forgetUsedInviteCode(before, after) {
+  const others = list => (list || []).filter(m => m && !m.self).map(m => String(m.personId || m.name)).sort().join('\n');
+  if (others(before) === others(after)) return;
+  try { localStorage.removeItem('munea.inviteCode'); localStorage.removeItem('munea.inviteCodeAt'); } catch (e) {}
+}
 let _circleFromHost = null;   // 主機剛給的名單：誰登入、哪一圈、有哪些人
 async function refreshFamilyRelayMembers() {
   if (!isLoggedIn()) return localFamilyRelayMembers();
@@ -2219,6 +2226,7 @@ async function refreshFamilyRelayMembers() {
   });
   if (syncOutboxOwner() === owner) _circleFromHost = { owner, group, ids: members.map(m => String(m.personId || '')) };
   noteOthersInCircle();
+  forgetUsedInviteCode(old, members);
   try { localStorage.setItem('munea.circleMembers', JSON.stringify(muneaAssignTints(members))); } catch (e) {}
   if (typeof window.__muneaAfterCircleSync === 'function') window.__muneaAfterCircleSync();
   return members;
@@ -12442,6 +12450,7 @@ function init() {
   // 只存在這支手機上：名單正本在主機的 /family-members，加入、移除、退出都由主機改，再拉回來（2026-12-24）
   function saveCircle(a2) {
     noteOthersInCircle();
+    forgetUsedInviteCode(localFamilyRelayMembers(), a2);
     try { localStorage.setItem('munea.circleMembers', JSON.stringify(a2)); } catch (e) {}
   }
   window.__muneaAfterCircleSync = function () { try { renderFamRoster(); renderFcRoster(); updateSafetyCount(); } catch (e) {} };
@@ -12733,14 +12742,11 @@ function init() {
   if ($('#fcInviteBtn')) $('#fcInviteBtn').addEventListener('click', e => { if (!requireLoginForFamily(muneaT('familyCircle.loginToInvite', '先登入，家人才連得到你。'))) return; if (e.currentTarget.dataset.full) { toast(muneaT('familyCircle.fullUpgradeToast', '全家健康圈滿了，升級方案可以邀請更多家人。')); return; } $('#famCircleModal').classList.remove('show'); if ($('#inviteFamModal')) { fillInvCode(true); $('#inviteFamModal').classList.add('show'); } });
   // 邀請碼：跟雲端拿真的（6 位數、72 小時內有效、綁自己的家庭編號）；連不上雲端就先給本機碼並提示
   async function ensureCloudInvite() {
-    // 已有 48 小時內拿到的雲端碼就沿用（雲端碼 72 小時有效，留 24 小時緩衝）。
-    // 一組碼只能加入一位：名單跟拿碼那時不一樣了，那組多半用掉了，就換一組新的（2026-12-30），
-    // 不然第 2 位家人拿到的是用過的碼，會看到「找不到這組邀請碼」。
-    const circleNow = JSON.stringify(loadCircle().filter(m => m && !m.self).map(m => m.personId || m.name).sort());
+    // 已有 48 小時內拿到的雲端碼就沿用（雲端碼 72 小時有效，留 24 小時緩衝）
     try {
       const at = +(localStorage.getItem('munea.inviteCodeAt') || 0);
       const cached = localStorage.getItem('munea.inviteCode') || '';
-      if (/^MUNEA-\d{6}$/.test(cached) && Date.now() - at < 172800000 && localStorage.getItem('munea.inviteCodeCircle') === circleNow) return { code: cached, error: null };
+      if (/^MUNEA-\d{6}$/.test(cached) && Date.now() - at < 172800000) return { code: cached, error: null };
     } catch (e) {}
     try {
       // Plan, circle id, owner and member limit are derived on the server.
@@ -12748,7 +12754,7 @@ function init() {
       const j = await brainPost('/family/invitations', { action: 'create' });
       if (j && j.ok && j.invitation && j.invitation.shortCode) {
         const code = 'MUNEA-' + j.invitation.shortCode;
-        try { localStorage.setItem('munea.inviteCode', code); localStorage.setItem('munea.inviteCodeAt', String(Date.now())); localStorage.setItem('munea.inviteCodeCircle', circleNow); } catch (e) {}
+        try { localStorage.setItem('munea.inviteCode', code); localStorage.setItem('munea.inviteCodeAt', String(Date.now())); } catch (e) {}
         return { code, error: null };
       }
       // 雲端有回但拒絕：把理由帶回去，畫面照理由講人話（不再混成一句）
