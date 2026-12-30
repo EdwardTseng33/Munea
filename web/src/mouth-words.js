@@ -22,7 +22,7 @@
 
   function unit(x) { return Math.min(1, Math.max(0, x)); }
 
-  function Words() { this.lag = 10; this.learned = 0; this.turn = 0; this.fit = LAGS.map(function () { return 0; }); this.clear(); }
+  function Words() { this.feel = g.MuneaFeeling ? new g.MuneaFeeling() : null; this.lag = 10; this.learned = 0; this.turn = 0; this.fit = LAGS.map(function () { return 0; }); this.clear(); }
 
   Words.prototype.clear = function () {
     this.level = [];      // 每 10 毫秒的音量（分貝）
@@ -33,10 +33,12 @@
     this.top = -30;       // 她最近最大聲
     this._heard = 0; this._stop = false;
     this.off = false;     // 這一輪不是中文就不排
+    if (this.feel) this.feel.clear();
   };
 
   // 她這一輪講完了：下一段字幕又是「兩秒的第一段」
   Words.prototype.endTurn = function () {
+    if (this.feel) this.feel.endTurn();
     if (this.first) return;
     this._solve(); this._learnLag();
     this.win = null; this.first = true; this.off = false; this._stop = false; this.turn++;
@@ -60,9 +62,13 @@
   // 收到一段字幕。它跟著那一秒的第一塊聲音一起到，所以從剛收到的那一塊算起
   Words.prototype.caption = function (text) {
     if (/[぀-ヿ]/.test(text)) { this.off = true; this.words = []; }   // 日文漢字的念法不一樣，整輪都不排
-    if (this.off) return;
     var last = this.pieces[this.pieces.length - 1];
     var from = last && !last.told ? last.from : this.level.length;
+    if (this.feel && last) {   // 表情看的是同一段字幕：這一段的第幾成，大約是播放時鐘的幾點
+      var self = this, span = this.first ? 200 : 100;
+      this.feel.her(text, function (share) { return last.at + (from - last.from + self.lag + span * share) * HOP / RATE; });
+    }
+    if (this.off) return;
     if (last) last.told = true;
     if (this.win) this._spread(this.win, from);   // 上一段到哪裡為止，現在確定了
     var table = g.MuneaZhMouth || {}, list = [], stop = !!this._stop;
