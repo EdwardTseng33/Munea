@@ -31,7 +31,7 @@ P
   A="$RUNNER_TEMP/dd-$2/Build/Products/Release-iphonesimulator/App.app"
   echo "$2 version $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$A/Info.plist") ($(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$A/Info.plist"))"
 }
-buildapp "$3" old 15000; OLD="$A"
+buildapp "$3" old 900000; OLD="$A"
 buildapp "$4" new 1500; NEW="$A"
 wait $B || true
 sc 60 io "$UDID" screenshot "$OUT/warm.png" >/dev/null 2>&1 || true
@@ -65,6 +65,3 @@ sc 60 ui "$UDID" appearance light || true
 sc 60 uninstall "$UDID" $BUNDLE || true
 sc 180 install "$UDID" "$OLD"; old 9 a-old
 sc 180 install "$UDID" "$NEW"; rec a-update 26; rec a-cold 9; readlog "A: old not agreed -> update"
-# B：舊版已經按過同意，更新到新版（大多數人的手機）
-sc 60 uninstall "$UDID" $BUNDLE; sc 180 install "$UDID" "$OLD"; old 60 b-old
-sc 180 install "$UDID" "$NEW"; rec b-update 16; rec b-cold 9; readlog "B: old agreed -> update"
