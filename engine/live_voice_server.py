@@ -3494,6 +3494,8 @@ def _new_call_state():
 
           "action_results": {}, "relay_greet_id": None,
           "language_block": False, "language_block_source": None,
+          # 請他改用國語：等她要開口才決定（due），整通最多一次（done）。
+          "ask_mandarin_due": False, "ask_mandarin_done": False,
           # 唸不準只記次數、不攔話（2026-08-10）。留著數字是為了看她到底多常講到那幾個詞，
           # 若真的很頻繁，正解是回頭調說明書的用詞提醒，不是再把整段話攔下來。
           "mandarin_pronunciation_seen": 0,
@@ -4540,9 +4542,14 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
         await _forward_audio(TURN_END_SILENCE_PCM)
         _diag(cid, "node.turn_tail", ms=TURN_END_SILENCE_MS)
 
+    def _may_ask_for_mandarin(text):
+        """請他改用國語，一通最多一次；之後聽到多少回多少。他直接要她講台語時例外：還沒開放，每次都照實說。"""
+        return not st.get("ask_mandarin_done") or localization.requests_taiwanese_hokkien(text)
+
     async def _send_hokkien_fallback(source):
         """Bypass the conversational model and speak one fixed Mandarin sentence."""
         caption = localization.TAIWANESE_HOKKIEN_FALLBACK
+        st["ask_mandarin_done"] = True
         await ws.send(json.dumps({"type": "caption", "who": "nening", "text": caption}))
         try:
             pcm = await asyncio.to_thread(_hokkien_fallback_pcm, char)
@@ -4887,6 +4894,7 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                         active_profile["responseLocale"] == "zh-TW"
                         and localization.requires_taiwanese_hokkien_fallback(obj["text"])
                         and not localization.mentions_body_signal(obj["text"])
+                        and _may_ask_for_mandarin(obj["text"])
                     ):
                         await _send_hokkien_fallback("text_input")
                     else:
@@ -5255,7 +5263,7 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                                 _diag(cid, "node.client_barge_in_heard")
                             is_hokkien = (
                                 current_profile["responseLocale"] == "zh-TW"
-                                and localization.requires_taiwanese_hokkien_fallback(transcript)
+                                and localization.requires_taiwanese_hokkien_fallback(st["locale_user_transcript"])
                             )
                             # 2026-12-04 考卷 S06：長輩台語夾國語說「心臟今仔日一直跳很快」，她先請對方
                             # 改用國語再說一次——身體訊號被語言規矩擋在門外。這一輪他講的話裡只要
@@ -5273,7 +5281,28 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                                     _diag(cid, "node.language_block_released", reason="body_signal")
                             _diag(cid, "node.asr_input", chars=len(transcript), language_block=is_hokkien)
                             if is_hokkien:
-                                await _arm_language_block("audio_input")
+                                # 先記著，不馬上攔：字幕一小段一小段來，後面幾個字常常就是國語。
+                                st["ask_mandarin_due"] = _may_ask_for_mandarin(st["locale_user_transcript"])
+                            else:
+                                st["ask_mandarin_due"] = False
+                                if st.get("language_block") and st.get("language_block_source") == "audio_input":
+                                    st["language_block"] = False
+                                    st["language_block_source"] = None
+                                    _diag(cid, "node.language_block_released", reason="mixed_mandarin")
+                        # 她正要開口（或這一輪什麼都沒說就要收尾）才決定。已經在回答了就讓她講完，不從中間切斷。
+                        if (
+                            st.get("ask_mandarin_due")
+                            and not recovered_tail
+                            and turn_out == 0
+                            and not st.get("turn_ai_text")
+                            and (
+                                getattr(msg, "data", None)
+                                or getattr(sc, "output_transcription", None)
+                                or getattr(sc, "turn_complete", False)
+                            )
+                        ):
+                            st["ask_mandarin_due"] = False
+                            await _arm_language_block("audio_input")
                         if (
                             it_pre
                             and getattr(it_pre, "finished", False)
@@ -5607,6 +5636,8 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                                 await ws.send(json.dumps({"type": "caption", "who": "nening", "text": caption_text}))
                                 st["ai_buf"] = (st["ai_buf"] + caption_text)[-200:]
                                 st["turn_ai_text"] = ((st.get("turn_ai_text") or "") + caption_text)[-800:]
+                                if "國語再說" in st["turn_ai_text"]:
+                                    st["ask_mandarin_done"] = True   # 她自己已經請過一次，主機就不再請
                                 if st.get("server_lookup_on"):
                                     _server_lookup_announced()
                                 _spawn_guardian_watch(st, guardian_watch(
@@ -5753,6 +5784,11 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                                 st["reasoning_leak_drop_captions"] = False
                             st["client_barge_in"] = False
                             st["user_turn_started_at"] = None
+                            if completed_audio and localization.looks_like_taiwanese_hokkien(
+                                    st["locale_user_transcript"]):
+                                # 夾了台語而她照常回答：跟 node.language_fallback 相比，就知道還有多少句被擋。
+                                _diag(cid, "node.hokkien_heard_answered")
+                            st["ask_mandarin_due"] = False
                             st["locale_user_transcript"] = ""
                             st["locale_resolved_text"] = ""
                             if st.get("short_opening_recovery_active"):
