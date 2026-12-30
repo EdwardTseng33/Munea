@@ -133,9 +133,15 @@ TAIWANESE_HOKKIEN_FALLBACK = "我目前只用國語陪你聊，可以用國語�
 TAIWANESE_HOKKIEN_OUTPUT_FALLBACK = "我改用國語再說一次。剛才那句沒有說清楚。"
 
 _TAIWANESE_HOKKIEN_REQUEST_RE = re.compile(
-    r"(?:用|說|講|改用|請用).{0,8}(?:台語|臺語|閩南語|河洛話|Hokkien)"
-    r"|(?:台語|臺語|閩南語|河洛話|Hokkien).{0,10}(?:說|講|回答|介紹|聊天|對話)",
+    r"(?:用|說|講|改用|請用)[^，。！？!?]{0,8}(?:台語|臺語|閩南語|河洛話|Hokkien)"
+    r"|(?:台語|臺語|閩南語|河洛話|Hokkien)[^，。！？!?]{0,10}(?:說|講|回答|介紹|聊天|對話)",
     re.IGNORECASE,
+)
+# 只是在講自己或別人（「我媽媽都講台語」），不是要她講：先刷掉再找上面那個請求句型。
+# 不收「我們」（「我們講台語好不好」是邀她），也不收「跟我／陪我／給我講台語」。
+_TAIWANESE_HOKKIEN_TALK_ABOUT_RE = re.compile(
+    r"(?:(?<![跟陪給教和對與])我(?!們)|阮|他|她|伊|媽|爸|嬤|公|婆|奶|孫|兒|女|老伴|朋友|鄰居|大家|人)"
+    r"[^你妳請想要，。！？,.!?\s]{0,6}(?:台語|臺語|閩南語|河洛話)"
 )
 _TAIWANESE_HOKKIEN_STRONG_PHRASES = (
     "食飽未", "呷飽未", "拍謝", "歹勢", "按怎", "按呢", "啥物", "毋知",
@@ -169,6 +175,20 @@ _TAIWANESE_HOKKIEN_CONTEXT_RE = re.compile(
     # 台語的「足＋形容詞」＝很…（足好、足遠、足貴）。國語的「足」多是足夠／足球／充足，
     # 所以只列台語常搭的形容詞，不用「足＋任一字」那種會反咬的寫法。
     r"足(?:好|濟|遠|近|貴|俗|熱|寒|媠|讚|甜|鹹|忝|爽))"
+)
+
+# 2026-12-30「夾幾個台語詞，照常回答」：長輩講國語本來就會夾「攏」「今仔日」。原本一個字
+# 就算台語，她整句回答會被換成「可以用國語再說一次嗎」。下面三張表只給「要不要請他改口」用；
+# 上面那幾張照舊判斷「有沒有台語」，她自己講出口的字也照舊由上面那幾張看。
+#
+# ① 國語的骨架：台語字寫的整句不會有這些字。看到一個，就是國語夾台語。
+_MANDARIN_SKELETON_RE = re.compile(r"[的了不沒很跟都吃那她他們把給嗎吧呢說誰哪這在]|什麼|怎麼")
+# ② 台語才這樣寫的字。只跟上面的詞一起數「這句有幾處台語」，單獨一個不算數。
+_TAIWANESE_HOKKIEN_COUNT_CHARS = "恁佮攏袂𪜶媠阮毋咧遐伊欲閣予佇食呷睏啥"
+# ③ 講到生死、吃藥、看病、受傷害：先回應，不為了語言把人擋下來。寧可多認。
+_ANSWER_FIRST_RE = re.compile(
+    r"死|活|命|自殺|跳樓|燒炭|佛祖|[做作]仙|看破|毋願|拖磨|擋袂|救|藥|醫生|病院|住院|護理"
+    r"|[打拍推踢鎖]我|騙|匯錢|走丟|揣無路|驚"
 )
 
 # Keep product copy canonical while giving speech synthesis an explicit,
@@ -920,7 +940,8 @@ def requests_taiwanese_hokkien(text):
     """Return True for an explicit request that the assistant speak Hokkien."""
     if taiwanese_hokkien_release_enabled():
         return False
-    return bool(_TAIWANESE_HOKKIEN_REQUEST_RE.search(str(text or "")))
+    asked = _TAIWANESE_HOKKIEN_TALK_ABOUT_RE.sub("", str(text or ""))
+    return bool(_TAIWANESE_HOKKIEN_REQUEST_RE.search(asked))
 
 
 def looks_like_taiwanese_hokkien(text):
@@ -964,8 +985,30 @@ def looks_like_taiwanese_hokkien_output(text):
     return bool(re.search(r"(?:我|你|伊).{0,2}咧.{0,2}(?:等|講|食|做|看|想|去|來)", value))
 
 
+def is_whole_sentence_hokkien(text):
+    """整句都是台語（不是國語夾幾個詞）：看不到國語骨架，而且至少兩處台語。
+
+    要拿「這一輪到目前為止的整句」來判，不要拿字幕的一小段：「今仔日攏」單看是台語，
+    接上「沒人跟我講話」就是國語夾台語。
+    """
+    value = str(text or "")
+    if not looks_like_taiwanese_hokkien(value):
+        return False
+    spots = 0
+    for phrase in _TAIWANESE_HOKKIEN_STRONG_PHRASES:
+        if phrase in value:
+            spots += 1
+            value = value.replace(phrase, " ")   # 拿掉再往下看：「毋知」只算一處，「按呢」的呢不算國語
+    if _MANDARIN_SKELETON_RE.search(value):
+        return False
+    return spots + sum(1 for char in _TAIWANESE_HOKKIEN_COUNT_CHARS if char in value) >= 2
+
+
 def requires_taiwanese_hokkien_fallback(text):
-    return requests_taiwanese_hokkien(text) or looks_like_taiwanese_hokkien(text)
+    """他這句話，要不要由主機請他改用國語再說一次。預設是不要：她聽得到聲音，自己會照說明書回。"""
+    if _ANSWER_FIRST_RE.search(str(text or "")):
+        return False
+    return requests_taiwanese_hokkien(text) or is_whole_sentence_hokkien(text)
 
 
 # 2026-12-04：他講的是身體不舒服時，語言擋板要讓路（見 live_voice_server 的 asr_input 那段）。

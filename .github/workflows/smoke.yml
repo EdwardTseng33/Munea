@@ -101,6 +101,23 @@ jobs:
           python engine/test_admin_security_headers.py
           python engine/test_locale_path_safety.py
 
+      # 2026-12-30：長輩國語夾台語時，她的回答不能被換成「可以用國語再說一次嗎」；危機題也在這裡逐句看。
+      - name: Run mixed Taiwanese answer gate
+        env:
+          GEMINI_API_KEY: smoke-test-key
+          MUNEA_SKIP_ENV_LOCAL: "1"
+          PYTHONIOENCODING: "utf-8"
+          PYTHONUTF8: "1"
+        run: python engine/test_voice_mixed_hokkien.py
+
+      - name: Run language guard blast radius gate
+        env:
+          GEMINI_API_KEY: smoke-test-key
+          MUNEA_SKIP_ENV_LOCAL: "1"
+          PYTHONIOENCODING: "utf-8"
+          PYTHONUTF8: "1"
+        run: python engine/test_voice_language_guard_blast_radius.py
+
       - name: Run static smoke
         id: static-smoke
         env:
