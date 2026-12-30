@@ -12,7 +12,15 @@
   # 2) 讀已經匯出的紀錄文字檔（每行含 "[diag] cNN node.first_audio ..."）
   python scripts/b3-latency-report.py --file voice-logs.txt
 
+  # 3) 還沒帶這版量測修正的語音主機（2026-12-30 正式線就是）：加 --first-per-turn
+  python scripts/b3-latency-report.py --since 2026-12-15T12:35:00Z --first-per-turn
+
 輸出：總表＋超過 3 秒的每一輪；加 --csv 存逐輪明細。
+
+--first-per-turn：舊版主機會把同一句話後面的第二段聲音（查好的答案、守護追問、主動關心）
+  也記成 node.first_audio，而且 turn 編號跟那句一樣、延遲從那句講完起算＝假慢輪＋重複算。
+  turn 編號每講完一句才 +1，所以「同一台主機、同一通、同一個 turn 只留第一筆、turn=0 不算」
+  就等於新版的算法。用匯出檔（--file）時沒有主機編號，換版重開過的主機可能撞號，盡量用 --since。
 ⚠ 正式主機只收 App 發的通話證，所以紀錄裡每一通都是真手機；但要確認期間內只有
   量測用的那支手機在打（或用 --revision 限定）。
 """
@@ -85,6 +93,23 @@ def read_file(path):
     return rows
 
 
+def first_per_turn(rows):
+    """舊版主機的紀錄：同一台、同一通、同一個 turn 只留第一筆 first_audio，其餘改記成 followup。"""
+    seen, out = set(), []
+    for r in rows:
+        if r["event"] != "node.first_audio":
+            out.append(r)
+            continue
+        turn = str(r.get("turn", ""))
+        key = (r.get("revision", ""), r.get("instance", ""), r["call"], turn)
+        if turn in ("", "0") or key in seen:
+            out.append({**r, "event": "node.followup_audio", "reason": r.get("reason") or "same_turn_dedup"})
+            continue
+        seen.add(key)
+        out.append(r)
+    return out
+
+
 def summarize(rows):
     turns = [r for r in rows if r["event"] == "node.first_audio" and r.get("basis") == "user_voice"
              and str(r.get("latency_ms", "")).lstrip("-").isdigit()]
@@ -116,6 +141,8 @@ def main(argv=None):
     ap.add_argument("--project")
     ap.add_argument("--service", default="munea-voice")
     ap.add_argument("--csv")
+    ap.add_argument("--first-per-turn", action="store_true",
+                    help="主機還沒帶 2026-12-05 量測修正時用：同一句只算第一聲")
     args = ap.parse_args(argv)
     if args.file:
         rows = read_file(args.file)
@@ -123,6 +150,8 @@ def main(argv=None):
         rows = read_gcloud(args.since, args.revision, args.project, args.service)
     else:
         ap.error("要給 --since 或 --file")
+    if args.first_per_turn:
+        rows = first_per_turn(rows)
     report, turns = summarize(rows)
     print(json.dumps(report, ensure_ascii=False, indent=2))
     slow = [r for r in turns if int(r["latency_ms"]) > THRESHOLD_MS]
