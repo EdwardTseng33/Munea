@@ -42,6 +42,20 @@ assert.match(index, /href="https:\/\/apps\.apple\.com\/tw\/app\/id6788658125"/);
 assert.doesNotMatch(index, /\/api\/chat|speechSynthesis|chatTxt|文字聊聊/);
 assert.doesNotMatch(index, /台灣首創|這個領域的.{0,4}領先者|150 小時/);
 
+// 2026-12-30：企業客戶的資安人員會掃這個網址，基本安全標頭要跟主官網（firebase.json）一致。
+const vercel = JSON.parse(fs.readFileSync(new URL('./vercel.json', import.meta.url), 'utf8'));
+const firebase = JSON.parse(fs.readFileSync(new URL('../firebase.json', import.meta.url), 'utf8'));
+const headersOf = (rules, source) => Object.fromEntries((rules.find((r) => r.source === source)?.headers || []).map((h) => [h.key, h.value]));
+const b2bHeaders = headersOf(vercel.headers, '/(.*)');
+const siteHeaders = headersOf(firebase.hosting.headers, '**');
+for (const key of ['X-Content-Type-Options', 'X-Frame-Options', 'Referrer-Policy', 'Permissions-Policy']) {
+  assert.ok(b2bHeaders[key], `企業版少了安全標頭 ${key}`);
+  assert.equal(b2bHeaders[key], siteHeaders[key], `${key} 要跟主官網一致`);
+}
+for (const source of ['/call.html', '/call']) {
+  assert.ok(vercel.redirects.some((r) => r.source === source && r.destination === '/'), `${source} 要導回首頁`);
+}
+
 // Demo deployment must stay process-, path-, and port-isolated from the App.
 assert.match(demoManager, /ROOT="\$\{MUNEA_DEMO_ROOT:-\/home\/glows\/munea-demo\}"/);
 assert.match(demoManager, /APP="\$\{ROOT\}\/flashhead_server\.py"/);
