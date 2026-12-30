@@ -19,6 +19,8 @@ jobs:
         with: { path: old, ref: e1de119f85007d2e5e8cadbd9541131997763ae4 }
       - uses: actions/checkout@v5
         with: { path: base, ref: be154499336dbbf3d5c698a940110a46e26215e8 }
+      - uses: actions/checkout@v5
+        with: { path: fix, ref: 7e7f21ebea306ea22e4481d969b90e87d3ddde14 }
       - uses: maxim-lobanov/setup-xcode@v1
         with: { xcode-version: "27" }
       - uses: actions/setup-node@v5
@@ -27,10 +29,12 @@ jobs:
         working-directory: old
       - run: npm ci && npx cap sync ios
         working-directory: base
+      - run: npm ci && npx cap sync ios
+        working-directory: fix
       - run: bash "$GITHUB_WORKSPACE/harness/openflow/band.sh" "$GITHUB_WORKSPACE/harness/openflow" "$GITHUB_WORKSPACE/out"
         env:
-          BUILDS: "old base"
-          PLAN: "tour old dark none; tour base dark none; tour base dark light; tour base dark lighthide; tour base light none"
+          BUILDS: "old base fix"
+          PLAN: "tour old dark none; tour base dark none; tour fix dark none; tour base dark lighthide; tour fix light none"
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: band, path: "out/*.png", retention-days: 14 }
