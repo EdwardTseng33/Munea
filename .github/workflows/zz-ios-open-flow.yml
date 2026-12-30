@@ -12,22 +12,26 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: [{name: fix, ref: cb763cbf47abd8549aa18681dcca396a1dcd4dec}]
+        include: [{name: upgrade80, ref: be154499336dbbf3d5c698a940110a46e26215e8}]
     name: record ${{ matrix.name }}
     runs-on: xcode-27
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
         with: { path: harness }
       - uses: actions/checkout@v5
         with: { path: app, ref: "${{ matrix.ref }}" }
+      - uses: actions/checkout@v5
+        with: { path: old, ref: e1de119f85007d2e5e8cadbd9541131997763ae4 }
       - uses: maxim-lobanov/setup-xcode@v1
         with: { xcode-version: "27" }
       - uses: actions/setup-node@v5
         with: { node-version: "22" }
       - run: npm ci && npx cap sync ios
         working-directory: app
-      - run: bash "$GITHUB_WORKSPACE/harness/openflow/run.sh" "$GITHUB_WORKSPACE/harness/openflow" "$GITHUB_WORKSPACE/out"
+      - run: npm ci && npx cap sync ios
+        working-directory: old
+      - run: bash "$GITHUB_WORKSPACE/harness/openflow/run.sh" "$GITHUB_WORKSPACE/harness/openflow" "$GITHUB_WORKSPACE/out" "$GITHUB_WORKSPACE/old" "$GITHUB_WORKSPACE/app"
         working-directory: app
       - if: always()
         uses: actions/upload-artifact@v4
@@ -38,7 +42,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: [{name: fix, ref: cb763cbf47abd8549aa18681dcca396a1dcd4dec}]
+        include: [{name: upgrade80, ref: be154499336dbbf3d5c698a940110a46e26215e8}]
     name: analyse ${{ matrix.name }}
     runs-on: ubuntu-latest
     steps:
