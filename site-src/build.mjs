@@ -107,12 +107,12 @@ function hreflangBlock(slug = '') {
 }
 
 /** 語言選單：目前語系標勾、其他語系連到同一頁的對應語言網址 */
-function langMenu(active, slug = '') {
+function langMenu(active, slug = '', hrefFor = (l) => urlFor(l.dir, slug)) {
   return LOCALES.map((l) => {
     const label = config.langLabels[l.code];
     const cls = l.code === active ? 'lang-opt is-active' : 'lang-opt';
     const cur = l.code === active ? ' aria-current="true"' : '';
-    return `<a class="${cls}"${cur} hreflang="${l.hreflang}" lang="${l.htmlLang}" href="${urlFor(l.dir, slug)}">${label.native}</a>`;
+    return `<a class="${cls}"${cur} hreflang="${l.hreflang}" lang="${l.htmlLang}" href="${hrefFor(l)}">${label.native}</a>`;
   }).join('\n          ');
 }
 
@@ -131,9 +131,9 @@ function crumbLd(l, page, dict) {
   return inJson({ '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: items.map((it, k) => ({ '@type': 'ListItem', position: k + 1, name: it[0], item: it[1] })) });
 }
 
-// 分享到臉書、LINE 時的預覽圖：各語系一張。圖換了要把日期一起改，不然那些平台會繼續用舊的快取。
+// 分享到臉書、LINE 時的預覽圖：中英日各一張，西文沒有自己的、用英文那張。圖換了要把日期一起改，不然那些平台會繼續用舊的快取。
 const OG_IMAGE_VERSION = '20261229';
-const ogImageFor = (code) => `${SITE}/assets/og-image${code === 'en' || code === 'ja' ? `-${code}` : ''}.jpg?v=${OG_IMAGE_VERSION}`;
+const ogImageFor = (code) => `${SITE}/assets/og-image${{ en: '-en', es: '-en', ja: '-ja' }[code] || ''}.jpg?v=${OG_IMAGE_VERSION}`;
 
 function ogAlternates(active) {
   return LOCALES.filter((l) => l.code !== active)
@@ -348,7 +348,6 @@ for (const l of LOCALES) {
 
   if (hasGuides(l.code)) {
     const guideLocales = LOCALES.filter((x) => hasGuides(x.code));
-    const homeMenu = langMenu(l.code, '');
     const idxHreflang = [
       ...guideLocales.map((x) => `<link rel="alternate" hreflang="${x.hreflang}" href="${guideUrl(x)}">`),
       `<link rel="alternate" hreflang="x-default" href="${guideUrl(LOCALES[0])}">`,
@@ -359,6 +358,13 @@ for (const l of LOCALES) {
 
     for (const g of GUIDES[l.code]) {
       const canonical = guideUrl(l, g.slug);
+      // 同一個主題有其他語言版（檔頭 group 相同）→ 互指 hreflang，切換語言也留在同一篇；沒有的話帶去那個語言的指南列表或首頁
+      const twin = (x) => (x.code === l.code ? g : g.group && GUIDES[x.code].find((y) => y.group === g.group));
+      const twins = LOCALES.filter((x) => twin(x));
+      const gHreflang = twins.length > 1
+        ? [...twins.map((x) => `<link rel="alternate" hreflang="${x.hreflang}" href="${guideUrl(x, twin(x).slug)}">`), `<link rel="alternate" hreflang="x-default" href="${guideUrl(twins[0], twin(twins[0]).slug)}">`].join('\n')
+        : '';
+      const gMenu = langMenu(l.code, '', (x) => (twin(x) ? guideUrl(x, twin(x).slug) : hasGuides(x.code) ? guideUrl(x) : urlFor(x.dir)));
       const toc = g.toc.length >= 3
         ? `<nav class="g-toc" aria-label="${dict['guide.tocTitle']}"><b>${dict['guide.tocTitle']}</b><ol>${g.toc.map((t) => `<li><a href="#${t.id}">${esc(t.text)}</a></li>`).join('')}</ol></nav>`
         : '';
@@ -388,8 +394,8 @@ for (const l of LOCALES) {
         'p.ogDescription': esc(g.description),
         'p.color': '#F7F7F3',
         'meta.canonical': canonical,
-        'meta.hreflang': '',
-        'meta.langMenu': homeMenu,
+        'meta.hreflang': gHreflang,
+        'meta.langMenu': gMenu,
         'g.published': g.published,
         'g.updated': g.updated,
         'g.updatedText': fmtDate(g.updated),
@@ -413,7 +419,7 @@ for (const l of LOCALES) {
       'p.color': '#F7F7F3',
       'meta.canonical': guideUrl(l),
       'meta.hreflang': idxHreflang,
-      'meta.langMenu': homeMenu,
+      'meta.langMenu': langMenu(l.code, '', (x) => (hasGuides(x.code) ? guideUrl(x) : urlFor(x.dir))),
       // 列表順序：搜尋字研究的優先三篇在前，其他照日期
       'g.cards': [...featured(l.code), ...GUIDES[l.code].filter((g) => !featured(l.code).includes(g))].map((g) => guideCard(l, g, dict)).join('\n'),
       'g.jsonLd': ld([

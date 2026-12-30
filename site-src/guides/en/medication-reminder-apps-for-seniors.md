@@ -3,15 +3,16 @@ title: Medication Reminder Apps for Seniors: What to Look For
 description: The best medication reminder app for a senior is one they will actually use. Check text size, alert volume, missed-dose handling and who is told.
 slug: medication-reminder-apps-for-seniors
 published: 2026-11-18
-updated: 2026-11-18
+updated: 2026-12-30
 readingMinutes: 8
 keywords: medication reminder app for seniors, medication reminder app for elderly, pill reminder app for elderly parents
 related: iphone-medication-reminders-for-a-parent, ai-companion-for-seniors, elliq-alternatives
+group: medication-apps
 ---
 
 The best medication reminder app for an older adult is the one they will still open and hear six months from now. That usually means big, readable text, an alert they can't miss, a simple way to say "taken", and a clear answer to what happens when a dose is missed. Start with the checklist below, then compare a few apps against it. Please leave questions about what to take, when, and how much to your parent's doctor or pharmacist.
 
-Munea publishes this guide and makes one of the apps compared in it, so the table below includes our own product and describes it just as specifically as the others. Facts about other apps were checked in November 2026. Apps change, so confirm details on the store page before you install anything.
+Munea publishes this guide and makes one of the apps compared in it, so the table below includes our own product and describes it just as specifically as the others. Facts about other apps were checked in November and December 2026. Apps change, so confirm details on the store page before you install anything.
 
 ## A checklist before you download anything
 
@@ -37,22 +38,22 @@ Before you add another app, look at what the iPhone already has. The Medications
 
 ## Four options compared
 
-Checked November 2026. Where a fact is not listed, it means we did not confirm it, not that the app lacks it.
+Checked December 2026. Where a fact is not listed, it means we did not confirm it, not that the app lacks it.
 
 | | iPhone Medications (built in) | Medisafe | MyTherapy | Munea |
 |---|---|---|---|---|
 | What it is | Feature inside Apple's Health app | Medication reminder app | Medication reminder app | AI voice companion app that also sends medication and appointment reminders |
 | Where it runs | iPhone, iOS 16 or later | iOS 17 or later (App Store) | iOS 17 or later (App Store); Android version linked from its official site | iPhone only, iOS 15 or later; no Android version |
 | Reminder at the set time | Yes, by notification | Yes (App Store listing) | Yes (App Store listing) | Yes, a notification at the set time, even when the app is not open |
-| Reminder if a dose is not logged | Follow-up reminder 30 minutes later (iOS 17 or later) | See store page | See store page | No automatic follow-up reminder |
-| Tells family about a missed dose | Not confirmed | Yes, through Medfriend (see below) | Not confirmed | No |
-| Cost | Free, part of iOS | Free download; Premium subscription offered (App Store) | Free download; ad-free subscription and a lifetime purchase offered (App Store) | Free download with 5 trial credits; Plus US$19.99 a month with 100 credits, Pro US$39.99 a month with 200 credits, about 1 credit per minute of conversation, extra credits can be bought |
+| Reminder if a dose is not logged | Follow-up reminder 30 minutes later (iOS 17 or later) | See store page | See store page | Your parent can ask to be reminded again in 10 minutes; no automatic follow-up |
+| Tells family about a missed dose | Not confirmed | Yes, through Medfriend (see below) | Not confirmed | No alert, but family in the same circle can open the app and see how many of today’s doses are taken |
+| Cost | Free, part of iOS | Free download; Premium subscription offered (App Store) | Free download; ad-free subscription and a lifetime purchase offered (App Store) | Free download, reminders included, with 5 minutes of voice chat to try; Plus US$19.99 a month with 100 minutes, Pro US$39.99 a month with 200 minutes; extra minutes can be bought |
 | Extra features we confirmed | Part of the Health app | Drug interaction warnings, listed on its App Store page as currently offered in the US | Rated 4.8 from 879 ratings on Taiwan's App Store | Talks with your parent by voice in English, Traditional Chinese, Japanese or Spanish; family circle visible only to its members |
 | What it does not do | Not confirmed | Not confirmed | Not confirmed | Does not evaluate or adjust medication, does not alert family about a missed dose, not a medical device |
 
 ### Medisafe's Medfriend, and what Munea cannot do
 
-If you want a family member to be told when a dose is missed, Medisafe is the clearer fit of these four. According to its help center, its Medfriend feature sends a notice to the person's chosen contact when the user does not respond after the scheduled time, about an hour later. Munea cannot do that. Munea's reminders go to your parent's phone only. It will not message you if a dose goes unlogged.
+If you want a family member to be told when a dose is missed, Medisafe is the clearer fit of these four. According to its help center, its Medfriend feature sends a notice to the person's chosen contact when the user does not respond after the scheduled time, about an hour later. Munea cannot do that. Munea's reminders go to your parent's phone only. It will not message you if a dose goes unlogged; you can open the app and see how many of today’s doses are marked as taken.
 
 Medisafe's drug interaction warnings are another thing Munea does not offer. Munea only reminds. It does not review your parent's medications. Questions about combinations belong with a pharmacist or doctor.
 
@@ -65,7 +66,7 @@ Medisafe's drug interaction warnings are another thing Munea does not offer. Mun
 
 ## Where Munea fits, and what it doesn't do
 
-Munea is an iPhone app where your parent talks by voice with an AI character (Nina or Milo, who say they are an AI), and it can send medication and appointment reminders at the time you set. It only reminds; it does not evaluate or change medication, it is not a medical device, and it has no fall detection, emergency button or location sharing. Munea doesn't store raw recordings separately; it keeps only the key points of past chats, which your parent can view or delete in the app. It is on the App Store in the US and Canada, and not currently available in the UK or Australia.
+Munea is an iPhone app where your parent talks by voice with an AI character (Nina or Milo, who say they are an AI), and it can send medication and appointment reminders at the time you set. It only reminds; it does not evaluate or change medication, it is not a medical device, and it has no fall detection, emergency button or location sharing. Munea doesn't store raw recordings separately; it keeps only the key points of past chats, which your parent can download or delete in the app. Before an appointment, its visit summary puts doses taken, blood pressure measured at home and questions for the doctor on one page. It is on the App Store in the US and Canada, and not currently available in the UK or Australia.
 
 ## FAQ
 
