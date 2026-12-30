@@ -26,7 +26,6 @@
 ["20xl-home","(function(){document.querySelector('.tab-btn[data-view=home]').click();return document.documentElement.dataset.fontScale})()"],
 ["21xl-settings","(function(){document.querySelector('.tab-btn[data-view=settings]').click();return 'ok'})()"],
 ["22xl-med","(function(){document.querySelector('.tab-btn[data-view=status]').click();document.querySelector('#medCard').click();return 'ok'})()"],
-["23tomorrow","(function(){var t=new Date(Date.now()+864e5),p=function(n){return String(n).padStart(2,'0')};localStorage.setItem('munea.fontScale','std');localStorage.setItem('munea.meds',JSON.stringify([{id:'m9',name:'脈優',time:'早餐後',days:'長期',by:'本人',startDate:t.getFullYear()+'-'+p(t.getMonth()+1)+'-'+p(t.getDate())}]));return 'ok'})()"],
-["@relaunch",""],
+["23tomorrow","(function(){var t=new Date(Date.now()+864e5),p=function(n){return String(n).padStart(2,'0')};localStorage.setItem('munea.fontScale','std');localStorage.setItem('munea.meds',JSON.stringify([{id:'m9',name:'脈優',time:'早餐後',days:'長期',by:'本人',startDate:t.getFullYear()+'-'+p(t.getMonth()+1)+'-'+p(t.getDate())}]));setTimeout(function(){location.reload()},50);return navigator.language})()"],
 ["24tomorrow-home","(function(){document.querySelector('.tab-btn[data-view=home]').click();return document.querySelector('#taskCard').innerText+' '+document.querySelector('#taskProgress').innerText})()"]
 ]
