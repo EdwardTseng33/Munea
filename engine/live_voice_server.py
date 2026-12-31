@@ -38,6 +38,7 @@ from voice_echo_guard import (frame_rms, in_output_window, should_drop_uplink_fr
                               note_playout, in_playout_window, guard_enabled, guard_rms_threshold,
                               sustained_voice_evidence, speaker_threshold,
                               decide_speaker_evidence, his_turn)
+import voice_resume
 load_engine_env()  # 跟 server.py 同款：自動吃 engine/.env.local 的鑰匙、環境變數優先
 from service_metadata import build_service_metadata
 import chat_engine as eng
@@ -3510,6 +3511,7 @@ def _new_call_state():
           "reasoning_leak_cue_sent": False, "reasoning_leak_count": 0,
           "reasoning_leak_drop_captions": False, "reasoning_leak_safety_cues": [],
           "client_barge_in": False, "pending_barge_in": None,
+          "voice_resume": voice_resume.VoiceResume(),   # 喊錯插話時，讓她把話接著講完
           "barge_in_rejected": 0, "barge_post_duck_accepted": 0,
           "barge_pre_duck_accepted": 0, "asr_turns": 0, "asr_chars": 0,
           "semantic_turn_text": "", "semantic_turn_shadow_total": 0,
@@ -4107,6 +4109,7 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
         _fa_now = time.monotonic()
         st["last_out"] = _fa_now
         st["playout_head"] = note_playout(st.get("playout_head"), _fa_now, len(chunk))
+        st["voice_resume"].sent(chunk)
         fw = st.get("face_ws")
         ready = st.get("face_audio_ready")
         if fw is not None and ready is not None and not ready.is_set():
@@ -4857,6 +4860,7 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                 await session.send_realtime_input(
                     audio=types.Blob(data=bytes(message), mime_type="audio/pcm;rate=16000")
                 )
+                st["voice_resume"].mic(_voice_frame_ms, _above_voice_threshold)
             else:
                 try:
                     obj = json.loads(message)
@@ -5071,6 +5075,7 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                         except Exception:
                             pass
                         continue
+                    _may_resume = st["voice_resume"].stopped(_bi_now, st.get("playout_head"))
                     st["playout_head"] = 0.0   # App 已清掉未播聲音，回音窗立刻收
                     st["client_barge_in"] = True
                     st["barge_in_count"] += 1
@@ -5093,6 +5098,10 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                                 audio=types.Blob(data=_audio, mime_type="audio/pcm;rate=16000")
                             )
                     await _reset_face_audio_turn("client_barge_in")
+                    if _may_resume:
+                        _resume_task = asyncio.create_task(_carry_on_if_nobody_spoke())
+                        st["bg_tasks"].append(_resume_task)
+                        _resume_task.add_done_callback(_forget_bg_task)
                     _diag(cid, "node.client_barge_in", evidence_ms=round(_evidence_ms),
                           evidence_basis=_evidence_basis,
                           threshold_pcm=round(_evidence_threshold))
@@ -5134,6 +5143,54 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
     # 避免舊 tail 與新一句 PCM 互相穿插。
     turn_recovery_done = asyncio.Event()
     turn_recovery_done.set()
+
+    async def _carry_on_if_nobody_spoke():
+        """她被喊停了。Google 收滿一秒安靜還是沒聽到他講話＝喊錯了，讓她從那一句的開頭接著講。"""
+        resume = st["voice_resume"]
+        while resume.waiting:
+            await asyncio.sleep(0.1)
+            now = time.monotonic()
+            if resume.expired(now):
+                resume.heard_him()
+            if not resume.due(now) or st.get("provider_audio_forwarding"):
+                continue
+            if (st.get("language_block") or st.get("tool_wait_active") or st.get("lookup_waiting_answer")
+                    or st.get("srv_lookup_hold") or st.get("relay_greet_id") or st.get("semantic_hold_reason")
+                    or st.get("provider_turn_recovery_in_progress")):
+                resume.heard_him()   # 正在查資料、轉達家人的話、或那句本來就被攔下：不接
+                return
+            pcm, words = resume.take()
+            if not pcm:
+                return
+            still_coming = bool(st.get("provider_turn_active"))
+            turn_recovery_done.clear()   # Google 接下來的聲音排在後面，不會插進來
+            st["client_barge_in"] = False
+            try:
+                # App（1.0.80 起都一樣）收到這一則就不再丟她的聲音。
+                await ws.send(json.dumps({"type": "turn_complete", "phase": "barge_in_false"}))
+                if words:
+                    await ws.send(json.dumps({"type": "caption", "who": "nening", "text": words}))
+                    st["ai_buf"] = (st["ai_buf"] + words)[-200:]
+                    if still_coming:
+                        st["turn_ai_text"] = ((st.get("turn_ai_text") or "") + words)[-800:]
+                    _spawn_guardian_watch(st, guardian_watch(
+                        cid, "ai", st["ai_buf"], st, session,
+                        turn_id=st.get("guardian_real_turn_id", 0),
+                        allow_cue=not st.get("guardian_internal_followup_active"),
+                    ))
+                for offset in range(0, len(pcm), 24000):
+                    await _forward_audio(pcm[offset:offset + 24000])
+                if still_coming:
+                    st["provider_turn_last_audio_at"] = time.monotonic()
+                    st["await_first"] = False   # 這是接著講，不是新的回答，不能算進反應時間
+                else:
+                    await _send_turn_tail()
+                    await _finish_face_audio_turn()
+                    await ws.send(json.dumps({"type": "turn_complete"}))
+                    resume.turn_done()
+                _diag(cid, "node.barge_in_false_resumed", audio_ms=round(len(pcm) / 48), still_coming=still_coming)
+            finally:
+                turn_recovery_done.set()
 
     async def from_live():
         # session.receive() 每輪結束就收（SDK 行為）；外層 while 讓「一輪接完再等下一輪」＝多輪對話不斷。
@@ -5257,6 +5314,7 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                                 current_profile = locale_turn["profile"]
                             st["asr_turns"] += 1
                             st["asr_chars"] += len(transcript)
+                            st["voice_resume"].heard_him()
                             if st.get("client_barge_in"):
                                 st["client_barge_in"] = False
                                 _diag(cid, "node.client_barge_in_heard")
@@ -5573,6 +5631,8 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                             st["provider_audio_forwarding"] = False
                     elif data:
                         reason = "language" if st.get("language_block") else "barge_in"
+                        if reason == "barge_in":
+                            st["voice_resume"].hold(data)
                         _diag(cid, "node.audio_suppressed", reason=reason, out_bytes=len(data))
                     if sc:
                         ot = getattr(sc, "output_transcription", None)
@@ -5626,6 +5686,8 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                                     turn_id=st.get("guardian_real_turn_id", 0),
                                     allow_cue=not st.get("guardian_internal_followup_active"),
                                 ))
+                            elif st.get("client_barge_in") and not st.get("language_block"):
+                                st["voice_resume"].hold_words(caption_text)
                         it = getattr(sc, "input_transcription", None)
                         if it and getattr(it, "text", None):
                             user_text = localization.reconcile_context_transcription(
@@ -5649,6 +5711,7 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                         if getattr(sc, "interrupted", False) and not st.get("language_block"):
                             st["leak_scan_text"] = ""
                             st["playout_head"] = 0.0   # 模型端插話：App 收到 interrupted 也會清播放
+                            st["voice_resume"].heard_him()
                             _diag(cid, "node.interrupted")
                             await ws.send(json.dumps({"type": "interrupted"}))
                             # 插話：雲端臉也停下舊句、回待機（伺服器直接送，不等瀏覽器繞一圈）。
@@ -5706,6 +5769,7 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                             if turn_out and not st.get("language_block") and not st.get("client_barge_in"):
                                 await _send_turn_tail()
                             await _finish_face_audio_turn()
+                            st["voice_resume"].turn_done()   # 要在補完句尾安靜之後
                             turn_out = 0
                             # 2026-08-01：這兩個原本只在 while 外層歸零，同一條連線第二輪
                             # 以後會沿用上一輪的最大值＝越報越大、且永遠是舊帳。
@@ -5920,6 +5984,7 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                 try:
                     await _send_turn_tail()
                     await _finish_face_audio_turn()
+                    st["voice_resume"].turn_done()
                     await ws.send(json.dumps({"type": "turn_complete", "recovered": True}))
                     st["await_first"] = True
                     st["client_barge_in"] = False
