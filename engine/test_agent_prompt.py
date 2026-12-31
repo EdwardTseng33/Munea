@@ -151,6 +151,19 @@ class AgentPromptTest(unittest.TestCase):
         self.assertEqual(core.count("喔"), 0)
         self.assertNotIn("喔", live_lookup.hold_cue("zh-TW"))
 
+    def test_comforting_examples_sound_like_family_not_a_counsellor(self):
+        # 2026-12-24 調研（PR #912）：接住情緒的三句範例都用「聽起來」開頭，她就 24 句有 10 句照這樣開頭。
+        # 範例換成家人口氣（同時加一段口吻說明）後剩 1 句。這裡只守範例，不加禁令。
+        # core ⑤ 那句「聽起來他是在擔心你」留著：那是轉述家人的話，要留一點不確定，不可以替家人打包票。
+        core = eng._persona_text("core", "zh-TW")
+        style = eng._persona_text("voice-style", "zh-TW")
+        rule = next(line for line in core.splitlines() if line.startswith("⓪ 情緒同頻"))
+        for text in (rule, style):
+            self.assertNotIn("聽起來", text)
+        self.assertIn("『哎，你今天累壞了』", rule)
+        self.assertIn("用確認式問（『你是不是有點不知道怎麼辦？』）", rule)
+        self.assertIn("「難怪你會委屈」", style)
+
     def test_agent_book_stays_short(self):
         classic = voice.system_instruction(**KW)
         agent = self._agent()
