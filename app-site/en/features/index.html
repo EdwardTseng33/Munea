@@ -47,6 +47,11 @@
 .features .tiles{max-width:1280px;padding:0 20px}
 .features .tile:nth-child(1){background:#D9E7F2}
 @media(max-width:860px){.features .tiles{padding:0 12px}}
+/* 選項：第一格放兩張真畫面，先看到「早餐的藥，吃了嗎？」 */
+.duo{display:flex;justify-content:center;gap:20px;margin-right:-40px}
+.duo img{width:calc(50% - 10px);max-width:264px;margin:0;border-radius:34px}
+.duo img+img{margin-top:56px}
+@media(max-width:860px){.duo{gap:12px;margin:0 -12px}.duo img{border-radius:24px}.duo img+img{margin-top:32px}}
 </style>
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Munea home","item":"https://munea.net/en"},{"@type":"ListItem","position":2,"name":"Features","item":"https://munea.net/en/features"}]}</script>
 </head>
@@ -74,7 +79,7 @@
 
 <main id="main">
 <section class="lead"><h1><span><i>Reminders, good talk,</i></span><span><i>and family close by</i></span></h1></section>
-<section class="feat t-steps"><div class="txt"><h2><span><i>Meds, check-ups,</i></span><span><i>numbers: all kept</i></span></h2><p>Set the times, allow notifications, and a reminder shows up on time, even when the app is closed. Meds for the same meal take one tap. Steps, heart rate, blood pressure, blood oxygen and sleep can come in from Apple Health.</p></div><div class="shot"><img data-rise src="/assets/app-status-en.jpg" alt="" width="780" height="1688"></div></section>
+<section class="feat t-steps"><div class="txt"><h2><span><i>Meds, check-ups,</i></span><span><i>numbers: all kept</i></span></h2><p>Set the times, allow notifications, and a reminder shows up on time, even when the app is closed. Meds for the same meal take one tap. Steps, heart rate, blood pressure, blood oxygen and sleep can come in from Apple Health.</p></div><div class="shot duo"><img data-rise src="/assets/app-home-en.jpg" alt="" width="664" height="1440"><img data-rise src="/assets/app-status-en.jpg" alt="" width="780" height="1688"></div></section>
 <section class="feat t-mint both"><div class="txt"><h2><span><i>A chat that feels</i></span><span><i>face to face</i></span></h2><p>Just talk. You can interrupt her, too. She remembers where you left off, and tries to say so when she isn’t sure.</p></div>
     <div class="whos">
       <button class="who" type="button" data-who="ningning" aria-pressed="false"><span class="frame"></span><span class="talk"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2v13.6a1 1 0 001.5.9l11-6.8a1 1 0 000-1.7l-11-6.9A1 1 0 008 5.2z"/></svg></span><span class="cap">Hear Nina</span></span></button>

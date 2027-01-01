@@ -7,6 +7,11 @@
 .features .tiles{max-width:1280px;padding:0 20px}
 .features .tile:nth-child(1){background:#D9E7F2}
 @media(max-width:860px){.features .tiles{padding:0 12px}}
+/* 選項：第一格放兩張真畫面，先看到「早餐的藥，吃了嗎？」 */
+.duo{display:flex;justify-content:center;gap:20px;margin-right:-40px}
+.duo img{width:calc(50% - 10px);max-width:264px;margin:0;border-radius:34px}
+.duo img+img{margin-top:56px}
+@media(max-width:860px){.duo{gap:12px;margin:0 -12px}.duo img{border-radius:24px}.duo img+img{margin-top:32px}}
 </style>
 <script type="application/ld+json">{{p.crumbLd}}</script>
 </head>
@@ -14,7 +19,7 @@
 {{>header}}
 <main id="main">
 <section class="lead"><h1>{{lines:featp.h1}}</h1></section>
-<section class="feat t-steps"><div class="txt"><h2>{{lines:featp.1.h}}</h2><p>{{featp.1.p}}</p></div><div class="shot"><img data-rise src="/assets/app-status{{meta.shotSuffix}}.jpg" alt="" width="780" height="1688"></div></section>
+<section class="feat t-steps"><div class="txt"><h2>{{lines:featp.1.h}}</h2><p>{{featp.1.p}}</p></div><div class="shot duo"><img data-rise src="/assets/app-home{{meta.shotSuffix}}.jpg" alt="" width="664" height="1440"><img data-rise src="/assets/app-status{{meta.shotSuffix}}.jpg" alt="" width="780" height="1688"></div></section>
 <section class="feat t-mint both"><div class="txt"><h2>{{lines:featp.2.h}}</h2><p>{{featp.2.p}}</p></div>
     <div class="whos">
       <button class="who" type="button" data-who="ningning" aria-pressed="false"><span class="frame"></span><span class="talk"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2v13.6a1 1 0 001.5.9l11-6.8a1 1 0 000-1.7l-11-6.9A1 1 0 008 5.2z"/></svg></span><span class="cap">{{talk.ning}}</span></span></button>
