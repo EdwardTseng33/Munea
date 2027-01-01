@@ -287,8 +287,8 @@ for (const l of LOCALES) {
   const vars = {
     ...dict,
     ...ctaVars(dict),
-    // App 畫面截圖：中文用原檔名，英日各放自己語言的畫面；西文沒有自己的截圖、沿用中文那張
-    'meta.shotSuffix': ['en', 'ja'].includes(l.code) ? '-' + l.code : '',
+    // App 畫面截圖：中文用原檔名，英日各放自己語言的畫面；西文沒有自己的截圖、用英文那張（2027-01-01 前誤用中文畫面）
+    'meta.shotSuffix': { en: '-en', ja: '-ja', es: '-en' }[l.code] || '',
     // 條款／隱私／客服：三語版本早就做好了（app-site/legal/{en,ja,es}/），
     // 但四個語系的頁尾一直都連到中文版。這裡讓每個語系連自己那一份。
     // 中文走 /privacy 這種乾淨網址（主機有轉址規則），其他語系直接指檔案。

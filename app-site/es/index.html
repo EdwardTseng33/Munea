@@ -43,7 +43,9 @@
 <meta name="twitter:description" content="Una acompañante con IA en el iPhone de tus padres: charla con ellos, recuerda lo que cuentan, les avisa de la medicación y las citas y mantiene a la familia al día.">
 <meta name="twitter:image" content="https://munea.net/assets/og-image-en.jpg?v=20261229">
 <link rel="stylesheet" href="/site.css?v=20">
-<link rel="stylesheet" href="/home.css?v=20">
+<link rel="stylesheet" href="/flow.css?v=1">
+<script src="/flow.js?v=1" defer></script>
+<link rel="stylesheet" href="/home.css?v=21">
 <link rel="preload" as="image" href="/assets/face/ningning/body.webp" fetchpriority="high">
 <link rel="preload" as="image" href="/assets/face/ningning/mask.png">
 <script>
@@ -95,15 +97,21 @@
     <div class="w"><h2><span><i>Las diez.</i></span><span><i>Toca la pastilla</i></span><span><i>de la presión</i></span></h2><p>El teléfono avisa a la hora.<br>Si se olvida, sin reproches.</p></div>
     <div class="w"><h2><span><i>Paseo de tarde,</i></span><span><i>pasos contados</i></span></h2><p>Solo hay que conectar Apple Salud.</p></div>
     <div class="w"><h2><span><i>Fin de jornada.</i></span><span><i>¿Cómo está mamá?</i></span></h2><p>Su día y su ánimo,<br>en el círculo familiar.</p></div>
-    <div class="w"><h2><span><i>Lo de esta noche</i></span><span><i>lo recordará</i></span><span><i>la próxima vez</i></span></h2><p>La rodilla, su calle de siempre:<br>sigue donde lo dejasteis.</p></div>
+    <div class="w"><h2><span><i>Lo de esta noche</i></span><span><i>lo recordará</i></span><span><i>la próxima vez</i></span></h2><p>La rodilla, su calle de siempre:<br>sigue donde lo dejaron.</p></div>
   </div>
   <button class="talk" id="talk" type="button" aria-pressed="false"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2v13.6a1 1 0 001.5.9l11-6.8a1 1 0 000-1.7l-11-6.9A1 1 0 008 5.2z"/></svg></span><span class="cap">Escúchala</span></button>
   <p class="note">Lucía es una IA, no una persona real</p>
 </div></section>
 
+<!-- 2027-01-01：整頁原本沒有一張 App 畫面，訪客看不到下載後長什麼樣。只放兩張真畫面、兩句話、一個入口。 -->
+<section class="apps" id="apps"><h2><span><i>Abre la app</i></span><span><i>y mira cómo va el día</i></span></h2><div class="phones">
+  <figure><div><img data-rise src="/assets/app-status-en.jpg" alt="Pasos, sueño y medicación de hoy" width="780" height="1688" loading="lazy"></div><figcaption>Pasos, sueño y medicación de hoy</figcaption></figure>
+  <figure><div><img data-rise src="/assets/app-family-en.jpg" alt="Novedades de la familia y actividades para compartir" width="780" height="1688" loading="lazy"></div><figcaption>Novedades de la familia y actividades para compartir</figcaption></figure>
+</div><a class="more" href="https://munea.net/es/features">Ver todas las funciones</a></section>
+
 <section class="mood" id="mood"><div class="wash" id="wash"></div><div class="mood-in"><h2 id="say" aria-live="polite">¿Cómo te sientes hoy?</h2><div class="faces" id="faces"></div></div></section>
 
-<section class="dawn" id="dawn"><div class="dsun" id="dsun"></div><div class="dawn-in"><h2><span><i>Desde mañana,</i></span><span><i>deja que empiece</i></span><span><i>a recordarte</i></span></h2><a class="btn" href="https://apps.apple.com/app/id6788658125" target="_blank" rel="noopener" aria-label="Consigue Munea en el App Store">Descarga gratis</a><p>5 minutos de prueba gratis. Solo para iPhone, en EE. UU., Canadá, Taiwán y Japón.</p></div><div class="pair" aria-hidden="true"><span class="p-m"></span><span class="p-n"></span></div></section>
+<section class="dawn" id="dawn"><div class="dsun" id="dsun"></div><div class="dawn-in"><h2><span><i>Desde mañana,</i></span><span><i>deja que empiece</i></span><span><i>a recordarte</i></span></h2><a class="btn" href="https://apps.apple.com/app/id6788658125" target="_blank" rel="noopener" aria-label="Consigue Munea en el App Store">Descarga gratis</a><p>5 minutos de prueba gratis. Solo para iPhone, en EE. UU., Canadá, Taiwán y Japón.</p><p class="qr"><img src="/assets/qr-app-store.svg" alt="" width="132" height="132" loading="lazy"><span>Apunta aquí con la cámara del iPhone para abrir el App Store</span></p></div><div class="pair" aria-hidden="true"><span class="p-m"></span><span class="p-n"></span></div></section>
 </main>
 <footer>
   <nav>
@@ -116,12 +124,12 @@
     <a href="/legal/es/privacy.html">Política de privacidad</a>
     <a href="https://munea.net/es/for-organizations">Empresas y centros de cuidado</a>
   </nav>
-  <p>Munea es un acompañante para hacer compañía y recordar cosas del día a día. No es un producto sanitario y no ofrece diagnóstico, tratamiento, consejo médico ni servicios médicos de urgencia. Ante cualquier duda de salud, consulta con tu médico. En una emergencia, ponte en contacto con los servicios de emergencia de tu zona.</p>
+  <p>Munea es un acompañante para hacer compañía y recordar cosas del día a día. No es un dispositivo médico y no ofrece diagnóstico, tratamiento, consejo médico ni servicios médicos de urgencia. Ante cualquier duda de salud, consulta con tu médico. En una emergencia, ponte en contacto con los servicios de emergencia de tu zona.</p>
   <p>Las pantallas de esta web muestran datos de ejemplo. © 2026 Munea 沐寧</p>
 </footer>
 <script src="/site.js?v=20"></script>
 <script type="application/json" id="site-data">{"voice":{"ningning":{"src":"/assets/voice/ningning-es.m4a","cues":[[0.12,"¡Buenos días!"],[1.38,"¿Durmió bien anoche?"],[3.27,"Me contó que le dolía la rodilla"],[5.68,"¿Hoy está un poco mejor?"]],"level":[0,0.186,0.178,0.259,0.234,0.181,0.096,0.221,0.202,0.09,0.162,0.028,0,0,0,0.176,0.189,0.236,0.207,0.241,0.224,0.135,0.208,0.215,0.156,0.171,0.096,0.079,0.095,0.004,0.001,0,0,0,0,0,0.185,0.328,0.156,0.145,0.239,0.092,0.241,0.045,0.217,0.238,0.141,0.151,0.164,0.213,0.166,0.131,0.128,0.087,0.191,0.069,0.074,0.01,0.001,0.002,0.001,0,0,0.225,0.224,0.173,0.155,0.045,0.184,0.205,0.172,0.09,0.14,0.133,0.161,0.046,0.113,0.124,0.003,0.001,0,0,0,0,0,0,0,0,0]}},"moods":[{"name":"Feliz","say":"¡Feliz! Eso hay que guardarlo."},{"name":"Buen humor","say":"Buen humor. Eso también se guarda."},{"name":"En calma","say":"En calma. Eso vale mucho."},{"name":"Ánimo bajo","say":"Ánimo bajo. No pasa nada, aquí estoy."},{"name":"Ansiedad","say":"Ansiedad. Respira despacio; estoy contigo."},{"name":"Enfado","say":"Enfado. Es normal; aquí estoy."}]}</script>
 <script src="/face.js?v=20"></script>
-<script src="/home.js?v=20"></script>
+<script src="/home.js?v=21"></script>
 </body>
 </html>

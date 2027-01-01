@@ -6,7 +6,7 @@ published: 2026-11-18
 updated: 2026-12-30
 readingMinutes: 8
 keywords: 吃藥提醒 iphone, iphone 吃藥提醒, 用藥提醒 iphone, iphone 用藥 設定, 幫爸媽設定吃藥提醒
-related: medication-reminder-app-for-elderly, parents-living-alone-7-things, ai-companion-for-elderly
+related: medication-reminder-app-for-elderly, blood-pressure-log, parents-living-alone-7-things
 group: iphone-medication
 ---
 
