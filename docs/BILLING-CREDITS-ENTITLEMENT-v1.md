@@ -1,6 +1,6 @@
 # Munea Billing, Credits, and Entitlements
 
-Updated: 2026-07-18. Current source is `1.0.41 (Build 48)`; the latest confirmed App Store upload is `1.0.40 (Build 47)`.
+Updated: 2026-12-02 (authority review). Current source and App Store release is `1.0.73 (Build 563)` (released 2026-11-27). The live Tokyo entitlement policy is version 6 from `supabase/sql/035_per_account_minutes.sql`, verified read-only on 2026-11-27 (`docs/supabase/evidence/2026-11-27-tokyo-035.json`).
 
 This document is the billing source of truth for the current app. Historical plan names such as Premium and Concierge are retired and must not be used by code, migrations, tests, or App Store metadata.
 
@@ -12,7 +12,7 @@ Free -> Plus -> Pro
 
 | Plan | Customer price | Included points | Family circle |
 |---|---:|---:|---:|
-| Munea Free | NT$0 | One-time 5-point signup trial | Account owner only |
+| Munea Free | NT$0 | One-time 5-minute sign-up grant, never refilled | Up to 2 people |
 | Munea Plus monthly | NT$599 | 100 per month | Up to 4 people |
 | Munea Plus yearly | NT$5,750 | 100 per month | Up to 4 people |
 | Munea Pro monthly | NT$1,199 | 200 per month | Up to 12 people |
@@ -40,7 +40,8 @@ Subscription = base access and trust
 Credits = metered Voice + Avatar capacity
 ```
 
-- Free trial credits are granted once per account with an idempotency key.
+- Free trial credits are granted once per account with an idempotency key (`free-signup-trial:<account>`). There is no daily or weekly free refill; when the 5 minutes are used up, the user subscribes or buys minutes (Edward, 2026-11-26).
+- Minutes are per account. Family-circle members never spend each other's minutes; the family-shared minutes and daily/weekly free allowance shipped in `034` / 1.0.72 were reverted by `035` / 1.0.73 (Edward, 2026-11-26).
 - Subscription points are a monthly allowance. Each billing period receives a fresh allowance; unused points expire at the period boundary and never roll into the next period, including for yearly subscriptions.
 - Included monthly points are used before purchased points.
 - Purchased points accumulate and remain available after a subscription ends while the account remains active.
@@ -69,7 +70,9 @@ The foundation is created by `supabase/sql/006_billing_credits_foundation.sql`:
 - `credit_transactions`
 - `credit_ledger`
 
-The current Free / Plus / Pro policy is version 4 in `supabase/sql/019_pricing_plus100_pro200.sql`. Version 3 remains historical migration evidence in `supabase/sql/013_current_app_billing_policy.sql`; migration history must not be rewritten.
+The Free / Plus / Pro price and point ladder policy is version 4 in `supabase/sql/019_pricing_plus100_pro200.sql`. The active policy row is now version 6 from `supabase/sql/035_per_account_minutes.sql`: it keeps Plus 100 / Pro 200 monthly points and family limits 4 / 12, sets Free to a one-time 5-minute grant with up to 2 family members, and turns family-shared minutes off. Version 5 (`034_family_shared_minutes_daily_free.sql`) is reverted history. Version 3 remains historical migration evidence in `supabase/sql/013_current_app_billing_policy.sql`; migration history must not be rewritten.
+
+Deduction for a caller uses only that caller's own wallets: one-time free minutes first, then the plan's monthly allowance, then purchased minutes.
 
 ## Deduction Order
 
@@ -87,7 +90,7 @@ The server derives each allowance window from the verified Apple purchase anchor
 - ✅ Current Product IDs and grants are covered by automated tests.
 - ✅ Restore purchases only restores active subscriptions and re-verifies them on the server.
 - ✅ The current Supabase policy migration is defined.
-- ❌ Policy version 4 (`019`) still needs an approved backup, migration-ledger entry, application to the Tokyo Supabase project, and a read-only post-apply verification. Its presence in source or the migration manifest is not live-database proof.
+- ✅ The live Tokyo policy is version 6 (`035`), applied and verified read-only on 2026-11-27 (`supabase/deployment-ledger.json`). `019` itself is still recorded as `blocked` in the ledger; its price ladder is carried forward by versions 5 and 6, so do not re-apply `019` over the live policy.
 - ✅ App Store Server Notifications V2 JWS verification and renewal, expiration, cancellation, grace-period, refund, refund-reversal, and revocation state transitions are implemented with idempotent credit handling.
 - ❌ The V2 endpoint still needs Brain deployment, App Store Connect production/Sandbox URL configuration, a TEST notification, and real Sandbox lifecycle acceptance.
 - ❌ StoreKit Sandbox purchase, renewal, cancellation, refund, and restore still need real-device acceptance tests.
