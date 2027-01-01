@@ -32,6 +32,12 @@ assert.match(
   /--remove-env-vars "[^"]*\bMUNEA_VOICE_SILENCE_MS\b[^"]*"[\s\S]*--update-env-vars "MUNEA_SERVICE=voice,/
 );
 
+// 2026-12-18：寧寧試聽聲音只在測試機；每次部署明講、名字打錯擋下；正式機一律清成空白（照預設 Despina）。
+assert.match(deploy, /NINGNING_VOICE="\$\{MUNEA_NINGNING_VOICE:-\}"/);
+assert.match(deploy, /""\|Achernar\|[^)]*Sulafat\|Vindemiatrix\|Zephyr\) ;;\n  \*\) echo "⛔ MUNEA_NINGNING_VOICE[^\n]*exit 1/);
+assert.match(deploy, /--update-env-vars "MUNEA_SERVICE=voice,[^"]*,MUNEA_NINGNING_VOICE=\$NINGNING_VOICE"/);
+assert.match(prodDeploy, /--update-env-vars "MUNEA_SERVICE=voice,[^"]*,MUNEA_NINGNING_VOICE="/);
+
 assert.match(verify, /\[ "\$PERCENT" = "0" \]/);
 assert.match(verify, /item\.get\("type"\) == "Ready"/);
 assert.match(verify, /ROOT_CODE/);
