@@ -1,0 +1,31 @@
+/* ============ 沐寧官網 · 首頁結尾的三篇指南（2027-01-01）============
+ * 接在 dawn 之後、頁尾之前。自己一個檔案：home.css、home.js 和前面三段主設計完全不動。
+ * 不加動態：捲到這裡是安靜的收尾，只有滑鼠移上去圓會大一點（跟心情小臉同一個反應）。 */
+.hg{padding:128px 24px 136px;background:var(--ground);color:var(--ink);text-align:center}
+.hg h2{font-size:clamp(28px,3vw,40px);line-height:1.4}
+.hg h2 span{display:inline-block;white-space:pre-wrap}
+.hg ul{display:grid;grid-template-columns:repeat(3,1fr);gap:40px;max-width:1080px;margin:72px auto 0;list-style:none}
+.hg a{display:flex;flex-direction:column;align-items:center;gap:32px;height:100%}
+.hg i{position:relative;display:block;flex:none;width:112px;height:112px;border-radius:50%;transition:scale .4s var(--spring)}
+.hg a:hover i{scale:1.06}
+.hg-pill::before{content:"";position:absolute;inset:28px 0;border-radius:99px;background:#F3A398;rotate:-28deg}
+.hg-pill::after{content:"";position:absolute;inset:28px 0 28px 50%;border-radius:0 99px 99px 0;background:#F7CBC4;rotate:-28deg;transform-origin:0 50%}
+.hg-smile{background:#A6DDB3}
+.hg-smile svg{width:62%;height:100%;margin:0 auto;fill:var(--ink)}
+.hg-moon{background:var(--sun);-webkit-mask:radial-gradient(circle at 84% 35%,transparent 55.5px,#000 56.5px);mask:radial-gradient(circle at 84% 35%,transparent 55.5px,#000 56.5px)}
+.hg b{display:block;font-size:21px;line-height:1.5;text-wrap:balance}
+.hg small{display:block;margin-top:8px;font-size:17px;line-height:1.65;text-wrap:balance}
+.hg a:hover b{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:5px}
+html:lang(zh-Hant) .hg :is(b,small){word-break:keep-all;overflow-wrap:anywhere}
+html:lang(ja) .hg :is(h2 span,b,small){word-break:auto-phrase}
+@media(max-width:860px){
+  .hg{padding:88px 20px 96px}
+  .hg h2 span{display:block}
+  .hg ul{grid-template-columns:1fr;gap:12px;margin-top:44px}
+  .hg a{flex-direction:row;gap:20px;min-height:96px;text-align:left}
+  .hg i{width:72px;height:72px}
+  .hg-pill::before{inset:18px 0}
+  .hg-pill::after{inset:18px 0 18px 50%}
+  .hg-moon{-webkit-mask-image:radial-gradient(circle at 84% 35%,transparent 35.5px,#000 36.5px);mask-image:radial-gradient(circle at 84% 35%,transparent 35.5px,#000 36.5px)}
+  .hg b{font-size:19px}
+}

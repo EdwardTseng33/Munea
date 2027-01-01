@@ -47,24 +47,57 @@ Brand line (Traditional Chinese original): 家人的健康，終於有人一直�
 - Not a long-term care system, and not a replacement for doctors, pharmacists, or caregivers.
 - Designed not to give medical advice and to say when it is not sure; like any AI it can still be wrong.
 
-## Links
+## Main pages
 
-- App Store: https://apps.apple.com/app/id6788658125
-- Website (Traditional Chinese): https://munea.net/
-- Website (English): https://munea.net/en
-- Website (Japanese): https://munea.net/ja
-- Website (Spanish): https://munea.net/es
-- Features: https://munea.net/en/features
-- Pricing: https://munea.net/en/pricing
-- FAQ: https://munea.net/en/faq
-- Features, pricing and FAQ (Traditional Chinese): https://munea.net/features, https://munea.net/pricing, https://munea.net/faq
-- Privacy policy: https://app.munea.net/privacy
-- Terms of use: https://app.munea.net/terms
-- Support: https://app.munea.net/support
-- For care organizations: https://munea.net/for-organizations (programs and pricing: https://munea-b2b.vercel.app)
-- Guides for families (Traditional Chinese): https://munea.net/guide
-- Guides for families (English): https://munea.net/en/guide
-- Guides for families (Japanese): https://munea.net/ja/guide
+- [Munea on the App Store](https://apps.apple.com/app/id6788658125): free download for iPhone, iOS 15 or later
+- [Website, Traditional Chinese](https://munea.net/): home page
+- [Website, English](https://munea.net/en): home page
+- [Website, Japanese](https://munea.net/ja): home page
+- [Website, Spanish](https://munea.net/es): home page
+- [Features](https://munea.net/en/features): what the app does, with real screens
+- [Pricing](https://munea.net/en/pricing): free plan, Plus and Pro
+- [FAQ](https://munea.net/en/faq): setup, family circle, privacy and billing
+- [功能](https://munea.net/features): 提醒、陪聊、全家健康圈
+- [價格](https://munea.net/pricing): 免費、Plus、Pro 的差別
+- [常見問題](https://munea.net/faq): 安裝、家人、隱私和付費
+- [For care organizations](https://munea.net/for-organizations): programs for care providers
+
+## 照顧指南（繁體中文）
+
+- [老人陪伴 AI App 怎麼選？能做、不能做的，和先問的 6 件事](https://munea.net/guide/ai-companion-for-elderly): 老人陪伴 AI 能用語音跟長輩聊天、提醒吃藥和回診，但不是醫療器材，也不能取代家人。
+- [長輩 App 推薦：照 7 個需要挑，先用 iPhone 內建的](https://munea.net/guide/apps-for-elderly-parents): 幫爸媽的 iPhone 挑 App，先看他需要什麼：看得清楚、吃藥、回診、防詐、緊急、叫車、聊天。
+- [血壓紀錄表下載：A4 可列印，照「722」量 7 天](https://munea.net/guide/blood-pressure-log): 免費血壓紀錄表，A4 可列印，一張記 7 天、一張記一整個月。
+- [人在外地，怎麼關心爸媽？一週安排表和 6 個做法](https://munea.net/guide/caring-for-parents-from-another-city): 在外地工作，不能常回家，也能穩穩關心爸媽。
+- [iPhone 吃藥提醒怎麼設定？幫爸媽用「用藥」與「提醒事項」](https://munea.net/guide/iphone-medication-reminder-for-parents): iPhone 內建兩種吃藥提醒：「健康」App 的「用藥」（iOS 16 以上）和「提醒事項」。
+- [長照 3.0 怎麼申請？給子女的 5 步驟（含 1966 專線）](https://munea.net/guide/long-term-care-2-application): 長照 3.0 申請可撥 1966、聯絡照管中心或線上申請，照管專員到府評估後核定。
+- [長輩吃藥提醒 App 怎麼選？6 個檢查點與 4 款比較](https://munea.net/guide/medication-reminder-app-for-elderly): 長輩用的吃藥提醒 App，先看字夠不夠大、聲音聽不聽得到、漏吃怎麼辦、家人知不知道、要不要註冊、隱私。
+- [父母獨居怎麼照顧？子女每天可以做的 7 件小事](https://munea.net/guide/parents-living-alone-7-things): 父母獨居，子女不用天天跑回家，也能每天做幾件小事：固定時間通話、問藥的問法、天氣變了提醒、認識里長與鄰居、改善家中安全。
+- [獨居老人關懷服務：子女可以幫忙申請的 6 種資源](https://munea.net/guide/services-for-elderly-living-alone): 獨居老人可用的關懷服務有緊急救援裝置、送餐、關懷訪視、社區據點、長照 1966 與社會局。
+- [跟長輩聊天的 50 個話題：老人家愛聊什麼、聊不下去怎麼接](https://munea.net/guide/topics-to-talk-with-elderly-parents): 陪老人家聊天，從他熟悉的回憶、吃的、家裡的事開始最容易接話。
+
+## Guides in English
+
+- [AI Companions for Seniors: What They Can (and Can't) Do](https://munea.net/en/guide/ai-companion-for-seniors): An AI companion for seniors is an app or device that chats by voice and can send reminders.
+- [Caring for Aging Parents From a Distance: A 10-Point Checklist](https://munea.net/en/guide/caring-for-aging-parents-from-a-distance): Caring for elderly parents from a distance comes down to ten habits: local contacts, a call rhythm, shared records and a plan for you.
+- [How to Check In on an Elderly Parent Living Alone](https://munea.net/en/guide/check-in-on-elderly-parent-living-alone): Set a regular call time, ask specific questions, line up local help and agree what you will share.
+- [ElliQ Alternatives: A Robot vs. a Phone App for Aging Parents](https://munea.net/en/guide/elliq-alternatives): Looking for an ElliQ alternative?
+- [How to Set Up Medication Reminders on a Parent's iPhone](https://munea.net/en/guide/iphone-medication-reminders-for-a-parent): Use the Medications feature in the Health app (iOS 16 or later) or a repeating alarm in Reminders.
+- [Medication Reminder Apps for Seniors: What to Look For](https://munea.net/en/guide/medication-reminder-apps-for-seniors): The best medication reminder app for a senior is one they will actually use.
+
+## ご家族のためのガイド（日本語）
+
+- [高齢の親にAIの話し相手は向いている？家族が確かめたい5つのこと](https://munea.net/ja/guide/ai-hanashiaite-elderly): AIの話し相手は、親が「話すこと自体を楽しめる」なら役立ちますが、人の代わりにはなりません。
+- [遠距離介護で疲れたとき、一人で抱え込まないために](https://munea.net/ja/guide/enkyori-kaigo-tsukareta): 遠距離介護で疲れたときは、気持ちを整理し、きょうだいと役割を分け、地域包括支援センターに早めに相談することが大切です。
+- [iPhoneで親の服薬リマインダーを設定する方法：標準アプリでできること](https://munea.net/ja/guide/iphone-fukuyaku-reminder): iPhoneの標準アプリだけで、親の服薬リマインダーは設定できます。
+- [親の見守りアプリの選び方：位置情報型・安否確認型・会話型の違い](https://munea.net/ja/guide/mimamori-app-guide): 親の見守りアプリは「位置情報型」「安否確認型」「会話型」の3つに分けて考えると選びやすくなります。
+- [離れて暮らす高齢の親と、会話を増やす10のコツ](https://munea.net/ja/guide/talking-with-elderly-parents-far-away): 離れて暮らす高齢の親との会話は、時間を決めて短く続け、聞き役に回るだけで増やせます。
+
+## Optional
+
+- [Privacy policy](https://app.munea.net/privacy): how voice and health data are handled
+- [Terms of use](https://app.munea.net/terms): subscription and use terms
+- [Support](https://app.munea.net/support): contact and help
+- [Programs and pricing for organizations](https://munea-b2b.vercel.app): business site
 
 ## 繁體中文簡介
 

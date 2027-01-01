@@ -3,9 +3,9 @@ title: 長輩吃藥提醒 App 怎麼選？6 個檢查點與 4 款比較
 description: 長輩用的吃藥提醒 App，先看字夠不夠大、聲音聽不聽得到、漏吃怎麼辦、家人知不知道、要不要註冊、隱私。這篇列 6 個檢查點，並比較 iPhone 內建、MyTherapy、Medisafe 與沐寧（本文由沐寧製作）。
 slug: medication-reminder-app-for-elderly
 published: 2026-11-18
-updated: 2026-12-30
+updated: 2027-01-01
 readingMinutes: 7
-keywords: 吃藥提醒 app 推薦, 用藥提醒 app, 長輩 吃藥提醒, MyTherapy, Medisafe, 吃藥提醒 app 比較
+keywords: 吃藥提醒 app 推薦, 家人 知道 吃藥 app, 幫爸媽 設定 吃藥提醒, 用藥提醒 app, 長輩 吃藥提醒, MyTherapy, Medisafe, 吃藥提醒 app 比較
 related: iphone-medication-reminder-for-parents, parents-living-alone-7-things, ai-companion-for-elderly
 group: medication-apps
 ---
@@ -67,6 +67,18 @@ group: medication-apps
 
 由 MediSafe Inc. 開發。美國 App Store 頁顯示評分 4.7（約 10.2 萬則評分），有 Apple Watch 與鎖定畫面小工具。官網與商店頁都說明可以讓家人同步用藥時間表；頁面列出的語言含簡體中文，未列繁體中文，長輩若只看得懂繁體字，下載前請先試用畫面。
 
+## 想知道爸媽藥吃了沒？先分清楚三種做法
+
+三種都要爸媽自己在手機上按「吃了」，App 才會知道。沒按，不一定代表沒吃。
+
+| 做法 | 你會看到什麼 | 哪一款 |
+|---|---|---|
+| 你打開 App 看 | 今天的藥吃了幾次 | 沐寧的全家健康圈（目前需付費方案） |
+| 漏吃時通知你 | 漏吃的通知 | Medisafe（依官網說明） |
+| 看用藥清單 | 他在吃哪些藥，不是當天有沒有吃 | iPhone 內建「用藥」 |
+
+不想每天問「吃了沒」，可以先跟爸媽說好：晚上八點你看一次，沒打勾才打電話。
+
 ## 怎麼用這張表選
 
 - **想先試、不想多裝 App**：先用 iPhone 內建「用藥」或「提醒事項」。
@@ -80,6 +92,8 @@ group: medication-apps
 ## 沐寧能幫上的地方
 
 沐寧是 iPhone App，可以在 App 裡設定用藥與回診提醒，沒有網路時也能勾「吃過了」。全家健康圈裡的家人，看得到今天的藥吃了幾次；要看醫生時，就診摘要會把吃藥次數和想問的事整理成一頁。長輩也能用說的跟 AI 角色聊天。它只負責提醒，不評估也不調整用藥；沒有跌倒偵測，也不會在爸媽沒開 App 時通知家人。
+
+想先試試看：[到 App Store 免費下載沐寧](https://apps.apple.com/app/id6788658125)，登入就送 5 分鐘試聊（iPhone，iOS 15 以上）。
 
 ## 常見問題
 

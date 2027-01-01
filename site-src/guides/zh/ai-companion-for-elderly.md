@@ -1,16 +1,16 @@
 ---
-title: 老人陪伴 AI 能做什麼、不能做什麼？選之前先問 6 件事
-description: 老人陪伴 AI 能用語音跟長輩聊天、提醒日常事項，但不是醫療器材，也不能取代家人。這篇分「能做」「不能做」，並列出選擇前要問的 6 個問題。
+title: 老人陪伴 AI App 怎麼選？能做、不能做的，和先問的 6 件事
+description: 老人陪伴 AI 能用語音跟長輩聊天、提醒吃藥和回診，但不是醫療器材，也不能取代家人。這篇說清楚它能做什麼、不能做什麼、手機 App 和機器人差在哪，附選之前要問的 6 個問題。
 slug: ai-companion-for-elderly
 published: 2026-11-18
 updated: 2027-01-01
 readingMinutes: 7
-keywords: 老人陪伴 ai, ai 陪伴 app, 長輩 ai 聊天, 老人陪伴機器人, 長輩 孤單 陪伴
+keywords: 老人陪伴 ai, 老人 ai 陪伴 app, ai 陪伴 app, 長輩 ai 聊天, ai 健康管家, 老人陪伴機器人, 長輩 孤單 陪伴
 related: topics-to-talk-with-elderly-parents, medication-reminder-app-for-elderly, parents-living-alone-7-things
 group: ai-companion
 ---
 
-老人陪伴 AI，是能用語音跟長輩聊天、陪他說話、提醒日常事項的軟體或機器。它能分擔「沒人可以說話」的空檔，但不是醫療器材，不能診斷，也不能取代子女的電話和探望。選之前，先弄清楚它能做什麼、不能做什麼。
+老人陪伴 AI，是能用語音跟長輩聊天、提醒日常事項的手機 App 或機器人。選的時候先看三件事：長輩用說的就能用、它會清楚說自己是 AI、聊天內容可以查看和刪除。爸媽已經有手機，先從 App 試起，不用另外買設備。它不是醫療器材，不能診斷，也不能取代你的電話和探望。
 
 ## 陪伴 AI 能做的事
 
@@ -70,6 +70,8 @@ group: ai-companion
 ## 沐寧能幫上的地方
 
 沐寧是 iPhone App（iOS 15 以上），長輩用說的就能跟 AI 角色聊天，不用打字，角色會告訴他自己是 AI；它會記得聊過的重點，沐寧不另外保存原始錄音，使用者可以在 App 裡下載或刪除。用藥與回診提醒只負責提醒，不評估也不調整用藥。它不是醫療器材，沒有跌倒偵測、緊急求救、定位分享，目前也沒有 Android 版，不會在爸媽沒開 App 時通知家人，更不會打電話給爸媽。
+
+想先試試看：[到 App Store 免費下載沐寧](https://apps.apple.com/app/id6788658125)，登入就送 5 分鐘試聊（iPhone，iOS 15 以上）。
 
 ## 常見問題
 
