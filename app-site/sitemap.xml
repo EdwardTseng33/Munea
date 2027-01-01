@@ -7,7 +7,7 @@
     <xhtml:link rel="alternate" hreflang="ja" href="https://munea.net/ja"/>
     <xhtml:link rel="alternate" hreflang="es" href="https://munea.net/es"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://munea.net/"/>
-    <lastmod>2026-11-18</lastmod><changefreq>monthly</changefreq><priority>1.0</priority>
+    <lastmod>2026-12-23</lastmod><changefreq>monthly</changefreq><priority>1.0</priority>
   </url>
   <url>
     <loc>https://munea.net/en</loc>
@@ -16,7 +16,7 @@
     <xhtml:link rel="alternate" hreflang="ja" href="https://munea.net/ja"/>
     <xhtml:link rel="alternate" hreflang="es" href="https://munea.net/es"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://munea.net/"/>
-    <lastmod>2026-11-18</lastmod><changefreq>monthly</changefreq><priority>1.0</priority>
+    <lastmod>2026-12-23</lastmod><changefreq>monthly</changefreq><priority>1.0</priority>
   </url>
   <url>
     <loc>https://munea.net/ja</loc>
@@ -25,7 +25,7 @@
     <xhtml:link rel="alternate" hreflang="ja" href="https://munea.net/ja"/>
     <xhtml:link rel="alternate" hreflang="es" href="https://munea.net/es"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://munea.net/"/>
-    <lastmod>2026-11-18</lastmod><changefreq>monthly</changefreq><priority>1.0</priority>
+    <lastmod>2026-12-23</lastmod><changefreq>monthly</changefreq><priority>1.0</priority>
   </url>
   <url>
     <loc>https://munea.net/es</loc>
@@ -34,7 +34,115 @@
     <xhtml:link rel="alternate" hreflang="ja" href="https://munea.net/ja"/>
     <xhtml:link rel="alternate" hreflang="es" href="https://munea.net/es"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://munea.net/"/>
-    <lastmod>2026-11-18</lastmod><changefreq>monthly</changefreq><priority>1.0</priority>
+    <lastmod>2026-12-23</lastmod><changefreq>monthly</changefreq><priority>1.0</priority>
+  </url>
+  <url>
+    <loc>https://munea.net/features</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://munea.net/features"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://munea.net/en/features"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://munea.net/ja/features"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://munea.net/es/features"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://munea.net/features"/>
+    <lastmod>2026-12-23</lastmod><changefreq>monthly</changefreq><priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://munea.net/en/features</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://munea.net/features"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://munea.net/en/features"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://munea.net/ja/features"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://munea.net/es/features"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://munea.net/features"/>
+    <lastmod>2026-12-23</lastmod><changefreq>monthly</changefreq><priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://munea.net/ja/features</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://munea.net/features"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://munea.net/en/features"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://munea.net/ja/features"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://munea.net/es/features"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://munea.net/features"/>
+    <lastmod>2026-12-23</lastmod><changefreq>monthly</changefreq><priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://munea.net/es/features</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://munea.net/features"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://munea.net/en/features"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://munea.net/ja/features"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://munea.net/es/features"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://munea.net/features"/>
+    <lastmod>2026-12-23</lastmod><changefreq>monthly</changefreq><priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://munea.net/pricing</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://munea.net/pricing"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://munea.net/en/pricing"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://munea.net/ja/pricing"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://munea.net/es/pricing"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://munea.net/pricing"/>
+    <lastmod>2026-12-23</lastmod><changefreq>monthly</changefreq><priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://munea.net/en/pricing</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://munea.net/pricing"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://munea.net/en/pricing"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://munea.net/ja/pricing"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://munea.net/es/pricing"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://munea.net/pricing"/>
+    <lastmod>2026-12-23</lastmod><changefreq>monthly</changefreq><priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://munea.net/ja/pricing</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://munea.net/pricing"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://munea.net/en/pricing"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://munea.net/ja/pricing"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://munea.net/es/pricing"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://munea.net/pricing"/>
+    <lastmod>2026-12-23</lastmod><changefreq>monthly</changefreq><priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://munea.net/es/pricing</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://munea.net/pricing"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://munea.net/en/pricing"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://munea.net/ja/pricing"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://munea.net/es/pricing"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://munea.net/pricing"/>
+    <lastmod>2026-12-23</lastmod><changefreq>monthly</changefreq><priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://munea.net/faq</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://munea.net/faq"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://munea.net/en/faq"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://munea.net/ja/faq"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://munea.net/es/faq"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://munea.net/faq"/>
+    <lastmod>2026-12-23</lastmod><changefreq>monthly</changefreq><priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://munea.net/en/faq</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://munea.net/faq"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://munea.net/en/faq"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://munea.net/ja/faq"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://munea.net/es/faq"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://munea.net/faq"/>
+    <lastmod>2026-12-23</lastmod><changefreq>monthly</changefreq><priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://munea.net/ja/faq</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://munea.net/faq"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://munea.net/en/faq"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://munea.net/ja/faq"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://munea.net/es/faq"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://munea.net/faq"/>
+    <lastmod>2026-12-23</lastmod><changefreq>monthly</changefreq><priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://munea.net/es/faq</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://munea.net/faq"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://munea.net/en/faq"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://munea.net/ja/faq"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://munea.net/es/faq"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://munea.net/faq"/>
+    <lastmod>2026-12-23</lastmod><changefreq>monthly</changefreq><priority>0.8</priority>
   </url>
   <url>
     <loc>https://munea.net/for-organizations</loc>
@@ -43,7 +151,7 @@
     <xhtml:link rel="alternate" hreflang="ja" href="https://munea.net/ja/for-organizations"/>
     <xhtml:link rel="alternate" hreflang="es" href="https://munea.net/es/for-organizations"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://munea.net/for-organizations"/>
-    <lastmod>2026-11-18</lastmod><changefreq>monthly</changefreq><priority>0.7</priority>
+    <lastmod>2026-12-23</lastmod><changefreq>monthly</changefreq><priority>0.7</priority>
   </url>
   <url>
     <loc>https://munea.net/en/for-organizations</loc>
@@ -52,7 +160,7 @@
     <xhtml:link rel="alternate" hreflang="ja" href="https://munea.net/ja/for-organizations"/>
     <xhtml:link rel="alternate" hreflang="es" href="https://munea.net/es/for-organizations"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://munea.net/for-organizations"/>
-    <lastmod>2026-11-18</lastmod><changefreq>monthly</changefreq><priority>0.7</priority>
+    <lastmod>2026-12-23</lastmod><changefreq>monthly</changefreq><priority>0.7</priority>
   </url>
   <url>
     <loc>https://munea.net/ja/for-organizations</loc>
@@ -61,7 +169,7 @@
     <xhtml:link rel="alternate" hreflang="ja" href="https://munea.net/ja/for-organizations"/>
     <xhtml:link rel="alternate" hreflang="es" href="https://munea.net/es/for-organizations"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://munea.net/for-organizations"/>
-    <lastmod>2026-11-18</lastmod><changefreq>monthly</changefreq><priority>0.7</priority>
+    <lastmod>2026-12-23</lastmod><changefreq>monthly</changefreq><priority>0.7</priority>
   </url>
   <url>
     <loc>https://munea.net/es/for-organizations</loc>
@@ -70,7 +178,7 @@
     <xhtml:link rel="alternate" hreflang="ja" href="https://munea.net/ja/for-organizations"/>
     <xhtml:link rel="alternate" hreflang="es" href="https://munea.net/es/for-organizations"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://munea.net/for-organizations"/>
-    <lastmod>2026-11-18</lastmod><changefreq>monthly</changefreq><priority>0.7</priority>
+    <lastmod>2026-12-23</lastmod><changefreq>monthly</changefreq><priority>0.7</priority>
   </url>
   <url>
     <loc>https://munea.net/guide</loc>

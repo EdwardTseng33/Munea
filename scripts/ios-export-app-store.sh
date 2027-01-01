@@ -173,11 +173,16 @@ if [ -f "$AUTH_CONFIG_PATH" ] && grep -Eq "$TEST_ACCOUNT_CREDENTIAL_PATTERN" "$A
   exit 1
 fi
 
-if ! cmp -s "$ROOT/web/index.html" "$APP_PATH/public/index.html" \
-  || ! cmp -s "$ROOT/web/src/app.js" "$APP_PATH/public/src/app.js" \
-  || ! cmp -s "$ROOT/web/src/auth.js" "$APP_PATH/public/src/auth.js" \
+# 成品是清掉開發註解的那一份，所以拿「同一份原始檔、用同一支工具清一次」的結果來比。
+node "$ROOT/scripts/clean-app-bundle.js" --check "$APP_PATH/public"
+EXPECTED_WEB="$VERIFY_DIR/expected-web"
+cp -R "$ROOT/web" "$EXPECTED_WEB"
+node "$ROOT/scripts/clean-app-bundle.js" "$EXPECTED_WEB"
+if ! cmp -s "$EXPECTED_WEB/index.html" "$APP_PATH/public/index.html" \
+  || ! cmp -s "$EXPECTED_WEB/src/app.js" "$APP_PATH/public/src/app.js" \
+  || ! cmp -s "$EXPECTED_WEB/src/auth.js" "$APP_PATH/public/src/auth.js" \
   || ! cmp -s "$ROOT/web/src/auth-config.js" "$AUTH_CONFIG_PATH" \
-  || ! cmp -s "$ROOT/web/src/styles.css" "$APP_PATH/public/src/styles.css"; then
+  || ! cmp -s "$EXPECTED_WEB/src/styles.css" "$APP_PATH/public/src/styles.css"; then
   echo "FAIL exported IPA does not contain the latest Web design assets."
   exit 1
 fi

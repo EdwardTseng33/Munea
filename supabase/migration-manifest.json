@@ -271,6 +271,13 @@
     },
     {
       "order": 37,
+      "identity": "036",
+      "filename": "036_companion_template_mumu.sql",
+      "type": "seed",
+      "sha256": "eaf9ad60ec3c1209a26e8bdd27bc397b71dcbcc0ea0d6e78e9a364c4e6687047"
+    },
+    {
+      "order": 38,
       "identity": "037",
       "filename": "037_android_push.sql",
       "type": "schema",

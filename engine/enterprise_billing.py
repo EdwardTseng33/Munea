@@ -77,15 +77,16 @@ _UUID_VALUE_PATTERN = re.compile(
     r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
 )
 
-# 4.3 五區塊要查的分析表：欄位名稱與時間欄位型別（date 直接用 YYYY-MM-DD 比對；
-# timestamp 要補整天的時分秒，才不會漏掉月初 00:00 之前或月底 23:59 之後被 truncate）。
-_COHORT_TABLE_DATE_FIELDS = {
-    "daily_user_metrics": ("metric_date", "date"),
-    "voice_session_metrics": ("started_at", "timestamp"),
-    "reminder_events": ("event_time", "timestamp"),
-    "family_interaction_events": ("event_time", "timestamp"),
-    "safety_events": ("created_at", "timestamp"),
-}
+# 4.3 月報的數字一律讀「真的有在寫」的紀錄（2026-12-23）。
+# 原本讀 daily_user_metrics／voice_session_metrics／reminder_events／family_interaction_events／
+# safety_events 五張分析表，程式裡沒有任何地方寫進去——有客戶時通話、提醒、通知會全部印成 0。
+#   通話：credit_ledger 每講一分鐘扣 1 點記一筆，source_ref＝哪一通（後台名冊的聊聊分鐘也讀這裡）
+#   用藥：medication_dose_events（機構專區的完成率也讀這裡）
+#   通知家人：notification_events＋notification_deliveries（後台「安全紀錄」也讀這裡）
+_TAIPEI = timezone(timedelta(hours=8))
+_REPORT_ACCOUNT_CHUNK = 50      # 帳號編號寫在網址上，一次太多會超長
+_REPORT_ROW_LIMIT = 50000       # 每批上限；撈滿就不出報告，不拿不完整的數字給客戶
+_DELIVERED_STATES = {"accepted", "opened", "actioned"}
 
 
 class PrivacyViolationError(RuntimeError):
@@ -916,68 +917,70 @@ def get_invoice_html(invoice_id):
 # C. ESG 成效月報（需求單 4.3）
 # ---------------------------------------------------------------------------
 
-def _period_bounds_for_field(period_start, period_end, kind):
-    if kind == "date":
-        return period_start.isoformat(), period_end.isoformat()
-    lower = f"{period_start.isoformat()}T00:00:00Z"
-    upper = f"{period_end.isoformat()}T23:59:59Z"
-    return lower, upper
+def _period_utc_bounds(period_start, period_end):
+    """台灣的一個月 → 資料庫用的世界時間（含起、不含迄）。月初 00:00 是前一天 16:00Z。"""
+    start = datetime(period_start.year, period_start.month, period_start.day, tzinfo=_TAIPEI)
+    end = datetime(period_end.year, period_end.month, period_end.day, tzinfo=_TAIPEI) + timedelta(days=1)
+    return tuple(t.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") for t in (start, end))
 
 
-def _load_cohort_table_rows(backend, table, account_ids, period_start, period_end, limit=5000):
-    """企業月報用：查某張分析表在這段期間、這批帳號 id 底下的所有列。
-    backend.enabled() 為 False（本地開發、沒接 Supabase）時回傳空陣列——月報本來就是
-    給正式營運後台用，本地假資料模式下沒有這些分析表，回空陣列讓上層照樣能跑（顯示無資料）。"""
-    account_filter = _account_ids_in_filter(account_ids)
-    if not account_filter:
-        return []
-    field, kind = _COHORT_TABLE_DATE_FIELDS[table]
-    lower, upper = _period_bounds_for_field(period_start, period_end, kind)
+def _taipei_date(value):
+    text = str(value or "").replace("Z", "+00:00")
     try:
-        if not backend.enabled():
-            return []
-        filters = {
-            "select": "*",
-            "account_id": account_filter,
-            field: f"gte.{lower}",
-            "and": f"({field}.lte.{upper})",
-            "limit": str(limit),
-        }
-        return backend._select(table, filters) or []
-    except Exception as exc:
-        if backend.enabled() and not _is_missing_table_error(exc):
-            raise
-        _log_fallback(f"load {table} for enterprise report", exc)
-        return []
+        moment = datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+    return moment.astimezone(_TAIPEI).date().isoformat()
 
 
-def gather_esg_metrics(client, cohort_seats, period_start, period_end, *,
-                        daily_user_metrics=None, voice_session_metrics=None,
-                        reminder_events=None, family_interaction_events=None,
-                        safety_events=None, backend=None):
-    """需求單 4.3 五區塊的原始數據彙總。cohort_seats＝這期間計費的席次
-    （is_seat_billable 判定過的，也就是這期間真正在服務的人）。各表資料可以直接
-    注入（測試／已經查好時用），沒給就即時查 Supabase。"""
+def _report_rows(backend, table, key, ids, query):
+    """分批把一張表撈完。讀不到就讓例外往外丟：寧可這家的月報先不出，也不要把「讀不到」印成 0。"""
+    rows = []
+    ids = sorted({str(i) for i in ids if i})
+    for at in range(0, len(ids), _REPORT_ACCOUNT_CHUNK):
+        batch = backend._select_paged(
+            table,
+            {**query, key: _account_ids_in_filter(ids[at:at + _REPORT_ACCOUNT_CHUNK])},
+            _REPORT_ROW_LIMIT,
+        )
+        if len(batch) >= _REPORT_ROW_LIMIT:
+            raise RuntimeError(f"enterprise_report_rows_truncated: {table}")
+        rows += batch
+    return rows
+
+
+def gather_esg_metrics(client, cohort_seats, period_start, period_end, *, backend=None):
+    """需求單 4.3 的原始紀錄。cohort_seats＝這期間計費的席次。
+    沒接資料庫（本機開發）時三項都回 None，報告印「—」，不印 0。"""
     backend = backend or _backend()
     account_ids = sorted({s.get("accountId") for s in cohort_seats if s.get("accountId")})
-    if daily_user_metrics is None:
-        daily_user_metrics = _load_cohort_table_rows(backend, "daily_user_metrics", account_ids, period_start, period_end)
-    if voice_session_metrics is None:
-        voice_session_metrics = _load_cohort_table_rows(backend, "voice_session_metrics", account_ids, period_start, period_end)
-    if reminder_events is None:
-        reminder_events = _load_cohort_table_rows(backend, "reminder_events", account_ids, period_start, period_end)
-    if family_interaction_events is None:
-        family_interaction_events = _load_cohort_table_rows(backend, "family_interaction_events", account_ids, period_start, period_end)
-    if safety_events is None:
-        safety_events = _load_cohort_table_rows(backend, "safety_events", account_ids, period_start, period_end)
-    return {
-        "accountIds": account_ids,
-        "dailyUserMetrics": daily_user_metrics,
-        "voiceSessionMetrics": voice_session_metrics,
-        "reminderEvents": reminder_events,
-        "familyInteractionEvents": family_interaction_events,
-        "safetyEvents": safety_events,
-    }
+    if not backend.enabled():
+        return {"callMinutes": None, "doseEvents": None, "familyNotices": None}
+    lower, upper = _period_utc_bounds(period_start, period_end)
+    in_period = {"and": f"(created_at.gte.{lower},created_at.lt.{upper})", "order": "created_at.asc,id"}
+    calls = _report_rows(backend, "credit_ledger", "account_id", account_ids, {
+        "event_type": "eq.credits_consumed", "feature": "eq.realtime_voice_avatar",
+        "select": "account_id,amount,source_ref,created_at", **in_period,
+    })
+    doses = _report_rows(backend, "medication_dose_events", "account_id", account_ids, {
+        "and": f"(scheduled_date.gte.{period_start.isoformat()},scheduled_date.lte.{period_end.isoformat()})",
+        "select": "account_id,status", "order": "scheduled_date.asc,id",
+    })
+    # 通知記在「收到的家人」名下，要從「是哪位長輩引起的」回推是哪一戶
+    persons = _report_rows(backend, "persons", "account_id", account_ids, {"select": "id,account_id", "order": "id"})
+    account_of = {str(p.get("id")): p.get("account_id") for p in persons}
+    events = _report_rows(backend, "notification_events", "actor_person_id", account_of, {
+        "event_type": "in.(health_alert,family_relay)",
+        "select": "event_type,actor_person_id,recipient_person_id,notification_deliveries(status)", **in_period,
+    })
+    notices = [{
+        "account_id": account_of.get(str(e.get("actor_person_id"))),
+        "event_type": e.get("event_type"),
+        "delivered": any(d.get("status") in _DELIVERED_STATES for d in e.get("notification_deliveries") or []),
+    } for e in events if e.get("recipient_person_id") != e.get("actor_person_id")]
+    return {"callMinutes": calls, "doseEvents": doses, "familyNotices": notices}
 
 
 def _build_section_coverage(client, all_seats, cohort_seats):
@@ -1002,71 +1005,63 @@ def _build_section_coverage(client, all_seats, cohort_seats):
     }
 
 
-def _build_section_companionship(cohort_size, period_start, period_end, daily_rows, voice_rows):
-    """區塊二・陪伴成效。資料來源：daily_user_metrics、voice_session_metrics
-    （需求單 4.3 表格第 2 列）。cohort_size < 5 時整區塊遮蔽（規則 3）。"""
+def _build_section_companionship(cohort_size, period_start, period_end, call_rows):
+    """區塊二・陪伴成效。資料來源：credit_ledger 的通話扣點（一筆＝一分鐘，source_ref＝哪一通）。
+    call_rows 是 None＝沒有資料來源，數字留空。cohort_size < 5 時整區塊遮蔽（規則 3）。"""
     suppressed = cohort_size < PRIVACY_MIN_GROUP_SIZE
+    out = {
+        "sampleSize": SUPPRESSED_SAMPLE_SIZE_LABEL if suppressed else cohort_size,
+        "suppressed": suppressed,
+        "avgWeeklyCallCount": None,
+        "chatDayRatio": None,
+        "avgCallMinutes": None,
+        "activeAccountRatio": None,
+    }
+    if suppressed or call_rows is None:
+        return out
     days_in_period = (period_end - period_start).days + 1
-    total_voice_sessions = sum(_safe_number(r.get("voice_sessions")) for r in daily_rows)
-    total_voice_minutes = sum(_safe_number(r.get("voice_minutes")) for r in daily_rows)
-    meaningful_days = sum(1 for r in daily_rows if r.get("meaningful_companion_day"))
-    accounts_with_activity = len({
-        r.get("account_id") for r in daily_rows if _safe_number(r.get("voice_sessions")) > 0
-    })
-    total_call_duration_ms = sum(_safe_number(r.get("duration_ms")) for r in voice_rows)
-    call_count = len(voice_rows)
-
-    weeks_in_period = max(days_in_period / 7.0, 1e-9)
-    avg_weekly_call_count = round(total_voice_sessions / cohort_size / weeks_in_period, 2) if cohort_size else None
-    meaningful_day_ratio = round(meaningful_days / (cohort_size * days_in_period), 4) if cohort_size and days_in_period else None
-    if call_count:
-        avg_call_minutes = round((total_call_duration_ms / call_count) / 60000, 2)
-    elif total_voice_sessions:
-        avg_call_minutes = round(total_voice_minutes / total_voice_sessions, 2)
-    else:
-        avg_call_minutes = None
-    continued_usage_rate = round(accounts_with_activity / cohort_size, 4) if cohort_size else None
-
-    return {
-        "sampleSize": SUPPRESSED_SAMPLE_SIZE_LABEL if suppressed else cohort_size,
-        "suppressed": suppressed,
-        "avgWeeklyCallCount": None if suppressed else avg_weekly_call_count,
-        "meaningfulCompanionDayRatio": None if suppressed else meaningful_day_ratio,
-        "avgCallMinutes": None if suppressed else avg_call_minutes,
-        "continuedUsageRate": None if suppressed else continued_usage_rate,
-    }
+    calls = {(r.get("account_id"), r.get("source_ref") or r.get("created_at")) for r in call_rows}
+    chat_days = {(r.get("account_id"), _taipei_date(r.get("created_at"))) for r in call_rows}
+    minutes = sum(abs(_safe_number(r.get("amount"))) for r in call_rows)
+    out["avgWeeklyCallCount"] = round(len(calls) / cohort_size / (days_in_period / 7.0), 2)
+    out["chatDayRatio"] = round(len(chat_days) / (cohort_size * days_in_period), 4)
+    out["avgCallMinutes"] = round(minutes / len(calls), 1) if calls else None
+    out["activeAccountRatio"] = round(len({r.get("account_id") for r in call_rows}) / cohort_size, 4)
+    return out
 
 
-def _build_section_care(cohort_size, reminder_rows, safety_rows):
-    """區塊三・照護成效。資料來源：reminder_events、safety_events
-    （需求單 4.3 表格第 3 列）。cohort_size < 5 時整區塊遮蔽（規則 3）。"""
+def _build_section_care(cohort_size, dose_rows, notice_rows):
+    """區塊三・提醒與通知。資料來源：medication_dose_events、notification_events。
+    完成率＝已服用／（已服用＋略過＋錯過），跟機構專區同一個算法；還沒到時間的不算。
+    只報「通知送出幾次」，不報「及時接住幾次」：沐寧不是即時通報、也沒有人處置（2026-12-22 拍板）。
+    cohort_size < 5 時整區塊遮蔽（規則 3）。"""
     suppressed = cohort_size < PRIVACY_MIN_GROUP_SIZE
-    sent = sum(1 for r in reminder_rows if r.get("event_type") == "sent")
-    completed = sum(1 for r in reminder_rows if r.get("event_type") == "completed")
-    completion_rate = round(completed / sent, 4) if sent else None
-    notifications_sent = sum(1 for r in safety_rows if r.get("status") in ("notified", "resolved"))
-    caught_in_time = sum(1 for r in safety_rows if r.get("status") == "resolved")
+    completion_rate = sent = None
+    if not suppressed and dose_rows is not None:
+        taken = sum(1 for r in dose_rows if r.get("status") == "taken")
+        decided = sum(1 for r in dose_rows if r.get("status") in ("taken", "skipped", "missed"))
+        completion_rate = round(taken / decided, 4) if decided else None
+    if not suppressed and notice_rows is not None:
+        sent = sum(1 for r in notice_rows if r.get("event_type") == "health_alert" and r.get("delivered"))
     return {
         "sampleSize": SUPPRESSED_SAMPLE_SIZE_LABEL if suppressed else cohort_size,
         "suppressed": suppressed,
-        "reminderCompletionRate": None if suppressed else completion_rate,
-        "careNotificationsSent": None if suppressed else notifications_sent,
-        "anomaliesCaughtInTime": None if suppressed else caught_in_time,
+        "medicationCompletionRate": completion_rate,
+        "safetyNoticesSent": sent,
     }
 
 
-def _build_section_family_value(cohort_size, cohort_account_ids, family_rows):
-    """區塊四・員工端價值。資料來源：family_interaction_events
-    （需求單 4.3 表格第 4 列）。cohort_size < 5 時整區塊遮蔽（規則 3）。"""
+def _build_section_family_value(cohort_size, notice_rows):
+    """區塊四・員工端價值：有多少家庭收到過長輩的留言或安全通知。
+    資料來源：notification_events。cohort_size < 5 時整區塊遮蔽（規則 3）。"""
     suppressed = cohort_size < PRIVACY_MIN_GROUP_SIZE
-    notified_accounts = {
-        r.get("account_id") for r in family_rows if r.get("event_type") == "safety_notification_sent"
-    }
-    ratio = round(len(notified_accounts) / cohort_size, 4) if cohort_size else None
+    ratio = None
+    if not suppressed and notice_rows is not None:
+        ratio = round(len({r.get("account_id") for r in notice_rows if r.get("delivered")}) / cohort_size, 4)
     return {
         "sampleSize": SUPPRESSED_SAMPLE_SIZE_LABEL if suppressed else cohort_size,
         "suppressed": suppressed,
-        "familiesNotifiedRatio": None if suppressed else ratio,
+        "familiesNotifiedRatio": ratio,
     }
 
 
@@ -1078,18 +1073,16 @@ def _build_section_gri(client, section1, section2, section3, section4):
         f"{company_label}於本期透過 Munea 為 {section1['activeSeats']} 位員工眷屬提供 AI 陪伴照護服務"
         f"（合約席次 {section1['seatQuota']} 席，啟用率 {_fmt_pct(section1['activationRate'])}）。"
     ]
-    if not section2.get("suppressed"):
+    # 沒有資料的數字整句不寫，不寫「—」也不寫 0
+    if section2.get("avgWeeklyCallCount") is not None:
         lines.append(
             f"服務期間平均每人每週對話 {section2['avgWeeklyCallCount']} 次，"
-            f"有意義陪伴日比例 {_fmt_pct(section2['meaningfulCompanionDayRatio'])}。"
+            f"{_fmt_pct(section2['activeAccountRatio'])} 的長輩本期有使用。"
         )
-    if not section3.get("suppressed"):
-        lines.append(
-            f"用藥／回診提醒完成率 {_fmt_pct(section3['reminderCompletionRate'])}，"
-            f"本期及時接住 {section3['anomaliesCaughtInTime']} 次異常狀況。"
-        )
-    if not section4.get("suppressed"):
-        lines.append(f"{_fmt_pct(section4['familiesNotifiedRatio'])} 的家庭本期收到過近況或安全通知。")
+    if section3.get("medicationCompletionRate") is not None:
+        lines.append(f"用藥提醒完成率 {_fmt_pct(section3['medicationCompletionRate'])}。")
+    if section4.get("familiesNotifiedRatio") is not None:
+        lines.append(f"{_fmt_pct(section4['familiesNotifiedRatio'])} 的家庭本期收到過長輩的留言或安全通知。")
     if section2.get("suppressed") or section3.get("suppressed") or section4.get("suppressed"):
         lines.append("（本期部分區塊因服務人數低於 5 人，依隱私規定不單獨呈現細項數字。）")
     narrative = " ".join(lines)
@@ -1123,11 +1116,9 @@ def build_esg_report(client, all_seats, period_start, period_end, *, invoices=No
     raw = raw_metrics if raw_metrics is not None else gather_esg_metrics(client, cohort_seats, period_start, period_end)
 
     section1 = _build_section_coverage(client, all_seats, cohort_seats)
-    section2 = _build_section_companionship(
-        cohort_size, period_start, period_end, raw["dailyUserMetrics"], raw["voiceSessionMetrics"]
-    )
-    section3 = _build_section_care(cohort_size, raw["reminderEvents"], raw["safetyEvents"])
-    section4 = _build_section_family_value(cohort_size, cohort_account_ids, raw["familyInteractionEvents"])
+    section2 = _build_section_companionship(cohort_size, period_start, period_end, raw["callMinutes"])
+    section3 = _build_section_care(cohort_size, raw["doseEvents"], raw["familyNotices"])
+    section4 = _build_section_family_value(cohort_size, raw["familyNotices"])
     section5 = _build_section_gri(client, section1, section2, section3, section4)
 
     period_label = f"{period_start.year}年{period_start.month}月"
@@ -1354,7 +1345,7 @@ def render_esg_report_html(report):
 
     low_util_flag = ""
     if coverage.get("lowUtilizationFlag"):
-        low_util_flag = "<div class=\"flag\">席次使用率低於 50%——續約談判時建議一併討論推廣方案</div>"
+        low_util_flag = "<div class=\"flag\">席次使用率低於 50%，可以一起討論怎麼讓更多人用起來</div>"
 
     gri_refs = "".join(f"<div>{html.escape(str(ref))}</div>" for ref in gri.get("griReferences") or [])
 
@@ -1386,25 +1377,24 @@ def render_esg_report_html(report):
     <h2>二、陪伴成效</h2>
     <div class="metrics">
       {_metric_html("平均每人每週對話次數", companionship.get('avgWeeklyCallCount'), suppressed=companionship.get('suppressed'), suffix=" 次")}
-      {_metric_html("有意義陪伴日比例", companionship.get('meaningfulCompanionDayRatio'), suppressed=companionship.get('suppressed'), is_pct=True)}
-      {_metric_html("平均通話長度", companionship.get('avgCallMinutes'), suppressed=companionship.get('suppressed'), suffix=" 分鐘")}
-      {_metric_html("持續使用比例", companionship.get('continuedUsageRate'), suppressed=companionship.get('suppressed'), is_pct=True)}
+      {_metric_html("有聊天的日子比例", companionship.get('chatDayRatio'), suppressed=companionship.get('suppressed'), is_pct=True)}
+      {_metric_html("平均每通分鐘數", companionship.get('avgCallMinutes'), suppressed=companionship.get('suppressed'), suffix=" 分鐘")}
+      {_metric_html("本期有使用的長輩比例", companionship.get('activeAccountRatio'), suppressed=companionship.get('suppressed'), is_pct=True)}
     </div>
   </div>
 
   <div class="section">
-    <h2>三、照護成效</h2>
+    <h2>三、提醒與通知</h2>
     <div class="metrics">
-      {_metric_html("用藥／回診提醒完成率", care.get('reminderCompletionRate'), suppressed=care.get('suppressed'), is_pct=True)}
-      {_metric_html("關懷通知發出次數", care.get('careNotificationsSent'), suppressed=care.get('suppressed'), suffix=" 次")}
-      {_metric_html("及時接住的異常次數", care.get('anomaliesCaughtInTime'), suppressed=care.get('suppressed'), suffix=" 次")}
+      {_metric_html("用藥提醒完成率", care.get('medicationCompletionRate'), suppressed=care.get('suppressed'), is_pct=True)}
+      {_metric_html("安全通知送出次數", care.get('safetyNoticesSent'), suppressed=care.get('suppressed'), suffix=" 次")}
     </div>
   </div>
 
   <div class="section">
     <h2>四、員工端價值</h2>
     <div class="metrics">
-      {_metric_html("收到過近況／安全通知的家庭比例", family_value.get('familiesNotifiedRatio'), suppressed=family_value.get('suppressed'), is_pct=True)}
+      {_metric_html("收到過長輩留言或安全通知的家庭比例", family_value.get('familiesNotifiedRatio'), suppressed=family_value.get('suppressed'), is_pct=True)}
     </div>
   </div>
 
@@ -1417,6 +1407,7 @@ def render_esg_report_html(report):
   <div class="privacy-note">
     本報告僅呈現彙總數字與比例，不含任何長輩姓名、帳號識別、聯絡方式或對話內容；
     任何分組人數低於 5 人的區塊，數字皆已依隱私規定遮蔽不單獨呈現。
+    沐寧是輔助關懷提醒工具，不是即時通報或緊急救援服務；通知次數不代表處置結果。
   </div>
   <div class="footer">Munea 企業席次月結系統自動產出 · {html.escape(str(report.get('generatedAt') or ''))}</div>
 </div>

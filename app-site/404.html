@@ -9,32 +9,26 @@
 <title>找不到這一頁｜沐寧 Munea</title>
 <link rel="icon" href="/favicon.ico" sizes="32x32">
 <link rel="icon" href="/assets/paining-logo.png" type="image/png">
-<link rel="stylesheet" href="/warm.css?v=11">
+<link rel="stylesheet" href="/site.css?v=20">
 <style>
-  .nf{min-height:100vh;display:grid;place-items:center;padding:40px 20px;background:var(--cream)}
-  .nf-card{max-width:520px;width:100%;text-align:center;background:#fff;border:1px solid var(--line);border-radius:28px;padding:44px 28px}
-  .nf-card img{width:56px;height:56px;margin-bottom:18px}
-  .nf-card h1{font-size:clamp(24px,5vw,32px);line-height:1.35;margin-bottom:10px}
-  .nf-card p{color:var(--muted);font-size:16px;line-height:1.8;margin-bottom:26px}
-  .nf-links{display:flex;flex-wrap:wrap;justify-content:center;gap:12px}
-  .nf-links a{display:inline-flex;align-items:center;min-height:44px;padding:0 20px;border-radius:100px;font-weight:700;font-size:15px}
-  .nf-home{background:var(--teal-btn);color:#fff}
-  .nf-home:hover{background:var(--teal-dd)}
-  .nf-alt{border:1.5px solid var(--mint-2);color:var(--teal-dd);background:#fff}
-  .nf-alt:hover{border-color:var(--teal);background:var(--mint)}
-  .nf-en{margin-top:22px;font-size:14px;color:var(--muted)}
-  .nf-en a{color:var(--teal-dd);text-decoration:underline;display:inline-flex;align-items:center;min-height:44px;padding:0 4px}
+  .nf{position:relative;display:grid;place-items:center;min-height:100vh;padding:48px 24px 40vh;overflow:hidden;text-align:center;background:#17171A;color:#F7F7F3}
+  .nf h1{font-size:clamp(32px,5.4vw,64px);line-height:1.35}
+  .nf p{max-width:520px;margin:20px auto 0}
+  .nf-links{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin-top:36px}
+  .nf .btn{background:#F8E9A8;color:var(--ink)}
+  .nf .nf-alt{background:#F7F7F3}
+  .nf-en a{text-decoration:underline;text-underline-offset:4px}
+  .nf::after{content:"";position:absolute;left:50%;bottom:-32vh;width:64vh;aspect-ratio:1;border-radius:50%;background:#F8E9A8;transform:translateX(-50%)}
 </style>
 </head>
 <body>
 <main class="nf">
-  <div class="nf-card">
-    <img src="/assets/paining-logo.png" alt="Munea 沐寧" width="56" height="56">
+  <div>
     <h1 id="t">找不到這一頁</h1>
     <p id="d">網址可能打錯了，或這一頁已經搬家。可以回首頁看看，或從照顧指南找你要的內容。</p>
     <div class="nf-links">
-      <a class="nf-home" id="h" href="/">回沐寧首頁</a>
-      <a class="nf-alt" id="g" href="/guide">照顧指南</a>
+      <a class="btn nf-home" id="h" href="/">回沐寧首頁</a>
+      <a class="btn nf-alt" id="g" href="/guide">照顧指南</a>
     </div>
     <p class="nf-en" id="en">Page not found. <a href="/en">Go to the English site</a></p>
   </div>

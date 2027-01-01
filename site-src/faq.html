@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<!-- ⚠ 這是「版型」，不是網站本體。改這裡或 i18n/*.json 之後要跑 `npm run site:build`。 -->
+<html lang="{{meta.htmlLang}}">
+<head>
+{{>head}}<!-- 結構化資料由 build.mjs 從 faq.N.q／faq.N.a 產生，跟頁面上看得到的問答逐字相同 -->
+<script type="application/ld+json">{{meta.faqJsonLd}}</script>
+</head>
+<body class="page faq">
+{{>header}}
+<main id="main">
+<section class="lead"><h1>{{nav.faq}}</h1></section>
+<section class="faqs">
+{{meta.faqHtml}}
+</section>
+{{>cta}}</main>
+{{>footer}}</body>
+</html>

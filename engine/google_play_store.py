@@ -371,15 +371,14 @@ def _check_account(obfuscated_account_id, expected_auth_user_id, detail):
     return actual
 
 
-def _order_price(client, order_id):
-    """實付金額：問得到才填，問不到就留空（不拿牌價去猜）。"""
+def _find_order(client, order_id):
+    """訂單（實付金額、有沒有退款）：問得到才用，問不到就當空的（不拿牌價去猜）。"""
     if not order_id:
-        return None, ""
+        return {}
     try:
-        order = client.get_order(order_id)
+        return client.get_order(order_id) or {}
     except GooglePlayVerificationError:
-        return None, ""
-    return _money_to_milli(order.get("total"))
+        return {}
 
 
 def verify_purchase(purchase_token, product_id, expected_auth_user_id, client=None, now=None):
@@ -430,7 +429,11 @@ def _verify_points(client, purchase_token, token_id, product_id, product, expect
         raise GooglePlayVerificationError("google_purchase_quantity_invalid", detail)
     order_id = str(payload.get("orderId") or "")[:120]
     purchased_at = _normalize_time(payload.get("purchaseCompletionTime"))
-    price, currency = _order_price(client, order_id)
+    order = _find_order(client, order_id)
+    if order.get("state") == "REFUNDED":
+        # 退款但沒有一併收回時，購買狀態還是 PURCHASED，要看訂單才知道錢已經退了
+        raise GooglePlayVerificationError("google_purchase_not_purchased", {**detail, "purchaseState": "REFUNDED"})
+    price, currency = _money_to_milli(order.get("total"))
     return VerifiedGooglePurchase(
         transactionId=token_id,
         originalTransactionId=token_id,
@@ -479,7 +482,7 @@ def _verify_subscription(client, purchase_token, token_id, product_id, product, 
     if state == "SUBSCRIPTION_STATE_CANCELED":
         will_renew = False
     order_id = str(line.get("latestSuccessfulOrderId") or "")[:120]
-    price, currency = _order_price(client, order_id)
+    price, currency = _money_to_milli(_find_order(client, order_id).get("total"))
     if price is None and isinstance(auto_renewing, dict):
         price, currency = _money_to_milli(auto_renewing.get("recurringPrice"))
     started_at = _normalize_time(payload.get("startTime"))

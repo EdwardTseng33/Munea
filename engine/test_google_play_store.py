@@ -490,6 +490,26 @@ class GoogleTransactionResponseTests(unittest.TestCase):
             "environment": "Sandbox",
         })
 
+    def test_refunded_points_order_is_never_credited(self):
+        """退款沒有一併收回時，Google 的購買狀態仍是「已購買」，訂單才寫著已退款。"""
+        order = {"state": "REFUNDED", "total": {"currencyCode": "TWD", "units": "150", "nanos": 0}}
+        response, stores, _ = self.run_with(FakeTransport(product=product_payload(), order=order), self.points_body())
+        self.assertFalse(response["ok"])
+        self.assertEqual(response["error"]["code"], "google_purchase_not_purchased")
+        self.assertEqual(stores.credits["transactions"], [])
+
+    def test_refunded_subscription_token_does_not_revive_the_plan(self):
+        """每次重送都當場問 Google：收回的訂閱狀態是 EXPIRED，舊憑證開不了通。"""
+        body = {"platform": "android", "purchaseToken": TOKEN, "productId": PRO_MONTHLY}
+        response, stores, _ = self.run_with(FakeTransport(subscription=self.subscription_payload_now()), body)
+        self.assertTrue(response["ok"])
+        stores.billing = server.normalize_billing_store(server.expire_billing_store(stores.billing, "revoked"))
+        revoked = self.subscription_payload_now(subscriptionState="SUBSCRIPTION_STATE_EXPIRED")
+        response, stores, _ = self.run_with(FakeTransport(subscription=revoked), body, stores=stores)
+        self.assertFalse(response["ok"])
+        self.assertEqual(response["error"]["code"], "google_subscription_not_active")
+        self.assertEqual(stores.billing["activePlan"], "free")
+
     def test_consumed_token_unknown_to_our_ledger_is_rejected(self):
         consumed = product_payload()
         consumed["productLineItem"][0]["productOfferDetails"]["consumptionState"] = "CONSUMPTION_STATE_CONSUMED"

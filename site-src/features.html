@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<!-- ⚠ 這是「版型」，不是網站本體。改這裡或 i18n/*.json 之後要跑 `npm run site:build`。 -->
+<html lang="{{meta.htmlLang}}">
+<head>
+{{>head}}</head>
+<body class="page features">
+{{>header}}
+<main id="main">
+<section class="lead"><h1>{{lines:featp.h1}}</h1></section>
+<section class="feat t-steps"><div class="txt"><h2>{{lines:featp.1.h}}</h2><p>{{featp.1.p}}</p></div><div class="shot"><img data-rise src="/assets/app-status{{meta.shotSuffix}}.jpg" alt="" width="780" height="1688"></div></section>
+<section class="feat t-mint both"><div class="txt"><h2>{{lines:featp.2.h}}</h2><p>{{featp.2.p}}</p></div>
+    <div class="whos">
+      <button class="who" type="button" data-who="ningning" aria-pressed="false"><span class="frame"></span><span class="talk"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2v13.6a1 1 0 001.5.9l11-6.8a1 1 0 000-1.7l-11-6.9A1 1 0 008 5.2z"/></svg></span><span class="cap">{{talk.ning}}</span></span></button>
+      <button class="who" type="button" data-who="mumu" aria-pressed="false"><span class="frame"></span><span class="talk"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2v13.6a1 1 0 001.5.9l11-6.8a1 1 0 000-1.7l-11-6.9A1 1 0 008 5.2z"/></svg></span><span class="cap">{{talk.mumu}}</span></span></button>
+    </div>
+    <p class="ai">{{talk.aiBoth}}</p></section>
+<section class="feat t-butter"><div class="txt"><h2>{{lines:featp.3.h}}</h2><p>{{featp.3.p}}</p></div><div class="shot"><img data-rise src="/assets/app-family{{meta.shotSuffix}}.jpg" alt="" width="780" height="1688" loading="lazy"></div></section>
+{{>cta}}</main>
+{{>footer}}<script type="application/json" id="site-data">{{meta.voiceData}}</script>
+<script src="/face.js?v={{meta.v}}"></script>
+<script src="/features.js?v={{meta.v}}"></script>
+</body>
+</html>

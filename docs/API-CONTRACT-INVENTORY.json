@@ -12,7 +12,7 @@
   ],
   "routeCounts": {
     "brain": 127,
-    "gateway": 23,
+    "gateway": 24,
     "voice": 4
   },
   "routes": [
@@ -1983,6 +1983,21 @@
       "surface": "gateway",
       "method": "POST",
       "path": "/v1/internal/calls/{call_id}/release",
+      "auth": "operator",
+      "criticality": "critical",
+      "idempotency": "required-event",
+      "rateLimit": "none",
+      "pii": "operations",
+      "envelope": "json-object",
+      "tests": [
+        "scripts/test_gateway_http.py",
+        "scripts/test_call_control.py"
+      ]
+    },
+    {
+      "surface": "gateway",
+      "method": "POST",
+      "path": "/v1/internal/calls/{call_id}/state",
       "auth": "operator",
       "criticality": "critical",
       "idempotency": "required-event",

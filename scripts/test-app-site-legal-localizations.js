@@ -53,7 +53,7 @@ for (const locale of ['en', 'ja', 'es']) {
         ? `${relativePath} 已核准發佈，應該讓搜尋引擎收錄（index,follow）`
         : `${relativePath} 還沒核准，必須擋著搜尋引擎（noindex,nofollow）`,
     );
-    assert(html.includes('href="../../warm.css"'), `${relativePath} must use the public-site theme`);
+    assert(html.includes('href="../../site.css?v=') && html.includes('href="../../doc.css?v='), `${relativePath} must use the public-site theme`);
     assert(html.includes('href="../legal.css"'), `${relativePath} must use the shared legal layout`);
     assert(!html.includes('../../src/'), `${relativePath} references a non-hosted source asset`);
     assert(!/<script[\s>]/i.test(html), `${relativePath} must remain static and script-free`);

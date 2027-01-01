@@ -150,7 +150,9 @@ window.MuneaStore = (function () {
   ];
   // 簽章驗不過（apple_signature_verification_failed）故意不列進來：那也可能是伺服器一時
   // 抓不到蘋果的驗證憑證，屬於「現在不行、等一下可能行」。結案＝用戶付的錢永遠拿不到東西。
-  var FAIL_KEY = 'munea.store.verifyFailures.v1';
+  // v2（2026-12-24）：v1 把「連不上主機、還沒登入」也算進三次，付了錢的交易會被永遠放棄。
+  // 換一把鑰匙重新計，被誤判放棄的那幾筆下次開 App 會自己再驗。
+  var FAIL_KEY = 'munea.store.verifyFailures.v2';
   var MAX_VERIFY_ATTEMPTS = 3;
   function failureKey(txid, authUserId) { return String(txid || '') + '@' + String(authUserId || ''); }
   function verifyFailures() {
@@ -234,12 +236,14 @@ window.MuneaStore = (function () {
       window.addEventListener('munea:data-consent-given', check);
     });
   }
+  // 問不到答案（主機掛了、太忙、登入過期）不等於這筆購買有問題，不算進失敗次數
+  function noVerdict(status) { return status >= 500 || status === 429 || status === 408 || status === 401; }
   async function verify(transaction) {
     await untilConsent();
     var auth = window.MuneaAuth;
     var state = auth && typeof auth.state === 'function' ? auth.state() : {};
     var token = auth && typeof auth.getAccessToken === 'function' ? await auth.getAccessToken() : null;
-    if (!state.authUserId || !token) return { ok: false, reason: 'signin_required' };
+    if (!state.authUserId || !token) return { ok: false, reason: 'signin_required', transient: true };
     if (isAndroid()) return verifyGoogle(transaction, token);
     if (!transaction.signedTransaction) return { ok: false, reason: 'signed_transaction_missing' };
     try {
@@ -256,11 +260,15 @@ window.MuneaStore = (function () {
       });
       var payload = await response.json().catch(function () { return {}; });
       if (!response.ok || !payload.ok || !payload.verified) {
-        return { ok: false, reason: (payload.error && payload.error.code) || 'server_verification_failed' };
+        return {
+          ok: false,
+          reason: (payload.error && payload.error.code) || 'server_verification_failed',
+          transient: noVerdict(response.status)
+        };
       }
       return { ok: true, payload: payload };
     } catch (e) {
-      return { ok: false, reason: 'server_unavailable' };
+      return { ok: false, reason: 'server_unavailable', transient: true };
     }
   }
   // Android：把 Google 的購買憑證交給伺服器，伺服器向 Google 查證後才入帳。
@@ -284,12 +292,13 @@ window.MuneaStore = (function () {
       if (!response.ok || !payload.ok || !payload.verified) {
         var failed = androidReason((payload.error && payload.error.code) || 'server_verification_failed');
         failed.ok = false;
-        failed.permanent = payload.retryable === false;
+        failed.transient = noVerdict(response.status);
+        failed.permanent = !failed.transient && payload.retryable === false;
         return failed;
       }
       return { ok: true, payload: payload };
     } catch (e) {
-      return { ok: false, reason: 'server_unavailable' };
+      return { ok: false, reason: 'server_unavailable', transient: true };
     }
   }
   async function finish(transaction) {
@@ -323,23 +332,26 @@ window.MuneaStore = (function () {
     var seen = processedTransactions();
     var authState = window.MuneaAuth && typeof window.MuneaAuth.state === 'function' ? window.MuneaAuth.state() : {};
     var authUserId = authState && authState.authUserId;
-    if (verifyAttemptsExhausted(txid, authUserId)) return { ok: false, reason: 'verify_retry_exhausted' };
+    // 次數上限只擋商店在背景一直重送；使用者親手按購買或恢復購買，每次都真的去問
+    var byHand = !!(options && options.userInitiated);
+    if (!byHand && verifyAttemptsExhausted(txid, authUserId)) return { ok: false, reason: 'verify_retry_exhausted' };
     try {
       var verified = await verify(data);
       if (!verified.ok) {
+        if (verified.transient) return verified;
         // 不結案的交易商店會在每次啟動時重送，於是同一筆錯誤會被送到天荒地老。
         // 分兩條路：這輩子都過不了的直接結案；還有機會的留著，但記次數、不要一直空打。
         if (isAndroid()) {
-          // Android 不結案（見 blockVerify）；付款還在處理中、還沒登入都不算失敗，不扣次數
+          // Android 不結案（見 blockVerify）；付款還在處理中不算失敗，不扣次數
           if (verified.permanent) blockVerify(txid, authUserId);
-          else if (verified.reason !== 'pending' && verified.reason !== 'signin_required') noteVerifyFailure(txid, authUserId);
+          else if (verified.reason !== 'pending') noteVerifyFailure(txid, authUserId);
         } else if (PERMANENT_FAILURES.indexOf(verified.reason) >= 0) await finish(data);
         else noteVerifyFailure(txid, authUserId);
         return verified;
       }
       // Android 訂閱的編號是購買憑證，續訂、重新訂閱都不會換；使用者親手按購買或回復時
       // （options.userInitiated）不能因為「這個編號看過」就不更新畫面。
-      var skipSeen = !!(options && options.userInitiated) && isAndroid() && !isPointsProduct(pid);
+      var skipSeen = byHand && isAndroid() && !isPointsProduct(pid);
       if (!skipSeen && txid && seen.indexOf(txid) >= 0) { await finish(data); return { ok: true, duplicate: true, verified: true }; }
       if (typeof window.__muneaApplyPurchase !== 'function') return { ok: false };
       if (verified.payload && verified.payload.billing) data.billing = verified.payload.billing;
@@ -360,11 +372,37 @@ window.MuneaStore = (function () {
       return { ok: true, duplicate: !!verified.payload.idempotentReplay, verified: true };
     } catch (e) { return { ok: false }; }
   }
+  // 沒結案的交易商店一次開機只給一次，沒驗成的先記著：登入好了接著驗、按恢復購買時一起再驗。
+  // （點數包不在商店的「恢復購買」清單裡，不記著就沒有第二次機會）
+  var UNSETTLED = Object.create(null);
+  var unsettledWatching = false;
+  async function applyFromStore(transaction, options) {
+    var result = await apply(transaction, options);
+    var txid = String(transaction.transactionId || '');
+    if (!txid) return result;
+    // 只有「還沒有答案」的要記；已入帳、永久無效的都不必再問
+    if (!result.ok && result.reason && !result.permanent && PERMANENT_FAILURES.indexOf(result.reason) < 0) {
+      UNSETTLED[txid] = { transaction: transaction, reason: result.reason };
+      if (result.reason === 'signin_required') retryAfterSignIn();
+    } else delete UNSETTLED[txid];
+    return result;
+  }
+  function retryAfterSignIn() {
+    if (unsettledWatching || typeof window.addEventListener !== 'function') return;
+    unsettledWatching = true;
+    window.addEventListener('munea:auth-state', function () {
+      var state = window.MuneaAuth && typeof window.MuneaAuth.state === 'function' ? window.MuneaAuth.state() : {};
+      if (!state || !state.authUserId) return;
+      Object.keys(UNSETTLED).forEach(function (txid) {
+        if (UNSETTLED[txid].reason === 'signin_required') void applyFromStore(UNSETTLED[txid].transaction);
+      });
+    });
+  }
   // 背景到帳（自動續訂、家人核准後；Android：延後付款完成、上次沒結案的補送）→ 直接生效
   (function listen() {
     var p = plugin();
     if (p && p.addListener) {
-        try { p.addListener('purchase', function (d) { if (d && d.productId) void apply(d); }); } catch (e) {}
+        try { p.addListener('purchase', function (d) { if (d && d.productId) void applyFromStore(d); }); } catch (e) {}
     }
   })();
 
@@ -440,14 +478,14 @@ window.MuneaStore = (function () {
       var r = await p.purchase({ productId: pid, appAccountToken: authState.authUserId || '' });
       var st = (r && r.state) || 'error';
       if (st === 'purchased') {
-        var applied = await apply(r, { userInitiated: true });
+        var applied = await applyFromStore(r, { userInitiated: true });
         if (android && r.recovered && applied.ok && applied.duplicate && isPointsProduct(pid)) {
           // 外掛交回來的是「上次已入帳、只差沒跟 Google 結案」的舊點數包；剛剛已補結案，
           // 使用者這次按購買要的是新的一包，所以再開一次付款視窗。
           r = await p.purchase({ productId: pid, appAccountToken: authState.authUserId || '' });
           st = (r && r.state) || 'error';
           if (st !== 'purchased') return Object.assign({ ok: false }, androidReason(st));
-          applied = await apply(r, { userInitiated: true });
+          applied = await applyFromStore(r, { userInitiated: true });
         }
         var outcome = { ok: !!applied.ok, duplicate: !!applied.duplicate, verified: !!applied.verified, reason: applied.reason, transactionId: r && r.transactionId };
         if (applied.storeReason) outcome.storeReason = applied.storeReason;
@@ -469,11 +507,20 @@ window.MuneaStore = (function () {
       var transactions = (r && r.transactions) || [];
       var subs = transactions.filter(function (tx) { return tx.productId && tx.productId.indexOf('.points.') < 0; });
       subs.sort(function (a, b) { return (b.productId.indexOf('.pro.') >= 0 ? 1 : 0) - (a.productId.indexOf('.pro.') >= 0 ? 1 : 0); });
+      var main = null;
       if (subs.length) {
         var restored = await apply(subs[0], { userInitiated: true });
-        return { ok: !!restored.ok, restored: subs[0].productId, reason: restored.reason };
+        main = { ok: !!restored.ok, restored: subs[0].productId, reason: restored.reason };
       }
-      return { ok: false, reason: 'none' };
+      // 付了錢還沒入帳的那幾筆（多半是點數包）也趁這次再驗
+      var waiting = Object.keys(UNSETTLED).filter(function (txid) { return !subs.length || txid !== String(subs[0].transactionId || ''); });
+      for (var i = 0; i < waiting.length; i++) {
+        var item = UNSETTLED[waiting[i]];
+        if (!item) continue;
+        var settled = await applyFromStore(item.transaction, { userInitiated: true });
+        if (!main || (!main.ok && settled.ok)) main = { ok: !!settled.ok, restored: item.transaction.productId, reason: settled.reason };
+      }
+      return main || { ok: false, reason: 'none' };
     } catch (e) {
       return { ok: false, reason: 'error', message: String(e) };
     }

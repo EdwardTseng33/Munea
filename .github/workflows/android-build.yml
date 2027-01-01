@@ -91,6 +91,11 @@ jobs:
       - name: Sync Capacitor Android project
         run: npx cap sync android
 
+      # 2026-12-23：模擬器測的這一份，跟正式安裝檔清過同一道，測到的才是出門的那一份。
+      # 開發包的本機主機要留著（--keep-local-hosts），正式包不留。
+      - name: Strip developer comments and internal records
+        run: node scripts/clean-app-bundle.js --keep-local-hosts android/app/src/main/assets/public
+
       - name: Make gradlew executable
         run: chmod +x android/gradlew
 
@@ -271,6 +276,11 @@ jobs:
 
       - name: Sync Capacitor Android project
         run: npx cap sync android
+
+      # 2026-12-23：模擬器測的這一份，跟正式安裝檔清過同一道，測到的才是出門的那一份。
+      # （放在套開發設定之前：那支會寫進示範帳號的名字。）開發包的本機主機要留著（--keep-local-hosts），正式包不留。
+      - name: Strip developer comments and internal records
+        run: node scripts/clean-app-bundle.js --keep-local-hosts android/app/src/main/assets/public
 
       # 借 iOS 既有的開發包腳本，只改生成出來的 android 資產檔，不動 web/ 的 App
       # 邏輯一行。direct 模式＝本機合成假登入 session，不呼叫真 Supabase、不需要

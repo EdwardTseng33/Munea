@@ -32,7 +32,7 @@ function makeWorld({ free = false, remaining = 100, captionsOn = false, wsOpen =
   };
   vm.createContext(sandbox);
   vm.runInContext(
-    'var _callSec = 0, _lowWarned = false, _zeroSaid = false, _freeWarned = false, _lastMinuteWarned = false;\n'
+    'var _callBudget = null, _callSec = 0, _lowWarned = false, _zeroSaid = false, _freeWarned = false, _lastMinuteWarned = false;\n'
       + body + '\nthis.tickAt = function (sec) { _callSec = sec; callBudgetTick(); };',
     sandbox,
   );

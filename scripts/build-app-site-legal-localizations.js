@@ -29,8 +29,9 @@ function transformHtml(html, locale, pageKind, legalReview) {
     .replace(
       '  <link rel="stylesheet" href="../../src/styles.css" />\n'
         + '  <link rel="stylesheet" href="../../src/legal.css" />',
-      '  <link rel="stylesheet" href="../../warm.css" />\n'
-        + '  <link rel="stylesheet" href="../legal.css" />',
+      '  <link rel="stylesheet" href="../../site.css?v=20" />\n'
+        + '  <link rel="stylesheet" href="../legal.css" />\n'
+        + '  <link rel="stylesheet" href="../../doc.css?v=20" />',
     )
     .replace('</head>', `${metadata}\n</head>`);
   if (transformed === html || !transformed.includes(canonical)) {

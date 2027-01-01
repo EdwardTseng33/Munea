@@ -1,0 +1,17 @@
+<a class="skip" href="#main">{{a11y.skip}}</a>
+<header class="top" data-menu="closed">
+  <a class="logo" href="{{meta.home}}" aria-label="Munea"><img src="/assets/paining-logo.png" alt="" width="36" height="36"><span class="logo-word">Mu<b>nea</b><span class="logo-zh">沐寧</span></span></a>
+  <nav class="links" id="menu" aria-label="{{a11y.menu}}">
+    <a href="{{meta.featuresUrl}}">{{nav.features}}</a>
+    <a href="{{meta.pricingUrl}}">{{nav.pricing}}</a>
+    <a href="{{meta.faqUrl}}">{{nav.faq}}</a>
+    <div class="lang-switch" data-open="false">
+      <button class="lang-trigger" type="button" aria-expanded="false" aria-label="{{a11y.langSwitch}}">{{meta.langCurrent}}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+      <div class="lang-menu">
+          {{meta.langMenu}}
+      </div>
+    </div>
+  </nav>
+  <a class="btn small" href="{{cta.navHref}}"{{cta.navAttrs}}>{{cta.navLabel}}</a>
+  <button class="menu-btn" type="button" aria-label="{{a11y.menu}}" aria-expanded="false" aria-controls="menu"><i></i><i></i></button>
+</header>

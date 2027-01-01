@@ -1,0 +1,182 @@
+/* ============ 沐寧官網 · 每一頁共用 ============
+ * 2026-12-23 Edward 定調：豐富的設計感與動態，但是減法。底色、圓角、字級跟 App 同一套。
+ * 規矩：純色、不漸層、不陰影、不用襯線字；同一行只有一種粗細；字不小於 16；一段只講一件事。 */
+:root{--ink:#17171A;--ground:#F7F7F3;--sun:#F6C945;--edge:max(24px,calc(50vw - 600px));--ease:cubic-bezier(.2,.8,.2,1);--spring:cubic-bezier(.3,1.4,.5,1)}
+*{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-text-size-adjust:100%}
+body{--sky:var(--ground);--fg:var(--ink);font:400 18px/1.75 "Noto Sans TC",-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;color:var(--ink);background:var(--sky);-webkit-font-smoothing:antialiased;overflow-x:clip}
+html:lang(en) body,html:lang(es) body{font-family:"Noto Sans",-apple-system,"Segoe UI",sans-serif}
+html:lang(ja) body{font-family:"Noto Sans JP",-apple-system,"Hiragino Sans","Yu Gothic",sans-serif}
+a{color:inherit;text-decoration:none}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+img,svg{display:block}
+i{font-style:normal}
+h1,h2,b,strong{font-weight:700}
+:focus-visible{outline:3px solid currentColor;outline-offset:4px}
+.skip{position:absolute;left:12px;top:-80px;z-index:200;padding:12px 20px;border-radius:99px;background:var(--ink);color:#fff;font-weight:700}
+.skip:focus{top:12px}
+
+/* ── 頁首 ── */
+.top{position:absolute;inset:0 0 auto;z-index:50;display:flex;align-items:center;gap:32px;height:84px;padding:0 var(--edge);color:var(--fg)}
+.logo{display:flex;align-items:center;gap:8px;min-height:44px}
+.logo img{width:36px;height:36px;border-radius:10px}
+/* 品牌字鎖定式：Mu＋薄荷綠 nea＋沐寧，四個語系都一樣（scripts/test-brand-lockup-not-translated.js） */
+.logo-word{font:700 22px/1 Poppins,sans-serif;white-space:nowrap}
+.logo-word b{color:#3AA8A0}
+.logo-zh{margin-left:9px;font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;font-size:.78em;letter-spacing:.04em}
+@media(max-width:400px){html:not(:lang(zh-Hant)) .logo-zh{display:none}}
+.links{display:flex;align-items:center;gap:32px;margin-left:auto;font-size:17px;font-weight:500}
+.links>a,.lang-trigger{display:flex;align-items:center;gap:6px;min-height:44px}
+.lang-switch{position:relative}
+.lang-trigger svg{width:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:rotate .25s var(--ease)}
+.lang-menu{position:absolute;right:-20px;top:52px;display:none;min-width:168px;padding:10px;border-radius:28px;background:#fff;color:var(--ink)}
+.lang-switch[data-open=true] .lang-menu{display:block}
+.lang-switch[data-open=true] .lang-trigger svg{rotate:180deg}
+.lang-opt{display:flex;align-items:center;min-height:44px;padding:0 18px;border-radius:99px}
+.lang-opt:hover,.lang-opt[aria-current]{background:#EDECE6}
+.menu-btn{display:none}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:60px;padding:0 36px;border-radius:99px;background:var(--fg);color:var(--sky);font-size:19px;font-weight:700;white-space:nowrap;transition:transform .3s var(--spring)}
+.btn:hover{transform:scale(1.05)}
+.btn.small{min-height:46px;padding:0 24px;font-size:17px}
+
+/* ── 內頁：整頁一個底色，開頭一句話 ── */
+.page{--btn:#fff}
+.page .btn{color:var(--btn)}
+.pricing{--sky:#F8E9A8}.faq{--sky:#E6DFF8}.org{--sky:#D9E7F2}
+.page h1 span,.page h2 span{display:block}
+.lead{padding:176px var(--edge) 72px;text-align:center}
+.lead h1{font-size:clamp(38px,5.4vw,72px);line-height:1.25;letter-spacing:-.01em}
+.page h1,.page h2{text-wrap:balance}
+.lead p,.both .txt p,.ai,.end p,.fine p{text-wrap:balance}
+/* 置中的短句：中文斷在標點、日文斷在詞，不把一個詞拆兩行 */
+html:lang(zh-Hant) :is(.lead p,.both .txt p,.ai,.end p,.fine p,.dawn p,.mood h2){word-break:keep-all;overflow-wrap:anywhere}
+html:lang(ja) :is(h1,h2,.lead p,.both .txt p,.ai,.end p,.fine p,.dawn p){word-break:auto-phrase}
+.lead p{max-width:640px;margin:24px auto 0;font-size:19px}
+.lead .btn{margin-top:32px}
+.page h2{font-size:clamp(30px,3.7vw,50px);line-height:1.34}
+
+/* 角色站在拱門裡 */
+.frame{position:relative;display:block;width:var(--aw);height:calc(var(--aw)*1.52);overflow:hidden}
+.frame::before{content:"";position:absolute;inset:auto 0 0;height:calc(var(--aw)*1.38);border-radius:calc(var(--aw)/2) calc(var(--aw)/2) 0 0;background:var(--arch)}
+.face{position:absolute;left:50%;top:0;height:calc(var(--aw)*2.03);aspect-ratio:1536/2752;transform:translate(-50%,-20.4%);pointer-events:none;-webkit-mask-size:100% 100%;mask-size:100% 100%;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat}
+.face img{position:absolute;inset:0;width:100%;height:100%}
+.talk{display:flex;align-items:center;gap:12px;min-height:62px;padding:9px 28px 9px 10px;border-radius:99px;background:#fff;color:var(--ink);font-size:19px;font-weight:700;line-height:1.35;text-align:left;transition:transform .3s var(--spring)}
+.ico{flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--ink)}
+.ico svg{width:22px;fill:#fff}
+
+/* ── 功能 ── */
+.feat{position:relative;display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:40px;max-width:1240px;margin:0 auto 20px;width:calc(100% - 40px);padding:0 80px;border-radius:48px;background:var(--tint);overflow:hidden}
+.t-steps{--tint:#E7F0B9}.t-mint{--tint:#BADDD6}.t-butter{--tint:#F8E9A8}
+.feat .txt p{max-width:440px;margin-top:20px;font-size:19px}
+.shot{padding:56px 0}
+.shot img{width:300px;height:auto;margin:0 auto;border-radius:40px;will-change:transform}
+.t-butter .shot{order:-1}
+.both{grid-template-columns:1fr;justify-items:center;gap:0;padding-top:88px;text-align:center}
+.both .txt p{max-width:600px}
+.whos{--aw:min(340px,29vw);display:flex;justify-content:center;gap:clamp(24px,7vw,96px);margin-top:48px}
+.who{position:relative;display:block}
+.who[data-who=ningning]{--arch:#F8E9A8}.who[data-who=mumu]{--arch:#F8C593}
+.who .talk{position:absolute;left:50%;bottom:28px;transform:translateX(-50%);max-width:calc(100% + 32px);width:max-content}
+.who:hover .talk{transform:translateX(-50%) scale(1.05)}
+.ai{width:100%;padding:20px;font-size:16px}
+
+/* ── 價格：分鐘越多圓越大（100 與 200 的面積照比例；5 放大過，數字才放得進去） ── */
+.bill{display:inline-flex;gap:4px;margin-top:36px;padding:6px;border-radius:99px;background:#fff}
+.bill button{min-height:48px;padding:0 28px;border-radius:99px;font-weight:700}
+.bill [aria-pressed=true]{background:var(--ink);color:#fff}
+.plans{--d:min(340px,27vw);display:grid;grid-template-columns:repeat(3,1fr);max-width:1200px;margin:0 auto;padding:0 24px;text-align:center}
+.dot{position:relative;height:var(--d);margin-bottom:32px}
+.dot i{position:absolute;left:50%;bottom:0;width:var(--s);aspect-ratio:1;border-radius:50%;background:var(--c);transform:translateX(-50%);transform-origin:50% 100%}
+.dot i{animation:grow .9s var(--spring) both}
+.p-plus .dot i{animation-delay:.12s}.p-pro .dot i{animation-delay:.24s}
+@keyframes grow{from{transform:translateX(-50%) scale(0)}}
+.dot p{position:absolute;left:0;right:0;bottom:calc(var(--s)/2);transform:translateY(50%);font-size:19px;line-height:1.3}
+.dot b{display:block;font-size:clamp(44px,5vw,72px);line-height:1.1;font-weight:700}
+.p-free{--s:calc(var(--d)*.36);--c:#F3A398}.p-plus{--s:calc(var(--d)*.707);--c:#F6C945}.p-pro{--s:var(--d);--c:#F8C593}
+.p-free .dot b{font-size:44px}
+.p-free .dot p{font-size:16px}
+.page .plan h2{font-size:24px;line-height:1.4}
+.cost{overflow:hidden;font-size:19px;line-height:1.5}
+.cost b{display:inline-block;font-size:clamp(30px,3.2vw,40px);line-height:1.4}
+.cost span{display:inline-block}
+.fine{max-width:760px;margin:0 auto;padding:72px 24px 0;font-size:16px;text-align:center}
+.fine p+p{margin-top:12px}
+
+/* ── 常見問題 ── */
+.faqs{max-width:880px;margin:0 auto;padding:0 24px}
+.faq-item{margin-bottom:12px;border-radius:32px;background:#fff}
+.faq-item summary{display:flex;align-items:center;justify-content:space-between;gap:24px;min-height:80px;padding:20px 20px 20px 32px;font-size:20px;font-weight:700;line-height:1.5;list-style:none;cursor:pointer}
+.faq-item summary::-webkit-details-marker{display:none}
+.faq-item summary i{position:relative;flex:none;width:40px;height:40px;border-radius:50%;background:var(--ink);transition:background-color .25s,rotate .35s var(--ease)}
+.faq-item summary i::before,.faq-item summary i::after{content:"";position:absolute;left:12px;top:19px;width:16px;height:2px;border-radius:2px;background:#fff}
+.faq-item summary i::after{rotate:90deg}
+.faq-item[open] summary i{rotate:45deg}
+.faq-item .fa{max-width:720px;padding:0 32px 32px}
+.faq-item .fa a,.fine a{text-decoration:underline;text-underline-offset:4px}
+
+/* ── 給照護機構 ── */
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:20px;max-width:1200px;margin:0 auto;padding:0 24px}
+.tile{padding:40px;border-radius:40px;background:#fff}
+.tile:nth-child(1){background:#F8E9A8}.tile:nth-child(2){background:#BADDD6}.tile:nth-child(3){background:#DDD5F5}.tile:nth-child(4){background:#F8C593}
+.tile p{margin-top:16px}
+.page .tile h2{font-size:clamp(24px,2.4vw,32px);line-height:1.4}
+.how{font-size:18px;text-align:left}
+.page .how h2{margin-bottom:28px;font-size:32px}
+.how ol{display:grid;gap:16px;padding-left:1.4em}
+.page .how p{margin-top:28px;font-size:16px;text-wrap:wrap;word-break:normal}
+
+/* ── 收尾：太陽從底下升上來 ── */
+.end{position:relative;margin-top:120px;padding:0 24px calc(min(420px,80vw)/2 + 56px);text-align:center;overflow:hidden}
+.end .btn{margin-top:32px}
+.end p{max-width:640px;margin:20px auto 0;font-size:16px}
+.end::after{content:"";position:absolute;left:50%;top:calc(100% - min(420px,80vw)/2);width:min(420px,80vw);aspect-ratio:1;border-radius:50%;background:var(--sun);transform:translate(-50%,calc(var(--low,0)*50%))}
+.pricing .end::after{background:#F8C593}
+
+footer{position:relative;z-index:5;padding:56px var(--edge) 64px;background:var(--ink);color:var(--ground);font-size:16px}
+footer nav{display:flex;flex-wrap:wrap;gap:4px 32px;margin-bottom:28px;font-size:17px;font-weight:500}
+footer nav a{display:flex;align-items:center;min-height:44px}
+footer nav a:hover{text-decoration:underline;text-underline-offset:6px}
+footer p{max-width:900px;opacity:.72}
+footer p+p{margin-top:12px}
+
+@media(max-width:860px){
+  .top{gap:8px;height:68px;padding:0 12px 0 20px}
+  .top .btn{margin-left:auto;padding:0 18px;font-size:16px}
+  .menu-btn{position:relative;z-index:2;display:block;width:48px;height:48px}
+  .menu-btn i{position:absolute;left:13px;top:19px;width:22px;height:2.5px;border-radius:2px;background:currentColor;transition:transform .3s var(--ease)}
+  .menu-btn i+i{top:27px}
+  .top .links{position:fixed;inset:0;z-index:1;display:none;flex-direction:column;align-items:flex-start;justify-content:center;gap:12px;margin:0;padding:80px 32px 40px;background:#F8E9A8;color:var(--ink);font-size:32px;font-weight:700}
+  .top .links>a{min-height:60px}
+  .lang-switch{margin-top:20px;font-size:18px;font-weight:500}
+  .lang-trigger{display:none}
+  .lang-menu{position:static;display:flex;flex-wrap:wrap;gap:4px;margin-left:-10px;padding:0;background:none;font-size:17px}
+  .lang-opt{padding:0 10px}
+  .lang-opt:hover,.lang-opt[aria-current]{background:#fff}
+  [data-menu=open] .links{display:flex}
+  [data-menu=open]{color:var(--ink)}
+  [data-menu=open] .logo,[data-menu=open] .btn{z-index:2}
+  [data-menu=open] .menu-btn i{transform:translateY(4px) rotate(45deg)}
+  [data-menu=open] .menu-btn i+i{transform:translateY(-4px) rotate(-45deg)}
+  .lead{padding:128px 20px 48px}
+  .lead h1{font-size:36px}
+  .feat{grid-template-columns:1fr;gap:0;width:calc(100% - 24px);margin-bottom:12px;padding:56px 24px 0;border-radius:36px}
+  .shot{padding:36px 0 40px}
+  .shot img{width:264px;border-radius:36px}
+  .t-butter .shot{order:0}
+  .both{padding-top:56px}
+  .whos{--aw:min(300px,72vw);flex-direction:column;align-items:center;gap:40px;margin-top:32px}
+  .plans{--d:min(260px,66vw);grid-template-columns:1fr;gap:56px}
+  .p-free{--s:calc(var(--d)*.46)}.p-free .dot,.p-plus .dot{height:var(--s)}
+  .p-plus .dot b,.p-pro .dot b{font-size:56px}
+  .dot{margin-bottom:20px}
+  .cost b{font-size:34px}
+  .faqs,.tiles{padding:0 12px}
+  .faq-item{border-radius:28px}
+  .faq-item summary{padding:18px 16px 18px 24px;font-size:18px;gap:16px}
+  .faq-item .fa{padding:0 24px 28px}
+  .tiles{grid-template-columns:1fr;gap:12px}
+  .tile{padding:28px;border-radius:36px}
+  .end{margin-top:88px}
+  footer{padding:48px 20px 56px}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

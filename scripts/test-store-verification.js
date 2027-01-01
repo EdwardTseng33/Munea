@@ -27,11 +27,17 @@ let finished = 0;
 let managed = 0;
 let nativePurchases = 0;
 let productLoads = 0;
+let deliverFromStore = null;          // 商店在背景補送交易的那條路
+let serverStatus = 200;
+let networkDown = false;
+let signedIn = true;
+const authListeners = [];
 let loadedProductIds = [];
 let serverAllows = true;
 let serverFailureCode = 'apple_signature_verification_failed';
 let restoreTransactions = [];
 let appliedPurchase = null;
+const appliedIds = [];
 let currentTransaction = {
   state: 'purchased',
   productId: 'net.munea.app.points.200',
@@ -41,7 +47,7 @@ let currentTransaction = {
 };
 
 const plugin = {
-  addListener() {},
+  addListener(name, handler) { if (name === 'purchase') deliverFromStore = handler; },
   async getProducts({ ids }) {
     productLoads += 1;
     loadedProductIds = ids.slice();
@@ -69,8 +75,10 @@ const context = {
   },
   fetch: async () => {
     serverCalls += 1;
+    if (networkDown) throw new Error('offline');
     return {
-      ok: serverAllows,
+      ok: serverAllows && serverStatus === 200,
+      status: serverStatus,
       async json() {
         return serverAllows
           ? {
@@ -91,10 +99,11 @@ const context = {
     Capacitor: { Plugins: { Store: plugin } },
     MuneaAuth: {
       state() { return { authUserId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' }; },
-      async getAccessToken() { return 'test-access-token'; }
+      async getAccessToken() { return signedIn ? 'test-access-token' : null; }
     },
+    addEventListener(name, handler) { if (name === 'munea:auth-state') authListeners.push(handler); },
     __muneaDataConsentPending: () => false,   // 已經按過資料使用同意的人
-    __muneaApplyPurchase(_productId, purchase) { applied += 1; appliedPurchase = purchase; return true; }
+    __muneaApplyPurchase(_productId, purchase) { applied += 1; appliedIds.push(purchase.transactionId); appliedPurchase = purchase; return true; }
   }
 };
 context.window.window = context.window;
@@ -171,7 +180,9 @@ vm.runInContext(fs.readFileSync('web/src/store.js', 'utf8'), context);
     signedTransaction: 'header.payload.signature'
   }];
   const restored = await context.window.MuneaStore.restore();
-  if (!restored.ok || restored.restored !== 'net.munea.app.plus.monthly' || applied !== 3 || finished !== 4) {
+  // 前面那包驗不過的點數（…002）也趁恢復購買再驗一次：這次主機肯收，一起入帳（2026-12-24）
+  if (!restored.ok || restored.restored !== 'net.munea.app.plus.monthly' || applied !== 4 || finished !== 5 ||
+      appliedIds.slice(-2).join('|') !== '100000000000004|100000000000002') {
     throw new Error('restore did not verify, apply, and finish the active subscription');
   }
 
@@ -189,7 +200,7 @@ vm.runInContext(fs.readFileSync('web/src/store.js', 'utf8'), context);
   });
   const simulated = await context.window.MuneaStore.purchase('net.munea.app.pro.monthly');
   if (!simulated.ok || !simulated.simulated || serverCalls !== callsBeforeSimulation ||
-      nativePurchases !== nativeBeforeSimulation || applied !== 4) {
+      nativePurchases !== nativeBeforeSimulation || applied !== 5) {
     throw new Error('developer purchase must simulate locally without Apple charge or server verification');
   }
 
@@ -198,8 +209,11 @@ vm.runInContext(fs.readFileSync('web/src/store.js', 'utf8'), context);
   // 舊寫法驗不過就直接 return，交易沒結案 → 蘋果每次啟動都重送同一筆 → 永遠空轉。
   // 上面驗開發模擬時把身分換成 developerMode，這裡要換回真的使用者，否則購買不會走伺服器驗證
   context.window.MUNEA_DEV_CONFIG = { enabled: false };
-  context.window.MuneaAuth.state = () => ({ authUserId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' });
+  context.window.MuneaAuth.state = () => (signedIn ? { authUserId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' } : {});
   serverAllows = false;
+  // 商店背景補送一筆，等它處理完
+  const settle = async () => { for (let i = 0; i < 20; i += 1) await new Promise(resolve => setTimeout(resolve, 0)); };
+  const redeliver = async () => { deliverFromStore({ ...currentTransaction }); await settle(); };
 
   // ① 「現在不行、之後可能行」（帳號記號對不上＝這筆是用另一個帳號買的）：
   //    絕不能結案（結案＝用戶付的錢永遠拿不到東西），但要有次數上限、不要一直打伺服器
@@ -211,19 +225,21 @@ vm.runInContext(fs.readFileSync('web/src/store.js', 'utf8'), context);
   };
   const finishedBeforeRecoverable = finished;
   const callsBeforeRecoverable = serverCalls;
-  for (let attempt = 0; attempt < 3; attempt += 1) {
-    await context.window.MuneaStore.purchase(currentTransaction.productId);
-  }
+  for (let attempt = 0; attempt < 3; attempt += 1) await redeliver();
   if (finished !== finishedBeforeRecoverable) {
     throw new Error('a recoverable failure must never finish the transaction');
   }
   if (serverCalls !== callsBeforeRecoverable + 3) {
     throw new Error('the first three attempts must still reach the server; actual=' + (serverCalls - callsBeforeRecoverable));
   }
-  const exhausted = await context.window.MuneaStore.purchase(currentTransaction.productId);
-  if (exhausted.ok || exhausted.reason !== 'verify_retry_exhausted' ||
-      serverCalls !== callsBeforeRecoverable + 3 || finished !== finishedBeforeRecoverable) {
+  await redeliver();
+  if (serverCalls !== callsBeforeRecoverable + 3 || finished !== finishedBeforeRecoverable) {
     throw new Error('a transaction that already failed three times must stop hammering the server');
+  }
+  // 次數上限只擋背景重送：使用者親手按購買，還是要真的去問（2026-12-24）
+  const byHand = await context.window.MuneaStore.purchase(currentTransaction.productId);
+  if (serverCalls !== callsBeforeRecoverable + 4 || byHand.reason !== 'apple_account_token_mismatch') {
+    throw new Error('a purchase the user started by hand must reach the server; reason=' + byHand.reason);
   }
 
   // ② 永遠不會過的（不是我們賣的商品）：結案，讓蘋果別再送
@@ -243,6 +259,68 @@ vm.runInContext(fs.readFileSync('web/src/store.js', 'utf8'), context);
   if (finished !== finishedBeforeSignature) {
     throw new Error('a signature failure may be temporary and must not be finished');
   }
+
+  // ④ 主機連不上、主機掛了、還沒登入：不是這筆購買的問題，不計次、不結案，之後要驗得過（2026-12-24）
+  const outages = [
+    ['連不上主機', () => { networkDown = true; }],
+    ['主機 5xx', () => { serverAllows = false; serverStatus = 503; }],
+    ['還沒登入', () => { signedIn = false; }]
+  ];
+  for (let i = 0; i < outages.length; i += 1) {
+    const [label, breakIt] = outages[i];
+    currentTransaction = { ...currentTransaction, transactionId: '10000000000002' + i };
+    const finishedBefore = finished;
+    const appliedBefore = applied;
+    serverAllows = true;
+    breakIt();
+    for (let attempt = 0; attempt < 4; attempt += 1) await redeliver();
+    if (finished !== finishedBefore || applied !== appliedBefore) throw new Error(label + '：不可以結案或生效');
+    networkDown = false; serverStatus = 200; serverAllows = true; signedIn = true;
+    await redeliver();
+    if (applied !== appliedBefore + 1 || finished !== finishedBefore + 1) {
+      throw new Error(label + '四次以後，恢復正常卻驗不過了（付了錢拿不到東西）');
+    }
+  }
+
+  // ⑤ 開 App 時還沒登入好、商店只補送一次：登入完成後要自己接著驗
+  {
+    currentTransaction = { ...currentTransaction, transactionId: '100000000000030' };
+    const appliedBefore = applied;
+    signedIn = false;
+    await redeliver();
+    signedIn = true;
+    authListeners.forEach(handler => handler());
+    await settle();
+    if (applied !== appliedBefore + 1) throw new Error('登入後沒有接著驗那筆已付款的交易');
+    authListeners.forEach(handler => handler());
+    await settle();
+    if (applied !== appliedBefore + 1) throw new Error('驗過的不可以再生效一次');
+  }
+
+  // ⑥ 點數包背景驗到次數用完：按「恢復購買」要再驗一次（商店的恢復清單裡沒有點數包）
+  {
+    restoreTransactions = [];
+    currentTransaction = { ...currentTransaction, transactionId: '100000000000031' };
+    serverAllows = false;
+    serverFailureCode = 'apple_signature_verification_failed';
+    for (let attempt = 0; attempt < 4; attempt += 1) await redeliver();
+    serverAllows = true;
+    const recovered = await context.window.MuneaStore.restore();
+    if (!recovered.ok || appliedIds.filter(id => id === '100000000000031').length !== 1) {
+      throw new Error('按恢復購買沒有把付過錢的點數包再驗一次：' + JSON.stringify(recovered));
+    }
+    if ((await context.window.MuneaStore.restore()).reason !== 'none') throw new Error('都入帳了就回到「沒有可恢復的」');
+  }
+
+  // ⑦ 舊版已經誤判放棄的（v1 記滿三次）：更新後背景要能自己再驗
+  {
+    currentTransaction = { ...currentTransaction, transactionId: '100000000000032' };
+    storage.set('munea.store.verifyFailures.v1', JSON.stringify({ '100000000000032@aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa': 3 }));
+    const appliedBefore = applied;
+    await redeliver();
+    if (applied !== appliedBefore + 1) throw new Error('舊版放棄的交易更新後仍然卡住');
+  }
+  if (!/'munea\.store\.verifyFailures\.v2',/.test(appSource)) throw new Error('換帳號清理要保留這把次數紀錄（綁交易編號）');
 
   serverAllows = true;
   serverFailureCode = 'apple_signature_verification_failed';

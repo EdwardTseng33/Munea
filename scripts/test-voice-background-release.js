@@ -39,7 +39,7 @@ function world({ connected = true, dialing = false, preflight = false, serverCon
   const windowListeners = {};
   const log = {
     events: [], callEnds: [], controlReleases: [], cards: [], toggleClicks: 0, reviewAsks: 0,
-    liveVoiceStops: 0, resumes: 0, storageWrites: [],
+    liveVoiceStops: 0, turnsEnded: 0, resumes: 0, storageWrites: [],
   };
   const context = {
     console,
@@ -66,6 +66,8 @@ function world({ connected = true, dialing = false, preflight = false, serverCon
     activeChatStartedAt: Date.now() - 82000,
     activeChatTurnCount: 4,
     _callSec: 82,
+    _callBudget: null,
+    CallTurn: { end() { log.turnsEnded += 1; } },
     POINTS: { total: 0, used: 0 },
     CallControl: {
       url() { return serverControl ? 'https://call-control.invalid' : ''; },

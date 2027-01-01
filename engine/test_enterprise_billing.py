@@ -335,43 +335,113 @@ def six_active_seats():
 
 
 def raw_metrics_for(account_ids):
-    daily_rows = []
-    voice_rows = []
-    for idx, aid in enumerate(account_ids):
-        daily_rows.append({
-            "account_id": aid, "metric_date": "2026-07-05",
-            "meaningful_companion_day": idx % 2 == 0,
-            "voice_sessions": 2, "voice_minutes": 20,
-        })
-        daily_rows.append({
-            "account_id": aid, "metric_date": "2026-07-12",
-            "meaningful_companion_day": True,
-            "voice_sessions": 1, "voice_minutes": 8,
-        })
-        voice_rows.append({"account_id": aid, "started_at": "2026-07-05T10:00:00Z", "duration_ms": 600000})
-    reminder_rows = []
-    safety_rows = []
-    family_rows = []
+    """每人 7/5 一通 10 分鐘、7/12 一通 4 分鐘；前兩位有用藥與通知紀錄。"""
+    calls = [
+        {"account_id": aid, "amount": -1, "source_ref": f"{aid}-{day}", "created_at": f"2026-07-{day}T10:{m:02d}:00+00:00"}
+        for aid in account_ids for day, minutes in (("05", 10), ("12", 4)) for m in range(minutes)
+    ]
+    doses, notices = [], []
     if len(account_ids) > 0:
-        reminder_rows.append({"account_id": account_ids[0], "event_type": "sent", "event_time": "2026-07-02T09:00:00Z"})
-        reminder_rows.append({"account_id": account_ids[0], "event_type": "completed", "event_time": "2026-07-02T09:05:00Z"})
-        safety_rows.append({"account_id": account_ids[0], "status": "resolved", "created_at": "2026-07-06T00:00:00Z"})
-        family_rows.append({"account_id": account_ids[0], "event_type": "safety_notification_sent", "event_time": "2026-07-06T01:00:00Z"})
+        doses += [{"account_id": account_ids[0], "status": st} for st in ("taken", "taken", "scheduled")]
+        notices.append({"account_id": account_ids[0], "event_type": "health_alert", "delivered": True})
     if len(account_ids) > 1:
-        reminder_rows.append({"account_id": account_ids[1], "event_type": "sent", "event_time": "2026-07-03T09:00:00Z"})
-        reminder_rows.append({"account_id": account_ids[1], "event_type": "missed", "event_time": "2026-07-03T09:00:00Z"})
-        safety_rows.append({"account_id": account_ids[1], "status": "notified", "created_at": "2026-07-07T00:00:00Z"})
-        family_rows.append({"account_id": account_ids[1], "event_type": "safety_notification_sent", "event_time": "2026-07-07T01:00:00Z"})
+        doses += [{"account_id": account_ids[1], "status": st} for st in ("missed", "skipped", "snoozed")]
+        notices.append({"account_id": account_ids[1], "event_type": "family_relay", "delivered": True})
     if len(account_ids) > 2:
-        safety_rows.append({"account_id": account_ids[2], "status": "open", "created_at": "2026-07-08T00:00:00Z"})
-        family_rows.append({"account_id": account_ids[2], "event_type": "message_sent", "event_time": "2026-07-08T01:00:00Z"})
-    return {
-        "dailyUserMetrics": daily_rows,
-        "voiceSessionMetrics": voice_rows,
-        "reminderEvents": reminder_rows,
-        "familyInteractionEvents": family_rows,
-        "safetyEvents": safety_rows,
-    }
+        notices.append({"account_id": account_ids[2], "event_type": "health_alert", "delivered": False})
+    return {"callMinutes": calls, "doseEvents": doses, "familyNotices": notices}
+
+
+class FakeReportBackend:
+    """只認得正式庫真的有在寫的表；問到別張（例如從沒人寫過的分析表）就當場失敗。"""
+
+    def __init__(self, tables):
+        self.tables, self.queries = tables, []
+
+    def enabled(self):
+        return True
+
+    def _select_paged(self, table, query, limit):
+        self.queries.append((table, query))
+        rows = self.tables[table]
+        for key in ("account_id", "actor_person_id"):
+            if str(query.get(key, "")).startswith("in.("):
+                wanted = query[key][4:-1].split(",")
+                rows = [r for r in rows if r.get(key) in wanted]
+        return rows[:limit]
+
+
+class ESGReportRealDataTests(unittest.TestCase):
+    """2026-12-23：月報原本讀五張沒有人寫的分析表，有客戶時通話與通知會全部印成 0。"""
+
+    def tables(self):
+        return {
+            "credit_ledger": [
+                {"account_id": "acct0", "amount": -1, "source_ref": "call-1", "created_at": "2026-07-01T10:00:00+00:00"},
+                {"account_id": "acct0", "amount": -1, "source_ref": "call-1", "created_at": "2026-07-01T10:01:00+00:00"},
+                # 台灣 7/3 早上六點＝世界時間 7/2 22:00，跟同一天晚上那通算同一天
+                {"account_id": "acct1", "amount": -1, "source_ref": "call-2", "created_at": "2026-07-02T22:00:00+00:00"},
+                {"account_id": "acct1", "amount": -1, "source_ref": "call-3", "created_at": "2026-07-03T12:00:00+00:00"},
+            ],
+            "medication_dose_events": [{"account_id": "acct0", "status": "taken"}, {"account_id": "acct1", "status": "missed"}],
+            "persons": [{"id": f"elder{i}", "account_id": f"acct{i}"} for i in range(6)],
+            "notification_events": [
+                {"event_type": "health_alert", "actor_person_id": "elder0", "recipient_person_id": "daughter",
+                 "notification_deliveries": [{"status": "failed"}, {"status": "accepted"}]},
+                {"event_type": "health_alert", "actor_person_id": "elder1", "recipient_person_id": "son",
+                 "notification_deliveries": [{"status": "failed"}]},
+                {"event_type": "health_alert", "actor_person_id": "someone-else", "recipient_person_id": "x",
+                 "notification_deliveries": [{"status": "accepted"}]},
+            ],
+        }
+
+    def test_numbers_come_from_records_the_system_really_writes(self):
+        backend = FakeReportBackend(self.tables())
+        client, seats = make_client(seatQuota=10), six_active_seats()
+        raw = eb.gather_esg_metrics(client, seats, *JULY, backend=backend)
+        report = eb.build_esg_report(client, seats, *JULY, invoices=[], raw_metrics=raw)
+        s2, s3, s4 = (report["sections"][k] for k in ("companionship", "care", "familyValue"))
+        self.assertEqual(s2["avgWeeklyCallCount"], round(3 / 6 / (31 / 7), 2))
+        self.assertEqual(s2["avgCallMinutes"], round(4 / 3, 1))
+        self.assertEqual(s2["chatDayRatio"], round(2 / (6 * 31), 4))
+        self.assertEqual(s2["activeAccountRatio"], round(2 / 6, 4))
+        self.assertEqual(s3["medicationCompletionRate"], 0.5)
+        self.assertEqual(s3["safetyNoticesSent"], 1)  # 沒送成功的、不是這家公司的都不算
+        self.assertEqual(s4["familiesNotifiedRatio"], round(1 / 6, 4))
+        ledger = next(q for t, q in backend.queries if t == "credit_ledger")
+        self.assertEqual(ledger["and"], "(created_at.gte.2026-06-30T16:00:00Z,created_at.lt.2026-07-31T16:00:00Z)")
+
+    def test_many_accounts_are_fetched_in_batches(self):
+        backend = FakeReportBackend({t: [] for t in self.tables()})
+        seats = [make_seat(f"s{i}", "active", activated_at="2026-01-01T00:00:00Z", account_id=f"a{i}") for i in range(120)]
+        eb.gather_esg_metrics(make_client(), seats, *JULY, backend=backend)
+        self.assertEqual(sum(1 for t, _ in backend.queries if t == "credit_ledger"), 3)
+
+    def test_unreadable_or_incomplete_data_never_becomes_zero(self):
+        class Broken(FakeReportBackend):
+            def _select_paged(self, table, query, limit):
+                raise RuntimeError("db down")
+        with self.assertRaises(RuntimeError):
+            eb.gather_esg_metrics(make_client(), six_active_seats(), *JULY, backend=Broken({}))
+        tables = self.tables()
+        tables["credit_ledger"] = tables["credit_ledger"][:1] * eb._REPORT_ROW_LIMIT
+        with self.assertRaisesRegex(RuntimeError, "truncated"):
+            eb.gather_esg_metrics(make_client(), six_active_seats(), *JULY, backend=FakeReportBackend(tables))
+        report = eb.build_esg_report(
+            make_client(seatQuota=10), six_active_seats(), *JULY, invoices=[],
+            raw_metrics={"callMinutes": None, "doseEvents": None, "familyNotices": None},
+        )
+        self.assertNotIn("每週對話", report["sections"]["gri"]["griNarrative"])
+        self.assertNotIn(">0 次<", eb.render_esg_report_html(report))
+
+    def test_report_never_claims_emergency_response_or_shows_sales_notes(self):
+        page = eb.render_esg_report_html(eb.build_esg_report(
+            make_client(seatQuota=20), six_active_seats(), *JULY, invoices=[],
+            raw_metrics=raw_metrics_for([s["accountId"] for s in six_active_seats()]),
+        ))
+        for word in ("接住", "續約", "談判", "有意義陪伴"):
+            self.assertNotIn(word, page)
+        self.assertIn("不是即時通報或緊急救援服務", page)
 
 
 class ESGReportSuppressionTests(unittest.TestCase):
@@ -387,11 +457,12 @@ class ESGReportSuppressionTests(unittest.TestCase):
         companionship = report["sections"]["companionship"]
         self.assertFalse(companionship["suppressed"])
         self.assertEqual(companionship["sampleSize"], 6)
-        self.assertIsNotNone(companionship["avgWeeklyCallCount"])
+        self.assertEqual(companionship["avgWeeklyCallCount"], round(12 / 6 / (31 / 7), 2))
+        self.assertEqual(companionship["avgCallMinutes"], 7.0)
         care = report["sections"]["care"]
         self.assertFalse(care["suppressed"])
-        self.assertEqual(care["reminderCompletionRate"], 0.5)  # 1 completed / 2 sent
-        self.assertEqual(care["anomaliesCaughtInTime"], 1)
+        self.assertEqual(care["medicationCompletionRate"], 0.5)  # 2 已服用 ／（2 已服用＋1 錯過＋1 略過）
+        self.assertEqual(care["safetyNoticesSent"], 1)
         family = report["sections"]["familyValue"]
         self.assertFalse(family["suppressed"])
         self.assertEqual(family["familiesNotifiedRatio"], round(2 / 6, 4))

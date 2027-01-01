@@ -353,7 +353,7 @@ assert.match(appSrc, /addEventListener\('munea:health-read'[\s\S]{0,900}?trackPr
   assert.ok(!/\b(steps|hr|spo2|bpSys|bpDia|sleepHours)\s*:/.test(body),
     'health_read 事件只准帶項目名稱與狀態，不可以把健康數值送出去');
 }
-assert.match(appSrc, /if \(response\.ok\) \{ _syncPushLastSent\.set\([\s\S]{0,80}?return; \}[\s\S]{0,400}?noteFamilySyncRejected\(key, response\.status\)/,
+assert.match(appSrc, /async function postFamilyKey\([\s\S]{0,900}?response\.data\.ok === true;\s*if \(!ok\) noteFamilySyncRejected\(key, response\.status\)/,
   '家庭狀態上傳被後端拒收時必須留紀錄——2026-11-07 健康資料上傳被回 403，沒有任何人知道');
 assert.match(appSrc, /function noteFamilySyncRejected\(key, status\)[\s\S]{0,500}?trackProductEvent\('family_sync_rejected', \{ stateKey: String\(key\), httpStatus:/,
   '拒收紀錄只帶鑰匙名與狀態碼，不帶內容');

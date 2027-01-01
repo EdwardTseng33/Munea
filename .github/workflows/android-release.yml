@@ -59,6 +59,10 @@ jobs:
       - name: Sync Capacitor Android project
         run: npx cap sync android
 
+      # 2026-12-23：開發註解、內部紀錄不跟著安裝檔出門。只刪註解，程式逐字比對過、行號不變。
+      - name: Strip developer comments and internal records
+        run: node scripts/clean-app-bundle.js android/app/src/main/assets/public
+
       - name: Make gradlew executable
         run: chmod +x android/gradlew
 
@@ -156,6 +160,13 @@ jobs:
             exit 1
           fi
           echo "PASS APK excludes web/flashhead/, test pages, admin and organisation pages"
+
+      # 拆開真的成品再查一次：沒有開發註解、沒有內部用字、頁內程式的指紋都對得上。
+      - name: Check APK carries no developer comments or internal records
+        run: |
+          rm -rf "$RUNNER_TEMP/apk-web" && mkdir -p "$RUNNER_TEMP/apk-web"
+          unzip -q android/app/build/outputs/apk/release/app-release.apk 'assets/public/*' -d "$RUNNER_TEMP/apk-web"
+          node scripts/clean-app-bundle.js --check "$RUNNER_TEMP/apk-web/assets/public"
 
       - name: Record file hashes (for the test lab submission form)
         run: |
