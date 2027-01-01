@@ -89,6 +89,7 @@
         if (f > .3) k = i;
       });
       mark(k);
+      pin.classList.toggle('go', pos > .78); // 手機升到定位，分頁鍵才上來
     }
 
     HOT.forEach(function (h, i) {

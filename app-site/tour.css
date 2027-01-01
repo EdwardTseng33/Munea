@@ -29,9 +29,9 @@
 .live .lead h1 span+span i{animation-delay:.12s}
 @keyframes up{from{transform:translateY(105%)}}
 .live .lead p{position:absolute;left:var(--gut);bottom:108px;max-width:13em;margin:0;font-size:19px;text-align:left;text-wrap:pretty}
-.live .stage{--gut:max(28px,calc(50vw - 680px));--big:min(15.2vw,27svh)}
-html:lang(en).live .stage{--big:min(10.4vw,25svh)}
-html:lang(ja).live .stage{--big:min(11.2vw,25svh)}
+.live .stage{--gut:max(28px,calc(50vw - 680px));--big:min(19vw,25svh)}
+html:lang(en).live .stage,html:lang(es).live .stage{--big:min(13vw,25svh)}
+html:lang(ja).live .stage{--big:min(14vw,25svh)}
 
 /* 五幕：字分在手機兩邊，讀過去是一句話 */
 .live .scr{position:absolute;inset:0;display:block;max-width:none;margin:0;padding:0}
@@ -50,7 +50,9 @@ html:lang(en).live .stage,html:lang(es).live .stage{--say:min(5.5vw,10svh,84px)}
 html:lang(ja).live .stage{--say:min(4.5vw,9svh,70px)}
 
 /* 跟 App 底下那一排一樣的分頁鍵 */
-.live .tabs{position:absolute;left:50%;bottom:max(20px,env(safe-area-inset-bottom));z-index:9;display:flex;padding:6px;border-radius:99px;background:#fff;transform:translateX(-50%)}
+.live .tabs{position:absolute;left:50%;bottom:max(20px,env(safe-area-inset-bottom));z-index:9;display:flex;padding:6px;border-radius:99px;background:#fff;transform:translateX(-50%);transition:translate .6s var(--ease),opacity .25s}
+/* 開場時手機還在升，分頁鍵先收著；進到第一幕才上來。用鍵盤走到時照樣出現 */
+.live .pin:not(.go) .tabs:not(:focus-within){opacity:0;translate:0 90px;pointer-events:none}
 .tabs button{position:relative;min-width:88px;min-height:48px;padding:0 20px;border-radius:99px;font-size:17px;font-weight:700;white-space:nowrap;transition:color .3s}
 .tabs [aria-current]{color:#fff}
 .tabs i{position:absolute;left:0;top:6px;width:0;height:48px;border-radius:99px;background:var(--ink);transition:transform .5s var(--ease),width .5s var(--ease),opacity .3s}
@@ -66,10 +68,10 @@ html:lang(ja).live .stage{--say:min(4.5vw,9svh,70px)}
 .live .begin.in li::before{transform:none}
 
 @media(max-width:860px){
-  .live .stage{--gut:20px;--big:min(17vw,14svh);--say:min(11.6vw,58px);height:calc(100svh + 430vh)}
-  html:lang(en).live .stage{--big:10.3vw;--say:10.4vw}
-  html:lang(es).live .stage{--big:17vw;--say:10.4vw}
-  html:lang(ja).live .stage{--big:10.6vw;--say:9.4vw}
+  .live .stage{--gut:20px;--big:min(21.5vw,14svh);--say:min(11.6vw,58px);height:calc(100svh + 430vh)}
+  html:lang(en).live .stage{--big:13.6vw;--say:10.4vw}
+  html:lang(es).live .stage{--big:14.6vw;--say:10.4vw}
+  html:lang(ja).live .stage{--big:14.4vw;--say:9.4vw}
   .live .pin{--w:min(66vw,290px);--top:calc(var(--txt,200px) + 20px);--h:min(100svh - var(--top) - 96px,(var(--w) - 18px)/.4623 + 18px)}
   .live .lead h1{top:96px}
   .live .lead p{bottom:auto;top:calc(var(--big)*2.35 + 116px);font-size:18px;max-width:15em}
