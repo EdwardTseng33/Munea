@@ -134,6 +134,8 @@ related: parents-living-alone-7-things, ai-companion-for-elderly, iphone-medicat
 
 子女不在身邊的日子，沐寧可以讓長輩用「說的」跟 AI 角色聊天，不用打字，而且角色會告訴他自己是 AI。它會記得聊過的重點，例如家人名字、愛去的地方，下次接著聊。它不能取代你的電話和探望，也不會打電話給爸媽。
 
+想先試試看：[到 App Store 免費下載沐寧](https://apps.apple.com/app/id6788658125)，登入就送 5 分鐘試聊（iPhone，iOS 15 以上）。
+
 ## 常見問題
 
 ### 長輩不愛說話，聊天要怎麼開始？

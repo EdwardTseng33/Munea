@@ -87,6 +87,8 @@ related: topics-to-talk-with-elderly-parents, parents-living-alone-7-things, app
 
 它不是醫療器材，沒有跌倒偵測、緊急求救或定位，爸媽沒打開 App 時也不會通知你。電話、探望和附近的人，還是要靠你安排。
 
+想先試試看：[到 App Store 免費下載沐寧](https://apps.apple.com/app/id6788658125)，登入就送 5 分鐘試聊（iPhone，iOS 15 以上）。
+
 ## 常見問題
 
 ### 在外地工作，多久打一次電話給爸媽比較好？
