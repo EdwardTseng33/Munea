@@ -1130,6 +1130,33 @@ html[data-font-scale="xl"] .pf-birth { grid-template-columns: minmax(0, 1fr); }
 .sc-msg:empty { display: none; }
 .sc-msg.ok { background: var(--mood-t1); }
 .sc-msg.err { background: var(--mood-t5); }
+/* 機構照護模式同意視窗（2026-11-17；2026-12-20 換成新設計的字級、顏色、圓角）。看的人是長輩：整列都是開關（好按）。
+   開關沿用通知設定那顆（.notification-switch），結果訊息沿用開通碼視窗的 .sc-msg；「處理中…」用中性淡灰底。
+   斷行：帶機構名稱的短句，機構名稱後面那一截由程式包成 .oc-keep，換行時整截一起下去；機構名稱本身照常折行。 */
+.oc-switch-row { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 60px; padding: 16px var(--sp-block); border-radius: 20px; background: var(--card); font-size: var(--t3); line-height: var(--t3-lh); font-weight: 500; color: var(--ink-1); text-align: left; cursor: pointer; }
+.oc-switch-row:disabled { cursor: default; color: var(--ink-1); }
+.oc-switch-row:disabled .oc-knob { opacity: .42; }
+.oc-switch-row:focus-visible { outline: 2px solid var(--ink-1); outline-offset: 3px; }
+.oc-switch-label { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.oc-knob { display: block; pointer-events: none; }
+#orgConsentTitle, .modal .modal-btn.oc-from-seat { overflow-wrap: anywhere; }
+/* 有包後半截的句子不用 balance（會去拆機構名稱）；沒有的（西文標題：機構名稱在句尾）照 .modal h2 的 balance。 */
+.modal #orgConsentTitle:has(.oc-keep) { text-wrap: wrap; }
+.modal .modal-btn.oc-from-seat:not(:has(.oc-keep)) { text-wrap: balance; }
+/* 後半截自己一行也放不下時（小螢幕、特大字級的日文），在裡面平均折成兩行，不要最後只剩一個字。 */
+.oc-keep { display: inline-block; max-width: 100%; text-wrap: balance; }
+.oc-msg { text-wrap: pretty; }
+.oc-msg.busy { background: var(--soft); }
+.oc-anytime { margin: var(--sp-in) 0 0; font-size: var(--t4); line-height: var(--t4-lh); color: var(--ink-2); text-wrap: pretty; }
+.oc-list-title { margin: var(--sp-sec) 0 var(--sp-in); font-size: var(--t3); line-height: var(--t3-lh); font-weight: 700; color: var(--ink-1); }
+.oc-list { list-style: none; display: grid; gap: var(--sp-in); }
+.oc-list li { position: relative; padding-left: 30px; font-size: var(--t4); line-height: var(--t4-lh); color: var(--ink-1); text-wrap: pretty; }
+/* 中文只在空白與標點斷；太長時照樣會折，不會撐破版面。 */
+html:lang(zh) :is(.oc-list li, .oc-anytime, .oc-msg) { word-break: keep-all; overflow-wrap: anywhere; text-wrap: balance; }
+/* 勾與叉用畫的，不用字元：日文字型的「✓」又細又小，四語要長得一樣。 */
+.oc-list li::before { content: ""; position: absolute; left: 2px; top: 4px; width: 16px; height: 16px; background: currentColor; -webkit-mask: var(--oc-mark) center / contain no-repeat; mask: var(--oc-mark) center / contain no-repeat; }
+.oc-sees li::before { color: #4FA374; --oc-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.5 12.5l5 5 10-11'/%3E%3C/svg%3E"); }
+.oc-never li::before { color: var(--danger-d); --oc-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3.2' stroke-linecap='round'%3E%3Cpath d='M6 6l12 12M18 6L6 18'/%3E%3C/svg%3E"); }
 
 /* ── 安全通知 ── */
 /* 急難那句自己一行、字用黑的，一打開就看得到 */

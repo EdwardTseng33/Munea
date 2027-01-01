@@ -64,7 +64,8 @@
       "modal:auth",
       "page:notification-settings",
       "modal:notification-inbox",
-      "screen:onboarding-intro"
+      "screen:onboarding-intro",
+      "modal:org-consent"
     ],
     "locales": [
       "zh-TW",
@@ -101,7 +102,7 @@
         "emulation": "Chrome viewport at 390x844 CSS pixels with the App extra-large font setting (1.14 zoom)"
       }
     ],
-    "expectedScreenshots": 480,
+    "expectedScreenshots": 492,
     "environment": "local-fixture-only",
     "baseUrl": "http://127.0.0.1:4189",
     "productionTouched": false,
@@ -31634,6 +31635,839 @@
         "bytes": 99989,
         "sha256": "cf44c34ade8f3e711b29e24cdcf2cc82fcd4228f839cbdf990c7015eadbb7e1b"
       }
+    },
+    {
+      "profile": "iphone-small-standard",
+      "viewport": {
+        "width": 375,
+        "height": 667
+      },
+      "appFontScale": "std",
+      "locale": "zh-TW",
+      "htmlLang": "zh-Hant-TW",
+      "state": "modal:org-consent",
+      "anchorId": "orgConsentModal",
+      "display": "flex",
+      "visibility": "visible",
+      "rect": {
+        "left": 0,
+        "right": 375,
+        "top": 0,
+        "bottom": 667,
+        "width": 375,
+        "height": 667
+      },
+      "visibleText": "照護機構 看得到什麼\n讓 照護機構 的照護人員看到我的近況\n\n隨時可以關，關了之後他們就看不到。\n\n打開後看得到\n你的稱呼\n哪幾天有聊聊、聊了幾次\n每天的心情高低（分 5 級）\n身體不舒服、睡不好、吃不下、其他掛心事，各提到幾次（只有次數，沒有內容）\n需要留意的狀況出現幾次（只有次數）\n永遠看不到\n你們聊天的內容\n你說過的原話\n你吃什麼藥\n家人留給你的話\n完成",
+      "visibleViewportText": "照護機構\n看得到什麼\n讓 照護機構\n的照護人員看到我的近況\n隨時可以關，關了之後他們就看不到。\n打開後看得到\n你的稱呼\n哪幾天有聊聊、聊了幾次\n每天的心情高低（分 5 級）\n身體不舒服、睡不好、吃不下、其他掛心事，各提到幾次（只有次數，沒有內容）\n需要留意的狀況出現幾次（只有次數）\n永遠看不到\n你們聊天的內容\n你說過的原話",
+      "visibleViewportLeafTexts": [
+        "看得到什麼",
+        "的照護人員看到我的近況",
+        "隨時可以關，關了之後他們就看不到。",
+        "打開後看得到",
+        "你的稱呼",
+        "哪幾天有聊聊、聊了幾次",
+        "每天的心情高低（分 5 級）",
+        "身體不舒服、睡不好、吃不下、其他掛心事，各提到幾次（只有次數，沒有內容）",
+        "需要留意的狀況出現幾次（只有次數）",
+        "永遠看不到",
+        "你們聊天的內容",
+        "你說過的原話"
+      ],
+      "visibleViewportTextNodes": [
+        "照護機構",
+        "看得到什麼",
+        "讓 照護機構",
+        "的照護人員看到我的近況",
+        "隨時可以關，關了之後他們就看不到。",
+        "打開後看得到",
+        "你的稱呼",
+        "哪幾天有聊聊、聊了幾次",
+        "每天的心情高低（分 5 級）",
+        "身體不舒服、睡不好、吃不下、其他掛心事，各提到幾次（只有次數，沒有內容）",
+        "需要留意的狀況出現幾次（只有次數）",
+        "永遠看不到",
+        "你們聊天的內容",
+        "你說過的原話"
+      ],
+      "visibleAttributeTexts": [
+        "關閉"
+      ],
+      "visibleCharacters": 181,
+      "horizontalOverflowPixels": 0,
+      "overflowingChildren": [],
+      "truncatedTextElements": [],
+      "documentHorizontalOverflowPixels": 0,
+      "sourceLanguageSamples": [],
+      "translationResult": "pass",
+      "layoutResult": "pass",
+      "visibilityResult": "pass",
+      "browserErrors": [],
+      "screenshot": {
+        "path": "docs/qa/i18n/local-browser-precheck/full-surface-all-profiles-2026-07-29/zh-TW__modal-org-consent__iphone375x667.png",
+        "bytes": 60916,
+        "sha256": "6c3b99df0d2fb3880d61b1b9ea178ff69ef6be7ba2a3e6668717923c5a81cedd"
+      }
+    },
+    {
+      "profile": "iphone-small-standard",
+      "viewport": {
+        "width": 375,
+        "height": 667
+      },
+      "appFontScale": "std",
+      "locale": "en",
+      "htmlLang": "en",
+      "state": "modal:org-consent",
+      "anchorId": "orgConsentModal",
+      "display": "flex",
+      "visibility": "visible",
+      "rect": {
+        "left": 0,
+        "right": 375,
+        "top": 0,
+        "bottom": 667,
+        "width": 375,
+        "height": 667
+      },
+      "visibleText": "What your care organization can see\nLet care staff at your care organization see how I'm doing\n\nYou can turn this off anytime. Once it's off, they can't see it.\n\nWhen it's on, they can see\nThe name you go by\nWhich days you talked, and how many times\nYour mood each day, on a scale of 1 to 5\nHow often you mentioned feeling unwell, poor sleep, poor appetite, or other worries (counts only, no details)\nHow many times something needed attention (the count only)\nThey can never see\nYour conversations\nYour exact words\nWhich medicines you take\nMessages your family left for you\nDone",
+      "visibleViewportText": "What your care organization\ncan see\nLet care staff at your care organization\nsee how I'm doing\nYou can turn this off anytime. Once it's off, they can't see it.\nWhen it's on, they can see\nThe name you go by\nWhich days you talked, and how many times\nYour mood each day, on a scale of 1 to 5\nHow often you mentioned feeling unwell, poor sleep, poor appetite, or other worries (counts only, no details)\nHow many times something needed attention (the count only)",
+      "visibleViewportLeafTexts": [
+        "can see",
+        "see how I'm doing",
+        "You can turn this off anytime. Once it's off, they can't see it.",
+        "When it's on, they can see",
+        "The name you go by",
+        "Which days you talked, and how many times",
+        "Your mood each day, on a scale of 1 to 5",
+        "How often you mentioned feeling unwell, poor sleep, poor appetite, or other worries (counts only, no details)",
+        "How many times something needed attention (the count only)"
+      ],
+      "visibleViewportTextNodes": [
+        "What your care organization",
+        "can see",
+        "Let care staff at your care organization",
+        "see how I'm doing",
+        "You can turn this off anytime. Once it's off, they can't see it.",
+        "When it's on, they can see",
+        "The name you go by",
+        "Which days you talked, and how many times",
+        "Your mood each day, on a scale of 1 to 5",
+        "How often you mentioned feeling unwell, poor sleep, poor appetite, or other worries (counts only, no details)",
+        "How many times something needed attention (the count only)"
+      ],
+      "visibleAttributeTexts": [
+        "Close"
+      ],
+      "visibleCharacters": 578,
+      "horizontalOverflowPixels": 0,
+      "overflowingChildren": [],
+      "truncatedTextElements": [],
+      "documentHorizontalOverflowPixels": 0,
+      "sourceLanguageSamples": [],
+      "translationResult": "pass",
+      "layoutResult": "pass",
+      "visibilityResult": "pass",
+      "browserErrors": [],
+      "screenshot": {
+        "path": "docs/qa/i18n/local-browser-precheck/full-surface-all-profiles-2026-07-29/en__modal-org-consent__iphone375x667.png",
+        "bytes": 53887,
+        "sha256": "d1e3a6d9955998595687ec039b77a7e65543812f2d69041f0d72b06f95a157c4"
+      }
+    },
+    {
+      "profile": "iphone-small-standard",
+      "viewport": {
+        "width": 375,
+        "height": 667
+      },
+      "appFontScale": "std",
+      "locale": "ja",
+      "htmlLang": "ja",
+      "state": "modal:org-consent",
+      "anchorId": "orgConsentModal",
+      "display": "flex",
+      "visibility": "visible",
+      "rect": {
+        "left": 0,
+        "right": 375,
+        "top": 0,
+        "bottom": 667,
+        "width": 375,
+        "height": 667
+      },
+      "visibleText": "介護施設に見える内容\n介護施設のスタッフに近況を見せる\n\nいつでもオフにできます。オフにすると、スタッフには見えなくなります。\n\nオンにすると見えるもの\nあなたの呼び名\nお話しした日と回数\n毎日の気分（5段階）\n体の不調・眠れない・食欲がない・そのほかの気がかりを話した回数（回数のみ、内容は見えません）\n気をつけたい様子があった回数（回数のみ）\n決して見えないもの\n会話の内容\nあなたが話した言葉そのまま\n飲んでいるお薬\nご家族からの伝言\n完了",
+      "visibleViewportText": "介護施設\nに見える内容\n介護施設\nのスタッフに近況を見せる\nいつでもオフにできます。オフにすると、スタッフには見えなくなります。\nオンにすると見えるもの\nあなたの呼び名\nお話しした日と回数\n毎日の気分（5段階）\n体の不調・眠れない・食欲がない・そのほかの気がかりを話した回数（回数のみ、内容は見えません）\n気をつけたい様子があった回数（回数のみ）\n決して見えないもの\n会話の内容",
+      "visibleViewportLeafTexts": [
+        "に見える内容",
+        "のスタッフに近況を見せる",
+        "いつでもオフにできます。オフにすると、スタッフには見えなくなります。",
+        "オンにすると見えるもの",
+        "あなたの呼び名",
+        "お話しした日と回数",
+        "毎日の気分（5段階）",
+        "体の不調・眠れない・食欲がない・そのほかの気がかりを話した回数（回数のみ、内容は見えません）",
+        "気をつけたい様子があった回数（回数のみ）",
+        "決して見えないもの",
+        "会話の内容"
+      ],
+      "visibleViewportTextNodes": [
+        "介護施設",
+        "に見える内容",
+        "介護施設",
+        "のスタッフに近況を見せる",
+        "いつでもオフにできます。オフにすると、スタッフには見えなくなります。",
+        "オンにすると見えるもの",
+        "あなたの呼び名",
+        "お話しした日と回数",
+        "毎日の気分（5段階）",
+        "体の不調・眠れない・食欲がない・そのほかの気がかりを話した回数（回数のみ、内容は見えません）",
+        "気をつけたい様子があった回数（回数のみ）",
+        "決して見えないもの",
+        "会話の内容"
+      ],
+      "visibleAttributeTexts": [
+        "閉じる"
+      ],
+      "visibleCharacters": 223,
+      "horizontalOverflowPixels": 0,
+      "overflowingChildren": [],
+      "truncatedTextElements": [],
+      "documentHorizontalOverflowPixels": 0,
+      "sourceLanguageSamples": [],
+      "translationResult": "pass",
+      "layoutResult": "pass",
+      "visibilityResult": "pass",
+      "browserErrors": [],
+      "screenshot": {
+        "path": "docs/qa/i18n/local-browser-precheck/full-surface-all-profiles-2026-07-29/ja__modal-org-consent__iphone375x667.png",
+        "bytes": 51822,
+        "sha256": "23a15ebb5a0003f6a133e73dd112c617fd3735110420a4ce2c0f4ebe00fb8a0a"
+      }
+    },
+    {
+      "profile": "iphone-small-standard",
+      "viewport": {
+        "width": 375,
+        "height": 667
+      },
+      "appFontScale": "std",
+      "locale": "es",
+      "htmlLang": "es",
+      "state": "modal:org-consent",
+      "anchorId": "orgConsentModal",
+      "display": "flex",
+      "visibility": "visible",
+      "rect": {
+        "left": 0,
+        "right": 375,
+        "top": 0,
+        "bottom": 667,
+        "width": 375,
+        "height": 667
+      },
+      "visibleText": "Lo que puede ver tu centro de cuidado\nPermitir que el personal de tu centro de cuidado vea cómo estoy\n\nPuedes desactivarlo cuando quieras. Al desactivarlo, dejan de verlo.\n\nSi lo activas, pueden ver\nEl nombre que usas aquí\nQué días conversaste y cuántas veces\nTu ánimo de cada día, en 5 niveles\nCuántas veces mencionaste malestar, dormir mal, poco apetito u otras preocupaciones (solo el número, sin detalles)\nCuántas veces hubo algo que requería atención (solo el número)\nNunca pueden ver\nTus conversaciones\nTus palabras exactas\nQué medicamentos tomas\nLos mensajes que te dejó tu familia\nListo",
+      "visibleViewportText": "Lo que puede ver tu centro de cuidado\nPermitir que el personal de tu centro de cuidado\nvea cómo estoy\nPuedes desactivarlo cuando quieras. Al desactivarlo, dejan de verlo.\nSi lo activas, pueden ver\nEl nombre que usas aquí\nQué días conversaste y cuántas veces\nTu ánimo de cada día, en 5 niveles\nCuántas veces mencionaste malestar, dormir mal, poco apetito u otras preocupaciones (solo el número, sin detalles)\nCuántas veces hubo algo que requería atención (solo el número)",
+      "visibleViewportLeafTexts": [
+        "Lo que puede ver tu centro de cuidado",
+        "vea cómo estoy",
+        "Puedes desactivarlo cuando quieras. Al desactivarlo, dejan de verlo.",
+        "Si lo activas, pueden ver",
+        "El nombre que usas aquí",
+        "Qué días conversaste y cuántas veces",
+        "Tu ánimo de cada día, en 5 niveles",
+        "Cuántas veces mencionaste malestar, dormir mal, poco apetito u otras preocupaciones (solo el número, sin detalles)",
+        "Cuántas veces hubo algo que requería atención (solo el número)"
+      ],
+      "visibleViewportTextNodes": [
+        "Lo que puede ver tu centro de cuidado",
+        "Permitir que el personal de tu centro de cuidado",
+        "vea cómo estoy",
+        "Puedes desactivarlo cuando quieras. Al desactivarlo, dejan de verlo.",
+        "Si lo activas, pueden ver",
+        "El nombre que usas aquí",
+        "Qué días conversaste y cuántas veces",
+        "Tu ánimo de cada día, en 5 niveles",
+        "Cuántas veces mencionaste malestar, dormir mal, poco apetito u otras preocupaciones (solo el número, sin detalles)",
+        "Cuántas veces hubo algo que requería atención (solo el número)"
+      ],
+      "visibleAttributeTexts": [
+        "Cerrar"
+      ],
+      "visibleCharacters": 594,
+      "horizontalOverflowPixels": 0,
+      "overflowingChildren": [],
+      "truncatedTextElements": [],
+      "documentHorizontalOverflowPixels": 0,
+      "sourceLanguageSamples": [],
+      "translationResult": "pass",
+      "layoutResult": "pass",
+      "visibilityResult": "pass",
+      "browserErrors": [],
+      "screenshot": {
+        "path": "docs/qa/i18n/local-browser-precheck/full-surface-all-profiles-2026-07-29/es__modal-org-consent__iphone375x667.png",
+        "bytes": 54790,
+        "sha256": "250816bc33b0e398e7e24d8e72353f7f5abdefcf9f6c5baf096d5591b824f983"
+      }
+    },
+    {
+      "profile": "iphone-standard",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "appFontScale": "std",
+      "locale": "zh-TW",
+      "htmlLang": "zh-Hant-TW",
+      "state": "modal:org-consent",
+      "anchorId": "orgConsentModal",
+      "display": "flex",
+      "visibility": "visible",
+      "rect": {
+        "left": 0,
+        "right": 390,
+        "top": 0,
+        "bottom": 844,
+        "width": 390,
+        "height": 844
+      },
+      "visibleText": "照護機構 看得到什麼\n讓 照護機構 的照護人員看到我的近況\n\n隨時可以關，關了之後他們就看不到。\n\n打開後看得到\n你的稱呼\n哪幾天有聊聊、聊了幾次\n每天的心情高低（分 5 級）\n身體不舒服、睡不好、吃不下、其他掛心事，各提到幾次（只有次數，沒有內容）\n需要留意的狀況出現幾次（只有次數）\n永遠看不到\n你們聊天的內容\n你說過的原話\n你吃什麼藥\n家人留給你的話\n完成",
+      "visibleViewportText": "照護機構\n看得到什麼\n讓 照護機構\n的照護人員看到我的近況\n隨時可以關，關了之後他們就看不到。\n打開後看得到\n你的稱呼\n哪幾天有聊聊、聊了幾次\n每天的心情高低（分 5 級）\n身體不舒服、睡不好、吃不下、其他掛心事，各提到幾次（只有次數，沒有內容）\n需要留意的狀況出現幾次（只有次數）\n永遠看不到\n你們聊天的內容\n你說過的原話\n你吃什麼藥\n家人留給你的話\n完成",
+      "visibleViewportLeafTexts": [
+        "看得到什麼",
+        "的照護人員看到我的近況",
+        "隨時可以關，關了之後他們就看不到。",
+        "打開後看得到",
+        "你的稱呼",
+        "哪幾天有聊聊、聊了幾次",
+        "每天的心情高低（分 5 級）",
+        "身體不舒服、睡不好、吃不下、其他掛心事，各提到幾次（只有次數，沒有內容）",
+        "需要留意的狀況出現幾次（只有次數）",
+        "永遠看不到",
+        "你們聊天的內容",
+        "你說過的原話",
+        "你吃什麼藥",
+        "家人留給你的話",
+        "完成"
+      ],
+      "visibleViewportTextNodes": [
+        "照護機構",
+        "看得到什麼",
+        "讓 照護機構",
+        "的照護人員看到我的近況",
+        "隨時可以關，關了之後他們就看不到。",
+        "打開後看得到",
+        "你的稱呼",
+        "哪幾天有聊聊、聊了幾次",
+        "每天的心情高低（分 5 級）",
+        "身體不舒服、睡不好、吃不下、其他掛心事，各提到幾次（只有次數，沒有內容）",
+        "需要留意的狀況出現幾次（只有次數）",
+        "永遠看不到",
+        "你們聊天的內容",
+        "你說過的原話",
+        "你吃什麼藥",
+        "家人留給你的話",
+        "完成"
+      ],
+      "visibleAttributeTexts": [
+        "關閉"
+      ],
+      "visibleCharacters": 181,
+      "horizontalOverflowPixels": 0,
+      "overflowingChildren": [],
+      "truncatedTextElements": [],
+      "documentHorizontalOverflowPixels": 0,
+      "sourceLanguageSamples": [],
+      "translationResult": "pass",
+      "layoutResult": "pass",
+      "visibilityResult": "pass",
+      "browserErrors": [],
+      "screenshot": {
+        "path": "docs/qa/i18n/local-browser-precheck/full-surface-all-profiles-2026-07-29/zh-TW__modal-org-consent__iphone390x844.png",
+        "bytes": 69159,
+        "sha256": "b649c56aadb866e28cf40b31928ca403f42e1454de329b10a4c932b4ba398185"
+      }
+    },
+    {
+      "profile": "iphone-standard",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "appFontScale": "std",
+      "locale": "en",
+      "htmlLang": "en",
+      "state": "modal:org-consent",
+      "anchorId": "orgConsentModal",
+      "display": "flex",
+      "visibility": "visible",
+      "rect": {
+        "left": 0,
+        "right": 390,
+        "top": 0,
+        "bottom": 844,
+        "width": 390,
+        "height": 844
+      },
+      "visibleText": "What your care organization can see\nLet care staff at your care organization see how I'm doing\n\nYou can turn this off anytime. Once it's off, they can't see it.\n\nWhen it's on, they can see\nThe name you go by\nWhich days you talked, and how many times\nYour mood each day, on a scale of 1 to 5\nHow often you mentioned feeling unwell, poor sleep, poor appetite, or other worries (counts only, no details)\nHow many times something needed attention (the count only)\nThey can never see\nYour conversations\nYour exact words\nWhich medicines you take\nMessages your family left for you\nDone",
+      "visibleViewportText": "What your care organization\ncan see\nLet care staff at your care organization\nsee how I'm doing\nYou can turn this off anytime. Once it's off, they can't see it.\nWhen it's on, they can see\nThe name you go by\nWhich days you talked, and how many times\nYour mood each day, on a scale of 1 to 5\nHow often you mentioned feeling unwell, poor sleep, poor appetite, or other worries (counts only, no details)\nHow many times something needed attention (the count only)\nThey can never see\nYour conversations\nYour exact words\nWhich medicines you take",
+      "visibleViewportLeafTexts": [
+        "can see",
+        "see how I'm doing",
+        "You can turn this off anytime. Once it's off, they can't see it.",
+        "When it's on, they can see",
+        "The name you go by",
+        "Which days you talked, and how many times",
+        "Your mood each day, on a scale of 1 to 5",
+        "How often you mentioned feeling unwell, poor sleep, poor appetite, or other worries (counts only, no details)",
+        "How many times something needed attention (the count only)",
+        "They can never see",
+        "Your conversations",
+        "Your exact words",
+        "Which medicines you take"
+      ],
+      "visibleViewportTextNodes": [
+        "What your care organization",
+        "can see",
+        "Let care staff at your care organization",
+        "see how I'm doing",
+        "You can turn this off anytime. Once it's off, they can't see it.",
+        "When it's on, they can see",
+        "The name you go by",
+        "Which days you talked, and how many times",
+        "Your mood each day, on a scale of 1 to 5",
+        "How often you mentioned feeling unwell, poor sleep, poor appetite, or other worries (counts only, no details)",
+        "How many times something needed attention (the count only)",
+        "They can never see",
+        "Your conversations",
+        "Your exact words",
+        "Which medicines you take"
+      ],
+      "visibleAttributeTexts": [
+        "Close"
+      ],
+      "visibleCharacters": 578,
+      "horizontalOverflowPixels": 0,
+      "overflowingChildren": [],
+      "truncatedTextElements": [],
+      "documentHorizontalOverflowPixels": 0,
+      "sourceLanguageSamples": [],
+      "translationResult": "pass",
+      "layoutResult": "pass",
+      "visibilityResult": "pass",
+      "browserErrors": [],
+      "screenshot": {
+        "path": "docs/qa/i18n/local-browser-precheck/full-surface-all-profiles-2026-07-29/en__modal-org-consent__iphone390x844.png",
+        "bytes": 64239,
+        "sha256": "1b30cecbad242206f5b9e9acf3b74ad536b2175b6dbcfccbeb1729a99e49da99"
+      }
+    },
+    {
+      "profile": "iphone-standard",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "appFontScale": "std",
+      "locale": "ja",
+      "htmlLang": "ja",
+      "state": "modal:org-consent",
+      "anchorId": "orgConsentModal",
+      "display": "flex",
+      "visibility": "visible",
+      "rect": {
+        "left": 0,
+        "right": 390,
+        "top": 0,
+        "bottom": 844,
+        "width": 390,
+        "height": 844
+      },
+      "visibleText": "介護施設に見える内容\n介護施設のスタッフに近況を見せる\n\nいつでもオフにできます。オフにすると、スタッフには見えなくなります。\n\nオンにすると見えるもの\nあなたの呼び名\nお話しした日と回数\n毎日の気分（5段階）\n体の不調・眠れない・食欲がない・そのほかの気がかりを話した回数（回数のみ、内容は見えません）\n気をつけたい様子があった回数（回数のみ）\n決して見えないもの\n会話の内容\nあなたが話した言葉そのまま\n飲んでいるお薬\nご家族からの伝言\n完了",
+      "visibleViewportText": "介護施設\nに見える内容\n介護施設\nのスタッフに近況を見せる\nいつでもオフにできます。オフにすると、スタッフには見えなくなります。\nオンにすると見えるもの\nあなたの呼び名\nお話しした日と回数\n毎日の気分（5段階）\n体の不調・眠れない・食欲がない・そのほかの気がかりを話した回数（回数のみ、内容は見えません）\n気をつけたい様子があった回数（回数のみ）\n決して見えないもの\n会話の内容\nあなたが話した言葉そのまま\n飲んでいるお薬\nご家族からの伝言\n完了",
+      "visibleViewportLeafTexts": [
+        "に見える内容",
+        "のスタッフに近況を見せる",
+        "いつでもオフにできます。オフにすると、スタッフには見えなくなります。",
+        "オンにすると見えるもの",
+        "あなたの呼び名",
+        "お話しした日と回数",
+        "毎日の気分（5段階）",
+        "体の不調・眠れない・食欲がない・そのほかの気がかりを話した回数（回数のみ、内容は見えません）",
+        "気をつけたい様子があった回数（回数のみ）",
+        "決して見えないもの",
+        "会話の内容",
+        "あなたが話した言葉そのまま",
+        "飲んでいるお薬",
+        "ご家族からの伝言",
+        "完了"
+      ],
+      "visibleViewportTextNodes": [
+        "介護施設",
+        "に見える内容",
+        "介護施設",
+        "のスタッフに近況を見せる",
+        "いつでもオフにできます。オフにすると、スタッフには見えなくなります。",
+        "オンにすると見えるもの",
+        "あなたの呼び名",
+        "お話しした日と回数",
+        "毎日の気分（5段階）",
+        "体の不調・眠れない・食欲がない・そのほかの気がかりを話した回数（回数のみ、内容は見えません）",
+        "気をつけたい様子があった回数（回数のみ）",
+        "決して見えないもの",
+        "会話の内容",
+        "あなたが話した言葉そのまま",
+        "飲んでいるお薬",
+        "ご家族からの伝言",
+        "完了"
+      ],
+      "visibleAttributeTexts": [
+        "閉じる"
+      ],
+      "visibleCharacters": 223,
+      "horizontalOverflowPixels": 0,
+      "overflowingChildren": [],
+      "truncatedTextElements": [],
+      "documentHorizontalOverflowPixels": 0,
+      "sourceLanguageSamples": [],
+      "translationResult": "pass",
+      "layoutResult": "pass",
+      "visibilityResult": "pass",
+      "browserErrors": [],
+      "screenshot": {
+        "path": "docs/qa/i18n/local-browser-precheck/full-surface-all-profiles-2026-07-29/ja__modal-org-consent__iphone390x844.png",
+        "bytes": 61774,
+        "sha256": "31444c7605ebf9bb2ce277d3f82aadba86985f4a6fa7a7e60d07ef01719f8d5b"
+      }
+    },
+    {
+      "profile": "iphone-standard",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "appFontScale": "std",
+      "locale": "es",
+      "htmlLang": "es",
+      "state": "modal:org-consent",
+      "anchorId": "orgConsentModal",
+      "display": "flex",
+      "visibility": "visible",
+      "rect": {
+        "left": 0,
+        "right": 390,
+        "top": 0,
+        "bottom": 844,
+        "width": 390,
+        "height": 844
+      },
+      "visibleText": "Lo que puede ver tu centro de cuidado\nPermitir que el personal de tu centro de cuidado vea cómo estoy\n\nPuedes desactivarlo cuando quieras. Al desactivarlo, dejan de verlo.\n\nSi lo activas, pueden ver\nEl nombre que usas aquí\nQué días conversaste y cuántas veces\nTu ánimo de cada día, en 5 niveles\nCuántas veces mencionaste malestar, dormir mal, poco apetito u otras preocupaciones (solo el número, sin detalles)\nCuántas veces hubo algo que requería atención (solo el número)\nNunca pueden ver\nTus conversaciones\nTus palabras exactas\nQué medicamentos tomas\nLos mensajes que te dejó tu familia\nListo",
+      "visibleViewportText": "Lo que puede ver tu centro de cuidado\nPermitir que el personal de tu centro de cuidado\nvea cómo estoy\nPuedes desactivarlo cuando quieras. Al desactivarlo, dejan de verlo.\nSi lo activas, pueden ver\nEl nombre que usas aquí\nQué días conversaste y cuántas veces\nTu ánimo de cada día, en 5 niveles\nCuántas veces mencionaste malestar, dormir mal, poco apetito u otras preocupaciones (solo el número, sin detalles)\nCuántas veces hubo algo que requería atención (solo el número)\nNunca pueden ver\nTus conversaciones\nTus palabras exactas\nQué medicamentos tomas",
+      "visibleViewportLeafTexts": [
+        "Lo que puede ver tu centro de cuidado",
+        "vea cómo estoy",
+        "Puedes desactivarlo cuando quieras. Al desactivarlo, dejan de verlo.",
+        "Si lo activas, pueden ver",
+        "El nombre que usas aquí",
+        "Qué días conversaste y cuántas veces",
+        "Tu ánimo de cada día, en 5 niveles",
+        "Cuántas veces mencionaste malestar, dormir mal, poco apetito u otras preocupaciones (solo el número, sin detalles)",
+        "Cuántas veces hubo algo que requería atención (solo el número)",
+        "Nunca pueden ver",
+        "Tus conversaciones",
+        "Tus palabras exactas",
+        "Qué medicamentos tomas"
+      ],
+      "visibleViewportTextNodes": [
+        "Lo que puede ver tu centro de cuidado",
+        "Permitir que el personal de tu centro de cuidado",
+        "vea cómo estoy",
+        "Puedes desactivarlo cuando quieras. Al desactivarlo, dejan de verlo.",
+        "Si lo activas, pueden ver",
+        "El nombre que usas aquí",
+        "Qué días conversaste y cuántas veces",
+        "Tu ánimo de cada día, en 5 niveles",
+        "Cuántas veces mencionaste malestar, dormir mal, poco apetito u otras preocupaciones (solo el número, sin detalles)",
+        "Cuántas veces hubo algo que requería atención (solo el número)",
+        "Nunca pueden ver",
+        "Tus conversaciones",
+        "Tus palabras exactas",
+        "Qué medicamentos tomas"
+      ],
+      "visibleAttributeTexts": [
+        "Cerrar"
+      ],
+      "visibleCharacters": 594,
+      "horizontalOverflowPixels": 0,
+      "overflowingChildren": [],
+      "truncatedTextElements": [],
+      "documentHorizontalOverflowPixels": 0,
+      "sourceLanguageSamples": [],
+      "translationResult": "pass",
+      "layoutResult": "pass",
+      "visibilityResult": "pass",
+      "browserErrors": [],
+      "screenshot": {
+        "path": "docs/qa/i18n/local-browser-precheck/full-surface-all-profiles-2026-07-29/es__modal-org-consent__iphone390x844.png",
+        "bytes": 65133,
+        "sha256": "432344acb829a84b77a247edaa97176d3f5ccb80e4ec5daf024fefa9ec13fa67"
+      }
+    },
+    {
+      "profile": "iphone-dynamic-type-large",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "appFontScale": "xl",
+      "locale": "zh-TW",
+      "htmlLang": "zh-Hant-TW",
+      "state": "modal:org-consent",
+      "anchorId": "orgConsentModal",
+      "display": "flex",
+      "visibility": "visible",
+      "rect": {
+        "left": 0,
+        "right": 390,
+        "top": 0,
+        "bottom": 844,
+        "width": 390,
+        "height": 844
+      },
+      "visibleText": "照護機構 看得到什麼\n讓 照護機構 的照護人員看到我的近況\n\n隨時可以關，關了之後他們就看不到。\n\n打開後看得到\n你的稱呼\n哪幾天有聊聊、聊了幾次\n每天的心情高低（分 5 級）\n身體不舒服、睡不好、吃不下、其他掛心事，各提到幾次（只有次數，沒有內容）\n需要留意的狀況出現幾次（只有次數）\n永遠看不到\n你們聊天的內容\n你說過的原話\n你吃什麼藥\n家人留給你的話\n完成",
+      "visibleViewportText": "照護機構\n看得到什麼\n讓 照護機構\n的照護人員看到我的近況\n隨時可以關，關了之後他們就看不到。\n打開後看得到\n你的稱呼\n哪幾天有聊聊、聊了幾次\n每天的心情高低（分 5 級）\n身體不舒服、睡不好、吃不下、其他掛心事，各提到幾次（只有次數，沒有內容）\n需要留意的狀況出現幾次（只有次數）",
+      "visibleViewportLeafTexts": [
+        "看得到什麼",
+        "的照護人員看到我的近況",
+        "隨時可以關，關了之後他們就看不到。",
+        "打開後看得到",
+        "你的稱呼",
+        "哪幾天有聊聊、聊了幾次",
+        "每天的心情高低（分 5 級）",
+        "身體不舒服、睡不好、吃不下、其他掛心事，各提到幾次（只有次數，沒有內容）",
+        "需要留意的狀況出現幾次（只有次數）"
+      ],
+      "visibleViewportTextNodes": [
+        "照護機構",
+        "看得到什麼",
+        "讓 照護機構",
+        "的照護人員看到我的近況",
+        "隨時可以關，關了之後他們就看不到。",
+        "打開後看得到",
+        "你的稱呼",
+        "哪幾天有聊聊、聊了幾次",
+        "每天的心情高低（分 5 級）",
+        "身體不舒服、睡不好、吃不下、其他掛心事，各提到幾次（只有次數，沒有內容）",
+        "需要留意的狀況出現幾次（只有次數）"
+      ],
+      "visibleAttributeTexts": [
+        "關閉"
+      ],
+      "visibleCharacters": 181,
+      "horizontalOverflowPixels": 0,
+      "overflowingChildren": [],
+      "truncatedTextElements": [],
+      "documentHorizontalOverflowPixels": 0,
+      "sourceLanguageSamples": [],
+      "translationResult": "pass",
+      "layoutResult": "pass",
+      "visibilityResult": "pass",
+      "browserErrors": [],
+      "screenshot": {
+        "path": "docs/qa/i18n/local-browser-precheck/full-surface-all-profiles-2026-07-29/zh-TW__modal-org-consent__iphone390x844-app-xl.png",
+        "bytes": 73868,
+        "sha256": "12ecee42fbde5021a9f68b1ad9d8cd8602183d645dacaa2813ed5635da4036bc"
+      }
+    },
+    {
+      "profile": "iphone-dynamic-type-large",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "appFontScale": "xl",
+      "locale": "en",
+      "htmlLang": "en",
+      "state": "modal:org-consent",
+      "anchorId": "orgConsentModal",
+      "display": "flex",
+      "visibility": "visible",
+      "rect": {
+        "left": 0,
+        "right": 390,
+        "top": 0,
+        "bottom": 844,
+        "width": 390,
+        "height": 844
+      },
+      "visibleText": "What your care organization can see\nLet care staff at your care organization see how I'm doing\n\nYou can turn this off anytime. Once it's off, they can't see it.\n\nWhen it's on, they can see\nThe name you go by\nWhich days you talked, and how many times\nYour mood each day, on a scale of 1 to 5\nHow often you mentioned feeling unwell, poor sleep, poor appetite, or other worries (counts only, no details)\nHow many times something needed attention (the count only)\nThey can never see\nYour conversations\nYour exact words\nWhich medicines you take\nMessages your family left for you\nDone",
+      "visibleViewportText": "What your care organization\ncan see\nLet care staff at your care organization\nsee how I'm doing\nYou can turn this off anytime. Once it's off, they can't see it.\nWhen it's on, they can see\nThe name you go by\nWhich days you talked, and how many times\nYour mood each day, on a scale of 1 to 5\nHow often you mentioned feeling unwell, poor sleep, poor appetite, or other worries (counts only, no details)",
+      "visibleViewportLeafTexts": [
+        "can see",
+        "see how I'm doing",
+        "You can turn this off anytime. Once it's off, they can't see it.",
+        "When it's on, they can see",
+        "The name you go by",
+        "Which days you talked, and how many times",
+        "Your mood each day, on a scale of 1 to 5",
+        "How often you mentioned feeling unwell, poor sleep, poor appetite, or other worries (counts only, no details)"
+      ],
+      "visibleViewportTextNodes": [
+        "What your care organization",
+        "can see",
+        "Let care staff at your care organization",
+        "see how I'm doing",
+        "You can turn this off anytime. Once it's off, they can't see it.",
+        "When it's on, they can see",
+        "The name you go by",
+        "Which days you talked, and how many times",
+        "Your mood each day, on a scale of 1 to 5",
+        "How often you mentioned feeling unwell, poor sleep, poor appetite, or other worries (counts only, no details)"
+      ],
+      "visibleAttributeTexts": [
+        "Close"
+      ],
+      "visibleCharacters": 578,
+      "horizontalOverflowPixels": 0,
+      "overflowingChildren": [],
+      "truncatedTextElements": [],
+      "documentHorizontalOverflowPixels": 0,
+      "sourceLanguageSamples": [],
+      "translationResult": "pass",
+      "layoutResult": "pass",
+      "visibilityResult": "pass",
+      "browserErrors": [],
+      "screenshot": {
+        "path": "docs/qa/i18n/local-browser-precheck/full-surface-all-profiles-2026-07-29/en__modal-org-consent__iphone390x844-app-xl.png",
+        "bytes": 61058,
+        "sha256": "e208f3d038369764be2e07c4da0f7549bc81f2aec0faf761bb1bb5a214fc24aa"
+      }
+    },
+    {
+      "profile": "iphone-dynamic-type-large",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "appFontScale": "xl",
+      "locale": "ja",
+      "htmlLang": "ja",
+      "state": "modal:org-consent",
+      "anchorId": "orgConsentModal",
+      "display": "flex",
+      "visibility": "visible",
+      "rect": {
+        "left": 0,
+        "right": 390,
+        "top": 0,
+        "bottom": 844,
+        "width": 390,
+        "height": 844
+      },
+      "visibleText": "介護施設に見える内容\n介護施設のスタッフに近況を見せる\n\nいつでもオフにできます。オフにすると、スタッフには見えなくなります。\n\nオンにすると見えるもの\nあなたの呼び名\nお話しした日と回数\n毎日の気分（5段階）\n体の不調・眠れない・食欲がない・そのほかの気がかりを話した回数（回数のみ、内容は見えません）\n気をつけたい様子があった回数（回数のみ）\n決して見えないもの\n会話の内容\nあなたが話した言葉そのまま\n飲んでいるお薬\nご家族からの伝言\n完了",
+      "visibleViewportText": "介護施設\nに見える内容\n介護施設\nのスタッフに近況を見せる\nいつでもオフにできます。オフにすると、スタッフには見えなくなります。\nオンにすると見えるもの\nあなたの呼び名\nお話しした日と回数\n毎日の気分（5段階）\n体の不調・眠れない・食欲がない・そのほかの気がかりを話した回数（回数のみ、内容は見えません）\n気をつけたい様子があった回数（回数のみ）",
+      "visibleViewportLeafTexts": [
+        "に見える内容",
+        "のスタッフに近況を見せる",
+        "いつでもオフにできます。オフにすると、スタッフには見えなくなります。",
+        "オンにすると見えるもの",
+        "あなたの呼び名",
+        "お話しした日と回数",
+        "毎日の気分（5段階）",
+        "体の不調・眠れない・食欲がない・そのほかの気がかりを話した回数（回数のみ、内容は見えません）",
+        "気をつけたい様子があった回数（回数のみ）"
+      ],
+      "visibleViewportTextNodes": [
+        "介護施設",
+        "に見える内容",
+        "介護施設",
+        "のスタッフに近況を見せる",
+        "いつでもオフにできます。オフにすると、スタッフには見えなくなります。",
+        "オンにすると見えるもの",
+        "あなたの呼び名",
+        "お話しした日と回数",
+        "毎日の気分（5段階）",
+        "体の不調・眠れない・食欲がない・そのほかの気がかりを話した回数（回数のみ、内容は見えません）",
+        "気をつけたい様子があった回数（回数のみ）"
+      ],
+      "visibleAttributeTexts": [
+        "閉じる"
+      ],
+      "visibleCharacters": 223,
+      "horizontalOverflowPixels": 0,
+      "overflowingChildren": [],
+      "truncatedTextElements": [],
+      "documentHorizontalOverflowPixels": 0,
+      "sourceLanguageSamples": [],
+      "translationResult": "pass",
+      "layoutResult": "pass",
+      "visibilityResult": "pass",
+      "browserErrors": [],
+      "screenshot": {
+        "path": "docs/qa/i18n/local-browser-precheck/full-surface-all-profiles-2026-07-29/ja__modal-org-consent__iphone390x844-app-xl.png",
+        "bytes": 66159,
+        "sha256": "1deeb425b4094d4cea9d6647331a00c4ea514f44e051d66fb93e418ad7d0ce96"
+      }
+    },
+    {
+      "profile": "iphone-dynamic-type-large",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "appFontScale": "xl",
+      "locale": "es",
+      "htmlLang": "es",
+      "state": "modal:org-consent",
+      "anchorId": "orgConsentModal",
+      "display": "flex",
+      "visibility": "visible",
+      "rect": {
+        "left": 0,
+        "right": 390,
+        "top": 0,
+        "bottom": 844,
+        "width": 390,
+        "height": 844
+      },
+      "visibleText": "Lo que puede ver tu centro de cuidado\nPermitir que el personal de tu centro de cuidado vea cómo estoy\n\nPuedes desactivarlo cuando quieras. Al desactivarlo, dejan de verlo.\n\nSi lo activas, pueden ver\nEl nombre que usas aquí\nQué días conversaste y cuántas veces\nTu ánimo de cada día, en 5 niveles\nCuántas veces mencionaste malestar, dormir mal, poco apetito u otras preocupaciones (solo el número, sin detalles)\nCuántas veces hubo algo que requería atención (solo el número)\nNunca pueden ver\nTus conversaciones\nTus palabras exactas\nQué medicamentos tomas\nLos mensajes que te dejó tu familia\nListo",
+      "visibleViewportText": "Lo que puede ver tu centro de cuidado\nPermitir que el personal de tu centro de cuidado\nvea cómo estoy\nPuedes desactivarlo cuando quieras. Al desactivarlo, dejan de verlo.\nSi lo activas, pueden ver\nEl nombre que usas aquí\nQué días conversaste y cuántas veces\nTu ánimo de cada día, en 5 niveles",
+      "visibleViewportLeafTexts": [
+        "Lo que puede ver tu centro de cuidado",
+        "vea cómo estoy",
+        "Puedes desactivarlo cuando quieras. Al desactivarlo, dejan de verlo.",
+        "Si lo activas, pueden ver",
+        "El nombre que usas aquí",
+        "Qué días conversaste y cuántas veces",
+        "Tu ánimo de cada día, en 5 niveles"
+      ],
+      "visibleViewportTextNodes": [
+        "Lo que puede ver tu centro de cuidado",
+        "Permitir que el personal de tu centro de cuidado",
+        "vea cómo estoy",
+        "Puedes desactivarlo cuando quieras. Al desactivarlo, dejan de verlo.",
+        "Si lo activas, pueden ver",
+        "El nombre que usas aquí",
+        "Qué días conversaste y cuántas veces",
+        "Tu ánimo de cada día, en 5 niveles"
+      ],
+      "visibleAttributeTexts": [
+        "Cerrar"
+      ],
+      "visibleCharacters": 594,
+      "horizontalOverflowPixels": 0,
+      "overflowingChildren": [],
+      "truncatedTextElements": [],
+      "documentHorizontalOverflowPixels": 0,
+      "sourceLanguageSamples": [],
+      "translationResult": "pass",
+      "layoutResult": "pass",
+      "visibilityResult": "pass",
+      "browserErrors": [],
+      "screenshot": {
+        "path": "docs/qa/i18n/local-browser-precheck/full-surface-all-profiles-2026-07-29/es__modal-org-consent__iphone390x844-app-xl.png",
+        "bytes": 61013,
+        "sha256": "b6bf06bfa54e980b9ed6a1f820124eca5b62a5e845bf7aaa0f6b3790a228acd1"
+      }
     }
   ],
   "failures": [],
@@ -31641,7 +32475,8 @@
     "This is a 38-state x 4-locale x 3-profile local browser precheck, not exact installed-iPhone release evidence.",
     "The iphone-dynamic-type-large browser profile uses the App extra-large font setting; it does not certify native iOS Dynamic Type behavior.",
     "Native iOS controls, safe-area behavior, font rendering, and physical-device interaction remain part of the exact-build installed-iPhone 456-screenshot release gate.",
-    "No production, staging, StoreKit, Gateway, Voice, Avatar, Supabase, or App Store Connect service was exercised."
+    "No production, staging, StoreKit, Gateway, Voice, Avatar, Supabase, or App Store Connect service was exercised.",
+    "The 12 modal:org-consent screenshots were captured separately on 2026-12-20T07:21:58.586Z at source head 8a9174c854033f104fac554d06df5dd427738545 (1.0.75 design) with the targeted mode and appended; the other 480 are the unchanged 2026-11-17 captures (older design). recordedAt/source* above describe those 480 only."
   ],
   "completedAt": "2026-11-17T04:09:25.130Z"
 }
