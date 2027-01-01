@@ -395,7 +395,7 @@ assert(app.includes('function canonicalMedicationSlot(slot)')
   && app.includes('function medicationReminderSpeech(medication)'),
   'Medication storage identifiers, visible durations, and spoken reminders must stay locale-aware');
 assert(
-  /const durationMatch = String\(med\.days \|\| ''\)\.match\(\/\(\\d\+\)\/\)/.test(medication),
+  medication.includes('shared.durationDays(med.days)') && fs.readFileSync('web/src/notify.js', 'utf8').includes('shared.durationDays(med.days)'),
   'Medication scheduling must honor one-day and arbitrary finite treatments from voice actions',
 );
 const medicationManagerUi = app.slice(

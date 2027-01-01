@@ -123,7 +123,7 @@ function makePhone(cloud, uid, options = {}) {
     VISIT_LEAD_CHOICES: [0, 30, 60, 120, 1440], VISIT_LEAD_DEFAULT: 120,
     muneaIsCleanDisplayText: () => true, muneaIsCleanSpeechText: () => true, canonicalMedicationSlot: slot => slot, canonicalMedicationDuration: days => days || '長期', muneaLocale: () => 'zh-TW',
     myMoodToday: () => null, myMedToday: () => null, maybeNotifySafetyContactsFromVitals() {}, muneaT: (key, fallback) => fallback, toast: text => phone.toasts.push(text),
-    updateMedCount() {}, renderPillTask() {}, cname: () => '寧寧', myFeedName: () => '家人', medSlotLabel: slot => slot, renderPoints() {}, renderFamilyFeed() {}, renderHomeGreeting() {}, renderDailyTasks() {}, plain: text => String(text), brainCalls: [],
+    startMedCourse() {}, updateMedCount() {}, renderPillTask() {}, cname: () => '寧寧', myFeedName: () => '家人', medSlotLabel: slot => slot, renderPoints() {}, renderFamilyFeed() {}, renderHomeGreeting() {}, renderDailyTasks() {}, plain: text => String(text), brainCalls: [],
     muneaInitial: name => name[0], muneaAssignTints: list => list, addEventListener() {}, dispatchEvent() {}, CustomEvent: function CustomEvent(name, init) { this.type = name; this.detail = init.detail; },
     Intl, Number, String, Object, Array,
   };
