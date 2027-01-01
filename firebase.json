@@ -16,6 +16,26 @@
         "type": 301
       },
       {
+        "regex": "/app-tour",
+        "destination": "/features",
+        "type": 302
+      },
+      {
+        "regex": "/en/app-tour",
+        "destination": "/en/features",
+        "type": 302
+      },
+      {
+        "regex": "/ja/app-tour",
+        "destination": "/ja/features",
+        "type": 302
+      },
+      {
+        "regex": "/es/app-tour",
+        "destination": "/es/features",
+        "type": 302
+      },
+      {
         "regex": "/privacy\\.html",
         "destination": "/privacy",
         "type": 301
