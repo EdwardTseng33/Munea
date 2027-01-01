@@ -43,6 +43,8 @@
 <link rel="stylesheet" href="/site.css?v=20">
 <link rel="stylesheet" href="/flow.css?v=2">
 <script src="/flow.js?v=1" defer></script>
+<link rel="stylesheet" href="/tour.css?v=1">
+<script src="/tour.js?v=1"></script>
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Inicio de Munea","item":"https://munea.net/es"},{"@type":"ListItem","position":2,"name":"Mira la app","item":"https://munea.net/es/app-tour"}]}</script>
 </head>
 <body class="page tour">
@@ -68,14 +70,17 @@
 </header>
 
 <main id="main">
-<section class="lead"><h1><span><i>Así se ve</i></span><span><i>la app</i></span></h1><p>Son pantallas reales, en inglés. Los nombres y números son de ejemplo.</p></section>
-<section class="scr" tabindex="0" aria-label="Mira la app">
-  <article class="s-wide s-home"><div><h2>Ábrela y mira el día</h2><p>Las pastillas del desayuno, el plan de hoy y el ánimo están en la primera pantalla. Letra grande y una cosa a la vez.</p></div><img src="/assets/tour/home-en.webp" alt="Pantalla de inicio de Munea: medicina del desayuno, ánimo y plan de hoy" width="600" height="1298"></article>
-  <article class="s-wide s-chat"><div><h2>Un toque y ella empieza</h2><p>Sin escribir y sin pensar de qué hablar. Lucía es una IA, no una persona real.</p></div><img src="/assets/tour/chat-en.webp" alt="Pantalla de charla de Munea: la cara de la acompañante y el botón para empezar" width="600" height="1298"></article>
-  <article class="s-med"><div><h2>Avisa cuando toca</h2><p>Un toque si ya la tomó, o que avise otra vez en 10 minutos.</p></div><img src="/assets/tour/remind-en.webp" alt="Aviso de medicación de Munea: pastilla de la presión" width="600" height="1298" loading="lazy"></article>
-  <article class="s-fam"><div><h2>La familia ve cómo va todo</h2><p>Caminar juntos, dejar una nota, ver cómo está cada uno. Las charlas no se ven.</p></div><img src="/assets/tour/family-en.webp" alt="Círculo familiar de Munea: familiares, actividad para caminar y novedades" width="600" height="1298" loading="lazy"></article>
-  <article class="s-doc"><div><h2>Una página para la consulta</h2><p>La presión medida en casa y las tomas, listas para enseñar al médico.</p></div><img src="/assets/tour/visit-en.webp" alt="Resumen de la visita de Munea: presión, pulso y oxígeno medidos en casa, y las tomas" width="600" height="1298" loading="lazy"></article>
-</section>
+<section class="stage" id="stage"><div class="pin">
+  <div class="lead"><h1><span><i>Así se ve</i></span><span><i>la app</i></span></h1><p>Son pantallas reales, en inglés. Los nombres y números son de ejemplo.</p></div>
+  <div class="scr">
+    <article class="s-wide s-home"><div class="txt"><h2><span><i>Ábrela y</i></span><span><i>mira el día</i></span></h2><p>Las pastillas del desayuno, el plan de hoy y el ánimo están en la primera pantalla. Letra grande y una cosa a la vez.</p></div><div class="ph"><img src="/assets/tour/home-en.webp" alt="Pantalla de inicio de Munea: medicina del desayuno, ánimo y plan de hoy" width="600" height="1298"></div></article>
+    <article class="s-wide s-chat"><div class="txt"><h2><span><i>Un toque y</i></span><span><i>ella empieza</i></span></h2><p>Sin escribir y sin pensar de qué hablar. Lucía es una IA, no una persona real.</p></div><div class="ph"><img src="/assets/tour/chat-en.webp" alt="Pantalla de charla de Munea: la cara de la acompañante y el botón para empezar" width="600" height="1298"></div></article>
+    <article class="s-med"><div class="txt"><h2><span><i>A su hora,</i></span><span><i>te avisa</i></span></h2><p>Un toque si ya la tomó, o que avise otra vez en 10 minutos.</p></div><div class="ph"><img src="/assets/tour/remind-en.webp" alt="Aviso de medicación de Munea: pastilla de la presión" width="600" height="1298" loading="lazy"></div></article>
+    <article class="s-fam"><div class="txt"><h2><span><i>La familia</i></span><span><i>ve cómo va todo</i></span></h2><p>Caminar juntos, dejar una nota, ver cómo está cada uno. Las charlas no se ven.</p></div><div class="ph"><img src="/assets/tour/family-en.webp" alt="Círculo familiar de Munea: familiares, actividad para caminar y novedades" width="600" height="1298" loading="lazy"></div></article>
+    <article class="s-doc"><div class="txt"><h2><span><i>En la consulta,</i></span><span><i>una página</i></span></h2><p>La presión medida en casa y las tomas, listas para enseñar al médico.</p></div><div class="ph"><img src="/assets/tour/visit-en.webp" alt="Resumen de la visita de Munea: presión, pulso y oxígeno medidos en casa, y las tomas" width="600" height="1298" loading="lazy"></div></article>
+  </div>
+  <nav class="tabs" aria-label="Mira la app"><i></i><button type="button">Inicio</button><button type="button">Charla</button><button type="button">Avisos</button><button type="button">Familia</button><button type="button">Cita</button></nav>
+</div></section>
 <p class="swipe">Desliza para ver las 5 pantallas</p>
 <section class="begin"><h2>Empieza en 3 pasos</h2><ol><li>Descárgala gratis en el App Store.</li><li>Entra con Apple o Google y prueba 5 minutos.</li><li>Pon las horas de las pastillas y permite las notificaciones.</li></ol></section>
 <section class="tiles get">

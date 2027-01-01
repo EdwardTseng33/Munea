@@ -43,6 +43,8 @@
 <link rel="stylesheet" href="/site.css?v=20">
 <link rel="stylesheet" href="/flow.css?v=2">
 <script src="/flow.js?v=1" defer></script>
+<link rel="stylesheet" href="/tour.css?v=1">
+<script src="/tour.js?v=1"></script>
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Muneaトップ","item":"https://munea.net/ja"},{"@type":"ListItem","position":2,"name":"アプリの画面","item":"https://munea.net/ja/app-tour"}]}</script>
 </head>
 <body class="page tour">
@@ -68,14 +70,17 @@
 </header>
 
 <main id="main">
-<section class="lead"><h1><span><i>アプリの画面を、</i></span><span><i>先にどうぞ</i></span></h1><p>すべて実際の画面です。名前と数字は見本です。</p></section>
-<section class="scr" tabindex="0" aria-label="アプリの画面を見る">
-  <article class="s-wide s-home"><div><h2>開けば、今日のことがわかる</h2><p>朝のお薬、今日の予定、ご気分が最初の画面に。大きな文字で、ひとつずつ。</p></div><img src="/assets/tour/home-ja.webp" alt="Muneaのホーム画面：朝食のお薬、今日のご気分" width="600" height="1298"></article>
-  <article class="s-wide s-chat"><div><h2>押すと、会話が始まる</h2><p>文字入力も、話題探しもいりません。あかりはAIで、人ではありません。</p></div><img src="/assets/tour/chat-ja.webp" alt="Muneaのおしゃべり画面：あかりの顔と「お話を始める」ボタン" width="600" height="1298"></article>
-  <article class="s-med"><div><h2>お薬の時間にお知らせ</h2><p>飲んだら1回押すだけ。まだなら10分後にもう一度。</p></div><img src="/assets/tour/remind-ja.webp" alt="Muneaのお薬のお知らせ：血圧の薬、飲みました、10分後にもう一度" width="600" height="1298" loading="lazy"></article>
-  <article class="s-fam"><div><h2>家族が近況を見られる</h2><p>いっしょに歩いたり、ひとこと残したり。会話そのものは見られません。</p></div><img src="/assets/tour/family-ja.webp" alt="Muneaの家族サークル：家族、いっしょに歩く活動、ご家族のようす" width="600" height="1298" loading="lazy"></article>
-  <article class="s-doc"><div><h2>受診のとき、この1ページ</h2><p>自宅で測った血圧と、お薬を飲んだ回数をまとめておきます。</p></div><img src="/assets/tour/visit-ja.webp" alt="Muneaの受診メモ：自宅で測った血圧・心拍数・血中酸素と、お薬を飲んだ回数" width="600" height="1298" loading="lazy"></article>
-</section>
+<section class="stage" id="stage"><div class="pin">
+  <div class="lead"><h1><span><i>アプリの画面を、</i></span><span><i>先にどうぞ</i></span></h1><p>すべて実際の画面です。名前と数字は見本です。</p></div>
+  <div class="scr">
+    <article class="s-wide s-home"><div class="txt"><h2><span><i>開けば、</i></span><span><i>今日がわかる</i></span></h2><p>朝のお薬、今日の予定、ご気分が最初の画面に。大きな文字で、ひとつずつ。</p></div><div class="ph"><img src="/assets/tour/home-ja.webp" alt="Muneaのホーム画面：朝食のお薬、今日のご気分" width="600" height="1298"></div></article>
+    <article class="s-wide s-chat"><div class="txt"><h2><span><i>押すと、</i></span><span><i>会話が始まる</i></span></h2><p>文字入力も、話題探しもいりません。あかりはAIで、人ではありません。</p></div><div class="ph"><img src="/assets/tour/chat-ja.webp" alt="Muneaのおしゃべり画面：あかりの顔と「お話を始める」ボタン" width="600" height="1298"></div></article>
+    <article class="s-med"><div class="txt"><h2><span><i>時間になると、</i></span><span><i>お薬のお知らせ</i></span></h2><p>飲んだら1回押すだけ。まだなら10分後にもう一度。</p></div><div class="ph"><img src="/assets/tour/remind-ja.webp" alt="Muneaのお薬のお知らせ：血圧の薬、飲みました、10分後にもう一度" width="600" height="1298" loading="lazy"></div></article>
+    <article class="s-fam"><div class="txt"><h2><span><i>家族が、</i></span><span><i>近況を見られる</i></span></h2><p>いっしょに歩いたり、ひとこと残したり。会話そのものは見られません。</p></div><div class="ph"><img src="/assets/tour/family-ja.webp" alt="Muneaの家族サークル：家族、いっしょに歩く活動、ご家族のようす" width="600" height="1298" loading="lazy"></div></article>
+    <article class="s-doc"><div class="txt"><h2><span><i>受診のとき、</i></span><span><i>この1ページ</i></span></h2><p>自宅で測った血圧と、お薬を飲んだ回数をまとめておきます。</p></div><div class="ph"><img src="/assets/tour/visit-ja.webp" alt="Muneaの受診メモ：自宅で測った血圧・心拍数・血中酸素と、お薬を飲んだ回数" width="600" height="1298" loading="lazy"></div></article>
+  </div>
+  <nav class="tabs" aria-label="アプリの画面を見る"><i></i><button type="button">ホーム</button><button type="button">お話</button><button type="button">お薬</button><button type="button">家族</button><button type="button">受診</button></nav>
+</div></section>
 <p class="swipe">横にスワイプ、全部で5画面</p>
 <section class="begin"><h2>ダウンロード後は3ステップ</h2><ol><li>App Storeで無料ダウンロード。</li><li>AppleかGoogleでログイン。5分のお試し付き。</li><li>お薬の時間を決めて、通知を許可。</li></ol></section>
 <section class="tiles get">

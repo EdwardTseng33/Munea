@@ -43,6 +43,8 @@
 <link rel="stylesheet" href="/site.css?v=20">
 <link rel="stylesheet" href="/flow.css?v=2">
 <script src="/flow.js?v=1" defer></script>
+<link rel="stylesheet" href="/tour.css?v=1">
+<script src="/tour.js?v=1"></script>
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Munea home","item":"https://munea.net/en"},{"@type":"ListItem","position":2,"name":"See the app","item":"https://munea.net/en/app-tour"}]}</script>
 </head>
 <body class="page tour">
@@ -68,14 +70,17 @@
 </header>
 
 <main id="main">
-<section class="lead"><h1><span><i>Here’s what</i></span><span><i>the app looks like</i></span></h1><p>Real screens from the app. Names and numbers are samples.</p></section>
-<section class="scr" tabindex="0" aria-label="See the app">
-  <article class="s-wide s-home"><div><h2>Open it and see today</h2><p>Breakfast meds, today’s plan and mood are on the first screen. Large text, one thing at a time.</p></div><img src="/assets/tour/home-en.webp" alt="Munea home screen: breakfast medicine, mood and today’s plan" width="600" height="1298"></article>
-  <article class="s-wide s-chat"><div><h2>Tap once. She starts.</h2><p>No typing and no need to think of a topic. Nina is an AI, not a real person.</p></div><img src="/assets/tour/chat-en.webp" alt="Munea talk screen: Nina’s face and a Start talking button" width="600" height="1298"></article>
-  <article class="s-med"><div><h2>A nudge when it’s time</h2><p>One tap once it’s taken, or ask again in 10 minutes.</p></div><img src="/assets/tour/remind-en.webp" alt="Munea medicine reminder: blood pressure pill, taken or remind me again in 10 minutes" width="600" height="1298" loading="lazy"></article>
-  <article class="s-fam"><div><h2>Family can see how things are</h2><p>Walk together, leave a note, see how everyone is doing. Chats stay private.</p></div><img src="/assets/tour/family-en.webp" alt="Munea family circle: family members, a walking activity and family updates" width="600" height="1298" loading="lazy"></article>
-  <article class="s-doc"><div><h2>One page for the visit</h2><p>Blood pressure measured at home and medicine taken, ready to show the doctor.</p></div><img src="/assets/tour/visit-en.webp" alt="Munea visit summary: blood pressure, heart rate and blood oxygen measured at home, and medicine taken" width="600" height="1298" loading="lazy"></article>
-</section>
+<section class="stage" id="stage"><div class="pin">
+  <div class="lead"><h1><span><i>Here’s what</i></span><span><i>the app looks like</i></span></h1><p>Real screens from the app. Names and numbers are samples.</p></div>
+  <div class="scr">
+    <article class="s-wide s-home"><div class="txt"><h2><span><i>Open it,</i></span><span><i>see today</i></span></h2><p>Breakfast meds, today’s plan and mood are on the first screen. Large text, one thing at a time.</p></div><div class="ph"><img src="/assets/tour/home-en.webp" alt="Munea home screen: breakfast medicine, mood and today’s plan" width="600" height="1298"></div></article>
+    <article class="s-wide s-chat"><div class="txt"><h2><span><i>Tap once.</i></span><span><i>She starts.</i></span></h2><p>No typing and no need to think of a topic. Nina is an AI, not a real person.</p></div><div class="ph"><img src="/assets/tour/chat-en.webp" alt="Munea talk screen: Nina’s face and a Start talking button" width="600" height="1298"></div></article>
+    <article class="s-med"><div class="txt"><h2><span><i>It’s time.</i></span><span><i>A gentle nudge.</i></span></h2><p>One tap once it’s taken, or ask again in 10 minutes.</p></div><div class="ph"><img src="/assets/tour/remind-en.webp" alt="Munea medicine reminder: blood pressure pill, taken or remind me again in 10 minutes" width="600" height="1298" loading="lazy"></div></article>
+    <article class="s-fam"><div class="txt"><h2><span><i>Family can see</i></span><span><i>how things are</i></span></h2><p>Walk together, leave a note, see how everyone is doing. Chats stay private.</p></div><div class="ph"><img src="/assets/tour/family-en.webp" alt="Munea family circle: family members, a walking activity and family updates" width="600" height="1298" loading="lazy"></div></article>
+    <article class="s-doc"><div class="txt"><h2><span><i>At the visit,</i></span><span><i>one page</i></span></h2><p>Blood pressure measured at home and medicine taken, ready to show the doctor.</p></div><div class="ph"><img src="/assets/tour/visit-en.webp" alt="Munea visit summary: blood pressure, heart rate and blood oxygen measured at home, and medicine taken" width="600" height="1298" loading="lazy"></div></article>
+  </div>
+  <nav class="tabs" aria-label="See the app"><i></i><button type="button">Home</button><button type="button">Talk</button><button type="button">Meds</button><button type="button">Family</button><button type="button">Visit</button></nav>
+</div></section>
 <p class="swipe">Swipe to see all 5 screens</p>
 <section class="begin"><h2>Start in 3 steps</h2><ol><li>Download it free on the App Store.</li><li>Sign in with Apple or Google and get 5 minutes to try.</li><li>Set medicine times and allow notifications.</li></ol></section>
 <section class="tiles get">
