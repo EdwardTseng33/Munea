@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<!-- ⚠ 這是「版型」，不是網站本體。改這裡或 i18n/*.json 之後要跑 `npm run site:build`。
+     App 畫面：1.0.80 的真畫面＋示範資料，放在 app-site/assets/tour/（中英日各一份，西文用英文）。 -->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>See the app: real screens and how to start | Munea</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Poppins:wght@700&text=Munea&display=swap" onload="this.onload=null;this.rel='stylesheet'">
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;700&display=swap" onload="this.onload=null;this.rel='stylesheet'">
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@700&text=Munea&display=swap"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;700&display=swap"></noscript>
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" href="/assets/paining-logo.png" type="image/png">
+<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+<meta name="description" content="Real screens from Munea: home, voice chat, medicine reminders, family circle and visit summary. See what your parent will see, and how to start in 3 steps.">
+<link rel="canonical" href="https://munea.net/en/app-tour">
+<link rel="alternate" hreflang="zh-Hant" href="https://munea.net/app-tour">
+<link rel="alternate" hreflang="en" href="https://munea.net/en/app-tour">
+<link rel="alternate" hreflang="ja" href="https://munea.net/ja/app-tour">
+<link rel="alternate" hreflang="es" href="https://munea.net/es/app-tour">
+<link rel="alternate" hreflang="x-default" href="https://munea.net/app-tour">
+<meta name="theme-color" content="#F7F7F3">
+<!-- iPhone Safari 智慧橫幅：App 編號＝沐寧正式上架那一個 -->
+<meta name="apple-itunes-app" content="app-id=6788658125">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Munea 沐寧">
+<meta property="og:title" content="See the app: real screens and how to start | Munea">
+<meta property="og:description" content="Real screens from Munea: home, voice chat, medicine reminders, family circle and visit summary. See what your parent will see, and how to start in 3 steps.">
+<meta property="og:url" content="https://munea.net/en/app-tour">
+<meta property="og:image" content="https://munea.net/assets/og-image-en.jpg?v=20261229">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:locale" content="en_US">
+<meta property="og:locale:alternate" content="zh_TW">
+<meta property="og:locale:alternate" content="ja_JP">
+<meta property="og:locale:alternate" content="es_ES">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="See the app: real screens and how to start | Munea">
+<meta name="twitter:description" content="Real screens from Munea: home, voice chat, medicine reminders, family circle and visit summary. See what your parent will see, and how to start in 3 steps.">
+<meta name="twitter:image" content="https://munea.net/assets/og-image-en.jpg?v=20261229">
+<link rel="stylesheet" href="/site.css?v=20">
+<link rel="stylesheet" href="/flow.css?v=2">
+<script src="/flow.js?v=1" defer></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Munea home","item":"https://munea.net/en"},{"@type":"ListItem","position":2,"name":"See the app","item":"https://munea.net/en/app-tour"}]}</script>
+</head>
+<body class="page tour">
+<a class="skip" href="#main">Skip to main content</a>
+<header class="top" data-menu="closed">
+  <a class="logo" href="https://munea.net/en" aria-label="Munea"><img src="/assets/paining-logo.png" alt="" width="36" height="36"><span class="logo-word">Mu<b>nea</b><span class="logo-zh">沐寧</span></span></a>
+  <nav class="links" id="menu" aria-label="Menu">
+    <a href="https://munea.net/en/features">Features</a>
+    <a href="https://munea.net/en/pricing">Pricing</a>
+    <a href="https://munea.net/en/faq">FAQ</a>
+    <div class="lang-switch" data-open="false">
+      <button class="lang-trigger" type="button" aria-expanded="false" aria-label="切換語言 / Switch language">EN<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+      <div class="lang-menu">
+          <a class="lang-opt" hreflang="zh-Hant" lang="zh-Hant-TW" href="https://munea.net/app-tour">中文</a>
+          <a class="lang-opt is-active" aria-current="true" hreflang="en" lang="en" href="https://munea.net/en/app-tour">English</a>
+          <a class="lang-opt" hreflang="ja" lang="ja" href="https://munea.net/ja/app-tour">日本語</a>
+          <a class="lang-opt" hreflang="es" lang="es" href="https://munea.net/es/app-tour">Español</a>
+      </div>
+    </div>
+  </nav>
+  <a class="btn small" href="https://apps.apple.com/app/id6788658125" target="_blank" rel="noopener">Free download</a>
+  <button class="menu-btn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="menu"><i></i><i></i></button>
+</header>
+
+<main id="main">
+<section class="lead"><h1><span><i>Here’s what</i></span><span><i>the app looks like</i></span></h1><p>Real screens from the app. Names and numbers are samples.</p></section>
+<section class="scr" tabindex="0" aria-label="See the app">
+  <article class="s-wide s-home"><div><h2>Open it and see today</h2><p>Breakfast meds, today’s plan and mood are on the first screen. Large text, one thing at a time.</p></div><img src="/assets/tour/home-en.webp" alt="Munea home screen: breakfast medicine, mood and today’s plan" width="600" height="1298"></article>
+  <article class="s-wide s-chat"><div><h2>Tap once. She starts.</h2><p>No typing and no need to think of a topic. Nina is an AI, not a real person.</p></div><img src="/assets/tour/chat-en.webp" alt="Munea talk screen: Nina’s face and a Start talking button" width="600" height="1298"></article>
+  <article class="s-med"><div><h2>A nudge when it’s time</h2><p>One tap once it’s taken, or ask again in 10 minutes.</p></div><img src="/assets/tour/remind-en.webp" alt="Munea medicine reminder: blood pressure pill, taken or remind me again in 10 minutes" width="600" height="1298" loading="lazy"></article>
+  <article class="s-fam"><div><h2>Family can see how things are</h2><p>Walk together, leave a note, see how everyone is doing. Chats stay private.</p></div><img src="/assets/tour/family-en.webp" alt="Munea family circle: family members, a walking activity and family updates" width="600" height="1298" loading="lazy"></article>
+  <article class="s-doc"><div><h2>One page for the visit</h2><p>Blood pressure measured at home and medicine taken, ready to show the doctor.</p></div><img src="/assets/tour/visit-en.webp" alt="Munea visit summary: blood pressure, heart rate and blood oxygen measured at home, and medicine taken" width="600" height="1298" loading="lazy"></article>
+</section>
+<p class="swipe">Swipe to see all 5 screens</p>
+<section class="begin"><h2>Start in 3 steps</h2><ol><li>Download it free on the App Store.</li><li>Sign in with Apple or Google and get 5 minutes to try.</li><li>Set medicine times and allow notifications.</li></ol></section>
+<section class="tiles get">
+  <div class="tile"><h2>Free</h2><p>Medicine and visit reminders, mood notes, steps and health numbers, plus 5 minutes to try.</p></div>
+  <div class="tile"><h2>With a plan</h2><p>Talk minutes every month and the family circle. <a href="https://munea.net/en/pricing">See pricing</a></p></div>
+</section>
+<section class="end">
+  <h2><span><i>Today, let Munea start</i></span><span><i>remembering you.</i></span></h2>
+  <a class="btn" href="https://apps.apple.com/app/id6788658125" target="_blank" rel="noopener" aria-label="Get Munea on the App Store">Free download</a>
+  <p>5 minutes to try, free. iPhone only, in the US, Canada, Taiwan and Japan.</p>
+  <p class="qr"><img src="/assets/qr-app-store.svg" alt="" width="132" height="132" loading="lazy"><span>Point your iPhone camera here to open the App Store</span></p>
+</section>
+</main>
+<footer>
+  <nav>
+    <a href="https://munea.net/en/features">Features</a>
+    <a href="https://munea.net/en/pricing">Pricing</a>
+    <a href="https://munea.net/en/faq">FAQ</a>
+    <a href="https://munea.net/en/guide">Guides</a>
+    <a href="/legal/en/support.html">Support</a>
+    <a href="/legal/en/terms.html">Terms of Service</a>
+    <a href="/legal/en/privacy.html">Privacy Policy</a>
+    <a href="https://munea.net/en/for-organizations">For businesses &amp; care providers</a>
+  </nav>
+  <p>Munea is a companion for company and daily reminders. It is not a medical device and does not provide medical diagnosis, treatment, advice, or emergency medical services. For health concerns, consult a doctor. In an emergency, contact your local emergency services.</p>
+  <p>Screens on this site show sample data. © 2026 Munea 沐寧</p>
+</footer>
+<script src="/site.js?v=20"></script>
+</body>
+</html>
