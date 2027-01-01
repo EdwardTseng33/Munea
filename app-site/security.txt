@@ -1,0 +1,6 @@
+# 沐寧 Munea — security contact (RFC 9116)
+Contact: mailto:edwardt0303@gmail.com
+Expires: 2027-12-01T00:00:00.000Z
+Preferred-Languages: zh-TW, en, ja
+Canonical: https://munea.net/.well-known/security.txt
+Policy: https://munea.net/support#security
