@@ -1590,7 +1590,7 @@
   "legacyUi.inviteTitle": "Invite family",
   "legacyUi.joinTitle": "Join a family circle",
   "version.webBuild": "Web v{version}",
-  "version.localizedSummary": "Points are now simply called minutes throughout the app.",
+  "version.localizedSummary": "Medication and visit changes made offline are now saved once you reconnect.",
   "health.openHealthApp": "Open Health",
   "notification.centerStateOn": "On",
   "notification.centerStateOff": "Off",

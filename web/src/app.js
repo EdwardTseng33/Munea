@@ -277,7 +277,7 @@ function localizeCanonicalLegacyPanels() {
     summary.className = 'modal-sub';
     summary.textContent = muneaT(
       'version.localizedSummary',
-      'Points are now simply called minutes throughout the app.',
+      'Medication and visit changes made offline are now saved once you reconnect.',
     );
     changelog.appendChild(summary);
   }

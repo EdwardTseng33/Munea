@@ -1590,7 +1590,7 @@
   "legacyUi.inviteTitle": "邀請家人",
   "legacyUi.joinTitle": "加入全家健康圈",
   "version.webBuild": "內頁 v{version}",
-  "version.localizedSummary": "畫面上的「點數」都改叫「分鐘」。",
+  "version.localizedSummary": "沒網路時改的用藥和回診，連上網會自動存好。",
   "health.openHealthApp": "去健康 App",
   "notification.centerStateOn": "已開啟",
   "notification.centerStateOff": "已關閉",
