@@ -2,9 +2,9 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self' capacitor:; script-src 'self' capacitor: 'sha256-+Gd7luYJpPIkv6CzBWjLr/r0L+FA5CGq+bivfeA+iuU=' 'sha256-UChQErcTRHvMr7/xYP5tNXxLig33tXXLniiv2UsXaaI=' 'sha256-F4bDnxuWoOYzdVoamSoRZQEDHs8rPB+MhshYzHj3vV8=' 'sha256-ljcZENeRRzAnfCNm8zk9/XpyhkIybqAWJMhgCOMLIEI=' 'sha256-9TevaFZkTnUdRtPooHRnw7Ic/ZRXYqUmlb2t+yINxa8=' 'sha256-le+Bwi6xvldW7XJGzabJXd81NYzNlWJOAKedI99ps5I='; style-src 'self' capacitor: 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' capacitor: data: https://fonts.gstatic.com; img-src 'self' capacitor: data: blob: https:; media-src 'self' capacitor: data: blob: https:; connect-src 'self' capacitor: data: blob: https://*.run.app wss://*.run.app https://*.supabase.co wss://*.supabase.co https://api.open-meteo.com https://geocoding-api.open-meteo.com https://*.glows.ai:* wss://*.glows.ai:* https://*.proxy.runpod.net wss://*.proxy.runpod.net https://*.modal.run wss://*.modal.run http://127.0.0.1:* ws://127.0.0.1:* http://localhost:* ws://localhost:*; worker-src 'self' capacitor: blob:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' capacitor:; script-src 'self' capacitor: 'sha256-+Gd7luYJpPIkv6CzBWjLr/r0L+FA5CGq+bivfeA+iuU=' 'sha256-aA72ivopJPMQLctHS0SW9FYyV9lkCfFYB3y/zwLeW1s=' 'sha256-F4bDnxuWoOYzdVoamSoRZQEDHs8rPB+MhshYzHj3vV8=' 'sha256-Q0NSw4bdBal3gU1hJ+HKaqSPum2w5WJxDeUoWL459E0=' 'sha256-9TevaFZkTnUdRtPooHRnw7Ic/ZRXYqUmlb2t+yINxa8=' 'sha256-le+Bwi6xvldW7XJGzabJXd81NYzNlWJOAKedI99ps5I='; style-src 'self' capacitor: 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' capacitor: data: https://fonts.gstatic.com; img-src 'self' capacitor: data: blob: https:; media-src 'self' capacitor: data: blob: https:; connect-src 'self' capacitor: data: blob: https://*.run.app wss://*.run.app https://*.supabase.co wss://*.supabase.co https://api.open-meteo.com https://geocoding-api.open-meteo.com https://*.glows.ai:* wss://*.glows.ai:* https://*.proxy.runpod.net wss://*.proxy.runpod.net https://*.modal.run wss://*.modal.run http://127.0.0.1:* ws://127.0.0.1:* http://localhost:* ws://localhost:*; worker-src 'self' capacitor: blob:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'" />
   <!-- 手機端本機資料加密儲存（資安檢測 4.1.2.3.6）：一定要是整頁第一支程式，才接得住後面每一次 localStorage 讀寫 -->
-  <script src="src/secure-store.js?v=20261224-v1079"></script>
+  <script src="src/secure-store.js?v=20261224-v1080"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#3AA8A0" />
   <title data-i18n="app.title">Munea 沐寧</title>
@@ -16,7 +16,7 @@
        同一句話就出現兩種粗細（Edward 2026-08-01 在日文版看到）。iOS 會優先用內建的
        Hiragino、用不到這份；這份是給瀏覽器與非 Apple 裝置的保底。 -->
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;800&family=Noto+Serif+JP:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="src/styles.css?v=20261224-v1079" />
+  <link rel="stylesheet" href="src/styles.css?v=20261224-v1080" />
 </head>
 <body>
 
@@ -158,7 +158,7 @@ setTimeout(function () {
            每一則的字由程式寫進 #bcSlides（renderCompanionGreeting），所以這幾個節點都不掛 data-i18n。
            家人帶話那一則刻意不加「家人帶話」標籤（Edward 2026-07-31）：訊息開頭就是「太太要我提醒你」，
            誰帶的話已經講清楚了；太長會收成四行＋「看全部」。
-           卡片裡只有一顆主按鈕（開始聊聊）；定稿圖右下角的播放鍵不做（12/19 決定表）。 -->
+           卡片裡一次只有一顆主按鈕（平常「開始聊聊」；吃藥時間到了換成「我吃過了」；回診那一則換成「準備回診」）；定稿圖右下角的播放鍵不做（12/19 決定表）。 -->
       <div class="butler-card" id="butlerCard" data-n="1" data-at="0">
         <i class="bc-back bc-back-2" aria-hidden="true"></i>
         <i class="bc-back bc-back-1" aria-hidden="true"></i>
@@ -171,6 +171,10 @@ setTimeout(function () {
           </div>
           <div class="bc-slides" id="bcSlides" aria-live="polite"></div>
           <button class="video-btn" id="startCall" type="button"><svg class="ic" viewBox="0 0 24 24" fill="none"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></svg><span data-i18n="home.startChat">開始聊聊</span></button>
+          <!-- 吃藥時間到了，同一個位置換成這顆（paintHomeCard 決定），跟提醒彈窗的「我吃過了」是同一個動作 -->
+          <button class="video-btn" id="bcTaken" type="button" hidden><svg class="ic" viewBox="0 0 24 24" fill="none"><path d="M20 6L9 17l-5-5"/></svg><span data-i18n="medicationReminder.taken">我吃過了</span></button>
+          <!-- 輪到回診那一則：同一個位置換成這顆，打開就診摘要（想問的、這陣子的數字）。聊聊在分頁列就有 -->
+          <button class="video-btn" id="bcVisit" type="button" hidden><svg class="ic" viewBox="0 0 24 24" fill="none"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 11h18"/></svg><span data-i18n="home.hero.visitAction">準備回診</span></button>
         </div>
       </div>
 
@@ -187,6 +191,12 @@ setTimeout(function () {
         <span class="task-progress" id="taskProgress" hidden></span>
       </div>
       <div class="task-card" id="taskCard">
+        <!-- 一種藥都還沒設才出現的入口（renderPillTask）。它不是任務：不算進右上角的幾分之幾 -->
+        <button class="task-add" id="firstMedRow" type="button" hidden>
+          <span class="task-ico add-med"><svg class="ic" viewBox="0 0 24 24"><path d="M10.5 20.5 20 11a4.95 4.95 0 1 0-7-7l-9.5 9.5a4.95 4.95 0 1 0 7 7Z"/><path d="m8.5 8.5 7 7"/></svg></span>
+          <span class="task-body"><span class="task-title" data-i18n="home.firstMedTitle">加第一種藥</span><span class="task-sub" data-i18n="home.firstMedBody">時間到我提醒你</span></span>
+          <svg class="ic task-go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+        </button>
         <div class="task-item" data-task="pill">
           <span class="task-ico pill"><svg class="ic" viewBox="0 0 24 24"><path d="M10.5 20.5 3.5 13.5a5 5 0 0 1 7-7l7 7a5 5 0 0 1-7 7z"/><path d="M8.5 8.5l7 7"/></svg></span>
           <div class="task-body"><div class="task-title" id="pillTitle" data-i18n="medication.reminderTitle" data-i18n-live>吃藥提醒</div><div class="task-sub" id="pillSub" data-i18n="medication.todayTitle" data-i18n-live>今天的藥</div></div>
@@ -262,7 +272,7 @@ setTimeout(function () {
         <button type="button" class="st-wminus" id="waterUndo" hidden aria-label="少記一杯" data-i18n-aria-label="status.waterUndo"><svg class="ic" viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button>
       </div>
       <!-- 用藥（2026-12-21 照畫布「狀態往下」改成方塊）：大數字＝今天記了幾次／共幾次，柱子＝近 7 天每天吃了幾成，今天那根是黑的。
-           點一下＝記下一次吃了（沒設藥時＝去設定）。排在血壓旁邊。 -->
+           點一下＝看今天的藥（在那裡才記、才收回）；沒設藥時＝去設定。排在血壓旁邊。 -->
       <article class="st-tile st-med" data-k="med" id="medCard" role="button" tabindex="0">
         <div class="st-h"><svg class="ic" viewBox="0 0 24 24"><path d="M10.5 20.5 20 11a4.95 4.95 0 1 0-7-7l-9.5 9.5a4.95 4.95 0 1 0 7 7Z"/><path d="m8.5 8.5 7 7"/></svg><span data-i18n="medication.title">用藥</span></div>
         <p class="st-n"><b id="medNum"></b><span id="medUnit"></span></p>
@@ -328,7 +338,9 @@ setTimeout(function () {
       </div></div>
 
       <div class="fam-view active" id="viewAll">
-        <div class="sec-head"><div><h2 data-i18n="family.activities">家庭活動</h2></div></div>
+        <!-- 圈裡還沒有家人（2026-12-29 減法）：原本「還沒有活動」「還沒有家人」兩張空卡，併成這一張。露不露出來由 renderFamAlone() 決定。 -->
+        <div class="fam-alone" id="famAlone" hidden><b data-i18n="familyCircle.emptyRosterTitle">圈裡還沒有家人</b><span data-i18n="familyCircle.emptyRosterBody">家人加入後，看得到彼此的狀態，也能一起走路、猜謎。</span><button type="button" class="modal-btn" id="famAloneInvite" data-i18n="family.invite">邀請家人</button></div>
+        <div class="sec-head acts"><div><h2 data-i18n="family.activities">家庭活動</h2></div></div>
         <div class="chal-actions">
           <button class="chal-act new" id="newChalBtn"><svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span data-i18n="family.startActivity">發起活動</span></button>
           <button class="chal-act book" id="bookBtn"><svg class="ic" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20M4 19.5A2.5 2.5 0 0 0 6.5 22H20V2H6.5A2.5 2.5 0 0 0 4 4.5z"/></svg><span data-i18n="family.journal">家庭記錄簿</span></button>
@@ -363,10 +375,15 @@ setTimeout(function () {
         </div>
         <!-- 心情：家庭帳本帶回來的當天／昨天心情；沒有就整張不出現 -->
         <div class="fam-mood" id="moodToday" hidden><span class="hr-face" id="mcFace"></span><p id="mcTitle"></p></div>
+        <!-- 今天的藥（2026-12-29）：只寫幾次裡記了幾次，不列藥名。數字只認他手機今天送上來的，沒有就寫還沒有紀錄。 -->
+        <div class="fam-med" id="famMed" hidden><svg class="ic" viewBox="0 0 24 24"><path d="M10.5 20.5 20 11a4.95 4.95 0 1 0-7-7l-9.5 9.5a4.95 4.95 0 1 0 7 7Z"/><path d="m8.5 8.5 7 7"/></svg><span id="famMedLabel"></span><b id="famMedValue"></b></div>
         <!-- 健康數據：跟狀態頁「今天」同一套方塊。有什麼畫什麼，沒帶到的不擺空格。 -->
         <div id="personGrid"></div>
-        <!-- 走勢：跟狀態頁同一套柱圖（點得下去、可以左右滑），7 天／30 天一起切 -->
+        <!-- 走勢：跟狀態頁同一套柱圖（點得下去、可以左右滑），7 天／30 天一起切。
+             步數與睡眠上面的方塊已經講過今天的，兩張大圖先收成一列，想看再打開（2026-12-29）。 -->
         <div id="famTrends" hidden>
+          <button type="button" class="act-ended ae-head" id="famTrendBtn" aria-expanded="false" aria-controls="famTrendBody"><span data-i18n="family.trendOpen">看 7 天／30 天</span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+          <div id="famTrendBody" hidden>
           <div class="st-seg two" id="famRange">
             <span class="st-thumb" aria-hidden="true"></span>
             <button type="button" data-range="week" aria-pressed="true" data-i18n="status.past7Days">7 天</button>
@@ -384,6 +401,7 @@ setTimeout(function () {
             <div class="st-viz" id="famSleepChart"></div>
             <div class="st-foot"><span class="st-goal"><i></i><span data-i18n="status.sleepGoal">目標 7.5 小時</span></span></div>
           </article>
+          </div>
         </div>
 
         <div class="react-row" id="reactRow" hidden>
@@ -422,8 +440,15 @@ setTimeout(function () {
   <section class="screen" id="settings">
     <div class="pad">
       <div class="page-head"><h1 class="page-title" data-i18n="settings.title">設定</h1></div>
-      <!-- 2026-12-20 新設計：①帳號＋方案合成一張卡 ②最常用四件做成四格 ③其他收成一張清單 ④版本與條款收在「關於沐寧」。
+      <!-- 2026-12-29：①最常用四件的四格放最上面 ②帳號＋方案合成一張卡、方案只有一列 ③其他收成一張清單 ④版本與條款收在「關於沐寧」。
            每一格、每一列的 id 與點下去的行為都沒變。四格的第二行只寫真的資料（幾種藥、下一次就診、幾位家人），沒有就不出現。 -->
+      <div class="set-tiles">
+        <button type="button" class="set-tile" id="medEntrySettings" data-k="med"><span class="tl-t" data-i18n="settings.medicationReminders">用藥提醒</span><span class="tl-s" id="medCountSettings"></span><span class="tl-b"><svg class="ic" viewBox="0 0 24 24"><path d="M10.5 20.5 20 11a4.95 4.95 0 1 0-7-7l-9.5 9.5a4.95 4.95 0 1 0 7 7Z"/><path d="m8.5 8.5 7 7"/></svg><span class="tl-go"><svg class="ic" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></span></button>
+        <button type="button" class="set-tile" id="visitEntry" data-k="visit"><span class="tl-t" data-i18n="settings.appointmentReminders">就診提醒</span><span class="tl-s" id="visitLabel"></span><span class="tl-b"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 11h18"/><path d="M9 16l2 2 4-4"/></svg><span class="tl-go"><svg class="ic" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></span></button>
+        <button type="button" class="set-tile" id="famCircleRow" data-k="family"><span class="tl-t" data-i18n="settings.careCircle">全家健康圈</span><span class="tl-s" id="famCountSettings"></span><span class="tl-b"><svg class="ic" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg><span class="tl-go"><svg class="ic" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></span></button>
+        <button type="button" class="set-tile" id="companionRow" data-k="companion"><span class="tl-t" id="settingsCompanionName" data-i18n="companion.nening.name">寧寧</span><span class="tl-s" data-i18n="home.companionRole">AI 健康管家</span><span class="tl-b"><span class="tl-face"><img id="settingsCompanionImg" src="avatars/ningning-face.webp" alt=""></span><span class="tl-go"><svg class="ic" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></span></button>
+      </div>
+
       <div class="set-hero">
         <div class="auth-card" id="authCard" data-auth-state="guest">
           <div class="auth-card-main">
@@ -440,8 +465,8 @@ setTimeout(function () {
             <button class="auth-primary" id="authSignInBtn" type="button" data-i18n="auth.signIn">登入</button>
           </div>
         </div>
-        <!-- 方案卡：data-mode 由 app.js renderPlanCard() 決定。free＝登入送的分鐘還剩多少；plan＝自己的方案這個月還剩多少
-             （2026-11-25／26 Edward：沒有共用分鐘、沒有「免費幾天」）。卡上的字全由程式填，所以不掛 data-i18n。 -->
+        <!-- 方案只留一列（2026-12-29 減法）：寫方案和還有幾分鐘，點進去就是方案頁。加買、換方案、管理訂閱、恢復購買都在那一頁。
+             字全由 app.js renderPlanCard() 填，所以不掛 data-i18n。data-mode：free／plan。 -->
         <div class="plan-card" id="planCard" data-mode="free">
         <div class="plan-title-row pc-legacy">
           <span class="plan-name" id="setPlanName"></span>
@@ -451,34 +476,9 @@ setTimeout(function () {
         <div class="plan-divider pc-legacy"></div>
         <div class="pts-label pc-legacy"><b id="ptsLeft">240</b><span class="pts-used"><i id="setPlanGrant" style="font-style:normal">200</i><i id="ptsUsed" style="font-style:normal">160</i></span></div>
         <div class="pts-bar pc-legacy"><i id="ptsBar" style="width:40%"></i></div>
-          <div class="pc-head pc-modern"><span class="pc-head-title" id="pcHeadTitle"></span><span class="mem-badge free" id="memBadge">FREE</span></div>
-          <div class="pc-big pc-modern" id="pcBig" aria-live="polite"></div>
-          <div class="pc-bar" id="pcBar" aria-hidden="true"></div>
-          <div class="pc-foot pc-modern"><span id="pcHeadMeta"></span><span class="pc-extra" id="pcExtra" hidden></span></div>
-        <div class="low-strip" id="lowPtsStrip" style="display:none"><svg class="ic" viewBox="0 0 24 24"><path d="M12 9v4M12 17h.01"/><circle cx="12" cy="12" r="9"/></svg><span data-i18n="settings.lowPtsStrip">分鐘用完時，聊聊會先停。加買就能繼續。</span></div>
           <div class="pts-note pc-legacy" data-i18n="settings.ptsNote">分鐘用來聊天；用完會先停，加買就能繼續</div>
-          <div class="plan-actions">
-            <!-- 不掛 data-i18n（2026-11-20）：字依方案由 renderPlanState 決定，掛了翻譯鍵會被蓋回固定那一句。 -->
-            <button class="plan-btn" id="managePlanBtn" type="button"></button>
-            <button class="plan-btn" id="topUpBtn" type="button" data-i18n="legacyUi.topUpTitle">加值點數</button>
-          </div>
-          <!-- 「恢復購買」是蘋果的硬性要求（有訂閱就必須提供、可放設定或付費牆）：付了錢權益沒進來的人靠它自救，
-               所以留在卡上、不收到清單裡。「購買紀錄」收進下面的「更多設定」。 -->
-          <div class="plan-links">
-            <button class="plan-link" id="planChangeBtn" type="button" data-i18n="settings.changePlan">換方案</button>
-            <button class="plan-link" id="planCancelBtn" type="button" data-i18n="purchase.manageSubscription" data-i18n-live>管理訂閱</button>
-            <button class="plan-link" id="restoreBtn" type="button" data-i18n="purchase.restore" data-i18n-live>恢復購買</button>
-            <!-- 機構發的紙卡上印「點『設定』→『機構開通碼』」，這顆的字要跟卡片對得上（2026-11-17）。 -->
-            <button class="plan-link" id="seatCodeEntry" type="button" data-i18n="seatCode.entry">機構開通碼</button>
-          </div>
+          <button class="plan-row" id="managePlanBtn" type="button"><span class="pc-head"><span id="pcHeadTitle"></span><span id="pcBig"></span><span class="mem-badge free" id="memBadge">FREE</span></span><span class="sr-arrow" aria-hidden="true">›</span></button>
         </div>
-      </div>
-
-      <div class="set-tiles">
-        <button type="button" class="set-tile" id="medEntrySettings" data-k="med"><span class="tl-t" data-i18n="settings.medicationReminders">用藥提醒</span><span class="tl-s" id="medCountSettings"></span><span class="tl-b"><svg class="ic" viewBox="0 0 24 24"><path d="M10.5 20.5 20 11a4.95 4.95 0 1 0-7-7l-9.5 9.5a4.95 4.95 0 1 0 7 7Z"/><path d="m8.5 8.5 7 7"/></svg><span class="tl-go"><svg class="ic" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></span></button>
-        <button type="button" class="set-tile" id="visitEntry" data-k="visit"><span class="tl-t" data-i18n="settings.appointmentReminders">就診提醒</span><span class="tl-s" id="visitLabel"></span><span class="tl-b"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 11h18"/><path d="M9 16l2 2 4-4"/></svg><span class="tl-go"><svg class="ic" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></span></button>
-        <button type="button" class="set-tile" id="famCircleRow" data-k="family"><span class="tl-t" data-i18n="settings.careCircle">全家健康圈</span><span class="tl-s" id="famCountSettings"></span><span class="tl-b"><svg class="ic" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg><span class="tl-go"><svg class="ic" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></span></button>
-        <button type="button" class="set-tile" id="companionRow" data-k="companion"><span class="tl-t" id="settingsCompanionName" data-i18n="companion.nening.name">寧寧</span><span class="tl-s" data-i18n="home.companionRole">AI 健康管家</span><span class="tl-b"><span class="tl-face"><img id="settingsCompanionImg" src="avatars/ningning-face.webp" alt=""></span><span class="tl-go"><svg class="ic" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></span></button>
       </div>
 
       <h2 class="set-more" data-i18n="settings.moreSettings">更多設定</h2>
@@ -491,6 +491,8 @@ setTimeout(function () {
         <div class="set-row" id="interestsRow" style="cursor:pointer"><span class="sr-ico"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3l2.5 5.4 5.9.7-4.4 4 1.2 5.8L12 16l-5.2 2.9 1.2-5.8-4.4-4 5.9-.7z"/></svg></span><span class="sr-main"><span data-i18n="settings.interests">想聊的話題</span></span><span class="sr-arrow" id="interestsNow">›</span></div>
         <div class="set-row" id="fontRow" style="cursor:pointer"><span class="sr-ico"><svg class="ic" viewBox="0 0 24 24"><path d="M4 7V4h16v3M9 20h6M12 4v16"/></svg></span><span class="sr-main"><span data-i18n="settings.fontDisplay">字體與顯示</span></span><span class="sr-arrow" id="fontNow"></span></div>
         <div class="set-row" id="purchaseHistoryBtn" style="cursor:pointer"><span class="sr-ico"><svg class="ic" viewBox="0 0 24 24"><path d="M5 3v18l2.5-1.5L10 21l2-1.5 2 1.5 2.5-1.5L19 21V3l-2.5 1.5L14 3l-2 1.5L10 3 7.5 4.5 5 3Z"/><path d="M9 9h6M9 13h6"/></svg></span><span class="sr-main"><span data-i18n="purchaseHistory.entry">購買紀錄</span></span><span class="sr-arrow">›</span></div>
+        <!-- 機構發的紙卡上印「點『設定』→『機構開通碼』」，這一列的字要跟卡片對得上，也不能搬離設定頁（2026-11-17）。已經有方案的人不出現。 -->
+        <button class="set-row" id="seatCodeEntry" type="button"><span class="sr-ico"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M7 12h.01M12 12h.01M17 12h.01"/></svg></span><span class="sr-main"><span data-i18n="seatCode.entry">機構開通碼</span></span><span class="sr-arrow">›</span></button>
         <div class="set-row" id="feedbackRow" style="cursor:pointer"><span class="sr-ico"><svg class="ic" viewBox="0 0 24 24"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9 9 0 0 1-3.8-.8L3 20l1-4.9a8.4 8.4 0 1 1 17-3.6Z"/><path d="M8 10h8M8 13.5h5"/></svg></span><span class="sr-main"><span data-i18n="settings.feedback">給開發者的建議</span></span><span class="sr-arrow">›</span></div>
       </div>
       <!-- Edward 2026-07-03 拍板：設定頁不放「AI 境外服務同意」常駐卡；同意收進登入流程（authSheet 條款一行）。請勿再加回。 -->
@@ -597,7 +599,8 @@ setTimeout(function () {
     <div class="face-bar">
       <button class="ctl-btn" id="captionToggle" aria-label="字幕開關" data-i18n-aria-label="accessibility.toggleCaptions"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 11h-3v3h3M17 11h-3v3h3"/></svg></button>
       <button class="call-btn start" id="callToggle" aria-label="開始或結束通話" data-i18n-aria-label="accessibility.toggleCall"><svg class="ic cb-start" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></svg><svg class="ic cb-end" viewBox="0 0 24 24"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3 19.5 19.5 0 0 1-6-6 19.8 19.8 0 0 1-3-8.7A2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.9a2 2 0 0 1-.4 2.1L8.1 10a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.9.6 2.9.7a2 2 0 0 1 1.6 2z"/></svg><span id="callToggleLabel">開始聊聊</span></button>
-      <button class="ctl-btn" id="chatMic" aria-label="麥克風開關" data-i18n-aria-label="accessibility.toggleMicrophone"><svg class="ic" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/><path class="mic-slash" d="M3 3l18 18"/></svg></button>
+      <button class="call-btn" id="chatOutBtn" type="button" hidden></button>
+      <button class="ctl-btn" id="chatMic" aria-pressed="false" aria-label="靜音" data-i18n-aria-label="accessibility.toggleMicrophone"><svg class="ic" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/><path class="mic-slash" d="M3 3l18 18"/></svg></button>
     </div>
   </section>
 
@@ -777,17 +780,6 @@ setTimeout(function () {
         <button type="button" class="topic-chip" data-t="idea"><svg class="ic" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.4 10.9c.8.6 1.3 1.5 1.4 2.1h4a3.5 3.5 0 0 1 1.4-2.1A6 6 0 0 0 12 3z"/></svg><span data-i18n="feedback.categoryIdea">功能建議</span></button>
         <button type="button" class="topic-chip" data-t="praise"><svg class="ic" viewBox="0 0 24 24"><path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7Z"/></svg><span data-i18n="feedback.categoryPraise">想稱讚</span></button>
         <button type="button" class="topic-chip" data-t="nps"><svg class="ic" viewBox="0 0 24 24"><path d="M12 2.5l2.5 7h7l-5.6 4.3 2.2 7.2L12 16.6 5.9 21l2.2-7.2L2.5 9.5h7z"/></svg><span data-i18n="feedback.categoryNps">幫沐寧打分數</span></button>
-      </div>
-      <div id="fbCatWrap">
-        <div class="field-label" data-i18n="legacyUi.feedbackCategoryLabel">是哪一區的問題？</div>
-        <div class="topic-chips" id="fbCats">
-          <button type="button" class="topic-chip on" data-c="聊聊" data-i18n="tab.chat">聊聊</button>
-          <button type="button" class="topic-chip" data-c="健康數據" data-i18n="status.healthData">健康數據</button>
-          <button type="button" class="topic-chip" data-c="提醒" data-i18n="legacyUi.feedbackReminder">提醒</button>
-          <button type="button" class="topic-chip" data-c="家人圈" data-i18n="legacyUi.feedbackFamily">家人圈</button>
-          <button type="button" class="topic-chip" data-c="付費" data-i18n="legacyUi.feedbackBilling">付費</button>
-          <button type="button" class="topic-chip" data-c="其他" data-i18n="legacyUi.feedbackOther">其他</button>
-        </div>
       </div>
       <div id="fbNpsWrap" style="display:none">
         <div class="field-label" data-i18n="feedback.npsQuestion">你會想把沐寧推薦給朋友或家人嗎？拉一下打個分數</div>
@@ -1055,6 +1047,14 @@ setTimeout(function () {
       <span class="sub-status" id="planTrialChip" hidden></span>
     </div>
     <div class="sub-body">
+      <!-- 已經訂閱的人：現在還有幾分鐘、哪天續訂；不夠用就按這一列加買。免費的人看不到（免費不能買分鐘）。 -->
+      <button class="plan-now" id="planTopUpRow" type="button" style="display:none">
+        <span class="pn-main"><b id="planNowLeft"></b><small><span id="planNowBrief"></span><span id="pcHeadMeta"></span><span class="pc-extra" id="pcExtra" hidden></span></small></span>
+        <span class="pn-go"><span data-i18n="settings.topUpCredits">Buy minutes</span><span class="sub-more-chev" aria-hidden="true">›</span></span>
+      </button>
+      <!-- 加買分鐘只有這一扇門：上面那一列、聊聊分鐘用完、分鐘用完的彈窗，都是按它（開 #topUpModal、向商店要價格）。 -->
+      <button id="topUpBtn" type="button" hidden></button>
+      <div class="low-strip" id="lowPtsStrip" style="display:none"><svg class="ic" viewBox="0 0 24 24"><path d="M12 9v4M12 17h.01"/><circle cx="12" cy="12" r="9"/></svg><span data-i18n="settings.lowPtsStrip">Talking pauses when your minutes run out. Buy more to keep going.</span></div>
       <div class="sub-hero">
         <div class="mate-row"><span class="mate-ava"><img class="ava-img" src="avatars/ningning-face.webp" alt=""></span><span class="mate-who"><span data-i18n="companion.nening.name">Nina</span><span class="mate-role" data-i18n="home.companionRole">AI health companion</span></span></div>
         <h1 class="sub-h" id="subHeadline">A little more time to talk, every month.</h1>
@@ -1088,9 +1088,7 @@ setTimeout(function () {
         <!-- 2026-11-25：自動續訂說明與條款連結搬到訂閱鈕正上方——按鈕黏在畫面下方時，這段不能被它蓋住或被擠到看不到的地方 -->
         <p class="sub-legal">Renews automatically through your Apple Account. Cancel anytime in iPhone Settings; you keep access until the end of the current period. See <a href="#" id="legalTermsLink">Terms of Service</a> and <a href="#" id="legalPrivacyLink">Privacy Policy</a>.</p>
         <button class="sub-cta" id="subCta" type="button">Subscribe to Plus</button>
-        <!-- 「管理訂閱／恢復購買」在設定頁的「我的訂閱」卡（Edward 2026-07-31）：這一頁只留一條路——選方案 → 訂閱。 -->
         <div class="sub-rows">
-        <button class="sub-row" id="planTopUpRow" type="button" style="display:none"><span data-i18n="subscription.topUpEntry">Need more this month? Buy minutes</span><span class="sub-more-chev" aria-hidden="true">›</span></button>
         <details class="sub-more">
           <summary><span data-i18n="subscription.minutesHelp">How minutes work and what happens when they run out</span><span class="sub-more-chev" aria-hidden="true">›</span></summary>
           <p class="sub-intro" id="pointsUnlockNotice"><b data-i18n="subscription.unlockCredits">Subscribe to Plus or Pro to buy extra minutes.</b></p>
@@ -1109,6 +1107,12 @@ setTimeout(function () {
           </div>
         </div>
         </details>
+        </div>
+        <!-- 2026-12-29 從設定頁搬過來（設定頁只留一列方案）。「恢復購買」是蘋果的硬性要求（有訂閱就必須提供、可放設定或付費牆）：
+             付了錢權益沒進來的人靠它自救，所以免費的人也看得到，不可以拿掉、也不可以收進要展開的地方。 -->
+        <div class="plan-links">
+          <button class="plan-link" id="planCancelBtn" type="button" data-i18n="purchase.manageSubscription" data-i18n-live>Subscription</button>
+          <button class="plan-link" id="restoreBtn" type="button" data-i18n="purchase.restore" data-i18n-live>Restore</button>
         </div>
         <span id="planHeroName" hidden></span><span id="planHeroPts" hidden></span><span id="planHeroMeta" hidden></span>
       </div>
@@ -1270,11 +1274,23 @@ setTimeout(function () {
     </div>
   </div>
 
+  <!-- 今天的藥（2026-12-29）：狀態頁「用藥」那一格點開。看、記、收回分開，記的是按的那一筆 -->
+  <div class="modal-mask" id="medTodayModal">
+    <div class="modal">
+      <div class="modal-grab"></div>
+      <button class="auth-close mx-close" type="button" aria-label="關閉" data-i18n-aria-label="accessibility.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      <h2 data-i18n="family.med.today">今天的藥</h2>
+      <div id="medTodayList"></div>
+      <button type="button" class="modal-btn quiet" id="medTodayManage" data-i18n="settings.medicationReminders">用藥提醒</button>
+    </div>
+  </div>
   <div class="modal-mask" id="medMgrModal">
     <div class="modal">
       <div class="modal-grab"></div>
       <h2 data-i18n="medication.reminderModalTitle">用藥提醒</h2>
       <p class="modal-sub med-sub"><span data-i18n="medicationManager.subtitle">時間到，手機會通知你。</span><span data-i18n="medicationManager.disclaimer">只幫你記時間，藥怎麼吃請聽醫師或藥師的。</span></p>
+      <!-- 提醒其實不會響的時候才出現（paintMedQuiet）；按了去通知中心打開 -->
+      <button type="button" class="st-connect med-quiet" id="medQuiet" hidden><span class="st-ct"><span data-i18n="medicationManager.quietRow">提醒還沒打開，時間到不會響。</span> <b data-i18n="medication.goSet">去設定 ›</b></span></button>
       <div id="medSlots"></div>
       <button class="vs-add" type="button" id="medAddOpen" data-i18n="medicationManager.addOpen" hidden>＋ 新增一種藥</button>
       <div class="add-form" id="medForm">
@@ -1293,6 +1309,7 @@ setTimeout(function () {
         <button class="mchip" data-t="午餐後" data-i18n="medication.slot.afterLunch">中餐</button>
         <button class="mchip" data-t="晚餐後" data-i18n="medication.slot.afterDinner">晚餐</button>
         <button class="mchip" data-t="睡前" data-i18n="medication.slot.bedtime">睡前</button>
+        <div class="mchip own" data-t=""><label><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span class="own-first" data-i18n="medicationManager.ownTime">自己選時間</span><span class="own-next" data-i18n="medicationManager.ownTimeMore">再加一個時間</span><b></b><input type="time" aria-label="自己選時間" data-i18n-aria-label="medicationManager.ownTime" /></label><button type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
       </div>
       <div class="field-label" data-i18n="medicationManager.duration">吃多久</div>
       <!-- 五顆固定排成一行、不折行（Edward 2026-08-01）。data-d 是存進藥單的內部值，
@@ -1305,6 +1322,8 @@ setTimeout(function () {
         <button class="mchip" data-d="60 天" data-i18n="medication.duration60">60 天</button>
         <button class="mchip on" data-d="長期" data-i18n="medication.duration.longTerm">長期</button>
       </div>
+      <!-- 從哪天開始：平常自己算好寫在這裡，要改才點（字由 paintMedStart 寫，手機的日期欄透明蓋在上面） -->
+      <label class="med-start"><span id="medStartText" aria-hidden="true"></span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg><input type="date" id="medStart" aria-label="從哪天開始" data-i18n-aria-label="medicationManager.startDate" /></label>
       <button class="modal-btn" id="medAddBtn" data-i18n="medicationManager.add">加入提醒</button>
       </div>
       <button class="auth-close" id="medMgrClose" type="button" aria-label="關閉" data-i18n-aria-label="medicationManager.close"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
@@ -1346,22 +1365,22 @@ setTimeout(function () {
   </nav>
 
 </div>
-  <script src="src/version.js?v=20261224-v1079"></script>
-  <script src="src/i18n.js?v=20261224-v1079"></script>
-  <script src="src/i18n/app-renderer-copy.js?v=20261224-v1079"></script>
+  <script src="src/version.js?v=20261224-v1080"></script>
+  <script src="src/i18n.js?v=20261224-v1080"></script>
+  <script src="src/i18n/app-renderer-copy.js?v=20261224-v1080"></script>
   <script src="src/i18n/purchase-flow.js?v=20260730-four-locale1"></script>
   <script src="src/tw-districts.js?v=20260731-regions"></script><!-- 台灣行政區＋跨國註冊表；其他國家的清單在 src/regions/，用到才載 -->
   <script src="src/companion-profile.js?v=20260730-profile2"></script>
   <script src="src/seat-code.js?v=20261126-v1073"></script><!-- 機構開通碼視窗（設定 → 機構開通碼）；需要登入證的工具由 app.js 借給它 -->
   <script src="src/auth-config.js"></script><!-- 真帳號公開鑰匙（scripts/gen-auth-config.py 產生、不入庫）；沒有此檔=訪客模式、App 照常 -->
   <script src="src/vendor/supabase-js-2.120.1/supabase.js"></script><!-- 登入套件跟著 App 一起打包（2026-12-02）：不再開 App 時從外部網站下載；版本寫在資料夾名，換版要換資料夾 -->
-  <script src="src/auth.js?v=20261224-v1079"></script>
-  <script src="src/health.js?v=20261224-v1079"></script>
-  <script src="src/notify-android.js?v=20261224-v1079"></script><!-- Android 通知（手機自己響的提醒＋主機推過來的，包成跟 iOS Notify 同一套介面）；iOS／瀏覽器不生效 -->
-  <script src="src/screen-guard.js?v=20261224-v1079"></script><!-- Android：健康、用藥、個資、購買頁不給截圖（資安檢測 4.1.2.3.9）；iOS／瀏覽器不生效 -->
-  <script src="src/store.js?v=20261224-v1079"></script>
-  <script src="src/notify.js?v=20261224-v1079"></script>
-  <script src="src/medication.js?v=20261224-v1079"></script>
+  <script src="src/auth.js?v=20261224-v1080"></script>
+  <script src="src/health.js?v=20261224-v1080"></script>
+  <script src="src/notify-android.js?v=20261224-v1080"></script><!-- Android 通知（手機自己響的提醒＋主機推過來的，包成跟 iOS Notify 同一套介面）；iOS／瀏覽器不生效 -->
+  <script src="src/screen-guard.js?v=20261224-v1080"></script><!-- Android：健康、用藥、個資、購買頁不給截圖（資安檢測 4.1.2.3.9）；iOS／瀏覽器不生效 -->
+  <script src="src/store.js?v=20261224-v1080"></script>
+  <script src="src/notify.js?v=20261224-v1080"></script>
+  <script src="src/medication.js?v=20261224-v1080"></script>
   <script>
   window.muneaUiT = function(key, fallback, values) {
     return window.MuneaI18n
@@ -1405,10 +1424,9 @@ setTimeout(function () {
       return Math.max(0, CHAT_FREE_SEC - chatUsedToday());
     }
     var MSG=function(v){ v=v||{}; return {
-      'family-invite':{t:window.muneaUiT('paywall.familyInviteTitle','邀請家人，升級就解鎖'),m:window.muneaUiT('paywall.familyInviteBody','免費方案可以一起看家人的狀態；想邀請家人進全家健康圈、大家互相照應，升級 Plus 就可以囉。')},
+      'family-invite':{t:window.muneaUiT('paywall.familyInviteTitle','想邀更多家人，可以升級'),m:window.muneaUiT('paywall.familyInviteBody','免費方案的家人圈最多 2 個人，包含你。Plus 最多 4 人，Pro 最多 12 人。')},
       'status-history':{t:window.muneaUiT('paywall.statusHistoryTitle','看更久的變化，升級解鎖'),m:window.muneaUiT('paywall.statusHistoryBody','免費方案可以看「今天」的狀態；想看過去 7 天、30 天的身體與心情變化，升級 Plus 解鎖。')},
-      'chat-daily':{t:window.muneaUiT('paywall.chatDailyTitle','免費分鐘用完了'),m:window.muneaUiT('paywall.chatDailyBody','登入送的 5 分鐘用完了。訂閱 Plus 或 Pro，每個月都有分鐘可以聊。')},
-      'join-circle':{t:window.muneaUiT('paywall.joinCircleTitle','加入家人的健康圈，升級解鎖'),m:window.muneaUiT('paywall.joinCircleBody','免費方案可以自己用沐寧、記自己的提醒；想加入家人的健康圈、大家一起看著長輩，升級 Plus 就可以囉。')}
+      'chat-daily':{t:window.muneaUiT('paywall.chatDailyTitle','免費分鐘用完了'),m:window.muneaUiT('paywall.chatDailyBody','登入送的 5 分鐘用完了。訂閱 Plus 或 Pro，每個月都有分鐘可以聊。')}
     }; };
     function upsell(feature, values){
       try{ if(typeof trackProductEvent==='function') trackProductEvent('paywall_shown',{feature:feature||''}); }catch(e){}
@@ -1428,12 +1446,15 @@ setTimeout(function () {
     return {RANK:RANK,FREE_TRIAL_CREDITS:FREE_TRIAL_CREDITS,CHAT_FREE_SEC:CHAT_FREE_SEC,get:get,set:set,atLeast:atLeast,isFree:isFree,chatUsedToday:chatUsedToday,chatTick:chatTick,chatRemainSec:chatRemainSec,upsell:upsell};
   })();
   </script>
-  <script src="src/voice-turn-policy.js?v=20261224-v1079"></script>
-  <script src="src/voice-call-diagnostics.js?v=20261224-v1079"></script>
-  <script src="src/voice-audio-clock.js?v=20261224-v1079"></script><!-- 撥號前量聲音引擎時鐘＋分層救援（順序與量測；實際動作在 app.js） -->
+  <script src="src/voice-turn-policy.js?v=20261224-v1080"></script>
+  <script src="src/voice-call-diagnostics.js?v=20261224-v1080"></script>
+  <script src="src/voice-audio-clock.js?v=20261224-v1080"></script><!-- 撥號前量聲音引擎時鐘＋分層救援（順序與量測；實際動作在 app.js） -->
   <script src="src/visit-summary-logo.js?v=20260730-brand"></script><!-- 就診摘要 PDF 的品牌標記（base64；離屏 webview 的 baseURL 是 nil，載不到外部檔） -->
-  <script src="src/companion-face.js?v=20261224-v1079"></script><!-- 扁平插畫寧寧（Rive 檔做好前的過渡版） -->
-  <script type="module" src="src/app.js?v=20261224-v1079"></script>
+  <script src="src/zh-mouth-table.js?v=20261224-v1080"></script><!-- 字 → 嘴形 -->
+  <script src="src/face-feeling.js?v=20261224-v1080"></script><!-- 她的表情跟著話走：關心、開心 -->
+  <script src="src/mouth-words.js?v=20261224-v1080"></script><!-- 她正在講哪個字：字幕排到聲音上 -->
+  <script src="src/companion-face.js?v=20261224-v1080"></script><!-- 扁平插畫寧寧（Rive 檔做好前的過渡版） -->
+  <script type="module" src="src/app.js?v=20261224-v1080"></script>
 
 <!-- MUNEA-MOOD-ENGINE -->
 <script>
@@ -1753,7 +1774,7 @@ function mmTodaySummary(){
     return iso===mmDateKey() ? raw.s : null;
   }catch(e){ return null; }
 }
-function mmSlots(meds){ var slots=[]; meds.forEach(function(m){ String(m.time).split('、').forEach(function(raw){ var slot=raw.trim(); if(slot) slots.push({slot:slot,name:m.name,key:slot+'|'+m.name}); }); }); var ord=['早餐後','午餐後','晚餐後','睡前']; slots.sort(function(a,b){return ord.indexOf(a.slot)-ord.indexOf(b.slot);}); return slots; }
+function mmSlots(meds){ var slots=[]; if(window.MuneaMedication) return window.MuneaMedication.slotsFor(meds,mmDateKey()).map(function(d){ return {slot:d.slot,name:d.medicationName,key:d.slot+'|'+d.medicationName}; }); meds.forEach(function(m){ String(m.time).split('、').forEach(function(raw){ var slot=raw.trim(); if(slot) slots.push({slot:slot,name:m.name,key:slot+'|'+m.name}); }); }); var ord=['早餐後','午餐後','晚餐後','睡前']; slots.sort(function(a,b){return ord.indexOf(a.slot)-ord.indexOf(b.slot);}); return slots; }
 function mmDoneMap(){
   if(window.MuneaMedication){ var events=window.MuneaMedication.dayEvents(mmMeds(),mmDateKey()),out={}; events.forEach(function(e){ if(e.status==='taken') out[e.slot+'|'+e.medicationName]=true; }); return out; }
   try{ return JSON.parse(localStorage.getItem('munea.medDone.'+mmDateKey()))||{}; }catch(e){ return {}; }
@@ -1764,7 +1785,7 @@ window.MMMED=function(period){
   var card=document.getElementById('medCard'); if(!card) return;
   if(period&&period!=='today') return;   // 7／30 天時整個「今天」那塊是收起來的，不用畫
   // 2026-12-21 照畫布改成方塊：大數字＝今天記了幾次，後面是「／共幾次」；說明字拿掉（畫布：說明太多），
-  // 下一次要記哪一餐寫在給讀螢幕軟體聽的名字裡——點一下就是記那一次。
+  // 下一次是哪一餐寫在給讀螢幕軟體聽的名字裡。點一下只是打開「今天的藥」，不會動到紀錄（2026-12-29）。
   var num=document.getElementById('medNum'), unit=document.getElementById('medUnit'), sub=document.getElementById('medSub');
   var title=window.muneaUiT('medication.title','用藥');
   function show(state,n,u,subText,label){ card.setAttribute('data-state',state); if(num) num.textContent=n; if(unit){ unit.textContent=u; unit.className=/^\//.test(u)?'tight':''; } if(sub) sub.textContent=subText; card.setAttribute('aria-label',title+' '+label); if(window.__muneaStatusMedBars) window.__muneaStatusMedBars(); }
@@ -1772,11 +1793,13 @@ window.MMMED=function(period){
   if(!meds.length){ var unset=window.muneaUiT('status.medicationUnset','還沒設定藥，跟{companion}說一聲就好',{companion:window.muneaUiCompanionName()}); show('unset','','',unset,unset); return; }
   var slots=mmSlots(meds),done=mmDoneMap(),total=slots.length,doneN=0,next=null;
   for(var j=0;j<slots.length;j++){ if(done[slots[j].key]) doneN++; else if(!next) next=slots[j]; }
+  // 有藥、但今天沒有要吃的（明天才開始、或療程剛結束）：不能寫「0／0 次」，更不能念成「都記到了」
+  if(!total){ var soon=window.__muneaMedStartsText?window.__muneaMedStartsText(meds):''; soon=soon||window.muneaUiT('home.hero.takenNoMore','今天沒有要再吃的藥了。'); show('unset','','',soon,soon); return; }
   var ofTotal=window.muneaUiT('status.medDosesOfTotal','／{total} 次',{total:total});
   if(next) show('next',String(doneN),ofTotal,'',window.muneaUiT('medication.nextDoseSummary','{name} · {slot}\n今天 {done}/{total}',{name:mmMedShort(next.name),slot:window.__muneaMedSlotLabel?window.__muneaMedSlotLabel(next.slot):next.slot,done:doneN,total:total}).replace(/\n/g,' '));
   else show('done',String(doneN),ofTotal,'',window.muneaUiT('medication.completedToday','今天 {total} 次都記到了',{total:total}));
 };
-window.MMMEDCLICK=function(){ var meds=mmMeds(); if(!meds.length){ var mask=document.getElementById('medMgrModal'); if(mask){ if(typeof renderMedList==='function') renderMedList(); mask.classList.add('show'); } return; } if(window.MuneaMedication){ window.MuneaMedication.toggleNext(meds,'status'); return; } var slots=mmSlots(meds),done=mmDoneMap(),next=null; for(var j=0;j<slots.length;j++){ if(!done[slots[j].key]){ next=slots[j]; break; } } if(next){ done[next.key]=true; } else { var last=slots[slots.length-1]; if(last) delete done[last.key]; } try{ localStorage.setItem('munea.medDone.'+mmDateKey(), JSON.stringify(done)); }catch(e){} window.MMMED('today'); };
+window.MMMEDCLICK=function(){ var meds=mmMeds(); if(meds.length&&mmSlots(meds).length){ window.__muneaOpenMedToday(); return; } var mask=document.getElementById('medMgrModal'); if(mask){ if(typeof renderMedList==='function') renderMedList(); mask.classList.add('show'); } };
 </script>
 
 <!-- MUNEA-HEALTH-EMPTY -->

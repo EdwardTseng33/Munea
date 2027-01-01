@@ -306,6 +306,8 @@ assert(app.includes("muneaT('voice.call.dialing'") && app.includes("muneaT('voic
   // 她固定在同一個位置（12/19 Edward）：只有眨眼和嘴型，不准縮放、上下動、歪頭。
   const face = fs.readFileSync('web/src/companion-face.js', 'utf8');
   assert(!/style\.(transform|scale|translate|rotate|top|left)\s*=/.test(face), 'The companion must stay still: no code may move or scale her');
+  assert(/\.face-screen\.flat-mode \.face-bg > :not\(\.flat-face\) \{[^}]*opacity: 0 !important;[^}]*transition: none !important;/.test(fs.readFileSync('web/src/styles.css', 'utf8')),
+    'The old picture behind the companion must vanish at once: fading it out shows a ghost on the first visit to Chat');
 }
 ['auth.chatSignInRequired', 'voice.caption.enabled', 'voice.caption.disabled', 'accessibility.markComplete'].forEach(key => {
   assert(zhCatalog[key], `Dynamic App catalog key missing for: ${key}`);
@@ -390,12 +392,12 @@ assert(app.includes('function canonicalMedicationSlot(slot)')
   && app.includes('window.MuneaMedicationScheduleI18n?.normalizeSlot(label)')
   && app.includes('function canonicalMedicationDuration(duration)')
   && app.includes('window.MuneaMedicationScheduleI18n?.normalizeDuration(raw)')
-  && /async function aiAddMedReminder[\s\S]*?days: canonicalMedicationDuration\(a && a\.days\)/.test(app)
+  && /async function aiAddMedReminder[\s\S]*?shared\.spokenDuration\(a && a\.days\) : canonicalMedicationDuration\(a && a\.days\)/.test(app)
   && app.includes('function localizedMedicationDuration(duration)')
   && app.includes('function medicationReminderSpeech(medication)'),
   'Medication storage identifiers, visible durations, and spoken reminders must stay locale-aware');
 assert(
-  /const durationMatch = String\(med\.days \|\| ''\)\.match\(\/\(\\d\+\)\/\)/.test(medication),
+  medication.includes('shared.durationDays(med.days)') && fs.readFileSync('web/src/notify.js', 'utf8').includes('shared.durationDays(med.days)'),
   'Medication scheduling must honor one-day and arbitrary finite treatments from voice actions',
 );
 const medicationManagerUi = app.slice(
@@ -557,8 +559,8 @@ assert(/\.butler-card\.has-relay \.bc-msg-t \{[^}]*-webkit-line-clamp: 4/s.test(
 // 送出提示不能再說「下次聊聊時轉達」——傳話現在一開 App 就看得到，那句話已經不是事實
 assert(!/下次聊聊/.test(zhCatalog['familyCircle.relayQueuedToast'] || ''),
   'The relay-sent confirmation must match the new behaviour: the message shows on home, not only during the next call');
-// 方案標籤跟著方案名走（2026-12-20 新設計：帳號與方案同一張卡）；左邊已經寫方案名，所以只有開發測試帳號才亮出來。
-assert(/<div class="pc-head[^"]*">[\s\S]{0,120}?id="pcHeadTitle"[\s\S]{0,80}?id="memBadge"[^>]*>[^<]*<\/span><\/div>/.test(html)
+// 方案標籤跟著方案名走（2026-12-20 新設計：帳號與方案同一張卡；2026-12-29 收成一列「Plus 方案・還有 72 分鐘 ›」）；已經寫方案名，所以只有開發測試帳號才亮出來。
+assert(/<button class="plan-row" id="managePlanBtn"[^>]*><span class="pc-head">[\s\S]{0,60}?id="pcHeadTitle"[\s\S]{0,60}?id="pcBig"[\s\S]{0,60}?id="memBadge"[^>]*>[^<]*<\/span><\/span>/.test(html)
   && /\.pc-head \.mem-badge:not\(\.test\) \{ display: none; \}/.test(css),
   'The plan badge sits next to the plan name and only shows for development test accounts');
 assert(/\.auth-actions\s*\{[^}]*justify-content:\s*center/s.test(css),
@@ -814,7 +816,7 @@ assert(app.includes("window.MuneaMedication.setStatus(dose, 'taken', 'notificati
 const deviceEmptyState = html.match(/window\.MMDEV = function\([^)]*\)\{[\s\S]*?\n\};/)?.[0] || '';
 assert(deviceEmptyState && !deviceEmptyState.includes('medTrendChart'), 'Medication history must not be hidden by Apple Health empty state');
 assert(html.includes('用藥紀錄是 Munea 自己的帳本，不依賴 Apple Health'), 'Medication trend must remain independent from Apple Health');
-assert(app.includes("type: 'action_result'") && app.includes("await window.__muneaHandleVoiceAction"), 'Voice AI must wait for the App action result before confirming reminders');
+assert(app.includes("type: 'action_result'") && app.includes("await withRingNote(o.action, window.__muneaHandleVoiceAction(") && /async function withRingNote\(action, saving\) \{[\s\S]*?const result = await saving;/.test(app), 'Voice AI must wait for the App action result before confirming reminders');
 assert(app.includes("action: 'claim'") && app.includes("action === 'send_family_relay'"), 'Family relay must use a recipient-specific claim queue and the voice action bridge');
 
 // 邀請碼拒絕理由要講人話（2026-07-17 Edward 指示：不能全混成「連上雲端並完成帳號驗證」一句）

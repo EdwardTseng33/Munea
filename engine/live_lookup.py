@@ -573,7 +573,7 @@ def failure_injection(locale="zh-TW"):
 
 
 _HOLD_CUE = {
-    "zh-TW": "（系統提示，絕對不要唸出來：他問的這件事系統正在替你上網查，幾秒後會把結果給你。現在只用一句很短的話讓他知道你在查（例如「我查一下喔」），說完就停，不要講任何內容、不要猜。）",
+    "zh-TW": "（系統提示，絕對不要唸出來：他問的這件事系統正在替你上網查，幾秒後會把結果給你。現在只用一句很短的話讓他知道你在查（例如「我查一下」），說完就停，不要講任何內容、不要猜。）",
     "en": "(System note, never read aloud: the system is looking this up for you and will hand you the result in a few seconds. Say only one very short line so they know you're checking, such as \"Let me check\", then stop — no content, no guessing.)",
     "ja": "（システムからの注意、絶対に読み上げないこと：いまシステムが代わりに調べていて、数秒後に結果を渡します。「ちょっと調べるね」のような短い一言だけ伝えて止め、中身や推測は話さないでください。）",
     "es": "(Nota del sistema, no la lea en voz alta: el sistema lo está buscando y le dará el resultado en unos segundos. Diga solo una frase muy corta para que sepa que lo está mirando, como \"Déjeme mirarlo\", y pare: sin contenido ni suposiciones.)",

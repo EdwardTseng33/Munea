@@ -37,7 +37,7 @@ from env_loader import load_engine_env
 from voice_echo_guard import (frame_rms, in_output_window, should_drop_uplink_frame,
                               note_playout, in_playout_window, guard_enabled, guard_rms_threshold,
                               sustained_voice_evidence, speaker_threshold,
-                              decide_speaker_evidence)
+                              decide_speaker_evidence, his_turn)
 load_engine_env()  # 跟 server.py 同款：自動吃 engine/.env.local 的鑰匙、環境變數優先
 from service_metadata import build_service_metadata
 import chat_engine as eng
@@ -45,6 +45,8 @@ import gemini_models
 import health_kb
 import health_selector
 import care_opening
+import spoken_date
+import medication_request
 import localization
 import live_lookup
 import voice_turn_semantics
@@ -2176,21 +2178,8 @@ def agent_prompt_enabled(memory_scope=None):
     return bool(user_id) and user_id in _prompt_trial_users()
 
 
-def _agent_time_line(now=None):
-    """現在時間（含時段）。開放版實測下午說早安——她得被告知現在是一天的什麼時候。"""
-    tw = now or (datetime.datetime.utcnow() + datetime.timedelta(hours=8))
-    wd = "一二三四五六日"[tw.weekday()]
-    hour = tw.hour
-    period = ("凌晨" if hour < 5 else "早上" if hour < 11 else "中午" if hour < 13
-              else "下午" if hour < 18 else "晚上")
-    return (
-        f"現在是台灣時間 {tw.year}年{tw.month}月{tw.day}日（星期{wd}）{period} {tw.hour:02d}:{tw.minute:02d}。"
-        "打招呼、算「明天／今晚／下週三」都以這個時間為準。"
-    )
-
-
 def _agent_opening(sections, character, char, name, fam, allow_reminders, allow_events,
-                   allow_care_questions, now=None, allow_dose_log=False):
+                   allow_care_questions, allow_dose_log=False):
     """agent 版說明書的開頭：她是誰＋聲音＋處境＋做得到與做不到＋底線。"""
     display = (name or "").strip() or char
     out = sections["identity"].replace("&&NAME&&", display)
@@ -2199,9 +2188,7 @@ def _agent_opening(sections, character, char, name, fam, allow_reminders, allow_
     out += "\n" + (voice if voice else character.get("persona", ""))
     familiarity = sections["familiarity-new" if fam < 1 else "familiarity-mid" if fam < 3 else "familiarity-close"]
     out += "\n" + (
-        sections["situation"]
-        .replace("&&TIME&&", _agent_time_line(now))
-        .replace("&&FAMILIARITY&&", familiarity)
+        sections["situation"].replace("&&FAMILIARITY&&", familiarity)
     )
     able, unable = [], []
     if search_online_enabled() or live_lookup_enabled():
@@ -2245,9 +2232,8 @@ def system_instruction(char="寧寧", name=None, mood=None, topics=None, user=No
     # agent 版（預設關）：這個語系有寫才用；試用訪客（demo）沒有記憶與工具，照舊用原本那套。
     _AGENT = eng.agent_sections(_book_locale) if (agent_prompt_enabled(memory_scope) and not demo_mode) else {}
     agent = bool(_AGENT)
-    base = "" if agent else (
-        _priority_contract(_book_locale)
-    )
+    # 時間排在整份的第一句：埋在九千多字後面時，她用了自己的世界時間（2026-12-29，見 spoken_date.py）。
+    base = spoken_date.clock_line(locale=_book_locale) + ("" if agent else _priority_contract(_book_locale))
     # 共同底盤（管家身分＋專業邊界＋告警/情緒/調解能力）在最前面，角色性格疊在上面
     # 共同底盤依查詢模式組裝（2026-07-30）：開內建搜尋＝線上版查詢規則（不再跟
     # 「你不會自己上網查」同時出現＝不打架）；其餘模式＝離線版原行為。
@@ -2313,7 +2299,7 @@ def system_instruction(char="寧寧", name=None, mood=None, topics=None, user=No
             if health_ctx:
                 data["healthContext"] = health_ctx
             ctx = server.build_reply_context([], char, data)
-            base += server.reply_context_instruction(ctx)
+            base += server.reply_context_instruction(ctx, clock=False)
     except Exception:
         pass
     try:
@@ -2408,15 +2394,6 @@ def system_instruction(char="寧寧", name=None, mood=None, topics=None, user=No
         base += (
             _SECTIONS["name-unknown"]
         )
-    # 今天日期時間（台灣時間）——所有版本都給，讓「明天／今晚」算得準（2026-07-09 Edward）
-    # agent 版的時間（含早上／下午這類時段）已經放在最前面的「處境」，不重貼。
-    tw = datetime.datetime.utcnow() + datetime.timedelta(hours=8)
-    wd = "一二三四五六日"[tw.weekday()]
-    if not agent:
-        base += (
-            f"（現在是台灣時間 {tw.year}-{tw.month:02d}-{tw.day:02d}（星期{wd}）{tw.hour:02d}:{tw.minute:02d}。"
-            "算「明天／後天／今晚／下週三」這類日期時間時，一律以這個現在時間為準換算。）"
-        )
     # 「幫你設提醒」工具說明——只給接得住的新版 App（能力握手 ?cap_rem=1），舊版不講、免得它亂試假成功
     if allow_reminders:
         base += (
@@ -2503,6 +2480,7 @@ _REMINDER_TOOLS = types.Tool(function_declarations=[
             properties={
                 "title": types.Schema(type=types.Type.STRING, description="看診名稱，例如「台大骨科回診」"),
                 "date": types.Schema(type=types.Type.STRING, description="日期，格式 YYYY-MM-DD（把「明天」等相對日期換算成實際日期）"),
+                spoken_date.SAID: types.Schema(type=types.Type.STRING, description=spoken_date.SAID_HELP),
                 "time": types.Schema(type=types.Type.STRING, description="時間，24 小時制 HH:MM，例如下午四點=16:00"),
                 "remindBefore": types.Schema(
                     type=types.Type.INTEGER,
@@ -2515,7 +2493,7 @@ _REMINDER_TOOLS = types.Tool(function_declarations=[
                     ),
                 ),
             },
-            required=["title", "date", "time"],
+            required=["title", "date", spoken_date.SAID, "time"],
         ),
     ),
     types.FunctionDeclaration(
@@ -2622,10 +2600,11 @@ _EVENT_TOOLS = types.Tool(function_declarations=[
             properties={
                 "title": types.Schema(type=types.Type.STRING, description="行程名目，例如「和老婆吃飯」「孫子來訪」"),
                 "date": types.Schema(type=types.Type.STRING, description="日期，格式 YYYY-MM-DD（把「明天」等相對日期換算成實際日期；深夜凌晨要先跟使用者確認是哪一天）"),
+                spoken_date.SAID: types.Schema(type=types.Type.STRING, description=spoken_date.SAID_HELP),
                 "time": types.Schema(type=types.Type.STRING, description="時間，24 小時制 HH:MM。用常識判斷：吃飯約會講「7點」通常是 19:00"),
                 "place": types.Schema(type=types.Type.STRING, description="地點，沒講就留空"),
             },
-            required=["title", "date", "time"],
+            required=["title", "date", spoken_date.SAID, "time"],
         ),
     ),
     # 家庭圈的另外四種活動（Edward 2026-08-01：所有家庭圈活動都要能用講的設）。
@@ -2659,6 +2638,7 @@ _EVENT_TOOLS = types.Tool(function_declarations=[
                     type=types.Type.STRING,
                     description="日期，格式 YYYY-MM-DD。運動／問答／投票＝截止那天；抽獎＝開獎那天。相對日期要換算成實際日期。",
                 ),
+                spoken_date.SAID: types.Schema(type=types.Type.STRING, description=spoken_date.SAID_HELP),
                 "time": types.Schema(type=types.Type.STRING, description="時間，24 小時制 HH:MM。沒講就填 20:00。"),
                 "options": types.Schema(
                     type=types.Type.ARRAY,
@@ -2679,7 +2659,7 @@ _EVENT_TOOLS = types.Tool(function_declarations=[
                     description="機智問答要出幾題，5 到 20 之間，沒講就不要填（App 會用 10 題）。只有 kind=quiz 要填。",
                 ),
             },
-            required=["kind", "date"],
+            required=["kind", "date", spoken_date.SAID],
         ),
     ),
 ])
@@ -3887,7 +3867,7 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                     # 今天有一件事要關心（藥、看醫生）→ 這一通改用那一段；沒有就照原本的招呼輪替。
                     greet_cue = care_cue
             await session.send_client_content(
-                turns=types.Content(role="user", parts=[types.Part(text=greet_cue)]),
+                turns=types.Content(role="user", parts=[types.Part(text=spoken_date.greeting_note() + greet_cue)]),
                 turn_complete=True,
             )
             st["await_first"] = True
@@ -3905,16 +3885,22 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
         # 如果對方真的已開口，就不再同時塞一段主動問候跟他搶話。
         await asyncio.sleep(1.0)
         st["opening_window_complete"] = True
-        if st.get("opening_voice_detected"):
+        # 他在 App 請她開口之前就先講了、她已經在回答：再送招呼會把她自己切斷（正式線 12/24 兩通）。
+        already = _already_talking()
+        if already or st.get("opening_voice_detected"):
             relay_id = str((relay or {}).get("id") or "")[:80] if isinstance(relay, dict) else ""
             if relay_id:
                 await ws.send(json.dumps({"type": "relay_interrupted", "id": relay_id}, ensure_ascii=False))
-            _diag(cid, "node.proactive_greet_skipped", reason="user_spoke_during_warmup")
-            if not await _nobody_is_talking():
+            _diag(cid, "node.proactive_greet_skipped", reason="user_spoke_during_warmup", answering=already)
+            if already or not await _nobody_is_talking():
                 return
             relay = None   # 那則傳話已請 App 留到下一通
             _diag(cid, "node.proactive_greet_rescued")
         await _do_greet(relay, care)
+
+    def _already_talking():
+        return bool(st["out"] or st["asr_turns"] or st.get("user_turn_started_at") is not None
+                    or st.get("short_opening_recoveries"))
 
     async def _nobody_is_talking():
         """以為他先開口、其實是雜音時，兩邊會互等到他掛掉（正式線 11/28 那通一聲都沒有）。
@@ -3923,8 +3909,7 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
         started = time.monotonic()
         while True:
             await asyncio.sleep(0.1)
-            if (st["out"] or st["asr_turns"] or st.get("user_turn_started_at") is not None
-                    or st.get("short_opening_recoveries")):
+            if _already_talking():
                 return False
             now = time.monotonic()
             if (now - max(started, st.get("last_voice_at") or 0.0) >= SILENT_OPENING_QUIET_S
@@ -4838,7 +4823,8 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                     st["await_first"] = True
                     if st.get("short_opening_recovery_task"):
                         _invalidate_short_opening_recovery("new_user_audio")
-                if _eg_window and guard_enabled() and _eg_rms < _eg_hot:
+                if (_eg_window and guard_enabled() and _eg_rms < _eg_hot
+                        and not his_turn(st.get("last_voice_at"), st.get("last_out"), st.get("playout_head"))):
                     st["echo_dropped"] += 1
                     if st["echo_dropped"] == 1 or st["echo_dropped"] % 200 == 0:
                         _diag(cid, "node.echo_guard_dropped", count=st["echo_dropped"])
@@ -5074,6 +5060,10 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                         st["barge_pre_duck_accepted"] += 1
                     st["last_voice_at"] = _bi_now
                     st["await_first"] = True
+                    # 先回 App 再補送他的開頭：補送要一點時間，回覆晚到的話，App 會把她新的一句當成舊的丟掉。
+                    await ws.send(json.dumps({"type": "barge_in_ack", "accepted": True,
+                                              "evidence_ms": round(_evidence_ms),
+                                              "evidence_basis": _evidence_basis}))
                     # Replay from one frame before the detected onset so the
                     # user's first consonant is not lost, without replaying the
                     # whole assistant-echo window.
@@ -5082,9 +5072,6 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                             await session.send_realtime_input(
                                 audio=types.Blob(data=_audio, mime_type="audio/pcm;rate=16000")
                             )
-                    await ws.send(json.dumps({"type": "barge_in_ack", "accepted": True,
-                                              "evidence_ms": round(_evidence_ms),
-                                              "evidence_basis": _evidence_basis}))
                     await _reset_face_audio_turn("client_barge_in")
                     _diag(cid, "node.client_barge_in", evidence_ms=round(_evidence_ms),
                           evidence_basis=_evidence_basis,
@@ -5253,6 +5240,11 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                             if st.get("client_barge_in"):
                                 st["client_barge_in"] = False
                                 _diag(cid, "node.client_barge_in_heard")
+                                if not st.get("provider_turn_active"):
+                                    # 插話時她那句早就送完、只是手機還在播：Google 不會再補一次「這輪結束」，
+                                    # App（1.0.80 以前）就一直停在「丟掉舊聲音」，把她接下來整句回答也丟了
+                                    # （正式線 12 月：30 次插話中 10 次）。替它收掉舊的那一輪。
+                                    await ws.send(json.dumps({"type": "turn_complete", "phase": "barge_in_heard"}))
                             is_hokkien = (
                                 current_profile["responseLocale"] == "zh-TW"
                                 and localization.requires_taiwanese_hokkien_fallback(transcript)
@@ -5271,7 +5263,9 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                                     st["language_block"] = False
                                     st["language_block_source"] = None
                                     _diag(cid, "node.language_block_released", reason="body_signal")
-                            _diag(cid, "node.asr_input", chars=len(transcript), language_block=is_hokkien)
+                            # line_ms＝手機那條線最近一次來回多久（正塞著的那次還量不到，0＝還沒量過）。她慢，是線慢還是模型慢，看這格
+                            _diag(cid, "node.asr_input", chars=len(transcript), language_block=is_hokkien,
+                                  line_ms=round(getattr(ws, "latency", 0) * 1000))
                             if is_hokkien:
                                 await _arm_language_block("audio_input")
                         if (
@@ -5794,9 +5788,23 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                             _diag(cid, "node.tool_call", name=function_name or "?", action_id=action_id)
                             if function_name == live_lookup.TOOL_NAME:
                                 response = await _run_live_lookup(fargs, cue_already_spoken=turn_out > 0)
+                            elif date_problem := spoken_date.problem(st, fargs):
+                                # 日期跟他說的對不上：不送去 App，讓她先問清楚是哪一天
+                                _diag(cid, "node.date_check", action=function_name, hour=spoken_date.taiwan_now().hour)
+                                response = tool_response_for_model({
+                                    "status": "error", "error": "date_unclear", "message": date_problem, "retryable": True})
+                            elif function_name == "set_medication_reminder" and (
+                                    med_problem := medication_request.unsupported(st, fargs)):
+                                # App 排不出來的吃法（隔天、每週、只吃一次…）存了會變成每天響：不送去 App，讓她照實說
+                                _diag(cid, "node.medication_reminder", blocked=med_problem, **medication_request.log_fields(fargs, False))
+                                response = tool_response_for_model({
+                                    "status": "error", "error": med_problem, "message": medication_request.MESSAGES[med_problem],
+                                    "retryable": med_problem == "medication_confirm_daily"})   # 問到他說每天就能再設
+                                st["turn_write_failed"] = function_name
                             else:
                                 future = asyncio.get_running_loop().create_future()
                                 st["action_results"][action_id] = future
+                                fargs.pop(spoken_date.SAID, None)      # 只給主機核對，手機用不到
                                 await ws.send(json.dumps({
                                     "type": "action", "id": action_id,
                                     "action": function_name, "args": fargs,
@@ -6448,7 +6456,7 @@ async def handle(ws):
             _call_memory_fail_alert(cid, "err", exc, wait=False)
         semantic_adaptive = st["semantic_turn_policy"].snapshot()
         _diag(
-            cid, "closed", in_bytes=st["in"], out_bytes=st["out"], echo_dropped=st["echo_dropped"],
+            cid, "closed", line=_line_end(ws), in_bytes=st["in"], out_bytes=st["out"], echo_dropped=st["echo_dropped"],
             asr_turns=st["asr_turns"], asr_chars=st["asr_chars"],
             semantic_turn_total=st["semantic_turn_shadow_total"],
             semantic_turn_holds=st["semantic_turn_shadow_holds"],
@@ -6481,6 +6489,24 @@ async def handle(ws):
 # 手機一則最多送零點幾秒的聲音（幾 KB）；沒有上限的話，一則超大訊息就能把主機的記憶體吃光
 VOICE_MESSAGE_MAX_BYTES = 1024 * 1024
 
+# 每 5 秒問手機「還在嗎」，20 秒沒回就切線，App 會自己接回來。等的時間跟套件預設一樣長，只是問得勤：
+# 預設 20 秒才問一次，線死了最久 40 秒才發現（2026-12-29 真機：他對著沒人聽的線講了 26 秒）。
+# 等的時間不能再短：同一晚手機上傳塞 8～12 秒後自己好了八次，切了，他剛講的那句就不見了。
+LINE_CHECK_EVERY_S = 5
+LINE_ANSWER_WITHIN_S = 20
+
+
+def _line_end(ws):
+    """這條線怎麼結束的（只寫進紀錄）：App 收的、手機沒回應被切、主機收的，還是直接斷掉。"""
+    line = getattr(ws, "protocol", None)
+    if line is None:
+        return "unknown"
+    if line.close_rcvd and line.close_rcvd_then_sent:
+        return f"app_{int(line.close_rcvd.code)}"
+    if line.close_sent and "keepalive" in line.close_sent.reason:
+        return "no_answer"
+    return "host" if line.close_sent else "lost"
+
 
 async def main():
     # 綁 0.0.0.0＝同一個 Wi-Fi 的手機也連得到（真機測聊聊用）；純本機測試連 127.0.0.1 亦可。
@@ -6488,6 +6514,7 @@ async def main():
     # 門牌：雲端主機（Cloud Run）會用 PORT 指定；本機沒設就照舊 8201
     port = int(os.environ.get("PORT") or os.environ.get("MUNEA_VOICE_PORT") or "8201")
     async with websockets.serve(handle, host, port, max_size=VOICE_MESSAGE_MAX_BYTES,
+                                ping_interval=LINE_CHECK_EVERY_S, ping_timeout=LINE_ANSWER_WITHIN_S,
                                 select_subprotocol=_select_voice_subprotocol,
                                 process_request=process_request_with_selftest):
         print(f"即時語音橋接已啟動：{host}:{port} （網頁＋語音同門，模型 {MODEL}）")

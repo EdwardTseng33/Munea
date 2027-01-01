@@ -145,7 +145,7 @@ const show = h => JSON.stringify(h);
   /* Part D 到點卡：通話中不跳（會蓋住掛斷鍵），掛斷後補跳，她已經替他打勾的不跳 */
   const dueBlock = slice("const SLOT_MIN = { '早餐後'", '  window.__fireMedNow');
   const dueCard = () => {
-    const at = { min: 0, phase: 'idle', shown: [], cls: new Set(), done: {} };
+    const at = { min: 0, phase: 'idle', shown: [], cls: new Set(), done: {}, today: ['脈優', '庫魯化'] };
     const modal = { classList: { add: c => at.cls.add(c), remove: c => at.cls.delete(c), contains: c => at.cls.has(c) } };
     class Clock extends Date {
       constructor(...args) { if (args.length) super(...args); else super(2026, 11, 21, 0, at.min); }
@@ -153,8 +153,9 @@ const show = h => JSON.stringify(h);
     }
     const box = { Date: Clock, Math, JSON, String, Number, console, $: () => modal, PILL_SLOT_ORDER: ['早餐後', '午餐後', '晚餐後', '睡前'],
       loadRoutine: () => ({ b: '07:30', l: '12:00', d: '18:00', s: '22:00' }), isoOf: () => '2026-12-21', loadMeds: () => [BP, SUGAR],
-      localStorage: { getItem: () => JSON.stringify(at.done) }, chatPhase: () => at.phase, renderMedicationReminderCopy: m => at.shown.push(m.time),
-      muneaSafeDisplayText: x => x, muneaListSeparator: () => '、' };
+      localStorage: { getItem: () => JSON.stringify(at.done) }, renderCompanionGreeting() {}, chatPhase: () => at.phase, renderMedicationReminderCopy: m => at.shown.push(m.time),
+      muneaSafeDisplayText: x => x, muneaListSeparator: () => '、', careDayKey: () => '2026-12-21',
+      window: { MuneaMedication: { slotsFor: meds => meds.filter(m => at.today.includes(m.name)).map(m => ({ slot: '早餐後', medicationName: m.name })) } } };
     vm.createContext(box); vm.runInContext(dueBlock + '\nthis.check = checkDueMeds; this.snooze = snoozeMedReminder;', box, { filename: 'app.js#due' });
     at.snooze = () => box.snooze();
     at.go = (clock, phase) => { const [h, m] = clock.split(':').map(Number); at.min = h * 60 + m; at.phase = phase; box.check(); return at.shown.length; };
@@ -179,6 +180,10 @@ const show = h => JSON.stringify(h);
   expect(at0 === 1 && card.go('08:24', 'idle') === 1 && card.go('08:26', 'idle') === 2, 'D 沒在通話，過了十五分才按「稍後再說」：十分鐘後也要再響');
   card.snooze(); card.done = { '早餐後|脈優': true, '早餐後|庫魯化': true };
   expect(card.go('08:37', 'idle') === 2, 'D 稍後再說期間他自己打勾了，就不再響');
+  card = dueCard(); card.today = [];
+  expect(card.go('08:00', 'idle') === 0, 'D 療程結束（或還沒開始）的藥，到點不跳');
+  card = dueCard(); card.today = ['庫魯化'];
+  expect(card.go('08:00', 'idle') === 1, 'D 同一餐還有別的藥在吃，照樣跳');
   console.log('PASS D 到點卡通話中不跳、掛斷後補跳、稍後再說還會響');
 
   /* Part C */

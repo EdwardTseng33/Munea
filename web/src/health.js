@@ -147,12 +147,17 @@ window.MuneaHealth = (function () {
     if (!lastReadAt) return '';
     const at = new Date(lastReadAt);
     const clock = String(at.getHours()).padStart(2, '0') + ':' + String(at.getMinutes()).padStart(2, '0');
-    if (lastReadError) return fill(t('health.readFailedAt', '{time} 讀取失敗：{reason}', { time: clock, reason: lastReadError }), { time: clock, reason: lastReadError });
     const names = [];
     lastReadFields.forEach(k => {
       const label = FIELD_LABEL[k] && FIELD_LABEL[k]();
       if (label && names.indexOf(label) < 0) names.push(label);
     });
+    if (!names.length && lastReadError) {
+      // 還沒問過授權就先探一次，系統一定回「還沒授權」。那不是讀取失敗，
+      // 第一次打開這一頁的人不該看到一整段英文錯誤（2026-12-24 模擬器走真流程抓到）。
+      if (!askedBefore() && !connected()) return '';
+      return fill(t('health.readFailedAt', '{time} 讀取失敗：{reason}', { time: clock, reason: lastReadError }), { time: clock, reason: lastReadError });
+    }
     return names.length
       ? fill(t('health.readOkAt', '{time} 讀到：{items}', { time: clock, items: names.join('、') }), { time: clock, items: names.join('、') })
       : fill(t('health.readNothingAt', '{time} 讀過了，一項都沒有', { time: clock }), { time: clock });
@@ -382,6 +387,7 @@ window.MuneaHealth = (function () {
       try { s = await p.getSummary(); }
       catch (e) {
         lastReadError = String((e && (e.message || e.errorMessage)) || e || 'unknown');
+        lastReadFields = [];                  // 這次什麼都沒讀到，別留著上一次的項目說「讀到了」
         lastReadAt = Date.now();
         readDone = true;
         setTimeout(renderConnectionState, 0);

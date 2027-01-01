@@ -376,6 +376,19 @@ payloads["/admin/enterprise/client/detail"] = { ok: true,
   invoices: [{ id: "iv-1", invoiceNo: "MU-202606-001", periodStart: "2026-06-01", periodEnd: "2026-06-30", totalTwd: 2994, status: "sent" }],
   reports: [{ label: "2026 年 6 月 月報", period: "2026-06", html: "<p>demo</p>" }] };
 
+// 免費用戶各停在不同的一步（2026-12-28「走到哪一步」）：還沒聊、聊過還有分鐘、用完沒再買、分鐘查不到
+[["ken", "Ken", "2026-07-28T02:00:00Z", 0, 5, 0], ["lily", "Lily", "2026-07-20T02:00:00Z", 3, 2, 1], ["omar", "Omar", "2026-07-15T02:00:00Z", 5, 0, 0],
+  ["nina", "Nina", "2026-07-12T02:00:00Z", 5, 0, 9], ["paul", "Paul", "2026-07-02T02:00:00Z", null, 5, 0]].forEach(([id, name, createdAt, spent, points, day]) => {
+  const seen = new Date(Date.parse(createdAt) + day * 86400000 + 3600000).toISOString();
+  accounts.push({ ...account(`free-${id}`, name, accounts[0].localeContext, "free", points, "off"), enterprise: null, createdAt, lastSeenAt: seen,
+    usage: { lifetimeMinutes: spent, monthMinutes: spent, lastActiveAt: spent ? seen : null } });
+});
+payloads["/admin/accounts"].count = accounts.length;
+// 花費：數字是編的
+payloads["/admin/costs"] = { ok: true,
+  months: [["2026-07", "2026-07-27", 1200, 800], ["2026-06", "2026-07-06", 900, 1500], ["2026-05", "2026-06-01", 400, 2100]].map(([month, asOf, aiTwd, cloudTwd]) => ({ month, asOf, aiTwd, cloudTwd, totalTwd: aiTwd + cloudTwd })),
+  aiBalance: { amountTwd: 1600, asOf: "2026-07-27", lastsUntil: "2026-09-01" }, database: { amountUsd: 10, asOf: "2026-07-27" } };
+
 if (emptyMode) {
   Object.keys(byDays).forEach((k) => delete byDays[k]);
   Object.keys(payloads).forEach((k) => { payloads[k] = { ok: true, windowDays: 30, today: TODAY, daily: [], recent: [], latest: [], accounts: [], clients: [], invoices: [], totals: {} }; });

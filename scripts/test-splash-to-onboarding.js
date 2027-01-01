@@ -141,5 +141,11 @@ check('安裝版：先停住，收掉原生畫面才播',
 check('瀏覽器：沒有原生畫面，直接播', nativeCover(undefined) === 'false,false');
 check('樣式檔真的會停住動畫', /\.boot-splash\.is-waiting \* \{ animation-play-state: paused/.test(CSS));
 
+// ── ⑧ 安卓手機開深色模式，上下兩條也不變黑（2026-12-30；iPhone 的同一件事在 test-ios-scene-lifecycle.js 守）──────
+const theme = /<style name="AppTheme\.NoActionBar" parent="([^"]+)">([\s\S]*?)<\/style>/.exec(read('android/app/src/main/res/values/styles.xml'));
+check('安卓固定用淺色外觀，不跟著手機變深色', theme[1] === 'Theme.AppCompat.Light.NoActionBar', theme[1]);
+check('安卓上下兩條的底色＝頁面底色', /"android:windowBackground">@color\/munea_cream</.test(theme[2]));
+check('安卓時間和圖示固定用深色字', JSON.parse(read('capacitor.config.json')).plugins.SystemBars?.style === 'LIGHT');
+
 console.log(failed ? `\n${failed} 項沒過` : '\n啟動頁 → 開場頁 · 守門全過');
 process.exit(failed ? 1 : 0);

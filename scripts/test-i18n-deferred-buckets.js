@@ -99,7 +99,7 @@ for (const entry of entriesOf('backend-template-identity')) {
   assert.ok(
     hits.some((no) => {
       const line = appLines[no - 1];
-      return line.includes("brainPost('/feedback'") || line.includes('LiveVoice.ws.send') || line.includes('dataset.c');
+      return line.includes("brainPost('/feedback'") || line.includes('LiveVoice.ws.send') || line.includes("const cat = _fbType === 'bug'");
     }),
     `${entry.id}: "${entry.text}" has no occurrence on a backend payload line`,
   );

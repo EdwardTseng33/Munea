@@ -138,13 +138,14 @@ function runVisibilityContract() {
 }
 
 function runLocalPlaybackContinuityContract() {
-  const method = extract('_scheduleLocalPlayback(f) {', '\n  _setFaceAudioMuted(muted) {');
+  const method = extract('_noteMouthLevels(f, startAt) {', '\n  _setFaceAudioMuted(muted) {');
   const scheduled = [];
+  const events = [];
   const context = {
     Avatar: { on: true },
     faceEngine() { return 'flashhead'; },
     localStorage: { getItem() { return null; } },
-    trackProductEvent() {},
+    trackProductEvent(name, props) { events.push({ name, props }); },
   };
   vm.createContext(context);
   vm.runInContext(`globalThis.holder = {${method}\n  };`, context);
@@ -185,6 +186,31 @@ function runLocalPlaybackContinuityContract() {
     assert(Math.abs(scheduled[index].at - previousEnd) < 1e-9,
       `PCM scheduling gap before chunk ${index}`);
   }
+
+  // 嘴型照播放時鐘查音量：大聲→張、安靜→合、兩段中間的空檔也要合上。
+  const loud = new Float32Array(4800).fill(0.3);
+  loud.fill(0, 2400);                                    // 前 0.1 秒大聲、後 0.1 秒安靜
+  voice._mouthLevels = [];
+  voice.playCtx.currentTime = 100;
+  assert.strictEqual(voice.mouthLevelNow(), -1, 'No playback record must fall back to the rhythm mouth');
+  voice._turnHasScheduledAudio = false;
+  voice._scheduleLocalPlayback(loud);
+  const start = scheduled[scheduled.length - 1].at;
+  voice.playCtx.currentTime = start - 0.2;
+  assert.strictEqual(voice.mouthLevelNow(), 0, 'Mouth moves before her voice is played');
+  voice.playCtx.currentTime = start;
+  assert(voice.mouthLevelNow() > 0.25, 'Mouth misses the loud part');
+  voice.playCtx.currentTime = start + 0.12;
+  assert.strictEqual(voice.mouthLevelNow(), 0, 'Mouth stays open while she pauses');
+
+  // 聲音晚到：記下他聽到的停頓與晚了多久。
+  voice.playCtx.currentTime = start + 0.7;               // 上一段在 start+0.2 播完，晚了 0.5 秒
+  voice._scheduleLocalPlayback(loud);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(events[events.length - 1])), {
+    name: 'voice_playback_underrun', props: { turn: 1, count: 1, gapMs: 980, lateMs: 500 },
+  });
+  assert.strictEqual((app.match(/_playbackUnderruns = 0/g) || []).length, 1,
+    'The larger buffer after a gap must last for the whole call, not one turn');
 }
 
 function runMicGateContinuityContract() {

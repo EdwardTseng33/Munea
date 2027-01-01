@@ -99,7 +99,7 @@ assert(
 
 // 2026-11-09 Edward 拍板 A 案：通知權限改成「需要時才問」——第一次成功建立吃藥提醒之後
 // 才用一句人話問要不要開通知，不在開 App 就先問。
-assert(web.includes('async function askInContext(reasonKey)'), 'A shared ask-in-context entry point must exist so other features (e.g. emergency contacts) can trigger it');
+assert(web.includes('async function askInContext(reasonKey'), 'A shared ask-in-context entry point must exist so other features (e.g. emergency contacts) can trigger it');
 assert(web.includes('askInContext: askInContext'), 'askInContext must be exposed on window.MuneaNotify for other scripts to call');
 assert(web.includes("if (!plugin()) return;") && web.includes('askInContext'), 'A browser without any native plugin must end askInContext quietly, with no card shown');
 assert(web.includes('window.MuneaAndroidNotify') && web.includes("'notification.android.deniedHint'"), 'Android must get the in-context ask too, with phone-settings (not iPhone) wording when denied');
@@ -128,3 +128,6 @@ console.log('Notification platform native/web contract: ALL PASS');
 
 // 2026-11-20 補助案 B2：Android 本機提醒（官方 local-notifications 包成跟 iOS Notify 同一套介面）
 require('./test-android-local-notifications.js');
+
+// 2026-12-29：提醒到時間真的會響（60 則上限、按「好」當場排、用講的設也會問）
+require('./test-reminders-ring.js');

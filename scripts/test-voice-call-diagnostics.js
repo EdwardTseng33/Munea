@@ -63,6 +63,15 @@ const terminal = reports.find(item => item.eventName === 'voice_call_diagnostic'
 assert(terminal, 'terminal diagnostic summary must be reported');
 assert(terminal.properties.stages.some(stage => stage.stage === 'voice_socket_open'));
 
+assert.strictEqual(terminal.properties.context.routeMode, 'gateway', 'call context must reach the report');
+assert(!('transcript' in terminal.properties.context));
+
+diag.start({ appVersion: '1.0.19' });
+for (let i = 0; i < 40; i += 1) diag.mark('step_' + i, 'pass');
+diag.end('completed', {});
+assert(reports[reports.length - 1].properties.stages.some(stage => stage.stage === 'step_39'),
+  'stages after the first dozen must reach the report');
+
 diag.start({ appVersion: '1.0.19' });
 const cancelled = diag.end('cancelled', { reason: 'user_cancelled' });
 assert.strictEqual(cancelled.outcome, 'cancelled');

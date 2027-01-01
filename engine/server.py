@@ -22,6 +22,7 @@ load_engine_env()
 from service_metadata import build_service_metadata
 from admin_data_quality import admin_contract_response, latest_record_timestamp, record_admin_data_source
 import chat_engine as eng
+import admin_costs
 import ai_health
 import gemini_models
 import text_selftest
@@ -604,6 +605,9 @@ ADMIN_POST_PATHS = {
     "/admin/accounts/set-test-flag",
     # 待處理的「處理好了」記號（2026-12-22）：寫一筆稽核紀錄，不動用戶資料
     "/admin/inbox/mark",
+    # 花費（2026-12-28）：讀每月花費與 AI 餘額；記一筆只寫稽核紀錄，不動帳務
+    "/admin/costs",
+    "/admin/costs/record",
     # 測試帳號清場（2026-07-29 補）：上線前把演習／審查留下的假資料刪乾淨。
     # 只刪得掉已標記為測試的帳號，見 admin_delete_test_account_response。
     "/admin/accounts/delete",
@@ -1830,7 +1834,9 @@ def update_family_invitation(invitation_id, patch):
     return (public_family_invitation(updated), "json") if updated else (None, "not_found")
 
 
-FAMILY_CIRCLE_LIMITS = {"plus": 4, "pro": 12}
+# 含本人：免費 2（本人＋1 位家人）、Plus 4、Pro 12。跟 App 的 CIRCLE_LIMITS 同一組數字。
+# Edward 2026-07-31 拍板、12-30 再確認：加 1 位家人免費，第 3 個人起才要付費方案。
+FAMILY_CIRCLE_LIMITS = {"free": 2, "plus": 4, "pro": 12}
 
 
 def family_actor_backend(actor):
@@ -1860,8 +1866,9 @@ def family_plan_entitlement(backend):
         return None, "family_entitlement_unavailable"
     plan = str(billing.get("activePlan") or "free").lower()
     subscription = billing.get("subscription") or {}
+    # 付費方案要伺服器驗過、而且還有效才算數；其餘一律照免費方案的人數，不是整個擋掉。
     if plan not in FAMILY_CIRCLE_LIMITS or subscription.get("status") != "active" or billing.get("serverVerificationRequired", True):
-        return None, "family_plan_required"
+        plan = "free"
     return {"plan": plan, "maxMembers": FAMILY_CIRCLE_LIMITS[plan]}, None
 
 
@@ -2021,6 +2028,10 @@ def family_invitations_response(data, client_ip=None, actor=None):
         entitlement, entitlement_error = family_plan_entitlement(backend)
         if entitlement_error:
             return {"ok": False, "error": entitlement_error}
+        # 圈已經滿了、升級就放得下（免費、Plus）：先說要升級，不要發一組沒人用得了的碼。
+        # 用 family_plan_required 是因為 1.0.80 收到它就會打開升級說明，不必換版。Pro 照舊在加入時擋。
+        if entitlement["plan"] != "pro" and family_circle_member_count(backend.family_group_id) >= entitlement["maxMembers"]:
+            return {"ok": False, "error": "family_plan_required"}
         # Derive all authority-bearing fields server-side.  In particular, a
         # browser cannot forge a larger limit, another family id, or another
         # person's identity by editing the request body.
@@ -4548,7 +4559,7 @@ def build_reply_context(history, char=DEFAULT_CHAR, data=None, recall_memories=T
     }
 
 
-def reply_context_instruction(context):
+def reply_context_instruction(context, clock=True):
     persona = context.get("persona") or {}
     guardian = context.get("guardian") or {}
     perception = context.get("perception") or {}
@@ -4569,7 +4580,8 @@ def reply_context_instruction(context):
     now_ctx = context.get("now") or {}
     time_line = ""
     if now_ctx.get("time"):
-        time_line = (f"（現在時間：{now_ctx.get('date')}（{now_ctx.get('weekday')}）{now_ctx.get('period')} {now_ctx.get('time')}。"
+        # clock=False：語音線的說明書第一句已經寫了時間（spoken_date.clock_line），這裡只留語氣
+        time_line = ("（" + (f"現在時間：{now_ctx.get('date')}（{now_ctx.get('weekday')}）{now_ctx.get('period')} {now_ctx.get('time')}。" if clock else "")
                      + (f"時段語氣：{now_ctx.get('toneHint')}。" if now_ctx.get("toneHint") else "") + "）")
     brief = context.get("dailyBriefing") or {}
     brief_line = ""
@@ -6607,6 +6619,36 @@ def admin_inbox_mark_response(data, headers=None):
             "handledAt": (saved or event).get("createdAt") if handled else None}
 
 
+def admin_costs_response():
+    """每月花費與 AI 餘額。讀不到就往外丟，前端會說「讀不到」——不能回空的，看起來像沒花錢。"""
+    backend = data_backend()
+    if backend.enabled():
+        events = backend.load_audit_events_by_type((admin_costs.COST_EVENT,), limit=500) or []
+        source = "supabase"
+    else:
+        store = read_json_file(AUDIT_EVENTS_STORE_PATH, default_audit_events_store())
+        events = [e for e in (store.get("events") or []) if e.get("eventType") == admin_costs.COST_EVENT]
+        source = "json"
+    record_admin_data_source("admin_costs", source, record_count=len(events),
+                             data_as_of=max((str(e.get("createdAt") or "") for e in events), default=None))
+    return {"ok": True, **admin_costs.cost_summary(events)}
+
+
+def admin_cost_record_response(data, headers=None):
+    try:
+        record = admin_costs.clean_cost_record(data, (datetime.now(timezone.utc) + timedelta(hours=8)).date())
+    except (TypeError, ValueError):
+        return {"ok": False, "error": {"code": "invalid_cost_record"}}
+    try:
+        append_org_audit_event_strict(normalize_audit_event({
+            "eventType": admin_costs.COST_EVENT, "targetTable": "admin_costs",
+            "details": {**privileged_actor_context(headers or {}), **record}}))
+    except Exception as e:
+        log_fallback_exception("save admin cost record", e)
+        return {"ok": False, "error": {"code": "cost_record_not_saved"}}
+    return {"ok": True, "record": record}
+
+
 def load_admin_privacy_requests():
     """跨全部帳號的隱私申請（以前只讀得到示範帳號那一戶，真實用戶送的申請在後台看不到）。測試帳號濾掉。"""
     backend = data_backend()
@@ -8466,7 +8508,7 @@ ADMIN_READ_CACHE_PATHS = {
     "/admin/accounts", "/admin/north-star", "/admin/usage", "/admin/credits", "/admin/subscription-metrics",
     "/admin/conversation-summaries", "/admin/privacy-requests", "/admin/feedback", "/admin/safety-events",
     "/admin/audit-events", "/admin/medication-adherence", "/admin/family-health", "/admin/mood-trend",
-    "/admin/bond-depth", "/admin/growth-metrics", "/admin/voice-diagnostics",
+    "/admin/bond-depth", "/admin/growth-metrics", "/admin/voice-diagnostics", "/admin/costs",
 }
 _ADMIN_READ_CACHE = {}
 _ADMIN_READ_CACHE_LOCK = threading.Lock()
@@ -12797,7 +12839,7 @@ def voice_reply_context_response(data):
                    if data.get(k)}
         ctx = build_reply_context([], str(data.get("char") or DEFAULT_CHAR), payload)
         return {"ok": True,
-                "instruction": reply_context_instruction(ctx),
+                "instruction": reply_context_instruction(ctx, clock=False),
                 "memoryCount": len(ctx.get("memories") or []),
                 "hasHealth": bool((ctx.get("healthContext") or {}).get("hasData")),
                 "identityResolved": True}
@@ -13125,6 +13167,7 @@ ADMIN_POST_ROUTES = {
     "/admin/bond-depth": _admin_read("munea.admin.bond-depth.v1", lambda d: admin_bond_depth(d)),
     "/admin/growth-metrics": _admin_read("munea.admin.growth-metrics.v1", lambda d: admin_growth_metrics(d)),
     "/admin/voice-diagnostics": _admin_read("munea.admin.voice-diagnostics.v1", lambda d: admin_voice_diagnostics_summary(d)),
+    "/admin/costs": _admin_read("munea.admin.costs.v1", lambda d: admin_costs_response()),
 
     # 記憶維護（定時鬧鐘或手動）
     "/admin/memory-consolidate": _admin_json(lambda d: consolidate_memory(_person_id(d))),
@@ -13145,6 +13188,8 @@ ADMIN_POST_ROUTES = {
                                                      "subscription_extension_failed", "Subscription extension could not be applied"),
     "/admin/inbox/mark": _admin_strict(lambda d, hd: admin_inbox_mark_response(d, hd),
                                        "inbox_mark_failed", "could not save the mark"),
+    "/admin/costs/record": _admin_strict(lambda d, hd: admin_cost_record_response(d, hd),
+                                         "cost_record_failed", "could not save the cost record"),
     "/admin/accounts/set-test-flag": _admin_strict(lambda d, hd: admin_set_test_account_flag_response(d, hd),
                                                    "test_flag_update_failed", "Test account flag could not be updated"),
     "/admin/accounts/delete": _admin_strict(

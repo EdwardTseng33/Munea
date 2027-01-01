@@ -300,7 +300,7 @@ const creditAnswer = (includedMonthly, purchased, extra = {}) => ({
   const bridge = app.match(/window\.__muneaSeatCodeBridge = \{([^}]*)\};/);
   assert.ok(bridge && bridge[1].includes('refreshPlan: () => refreshMembershipFromServer()'), '開通碼成功：方案與分鐘一起重讀');
 
-  const manage = slice("if ($('#managePlanBtn')) $('#managePlanBtn').addEventListener('click', () => {", "if ($('#planChangeBtn'))", '管理方案按鈕');
+  const manage = slice("if ($('#managePlanBtn')) $('#managePlanBtn').addEventListener('click', () => {", "if ($('#planClose'))", '管理方案按鈕');
   assert.ok(manage.includes('void refreshServerPlanEntitlement();') && manage.includes('void refreshServerCredits();'),
     '點「管理方案」：方案與分鐘都要問');
 

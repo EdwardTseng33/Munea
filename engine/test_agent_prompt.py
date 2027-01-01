@@ -14,13 +14,13 @@
 
 跑法：python engine/test_agent_prompt.py（不需要網路或鑰匙）
 """
-import datetime
 import os
 import unittest
 
 os.environ.setdefault("GEMINI_API_KEY", "test")
 
 import chat_engine as eng
+import live_lookup
 import live_voice_server as voice
 import localization
 
@@ -59,7 +59,8 @@ class AgentPromptTest(unittest.TestCase):
         prompt = self._agent()
         for marker in ("[你是誰]", "[你的聲音]", "[你現在的處境]", "[你做得到與做不到的事]", "[不能破的底線]"):
             self.assertIn(marker, prompt, marker)
-        self.assertTrue(prompt.startswith("[你是誰]"))
+        self.assertTrue(prompt.startswith("現在是台灣時間 "))   # 時間排第一句，見 spoken_date.py
+        self.assertEqual(prompt.split("\n")[2], "[你是誰]")
         self.assertNotIn("&&", prompt)
 
     def test_replaced_sections_are_gone(self):
@@ -92,13 +93,6 @@ class AgentPromptTest(unittest.TestCase):
         self.assertIn("上網查東西", unable.split("\n")[0])
         self.assertIn("叫外送", unable.split("\n")[0])
 
-    def test_time_line_names_the_part_of_day(self):
-        afternoon = voice._agent_time_line(datetime.datetime(2026, 12, 4, 15, 30))
-        self.assertIn("2026年12月4日（星期五）下午 15:30", afternoon)
-        self.assertIn("早上", voice._agent_time_line(datetime.datetime(2026, 12, 4, 8, 0)))
-        self.assertIn("晚上", voice._agent_time_line(datetime.datetime(2026, 12, 4, 21, 0)))
-        self.assertIn("凌晨", voice._agent_time_line(datetime.datetime(2026, 12, 4, 2, 0)))
-
     def test_familiarity_is_one_fact_line(self):
         self.assertIn("你們才剛認識", self._agent(fam=0))
         self.assertIn("你們已經很熟了", self._agent(fam=3))
@@ -118,6 +112,37 @@ class AgentPromptTest(unittest.TestCase):
         prompt = self._agent(char="阿宏", name="阿宏")
         self.assertIn("[你是誰]", prompt)
         self.assertIn(eng.characters_for("zh-TW")["阿宏"]["persona"], prompt)
+
+    def test_small_questions_get_small_answers(self):
+        # 2026-12-29 Edward 實聽「該短該長」：問「綠豆湯要煮多久」也講十幾秒。
+        # 舊那本寫著「直接答案用一到兩個短句」，濃縮成 agent 版時漏掉了，只剩「講清楚、講完整」。
+        prompt = self._agent()
+        self.assertIn("他問一件小事", prompt)
+        self.assertIn("一兩句講完", prompt)
+        self.assertIn("要一份清單，才從頭到尾講清楚、講完整", prompt)
+        self.assertIn("一口氣講完一個完整的故事", prompt)
+
+    def test_shorter_never_means_dropping_health_or_safety(self):
+        # 變短只給小事用；健康、吃藥、危險要在同一段就講明白不能省，不能只靠後面的底線。
+        prompt = self._agent()
+        self.assertIn("該提醒的、該請他找醫生的，一句都不省", prompt)
+        self.assertLess(prompt.index("他問一件小事"), prompt.index("一句都不省"))
+        self.assertIn("也要讓他知道這值得給醫生看", prompt)
+
+    def test_example_lines_do_not_teach_the_trailing_particle(self):
+        # 2026-12-29 Edward「不要一直在句尾加上個喔」。範例會被照抄：12/4 實測範例寫「我查一下喔」，
+        # 她三次都照唸「我查一下喔」。所以改範例，不加禁令。
+        # 留著的兩處反例都在健康與危機段落（「不准說『你最近都睡不好喔』」「『不吃會中風喔』不要」），安全文字不動。
+        # server.py 的地名範例、live_voice_server.py 的沉默提醒各還有一句，等動同一份檔的草稿併完再改。
+        for name, text in eng.agent_sections("zh-TW").items():
+            self.assertNotIn("喔", text, name)
+        for name, text in eng.voice_sections("zh-TW").items():
+            self.assertNotIn("喔", text, name)
+        core = eng._persona_text("core", "zh-TW")
+        for kept in ("你最近都睡不好喔", "不吃會中風喔"):
+            core = core.replace(kept, "")
+        self.assertEqual(core.count("喔"), 0)
+        self.assertNotIn("喔", live_lookup.hold_cue("zh-TW"))
 
     def test_agent_book_stays_short(self):
         classic = voice.system_instruction(**KW)
