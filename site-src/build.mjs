@@ -249,6 +249,40 @@ function featured(code) {
 }
 /** 「50 個話題」的數字跟量詞不拆兩行 */
 const titleHtml = (t) => esc(t).replace(/(\d) (?=[\u4e00-\u9fff])/g, '$1&nbsp;');
+/** 首頁結尾的三篇指南（2027-01-01 Edward：原版主設計不動，在下面添一點內容，幫搜尋）。
+ *  三顆圓是首頁那一天裡的藥丸、媽媽的笑臉、月亮，順序也一樣。
+ *  篇名與一行說明取自文章標題的前後兩半，不另寫口號。西文還沒有指南，這段就不出現。 */
+const MARK = {
+  pill: '<i class="hg-pill"></i>',
+  smile: '<i class="hg-smile"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.4" cy="13.6" r="1.7" fill="#F08C7E" opacity=".55"/><circle cx="18.6" cy="13.6" r="1.7" fill="#F08C7E" opacity=".55"/><circle cx="8.4" cy="10.2" r="1.4"/><circle cx="15.6" cy="10.2" r="1.4"/><path d="M8 14.2q4 3.8 8 0" fill="none" stroke="#17171A" stroke-width="1.9" stroke-linecap="round"/></svg></i>',
+  moon: '<i class="hg-moon"></i>',
+};
+const HOME_GUIDES = {
+  zh: { h: '照顧爸媽，|先看這三篇', list: [
+    ['pill', 'medication-reminder-app-for-elderly', '長輩吃藥提醒 App 怎麼選', '6 個檢查點，附 4 款比較。'],
+    ['smile', 'topics-to-talk-with-elderly-parents', '跟長輩聊天的 50 個話題', '聊不下去，也有方法接。'],
+    ['moon', 'ai-companion-for-elderly', '老人陪伴 AI App 怎麼選', '能做的、不能做的，先問 6 件事。'],
+  ] },
+  en: { h: 'Caring for a parent? |Start with these', list: [
+    ['pill', 'medication-reminder-apps-for-seniors', 'Medication reminder apps for seniors', 'What to look for before you install one.'],
+    ['smile', 'check-in-on-elderly-parent-living-alone', 'Checking in on a parent who lives alone', 'A call rhythm, and questions that work.'],
+    ['moon', 'ai-companion-for-seniors', 'AI companions for seniors', 'What they can do, and what they can’t.'],
+  ] },
+  ja: { h: '離れて暮らす親のこと、|まずはこの3つから', list: [
+    ['pill', 'iphone-fukuyaku-reminder', 'iPhoneで親の服薬リマインダーを設定する', '標準アプリだけでできます。'],
+    ['smile', 'talking-with-elderly-parents-far-away', '離れて暮らす親と、会話を増やす10のコツ', '今日の電話から試せます。'],
+    ['moon', 'ai-hanashiaite-elderly', '高齢の親にAIの話し相手は向いている？', '家族が確かめたい5つのこと。'],
+  ] },
+};
+function homeGuides(l) {
+  const d = HOME_GUIDES[l.code];
+  if (!d) return '';
+  const rows = d.list.map(([mark, slug, name, line]) => {
+    if (!GUIDES[l.code].some((g) => g.slug === slug)) throw new Error(`首頁指南：${l.code} 沒有 ${slug} 這一篇`);
+    return `<li><a href="${guideUrl(l, slug)}">${MARK[mark]}<span><b>${name}</b><small>${line}</small></span></a></li>`;
+  }).join('\n  ');
+  return `<section class="hg" aria-labelledby="hg-h"><h2 id="hg-h">${d.h.split('|').map((x) => `<span>${x}</span>`).join('')}</h2><ul>\n  ${rows}\n</ul></section>\n`;
+}
 const guideCard = (l, g, dict) =>
   `        <a class="g-card" href="${guideUrl(l, g.slug)}"><b>${titleHtml(g.title)}</b><span>${esc(g.description)}</span>` +
   (dict ? `<small>${dict['guide.read'].replace('{n}', g.readingMinutes)}</small>` : '') + `</a>`;
@@ -318,6 +352,8 @@ for (const l of LOCALES) {
     'meta.footGuide': hasGuides(l.code) ? `<a href="${guideUrl(l)}">${dict['guide.navIndex']}</a>` : '',
     'meta.v': ASSET_VERSION,
     'meta.homeData': homeData(dict, l.code),
+    'meta.homeGuides': homeGuides(l),
+    'meta.homeGuidesCss': HOME_GUIDES[l.code] ? '<link rel="stylesheet" href="/home-guides.css?v=1">\n' : '',
     'meta.voiceData': voiceData(l.code),
     'meta.featuresUrl': urlFor(l.dir, 'features'),
     'meta.pricingUrl': urlFor(l.dir, 'pricing'),

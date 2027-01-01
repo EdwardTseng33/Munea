@@ -6,7 +6,7 @@
 <html lang="{{meta.htmlLang}}">
 <head>
 {{>head}}<link rel="stylesheet" href="/home.css?v={{meta.v}}">
-<link rel="preload" as="image" href="/assets/face/ningning/body.webp" fetchpriority="high">
+{{meta.homeGuidesCss}}<link rel="preload" as="image" href="/assets/face/ningning/body.webp" fetchpriority="high">
 <link rel="preload" as="image" href="/assets/face/ningning/mask.png">
 <script>
 /* 舊網址的區塊（/#pricing 等）搬到自己的頁面了，連過來的人直接帶過去 */
@@ -46,7 +46,7 @@
 <section class="mood" id="mood"><div class="wash" id="wash"></div><div class="mood-in"><h2 id="say" aria-live="polite">{{mood.title}}</h2><div class="faces" id="faces"></div></div></section>
 
 <section class="dawn" id="dawn"><div class="dsun" id="dsun"></div><div class="dawn-in"><h2>{{lines:home.end.h}}</h2>{{cta.tagOpen}} aria-label="{{a11y.download}}">{{cta.big}}{{cta.tagClose}}<p>{{final.p}}</p></div><div class="pair" aria-hidden="true"><span class="p-m"></span><span class="p-n"></span></div></section>
-</main>
+{{meta.homeGuides}}</main>
 {{>footer}}<script type="application/json" id="site-data">{{meta.homeData}}</script>
 <script src="/face.js?v={{meta.v}}"></script>
 <script src="/home.js?v={{meta.v}}"></script>
