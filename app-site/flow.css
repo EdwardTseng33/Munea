@@ -1,13 +1,13 @@
 /* ============ 沐寧官網 · 下載動線（2027-01-01）============
  * 放在自己的檔案：隱私、條款、客服三頁在檢測期間不動，所以不改共用的 site.css、site.js。
+ * 首頁不掛這兩個檔案（Edward 2027-01-01：首頁的動態設計不要動）。
  * 1. 往回滑就出現頁首，下載鍵不用滑回最上面。  2. 電腦版結尾多一個 QR 碼：App 只有 iPhone 能裝。 */
 .top.back{position:fixed;--fg:var(--ink);--bar:var(--ground);background:var(--bar);color:var(--ink);animation:bar .3s var(--ease)}
-.home .top.back,.home .top.solid.back:not([data-menu=open]){--sky:#fff;transform:none}
 .page .top.back{--bar:var(--sky)}
 @keyframes bar{from{translate:0 -100%}}
 .qr{display:none}
 @media(min-width:861px) and (hover:hover){
-  .end .qr,.dawn .qr,.g-cta .qr{display:flex;align-items:center;gap:20px;width:max-content;max-width:100%;margin:28px auto 0;padding:16px 28px 16px 16px;border-radius:32px;background:#fff;color:var(--ink);font-size:17px;line-height:1.6;text-align:left}
+  .end .qr,.g-cta .qr{display:flex;align-items:center;gap:20px;width:max-content;max-width:100%;margin:28px auto 0;padding:16px 28px 16px 16px;border-radius:32px;background:#fff;color:var(--ink);font-size:17px;line-height:1.6;text-align:left}
   .g-cta .qr{margin:0}
   .qr img{width:104px;height:104px}
   .qr span{max-width:12em}

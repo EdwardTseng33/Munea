@@ -145,6 +145,9 @@ function ogAlternates(active) {
 const lines = (text) => text.split('|').map((t) => `<span><i>${t.trim()}</i></span>`).join('');
 
 /** 把 {{key}} 換成該語系的字；{{>name}} 帶入 parts/name.html；{{lines:key}} 分行。找不到的 key 一律報錯，不靜默漏字。 */
+/* 下載動線（往回滑出現頁首、電腦版 QR 碼）：首頁以外的官網頁面才掛 */
+const FLOW_TAGS = '<link rel="stylesheet" href="/flow.css?v=1">\n<script src="/flow.js?v=1" defer></script>\n';
+
 function render(tpl, dict, localeCode) {
   const missing = new Set();
   const whole = tpl.replace(/\{\{>([a-z-]+)\}\}/g, (_, name) => readFileSync(join(SRC, 'parts', `${name}.html`), 'utf8').replace(/\r\n/g, '\n'));
@@ -286,6 +289,7 @@ for (const l of LOCALES) {
 
   const vars = {
     ...dict,
+    'flow.tags': FLOW_TAGS,
     ...ctaVars(dict),
     // App 畫面截圖：中文用原檔名，英日各放自己語言的畫面；西文沒有自己的截圖、用英文那張（2027-01-01 前誤用中文畫面）
     'meta.shotSuffix': { en: '-en', ja: '-ja', es: '-en' }[l.code] || '',
@@ -326,11 +330,11 @@ for (const l of LOCALES) {
   if (l.code === 'zh') docChrome(vars, l.code);
 
   for (const page of PAGES) {
-    let template = readFileSync(join(SRC, page.template), 'utf8').replace(/\r\n/g, '\n');
-    // 首頁的 App 畫面那一段可以單獨拿掉（Edward 12/23 定調首頁做減法）
-    if (config.homeAppShots === false) template = template.replace(/<!-- apps:start[\s\S]*?<!-- apps:end -->\n/, '');
+    const template = readFileSync(join(SRC, page.template), 'utf8');
     const html = render(template, {
       ...vars,
+      // 首頁不掛下載動線（Edward 2027-01-01：首頁不要動到）
+      ...(page.id === 'home' ? { 'flow.tags': '' } : {}),
       'p.title': dict[page.title],
       'p.description': dict[page.desc],
       'p.ogTitle': dict[page.ogTitle || page.title],

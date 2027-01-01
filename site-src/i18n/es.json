@@ -65,7 +65,7 @@
   "foot.linkTerms": "Términos del servicio",
   "foot.linkPrivacy": "Política de privacidad",
   "foot.linkB2B": "Empresas y centros de cuidado",
-  "foot.disclaimer": "Munea es un acompañante para hacer compañía y recordar cosas del día a día. No es un dispositivo médico y no ofrece diagnóstico, tratamiento, consejo médico ni servicios médicos de urgencia. Ante cualquier duda de salud, consulta con tu médico. En una emergencia, ponte en contacto con los servicios de emergencia de tu zona.",
+  "foot.disclaimer": "Munea es un acompañante para hacer compañía y recordar cosas del día a día. No es un producto sanitario y no ofrece diagnóstico, tratamiento, consejo médico ni servicios médicos de urgencia. Ante cualquier duda de salud, consulta con tu médico. En una emergencia, ponte en contacto con los servicios de emergencia de tu zona.",
   "foot.tagline": "Saber que alguien se preocupa por ti, tranquiliza.",
   "a11y.skip": "Saltar al contenido principal",
   "nav.features": "Funciones",
@@ -105,7 +105,7 @@
   "home.4.h": "Fin de jornada.|¿Cómo está mamá?",
   "home.4.p": "Su día y su ánimo,<br>en el círculo familiar.",
   "home.5.h": "Lo de esta noche|lo recordará|la próxima vez",
-  "home.5.p": "La rodilla, su calle de siempre:<br>sigue donde lo dejaron.",
+  "home.5.p": "La rodilla, su calle de siempre:<br>sigue donde lo dejasteis.",
   "home.steps": "pasos",
   "home.end.h": "Desde mañana,|deja que empiece|a recordarte",
   "talk.play": "Escúchala",
@@ -160,9 +160,5 @@
   "featp.m3.p": "Aunque no haya señal, puedes marcar que ya te la has tomado. El registro se guarda solo cuando vuelve la conexión.",
   "featp.m4.h": "Si un dato no va bien, alguien lo sabe",
   "featp.m4.p": "Elige antes tus contactos de emergencia. Reciben un aviso cuando un dato de salud se sale de lo normal o algo en la charla preocupa. No es una alerta en tiempo real: ante una emergencia, contacta con los servicios de emergencia de tu zona.",
-  "cta.qr": "Apunta aquí con la cámara del iPhone para abrir el App Store",
-  "home.app.h": "Abre la app|y mira cómo va el día",
-  "home.app.a": "Pasos, sueño y medicación de hoy",
-  "home.app.b": "Novedades de la familia y actividades para compartir",
-  "home.app.more": "Ver todas las funciones"
+  "cta.qr": "Apunta aquí con la cámara del iPhone para abrir el App Store"
 }

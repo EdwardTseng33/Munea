@@ -43,9 +43,7 @@
 <meta name="twitter:description" content="An AI companion on your parents’ iPhone: it talks with them, remembers what they said, reminds them about meds and check-ups, and keeps family in the loop.">
 <meta name="twitter:image" content="https://munea.net/assets/og-image-en.jpg?v=20261229">
 <link rel="stylesheet" href="/site.css?v=20">
-<link rel="stylesheet" href="/flow.css?v=1">
-<script src="/flow.js?v=1" defer></script>
-<link rel="stylesheet" href="/home.css?v=21">
+<link rel="stylesheet" href="/home.css?v=20">
 <link rel="preload" as="image" href="/assets/face/ningning/body.webp" fetchpriority="high">
 <link rel="preload" as="image" href="/assets/face/ningning/mask.png">
 <script>
@@ -103,17 +101,9 @@
   <p class="note">Nina is an AI, not a real person</p>
 </div></section>
 
-<!-- apps:start 不想要這一段，把 config.json 的 homeAppShots 改成 false 再重跑 build
-     2027-01-01：整頁原本沒有一張 App 畫面，訪客看不到下載後長什麼樣。只放兩張真畫面、兩句話、一個入口。 -->
-<section class="apps" id="apps"><h2><span><i>Open the app,</i></span><span><i>see the day</i></span></h2><div class="phones">
-  <figure><div><img data-rise src="/assets/app-status-en.jpg" alt="Steps, sleep and today’s meds" width="780" height="1688" loading="lazy"></div><figcaption>Steps, sleep and today’s meds</figcaption></figure>
-  <figure><div><img data-rise src="/assets/app-family-en.jpg" alt="Family updates and things to do together" width="780" height="1688" loading="lazy"></div><figcaption>Family updates and things to do together</figcaption></figure>
-</div><a class="more" href="https://munea.net/en/features">See all features</a></section>
-<!-- apps:end -->
-
 <section class="mood" id="mood"><div class="wash" id="wash"></div><div class="mood-in"><h2 id="say" aria-live="polite">How are you feeling today?</h2><div class="faces" id="faces"></div></div></section>
 
-<section class="dawn" id="dawn"><div class="dsun" id="dsun"></div><div class="dawn-in"><h2><span><i>Tomorrow morning,</i></span><span><i>let her start</i></span><span><i>remembering you</i></span></h2><a class="btn" href="https://apps.apple.com/app/id6788658125" target="_blank" rel="noopener" aria-label="Get Munea on the App Store">Free download</a><p>5 minutes to try, free. iPhone only, in the US, Canada, Taiwan and Japan.</p><p class="qr"><img src="/assets/qr-app-store.svg" alt="" width="132" height="132" loading="lazy"><span>Point your iPhone camera here to open the App Store</span></p></div><div class="pair" aria-hidden="true"><span class="p-m"></span><span class="p-n"></span></div></section>
+<section class="dawn" id="dawn"><div class="dsun" id="dsun"></div><div class="dawn-in"><h2><span><i>Tomorrow morning,</i></span><span><i>let her start</i></span><span><i>remembering you</i></span></h2><a class="btn" href="https://apps.apple.com/app/id6788658125" target="_blank" rel="noopener" aria-label="Get Munea on the App Store">Free download</a><p>5 minutes to try, free. iPhone only, in the US, Canada, Taiwan and Japan.</p></div><div class="pair" aria-hidden="true"><span class="p-m"></span><span class="p-n"></span></div></section>
 </main>
 <footer>
   <nav>
@@ -132,6 +122,6 @@
 <script src="/site.js?v=20"></script>
 <script type="application/json" id="site-data">{"voice":{"ningning":{"src":"/assets/voice/ningning-en.m4a","cues":[[0.12,"Good morning!"],[1.42,"Did you sleep well last night?"],[3.24,"You mentioned your knee was aching"],[5.07,"Is it any better today?"]],"level":[0.001,0.12,0.272,0.334,0.274,0.331,0.235,0.243,0.17,0.077,0.063,0.036,0.001,0,0,0.045,0.261,0.17,0.198,0.201,0.209,0.055,0.204,0.167,0.171,0.14,0.139,0.239,0.172,0.108,0.001,0,0,0,0,0.001,0.299,0.33,0.28,0.151,0.132,0.199,0.159,0.158,0.151,0.218,0.213,0.162,0.157,0.053,0.058,0.031,0.04,0.009,0,0,0.162,0.156,0.179,0.183,0.151,0.168,0.141,0.087,0.146,0.238,0.196,0.099,0.006,0,0,0,0,0]}},"moods":[{"name":"Happy","say":"Happy — that's worth writing down."},{"name":"Pleasant","say":"A pleasant day. Those add up."},{"name":"Calm","say":"Calm is underrated. Noted."},{"name":"Low","say":"Low is okay. Nothing to fix."},{"name":"Anxious","say":"Anxious? One slow breath first."},{"name":"Angry","say":"Angry is honest. Let it out."}]}</script>
 <script src="/face.js?v=20"></script>
-<script src="/home.js?v=21"></script>
+<script src="/home.js?v=20"></script>
 </body>
 </html>

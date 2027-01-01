@@ -5,7 +5,7 @@
      功能、價格、常見問題各自一頁，不塞回首頁。 -->
 <html lang="{{meta.htmlLang}}">
 <head>
-{{>head}}<link rel="stylesheet" href="/home.css?v=21">
+{{>head}}<link rel="stylesheet" href="/home.css?v={{meta.v}}">
 <link rel="preload" as="image" href="/assets/face/ningning/body.webp" fetchpriority="high">
 <link rel="preload" as="image" href="/assets/face/ningning/mask.png">
 <script>
@@ -43,20 +43,12 @@
   <p class="note">{{talk.ai}}</p>
 </div></section>
 
-<!-- apps:start 不想要這一段，把 config.json 的 homeAppShots 改成 false 再重跑 build
-     2027-01-01：整頁原本沒有一張 App 畫面，訪客看不到下載後長什麼樣。只放兩張真畫面、兩句話、一個入口。 -->
-<section class="apps" id="apps"><h2>{{lines:home.app.h}}</h2><div class="phones">
-  <figure><div><img data-rise src="/assets/app-status{{meta.shotSuffix}}.jpg" alt="{{home.app.a}}" width="780" height="1688" loading="lazy"></div><figcaption>{{home.app.a}}</figcaption></figure>
-  <figure><div><img data-rise src="/assets/app-family{{meta.shotSuffix}}.jpg" alt="{{home.app.b}}" width="780" height="1688" loading="lazy"></div><figcaption>{{home.app.b}}</figcaption></figure>
-</div><a class="more" href="{{meta.featuresUrl}}">{{home.app.more}}</a></section>
-<!-- apps:end -->
-
 <section class="mood" id="mood"><div class="wash" id="wash"></div><div class="mood-in"><h2 id="say" aria-live="polite">{{mood.title}}</h2><div class="faces" id="faces"></div></div></section>
 
-<section class="dawn" id="dawn"><div class="dsun" id="dsun"></div><div class="dawn-in"><h2>{{lines:home.end.h}}</h2>{{cta.tagOpen}} aria-label="{{a11y.download}}">{{cta.big}}{{cta.tagClose}}<p>{{final.p}}</p><p class="qr"><img src="/assets/qr-app-store.svg" alt="" width="132" height="132" loading="lazy"><span>{{cta.qr}}</span></p></div><div class="pair" aria-hidden="true"><span class="p-m"></span><span class="p-n"></span></div></section>
+<section class="dawn" id="dawn"><div class="dsun" id="dsun"></div><div class="dawn-in"><h2>{{lines:home.end.h}}</h2>{{cta.tagOpen}} aria-label="{{a11y.download}}">{{cta.big}}{{cta.tagClose}}<p>{{final.p}}</p></div><div class="pair" aria-hidden="true"><span class="p-m"></span><span class="p-n"></span></div></section>
 </main>
 {{>footer}}<script type="application/json" id="site-data">{{meta.homeData}}</script>
 <script src="/face.js?v={{meta.v}}"></script>
-<script src="/home.js?v=21"></script>
+<script src="/home.js?v={{meta.v}}"></script>
 </body>
 </html>
