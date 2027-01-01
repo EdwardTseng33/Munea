@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<!-- ⚠ 這是「版型」，不是網站本體。改這裡或 i18n/*.json 之後要跑 `npm run site:build`。
+     App 畫面：1.0.80 的真畫面＋示範資料，放在 app-site/assets/tour/（中英日各一份，西文用英文）。 -->
+<html lang="{{meta.htmlLang}}">
+<head>
+{{>head}}<script type="application/ld+json">{{p.crumbLd}}</script>
+</head>
+<body class="page tour">
+{{>header}}
+<main id="main">
+<section class="lead"><h1>{{lines:tour.h1}}</h1><p>{{tour.p}}</p></section>
+<section class="scr" tabindex="0" aria-label="{{tour.link}}">
+  <article class="s-wide s-home"><div><h2>{{tour.1.h}}</h2><p>{{tour.1.p}}</p></div><img src="/assets/tour/home-{{meta.tourLang}}.webp" alt="{{tour.1.alt}}" width="600" height="1298"></article>
+  <article class="s-wide s-chat"><div><h2>{{tour.2.h}}</h2><p>{{tour.2.p}}</p></div><img src="/assets/tour/chat-{{meta.tourLang}}.webp" alt="{{tour.2.alt}}" width="600" height="1298"></article>
+  <article class="s-med"><div><h2>{{tour.3.h}}</h2><p>{{tour.3.p}}</p></div><img src="/assets/tour/remind-{{meta.tourLang}}.webp" alt="{{tour.3.alt}}" width="600" height="1298" loading="lazy"></article>
+  <article class="s-fam"><div><h2>{{tour.4.h}}</h2><p>{{tour.4.p}}</p></div><img src="/assets/tour/family-{{meta.tourLang}}.webp" alt="{{tour.4.alt}}" width="600" height="1298" loading="lazy"></article>
+  <article class="s-doc"><div><h2>{{tour.5.h}}</h2><p>{{tour.5.p}}</p></div><img src="/assets/tour/visit-{{meta.tourLang}}.webp" alt="{{tour.5.alt}}" width="600" height="1298" loading="lazy"></article>
+</section>
+<p class="swipe">{{tour.swipe}}</p>
+<section class="begin"><h2>{{tour.start.h}}</h2><ol><li>{{tour.start.1}}</li><li>{{tour.start.2}}</li><li>{{tour.start.3}}</li></ol></section>
+<section class="tiles get">
+  <div class="tile"><h2>{{tour.free.h}}</h2><p>{{tour.free.p}}</p></div>
+  <div class="tile"><h2>{{tour.paid.h}}</h2><p>{{tour.paid.p}} <a href="{{meta.pricingUrl}}">{{tour.paid.link}}</a></p></div>
+</section>
+{{>cta}}</main>
+{{>footer}}</body>
+</html>

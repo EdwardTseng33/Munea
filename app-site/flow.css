@@ -13,4 +13,59 @@
   .qr span{max-width:12em}
   html:lang(en) .qr span,html:lang(es) .qr span{max-width:15em}
 }
+
+
+/* ============ App 畫面（2027-01-01）：/app-tour 這一頁，和功能、價格、指南接過去的入口 ============ */
+.tour .lead{padding-bottom:48px}
+.scr{display:grid;grid-template-columns:repeat(6,1fr);gap:20px;max-width:1280px;margin:0 auto;padding:0 20px}
+.scr article{grid-column:span 2;display:flex;flex-direction:column;justify-content:space-between;gap:32px;padding:40px 32px 0;border-radius:48px;background:var(--c);overflow:hidden}
+.scr .s-wide{grid-column:span 3;flex-direction:row;gap:24px;padding:56px 40px 0 48px}
+.scr .s-wide>div{flex:1;min-width:0}
+html:lang(ja) .page .scr .s-wide h2{font-size:28px}
+.page .scr h2{font-size:28px;line-height:1.4}
+.page .scr .s-wide h2{font-size:34px}
+.scr p{margin-top:12px;font-size:17px}
+.scr img{flex:none;max-width:100%;width:260px;height:auto;margin:0 auto;border-radius:36px 36px 0 0}
+.scr .s-wide img{width:270px;height:584px;object-fit:cover;object-position:top;margin:0}
+.scr .s-med img,.scr .s-fam img,.scr .s-doc img{height:520px;object-fit:cover;object-position:top}
+.scr .s-med img{object-position:bottom;height:400px;margin-bottom:40px;border-radius:36px}
+.swipe{display:none}
+html:lang(zh-Hant) :is(.scr h2,.scr p,.begin li,.get p){word-break:keep-all;overflow-wrap:anywhere}
+html:lang(ja) :is(.scr h2,.scr p,.begin li,.get p){word-break:auto-phrase;overflow-wrap:anywhere}
+.s-home{--c:#E7F0B9}.s-chat{--c:#F8E9A8}.s-med{--c:#F8C593}.s-fam{--c:#D9E7F2}.s-doc{--c:#BADDD6}
+.begin{max-width:1240px;margin:112px auto 72px;padding:0 24px;text-align:center}
+.begin ol{display:grid;grid-template-columns:repeat(3,1fr);gap:32px;margin-top:40px;list-style:none;counter-reset:n}
+.begin li{counter-increment:n;font-size:19px;text-wrap:balance}
+.begin li::before{content:counter(n);display:grid;place-items:center;width:64px;height:64px;margin:0 auto 20px;border-radius:50%;background:var(--ink);color:#fff;font-size:26px;font-weight:700}
+.get .tile:nth-child(1){background:#fff}.get .tile:nth-child(2){background:#E6DFF8}
+.get a,.see a{text-decoration:underline;text-underline-offset:4px}
+.see a{display:inline-flex;align-items:center;min-height:44px;font-weight:700}
+.peek{display:block;max-width:1240px;width:calc(100% - 40px);margin:0 auto 20px;padding:48px 24px 0;border-radius:48px;background:#DDD5F5;overflow:hidden;text-align:center}
+.peek .btn{margin:0 auto;border:0}
+.peek-go{display:block;position:relative;padding:28px 0 36px;background:#DDD5F5}
+.peek-imgs{display:flex;justify-content:center;align-items:flex-start;gap:28px;height:360px;overflow:hidden}
+.peek-imgs img{width:250px;height:541px;border-radius:36px;transition:transform .4s var(--spring)}
+.peek-imgs img:nth-child(odd){margin-top:36px}
+.peek:hover .peek-imgs img{transform:translateY(-10px)}
+.g-peek{flex:none;width:132px;height:176px;overflow:hidden;border-radius:24px}
+.g-peek img{width:132px;height:auto}
+@media(max-width:860px){
+  /* 手機：五個畫面左右滑，旁邊露出下一張 */
+  .scr{display:flex;gap:12px;padding:0 20px 8px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding:0 20px;-webkit-overflow-scrolling:touch}
+  .scr article,.scr .s-wide{flex:none;flex-direction:column;width:min(310px,80vw);gap:24px;padding:32px 24px 0;border-radius:36px;scroll-snap-align:start}
+  .scr .s-wide>div{flex:none}
+  .page .scr h2,.page .scr .s-wide h2{font-size:25px}
+  .scr .s-wide img,.scr .s-fam img,.scr .s-doc img{width:230px;height:440px;margin:0 auto}
+  .scr .s-med img{width:250px;height:380px;margin:0 auto 32px}
+  .swipe{display:block;margin-top:12px;font-size:16px;text-align:center}
+  .begin{margin:72px auto 56px}
+  .begin ol{grid-template-columns:1fr;gap:20px;text-align:left}
+  .begin li{display:flex;align-items:center;gap:16px;font-size:18px}
+  .begin li::before{flex:none;width:48px;height:48px;margin:0;font-size:20px}
+  .peek{width:calc(100% - 24px);margin-bottom:12px;padding:32px 0 0;border-radius:36px}
+  .peek-imgs{gap:12px;height:300px}
+  .peek-imgs img{width:min(170px,42vw);height:auto;border-radius:24px;flex:none}
+  .peek-go{padding:24px 0 28px}
+  .g-peek{height:190px;margin:0 auto -24px;order:9;border-radius:24px 24px 0 0}
+}
 @media(prefers-reduced-motion:reduce){.top.back{animation:none}}

@@ -34,6 +34,7 @@ const config = JSON.parse(readFileSync(join(SRC, 'config.json'), 'utf8'));
 const PAGES = [
   { id: 'home', template: 'index.html', slug: '', color: '#BADDD6', title: 'page.title', desc: 'page.description', ogTitle: 'og.title', ogDesc: 'og.description', priority: '1.0' },
   { id: 'features', template: 'features.html', slug: 'features', color: '#BADDD6', title: 'featp.title', desc: 'featp.desc', priority: '0.8' },
+  { id: 'tour', template: 'app-tour.html', slug: 'app-tour', color: '#F7F7F3', title: 'tour.title', desc: 'tour.desc', priority: '0.8' },
   { id: 'pricing', template: 'pricing.html', slug: 'pricing', color: '#F8E9A8', title: 'pricep.title', desc: 'pricep.desc', priority: '0.8' },
   { id: 'faq', template: 'faq.html', slug: 'faq', color: '#E6DFF8', title: 'faqp.title', desc: 'faqp.desc', priority: '0.8' },
   { id: 'org', template: 'org.html', slug: 'for-organizations', color: '#D9E7F2', title: 'org.title', desc: 'org.description', ogTitle: 'org.ogTitle', ogDesc: 'org.ogDescription', priority: '0.7' },
@@ -146,7 +147,7 @@ const lines = (text) => text.split('|').map((t) => `<span><i>${t.trim()}</i></sp
 
 /** 把 {{key}} 換成該語系的字；{{>name}} 帶入 parts/name.html；{{lines:key}} 分行。找不到的 key 一律報錯，不靜默漏字。 */
 /* 下載動線（往回滑出現頁首、電腦版 QR 碼）：首頁以外的官網頁面才掛 */
-const FLOW_TAGS = '<link rel="stylesheet" href="/flow.css?v=1">\n<script src="/flow.js?v=1" defer></script>\n';
+const FLOW_TAGS = '<link rel="stylesheet" href="/flow.css?v=2">\n<script src="/flow.js?v=1" defer></script>\n';
 
 function render(tpl, dict, localeCode) {
   const missing = new Set();
@@ -293,6 +294,9 @@ for (const l of LOCALES) {
     ...ctaVars(dict),
     // App 畫面截圖：中文用原檔名，英日各放自己語言的畫面；西文沒有自己的截圖、用英文那張（2027-01-01 前誤用中文畫面）
     'meta.shotSuffix': { en: '-en', ja: '-ja', es: '-en' }[l.code] || '',
+    // App 畫面頁：中英日各用自己語言的畫面，西文用英文
+    'meta.tourLang': { en: 'en', ja: 'ja', es: 'en' }[l.code] || 'zh',
+    'meta.tourUrl': urlFor(l.dir, 'app-tour'),
     // 條款／隱私／客服：三語版本早就做好了（app-site/legal/{en,ja,es}/），
     // 但四個語系的頁尾一直都連到中文版。這裡讓每個語系連自己那一份。
     // 中文走 /privacy 這種乾淨網址（主機有轉址規則），其他語系直接指檔案。
