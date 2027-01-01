@@ -61,8 +61,13 @@ vercel deploy --prod --yes --cwd "$SRC"
 echo "⑤ 發佈後驗收："
 fail=0
 for p in "${PAGES[@]}"; do
-  a="$(curl -fsSL --max-time 20 "$SITE/${p}?cb=$RANDOM$RANDOM" | md5sum | cut -d' ' -f1)"
   b="$(md5sum < "$SRC/${p}index.html" | cut -d' ' -f1)"
+  # 發佈完正式網址要幾秒才切到新版（2026-12-23 太早比、誤判成沒上去）：最多等 60 秒
+  for _ in $(seq 1 12); do
+    a="$(curl -fsSL --max-time 20 "$SITE/${p}?cb=$RANDOM$RANDOM" | md5sum | cut -d' ' -f1 || true)"
+    [ "$a" = "$b" ] && break
+    sleep 5
+  done
   [ "$a" = "$b" ] && echo "   /${p} 跟主線一致" || { echo "   ✗ /${p} 跟主線不一致"; fail=1; }
 done
 code="$(curl -s -o /dev/null -w '%{http_code}' "$SITE/api/call-key")"
@@ -70,9 +75,9 @@ code="$(curl -s -o /dev/null -w '%{http_code}' "$SITE/api/call-key")"
 code="$(curl -s -o /dev/null -w '%{http_code}' "$SITE/call.html")"
 case "$code" in 30[1278]) echo "   /call.html $code 導回首頁" ;; *) echo "   ✗ /call.html 回 $code"; fail=1 ;; esac
 bad=0
-for f in "$SRC"/assets/*; do
-  c="$(curl -s -o /dev/null -w '%{http_code}' "$SITE/assets/$(basename "$f")")"
-  [ "$c" = "200" ] || { echo "   ✗ assets/$(basename "$f") 回 $c"; bad=1; }
-done
-[ "$bad" = 0 ] && echo "   素材 $(ls "$SRC"/assets | wc -l) 個都 200" || fail=1
+while IFS= read -r f; do
+  c="$(curl -s -o /dev/null -w '%{http_code}' "$SITE/${f#"$SRC"/}")"
+  [ "$c" = "200" ] || { echo "   ✗ ${f#"$SRC"/} 回 $c"; bad=1; }
+done < <(find "$SRC/assets" -type f)
+[ "$bad" = 0 ] && echo "   素材 $(find "$SRC/assets" -type f | wc -l) 個都 200" || fail=1
 [ "$fail" = 0 ] && echo "✅ 發佈並驗收通過（origin/main $REV）" || { echo "⛔ 驗收沒過：用 vercel rollback 退回上一版"; exit 1; }
