@@ -1,265 +1,127 @@
-# Munea System Architecture
+# 沐寧 Munea 系統架構
 
-> Updated: 2026-06-29
-> Scope: product and service architecture for the iOS-first Munea app.
+> 更新：2026-12-23（照程式現況重寫；上一版停在 2026-06-29 的本機試做階段）
+> 這份講「東西分成哪幾塊、各自負責什麼、新程式該放哪」。會變的事實（目前線上是哪一版）看
+> [RELEASE-STATE](RELEASE-STATE.md)，雲端服務與上線入口看
+> [SERVICE-TOPOLOGY](../deploy/cloudrun/SERVICE-TOPOLOGY.md)。
 
-## Product Position
-
-Munea is an AI health-care companion app built around three product pillars:
-
-1. AI health care.
-2. Family interaction.
-3. `聊聊` as the core daily relationship loop.
-
-Family and older-adult care remain the first high-value market wedge, but Munea is not an elderly-only product. The app should support future expansion into broader family health, assisted living, clinics, pharmacies, and hardware-assisted services.
-
-## User-Facing App Layers
-
-| Layer | Purpose | Current State |
-|---|---|---|
-| Home | Daily greeting, reminders, quick entry into `聊聊` | Runnable prototype |
-| 聊聊 | Fullscreen face, speech-to-speech voice, emotional companionship | Local Gemini chat/TTS demo + microphone bridge |
-| Health Status | Health routines, Apple Health entry, trend summaries | Prototype UI |
-| Family | Family view, encouragement, shared care loop | Prototype UI |
-| Settings / Onboarding | Profile, avatar choice, family setup, device setup | Prototype UI |
-
-The first-screen experience should lead with Munea as a living companion, not with an elderly-care label.
-
-## Service Architecture
-
-Munea is organized as four core layers:
+## 一眼看懂
 
 ```mermaid
-flowchart TD
-  App["iOS App Shell<br/>Capacitor + Web Core"]
-  Conversation["Conversation Layer<br/>listen, respond, voice, call state"]
-  Persona["Companion Persona Layer<br/>six templates, user-given name, tone, relationship style"]
-  Brains["AI Brains<br/>reflex, butler, guardian"]
-  Data["Data Layer<br/>profile, memory, family, health, ledger"]
-  Avatar["Avatar Runtime<br/>static fallback, 2D viseme, Ditto, LiveAvatar"]
-  Safety["Safety Layer<br/>medical boundary, crisis referral, audit"]
+flowchart LR
+  App["App（iOS／Android）<br/>Capacitor 殼＋網頁畫面"]
+  Brain["大腦<br/>munea-brain"]
+  Control["通話總機<br/>munea-call-control"]
+  Voice["語音<br/>munea-voice"]
+  DB[("Supabase<br/>Postgres＋RLS")]
+  AI["Gemini<br/>文字／即時語音／念稿"]
+  Push["Apple／Google 推播"]
+  Store["App Store／Google Play"]
 
-  App --> Conversation
-  Conversation --> Persona
-  Persona --> Brains
-  Conversation --> Brains
-  Conversation --> Avatar
-  Brains --> Data
-  Data --> Safety
-  Brains --> Safety
+  App -->|"登入憑證"| Brain
+  App -->|"撥號"| Control
+  App <-->|"通話聲音（WebSocket）"| Voice
+  Control --> DB
+  Voice -->|"內部憑證"| Brain
+  Voice --> Control
+  Voice <--> AI
+  Brain --> DB
+  Brain --> AI
+  Brain --> Push
+  Brain --> Store
 ```
 
-## Three Brains
+一通電話的順序：App 向**通話總機**撥號 → 總機確認身分與可用分鐘，發一張短效通行證 → App 拿通行證連**語音** →
+語音向**大腦**要這個人的記憶、健康脈絡與說明書，接上即時語音模型 → 結束後總機結算分鐘、大腦整理重點與記憶。
 
-The "three brains" are product responsibility layers, not three fixed model names.
-Munea should be able to change providers without changing the user journey or data model.
+## 五個服務
 
-| Brain | Responsibility | Current implementation | Future provider direction |
-|---|---|---|---|
-| Reflex Brain | Real-time `聊聊` conversation: listen, respond, speak, interrupt, recover | Gemini generation + TTS demo through local endpoints | `MuneaVoiceProvider`, with Gemini Live / Interactions as first candidate |
-| Butler Brain | Background care context: routines, family notes, daily prep, memory summaries | `MuneaBrainRouter` deterministic contract + local memory fallback | Claude Sonnet 5 first, effort profiles before cost fallback |
-| Guardian Brain | Safety boundary: crisis language, abnormal routine signals, referral rules | Rules + `MuneaBrainRouter` deterministic risk contract | Claude Sonnet 5 + moderation/classifier support; rules keep priority |
-
-Avatar is not one of the three brains. Ditto and LiveAvatar are face/rendering engines that consume conversation state and audio timing; they should not own health logic, memory, or medical/safety decisions.
-
-## Companion Persona Layer
-
-The companion persona layer sits between product identity and the three brains.
-
-It controls how the selected companion expresses care, but it must not change facts, privacy boundaries, or Guardian safety policy.
-
-```text
-Final reply
-  = companion persona
-  + user memory
-  + live perception
-  + current conversation
-  + safety rules
-  + voice / avatar expression limits
-```
-
-Six templates are currently planned:
-
-| Template | Role | Primary expression |
+| 服務 | 做什麼 | 程式 |
 |---|---|---|
-| `nening-real-female` | warm family companion | gentle, attentive, emotionally present |
-| `companion-real-male` | calm brother / steady friend | grounded, practical, protective |
-| `munea-2d-xiaoyun` | bright friend | light, curious, encouraging |
-| `munea-2d-ayuan` | thoughtful friend | observant, reflective, tidy |
-| `munea-2d-mimi` | playful small companion | cute, warm, lightly mischievous |
-| `munea-2d-wangcai` | loyal guardian companion | steady, warm, simple |
+| 大腦 `munea-brain` | App 的所有資料接口、記憶、健康、家人圈、訂閱、推播、後台、機構端 | `engine/server.py` |
+| 語音 `munea-voice` | 即時通話：聲音進出、插話、通話中查詢與設定 | `engine/live_voice_server.py` |
+| 通話總機 `munea-call-control` | 撥號、排隊、心跳、分鐘結算 | `deploy/gateway/` |
+| 看門狗 `munea-gateway-monitor` | 定時檢查上面三個，出事發工程警示；不對外 | `deploy/gateway/monitor*.py` |
+| 資料庫 | 帳號、家人圈、健康、記憶、帳務；每張表都有列級權限 | `supabase/sql/`（照編號套用） |
 
-Important split:
+測試環境是另外一套 `*-staging`。寧寧的臉在手機上畫，不需要顯示卡；早期擬真人臉的程式封存在
+`deploy/runpod-avatar/`、`deploy/flashhead-*`，沒有在用，也不要刪。
 
-- `display_name` is what the user calls the companion.
-- `template_id` is the selected face / voice / persona template.
-- persona template is product-owned behavior.
-- relationship state is user-specific growth over time.
+## App 端（`web/` ＋ `ios/`、`android/`）
 
-Current contract:
+畫面是網頁，外面包原生殼。原生殼只做網頁做不到的事：麥克風與音訊、推播、健康資料、內購、加密儲存、敏感畫面防截圖。
 
-- `POST /persona/context` returns the selected persona context pack.
-- `docs/COMPANION-PERSONA-LAYER-v1.md` is the source of truth for persona composition.
-- `companion_profiles.template_id` and `companion_profiles.display_name` remain separate.
-- production relationship state should move into `companion_relationship_states` before App Store launch.
+| 檔 | 負責 |
+|---|---|
+| `src/app.js` | 主程式：頁面、聊聊、健康、家人圈（最大的一支，見「拆檔進度」） |
+| `src/auth.js` | 登入與登出 |
+| `src/secure-store.js` | 手機上的資料先加密再存；必須是整頁第一個執行的程式 |
+| `src/health.js`、`src/medication.js` | 健康資料、用藥 |
+| `src/notify.js`、`src/notify-android.js` | 推播與手機自己響的提醒 |
+| `src/store.js` | 內購 |
+| `src/companion-face.js` | 寧寧的臉 |
+| `src/voice-*.js` | 通話的輪替規則、聲音時鐘、診斷 |
+| `src/i18n/` | 中、英、日字串與檢查清單 |
+| `src/admin.js`、`src/org.js` | 營運後台、機構端。**不進 App 安裝檔** |
 
-### Reflex Brain
+安裝檔在打包時會經過 `scripts/clean-app-bundle.js`：拿掉開發註解、內部資料檔與非 App 頁面，成品再拆開查一次。
 
-Hot path for `聊聊`.
+## 大腦（`engine/`）
 
-- Taiwan Mandarin first.
-- English second.
-- Taiwanese Hokkien remains research only.
-- Current prototype uses Gemini generation + TTS.
-- Target direction is a real-time voice loop behind a `MuneaVoiceProvider` adapter, with Gemini Live / Interactions as the first candidate rather than a hard-coded dependency.
-- Current app contract exposes `window.MuneaVoiceProvider`; backend exposes `/voice-session` for capability metadata and future ephemeral real-time sessions.
-- The product default is speech-to-speech: the call screen should feel like a video conversation. Do not surface a running transcript as the primary UI. Captions may exist later as an accessibility option, not as the default interaction model.
+| 主題 | 模組 |
+|---|---|
+| 入口與路由 | `server.py` |
+| 後台報表（只讀） | `admin_reports.py`、`admin_data_quality.py` |
+| 資料庫讀寫 | `supabase_adapter.py`、`cloud_resync.py`（斷線時的補寫） |
+| 說明書與人格 | `chat_engine.py`、`characters.json`、`localization.py` |
+| 記憶 | `memory_engine.py` |
+| 感知（時間、天氣、今日簡報） | `perception_engine.py`、`live_lookup.py` |
+| 健康與衛教 | `health_*.py`、`clinic_visits.py`、`visit_summary.py`、`care_*.py` |
+| 訂閱與分鐘 | `credit_allowance.py`、`apple_store.py`、`google_play_store.py`、`purchase_records.py` |
+| 推播 | `notification_service.py`、`apns_service.py`（iPhone）、`fcm_service.py`（安卓） |
+| 企業席次與機構端 | `enterprise_*.py`、`org_*.py` |
+| 語音輔助 | `voice_*.py` |
+| 模型名稱 | `gemini_models.py`（文字、念稿的模型名只寫這一處） |
 
-### Butler Brain
+### 三個責任
 
-Background context layer.
+「三顆腦」是責任分工，不是三個模型：
 
-- Prepares today: health routines, appointments, weather, family notes, reminders.
-- Reads from profile, memory, family, and health data.
-- Must not block the live conversation.
-- Owns memory extraction, memory retrieval, care summaries, topic preparation, and family digest drafts.
-- Uses effort profiles: `quick`, `standard`, `deep`.
+- **反射**：即時聊聊。聽、說、被打斷、接回來。
+- **管家**：背景準備。記憶、提醒、家人的近況、今天的簡報。
+- **守護**：安全界線。先用規則判斷，拿不準再請文字模型複判。不診斷、不開藥、不取代專業。
+  使用者設了緊急聯絡人，通知送給那個人；我們不承攬緊急呼叫。
 
-### Guardian Brain
+回話公式：`reply = persona + memory + perception + current conversation + safety`。
 
-Safety and referral layer.
+## 身分與信任界線
 
-- Watches for crisis language, abnormal routine signals, and escalation needs.
-- Refers to family or external help.
-- Does not diagnose, prescribe, treat, or act as therapy.
-- Has authority to interrupt or constrain Reflex responses when risk is high.
-- Starts with deterministic rules, then can ask a classifier/model for ambiguous cases.
+- 一般用戶：Supabase 登入憑證。大腦與總機都自己驗，不信 App 傳來的帳號編號。
+- 服務之間：各自的內部憑證，只放雲端保險箱。App 安裝檔裡沒有任何通行碼。
+- 後台：獨立的管理憑證；全部後台接口登記在 `server.py` 的 `ADMIN_POST_ROUTES`，進門前先驗。
+- 機構端：登入者只看得到自己機構、而且席次本人同意過的內容。
+- 付費狀態、分鐘、家人圈上限一律由伺服器決定，App 只負責顯示。
+- 新增的資料表要有列級權限，並補進 `supabase/` 的檢查。
 
-`docs/AI-SERVICE-DESIGN-v1.md` is the current source of truth for model selection, memory lifecycle, perception, Wisdom Lens, and Guardian policy details.
+## 新程式放哪
 
-## One Face: Avatar Runtime
+1. 一個主題一個模組。不要再往 `server.py`、`app.js` 裡加整塊功能；入口只留路由與接線。
+2. 模型名稱、版本號、方案規則各只寫一處，其他地方引用。
+3. 會動資料的動作跟只讀的報表分開放。
+4. 每個模組配一支 `engine/test_*.py` 或 `scripts/test-*.js`，並加進 `npm run test:launch`。
+5. 動到通話路徑（App 撥號、總機、語音）要在 PR 標 call-path risk，規則見 [AGENTS.md](../AGENTS.md)。
 
-Avatar is now moved forward as a core architecture track, but it must be staged correctly.
+### 拆檔進度
 
-Current runtime contract:
-
-| State | Meaning | Current Fallback |
+| 檔 | 現在 | 下一步 |
 |---|---|---|
-| `idle` | Present and breathing | Static image + CSS breathing/blink |
-| `listening` | User is speaking | Listening cue |
-| `thinking` | AI is preparing a response | Thinking cue |
-| `speaking` | Munea is speaking | Wave cue + face motion |
+| `engine/server.py` | 約 11,400 行；後台報表已搬到 `admin_reports.py` | 把共用小工具獨立成一支，`admin_reports.py` 就不必再向 `server.py` 借；接著搬家人圈與健康接口 |
+| `web/src/app.js` | 約 16,000 行 | 還有多個 PR 在改同一支，等它們收掉再照頁面拆 |
 
-This state contract is the insertion point for future engines:
+搬家的規矩：只搬、不順手改；搬完逐支比對內容一字不差，並在搬前、搬後各起一台打同一批接口比對回應。
 
-1. Static CSS fallback.
-2. 2D viseme / lightweight live face.
-3. Ditto standard talking head.
-4. LiveAvatar high-end engine if PoC proves viable.
+## 上線與檢查
 
-Principle: conversation continuity beats face fidelity. If an avatar engine is slow or unavailable, Munea keeps talking and degrades the face gracefully.
-
-## Companion Identity Model
-
-Munea's companion is not a fixed character name.
-
-Separate these concepts:
-
-| Layer | Meaning | Example |
-|---|---|---|
-| `display_name` | User-chosen name shown in the app | 寧寧, 小安, 阿福 |
-| `template_id` | Visual/personality/voice template selected by the user | warm-family, calm-brother, upbeat-friend |
-| `backend_char` | Current prototype persona key used by the local engine | 寧寧, 阿宏, 小昀 |
-| `avatar_asset` | Rendered face/body asset | `nening-real-female.png` |
-| `voice_profile` | Voice and speaking style | Leda / Charon / etc. |
-
-Rules:
-
-- The user can rename the companion without changing its face, voice, or memory.
-- Changing a template updates appearance, voice, and interaction style, but should not force a user-visible name change after the user has edited the name.
-- Family members may later have their own relationship-specific nicknames for the same companion.
-- Database design should store `display_name` and `template_id` separately in the companion profile.
-
-Current prototype contract:
-
-- `web/src/companion-profile.js` is the browser-side Companion Profile adapter and static-preview fallback.
-- `engine/companion_profile.json` remains the legacy single-profile mirror for compatibility.
-- `engine/app_profile_store.json` is the local account/family/person/companion store placeholder.
-- `engine/billing_store.json` is the local subscription entitlement and usage ledger placeholder.
-- `engine/privacy_requests.json` is the local data export / account deletion request ledger placeholder.
-- `POST /companion-profile` loads or saves the same `templateId` / `displayName` shape.
-- `POST /app-profile` loads the broader local store so account and family features can attach without changing the companion contract.
-- `POST /entitlements` returns subscription state and feature gates.
-- `POST /subscription-event` accepts local notification-shaped subscription events; production must verify Apple signed payloads before granting paid access.
-- `POST /privacy-export` returns a local JSON export package for the account/family/profile/billing/privacy ledger.
-- `POST /account-deletion` tracks the in-app account deletion request contract.
-- `POST /ai/brain-status` returns the current AI brain model/service plan.
-- `POST /memory/extract` extracts memory candidates without storing raw transcripts by default.
-- `POST /memory/retrieve` retrieves local prototype memory by query.
-- `POST /guardian/evaluate` returns Guardian risk level and response policy.
-- Onboarding writes `templateId` and `displayName` before entering the app.
-- Home, Chat, and Settings all read the same profile.
-- Settings writes back to the same profile when the user renames the companion or changes templates.
-- Static preview persistence uses `localStorage`; full app mode syncs to the local backend store. Production should move the same account/family/profile shape into the database.
-
-## iOS Shell
-
-Munea uses Capacitor so the web core can become an iOS app first, Android later.
-
-Native responsibilities:
-
-- Microphone permission and capture.
-- Push notifications.
-- Future HealthKit bridge.
-- App Store packaging.
-- Optional native audio bridge if WKWebView microphone capture is unstable.
-
-## Data Layer
-
-The local JSON demo now has two layers:
-
-- `companion_profile.json`: compatibility mirror for the current prototype route.
-- `app_profile_store.json`: account, family group, primary person, and companion profile store.
-
-This is still not production storage. It exists so the product model can stabilize before the database move.
-
-Recommended first production path: Postgres with row-level tenant isolation.
-
-Minimum tables / collections:
-
-- user profile.
-- companion profile.
-- family group.
-- memory items.
-- transcript references.
-- health data snapshots.
-- safety events.
-- subscription / usage ledger.
-- audit events.
-
-Every production API must carry a tenant scope such as `family_group_id` and user/person scope. Cross-family memory leakage is a P0 failure.
-
-Payment and premium feature access must be server-authoritative. The frontend can start or restore purchases, but `/entitlements` and the backend subscription ledger decide paid status, family limits, premium Avatar access, and usage balances.
-
-Data export and account deletion must also be server-authoritative. The app may present the UI, but production deletion/export jobs must run behind authenticated backend workflows with audit logs and retention rules.
-
-Current Supabase setup:
-
-- `supabase/sql/001_initial_munea_schema.sql` defines the first production table and RLS draft.
-- `docs/supabase/SETUP.md` documents dashboard setup and post-SQL verification.
-- `docs/supabase/munea-env.example.txt` lists required environment variables.
-- The schema is SQL Editor-ready; it is not yet applied to a live project from this environment because Supabase CLI/MCP auth is not currently available here.
-
-## Development Order
-
-The updated order is:
-
-1. Stabilize the runnable prototype and smoke tests.
-2. Define product/service architecture and runtime contracts.
-3. Move Avatar Runtime forward with state-driven fallback.
-4. Validate iOS microphone and app shell.
-5. Build the real-time voice loop.
-6. Attach the selected avatar engine to the already-defined runtime.
-7. Replace local JSON with scoped data storage.
-
-This brings avatar development forward without betting the product on an unproven GPU path.
+- 每個 PR 跑：`npm run test:launch`（160 多項）、安卓建置與模擬器流程、iOS 27 模擬器開機、程式掃描、鑰匙外洩掃描。
+- 主機上線：先開 0% 的候選版驗過，再切流量；每次都留退回點。入口只有 `deploy/cloudrun/` 那幾支。
+- App 出版：`.github/workflows/ios-release.yml`、`android-release.yml`。
