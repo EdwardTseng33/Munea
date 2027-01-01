@@ -159,5 +159,6 @@
   "featp.m3.h": "Works without a signal",
   "featp.m3.p": "Out of range? You can still mark a dose as taken. Your record is saved online once you are connected again.",
   "featp.m4.h": "If a number looks off, someone knows",
-  "featp.m4.p": "Choose emergency contacts ahead of time. They get a notification when a health number looks off or something in a chat sounds worrying. It is not a real-time alert, so in an emergency contact your local emergency service."
+  "featp.m4.p": "Choose emergency contacts ahead of time. They get a notification when a health number looks off or something in a chat sounds worrying. It is not a real-time alert, so in an emergency contact your local emergency service.",
+  "cta.qr": "Point your iPhone camera here to open the App Store"
 }
