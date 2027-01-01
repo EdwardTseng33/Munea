@@ -219,8 +219,9 @@ def _match_condition(row, field, expr):
                 left, right = text, operand
             result = {"gt": left > right, "gte": left >= right, "lt": left < right, "lte": left <= right}[op]
     elif op in ("like", "ilike"):
-        pattern = "^" + re.escape(operand).replace(r"\*", ".*").replace("%", ".*") + "$"
-        result = text is not None and re.match(pattern, text, re.I if op == "ilike" else 0) is not None
+        # 跟正式資料庫一樣：* 與 % 是任意長度，底線是任意一個字
+        pattern = re.escape(operand).replace(r"\*", ".*").replace("%", ".*").replace("_", ".")
+        result = text is not None and re.fullmatch(pattern, text, re.S | (re.I if op == "ilike" else 0)) is not None
     else:
         raise ValueError("fake supabase: unsupported operator " + op)
     return (not result) if negate else result

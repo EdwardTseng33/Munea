@@ -232,6 +232,33 @@ class IdentityTests(Base):
         self.assertEqual(bound[0]["status"], "active")
         self.assertIn("org_staff_activated", [e["eventType"] for e in self.audit])
 
+    def test_backend_email_lookup_is_rechecked_for_an_exact_match(self):
+        rows = [{"id": "s-exact", "enterprise_client_id": ORG_A, "email": "amy.lin@care.example", "status": "invited", "role": "manager"}]
+        backend = type("B", (), {"enabled": lambda s: True, "load_org_staff": lambda s, **k: rows})()     # 資料庫多給了相近的信箱
+        with patch.object(org_api, "_backend", return_value=backend):
+            self.assertEqual([c["id"] for c in org_api.list_staff(email="Amy.Lin@care.example")], ["s-exact"])
+            self.assertEqual(org_api.list_staff(email="amy_lin@care.example"), [])
+            self.assertEqual(len(org_api.list_staff()), 1)
+            near = {"authUserId": str(uuid.uuid4()), "email": "amy_lin@care.example", "emailVerified": True}
+            self.assertIsNone(org_api.resolve_staff(near))
+
+    def test_email_lookup_through_the_real_query(self):
+        """走真的查詢（接本機的假雲端），不換掉資料層。"""
+        import l3_fake_supabase
+        fake = l3_fake_supabase.FakeSupabase().start()
+        self.addCleanup(fake.stop)
+        fake.tables["org_staff"] = [{"id": str(uuid.uuid4()), "enterprise_client_id": ORG_A, "email": "amy.lin@care.example",
+                                     "status": "invited", "role": "manager", "auth_user_id": None, "created_at": "2026-12-01T00:00:00Z"}]
+        env = {"SUPABASE_URL": fake.url, "SUPABASE_SERVICE_ROLE_KEY": "local-only", "MUNEA_DATABASE_PROVIDER": "supabase"}
+        backend = supabase_adapter.SupabaseAdapter(env, {"accountId": ACC_A1, "personId": PER_A1, "familyGroupId": ""})
+        self.assertEqual(len(backend.load_org_staff(email="amy_lin@care.example")), 1)
+        with patch.object(org_api, "_backend", return_value=backend):
+            near = {"authUserId": str(uuid.uuid4()), "email": "amy_lin@care.example", "emailVerified": True}
+            self.assertIsNone(org_api.resolve_staff(near))
+            self.assertIsNone(fake.tables["org_staff"][0]["auth_user_id"])
+            owner = org_api.resolve_staff({**near, "email": "Amy.Lin@care.example"})
+            self.assertEqual((owner or {}).get("status"), "active")
+
     def test_first_login_needs_a_verified_email(self):
         """搶註冊防線（#722 信任關卡）：email 沒確認的登入，就算 email 一樣也不能對到邀請名單。"""
         new_uid = str(uuid.uuid4())
