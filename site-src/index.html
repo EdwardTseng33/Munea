@@ -43,11 +43,13 @@
   <p class="note">{{talk.ai}}</p>
 </div></section>
 
-<!-- 2027-01-01：整頁原本沒有一張 App 畫面，訪客看不到下載後長什麼樣。只放兩張真畫面、兩句話、一個入口。 -->
+<!-- apps:start 不想要這一段，把 config.json 的 homeAppShots 改成 false 再重跑 build
+     2027-01-01：整頁原本沒有一張 App 畫面，訪客看不到下載後長什麼樣。只放兩張真畫面、兩句話、一個入口。 -->
 <section class="apps" id="apps"><h2>{{lines:home.app.h}}</h2><div class="phones">
   <figure><div><img data-rise src="/assets/app-status{{meta.shotSuffix}}.jpg" alt="{{home.app.a}}" width="780" height="1688" loading="lazy"></div><figcaption>{{home.app.a}}</figcaption></figure>
   <figure><div><img data-rise src="/assets/app-family{{meta.shotSuffix}}.jpg" alt="{{home.app.b}}" width="780" height="1688" loading="lazy"></div><figcaption>{{home.app.b}}</figcaption></figure>
 </div><a class="more" href="{{meta.featuresUrl}}">{{home.app.more}}</a></section>
+<!-- apps:end -->
 
 <section class="mood" id="mood"><div class="wash" id="wash"></div><div class="mood-in"><h2 id="say" aria-live="polite">{{mood.title}}</h2><div class="faces" id="faces"></div></div></section>
 

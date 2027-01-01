@@ -7,6 +7,9 @@
   "_siteUpdated說明": "網站地圖的 lastmod（首頁與機構頁的實際修改日）。改了頁面內容就把這裡換成當天日期；只改指南不用動（指南用各自檔頭的 updated）。",
   "siteUpdated": "2026-12-30",
 
+  "_homeAppShots說明": "首頁要不要放「打開 App，就看得到」那一段。false＝整段拿掉，其他都不變。",
+  "homeAppShots": true,
+
   "siteUrl": "https://munea.net",
   "contactEmail": "edwardt0303@gmail.com",
   "b2bUrl": "https://munea-b2b.vercel.app",

@@ -326,7 +326,9 @@ for (const l of LOCALES) {
   if (l.code === 'zh') docChrome(vars, l.code);
 
   for (const page of PAGES) {
-    const template = readFileSync(join(SRC, page.template), 'utf8');
+    let template = readFileSync(join(SRC, page.template), 'utf8').replace(/\r\n/g, '\n');
+    // 首頁的 App 畫面那一段可以單獨拿掉（Edward 12/23 定調首頁做減法）
+    if (config.homeAppShots === false) template = template.replace(/<!-- apps:start[\s\S]*?<!-- apps:end -->\n/, '');
     const html = render(template, {
       ...vars,
       'p.title': dict[page.title],
