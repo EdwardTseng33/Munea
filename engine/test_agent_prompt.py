@@ -122,7 +122,10 @@ class AgentPromptTest(unittest.TestCase):
     def test_agent_book_stays_short(self):
         classic = voice.system_instruction(**KW)
         agent = self._agent()
-        self.assertLess(len(agent), len(classic) * 0.6, (len(agent), len(classic)))
+        # 2026-12-15：0.6 → 0.65。使用者回饋「一問一答、不會主動關心」後補了帶話題／回「你呢」／
+        # 不替對方加狀態幾段；硬壓回 0.6 以內時，被刪掉的正是讓她不再說「我都在」的那幾句（同場景實跑退步）。
+        # 這條上限守的是「別長回舊版那麼大」，0.65 仍守得住。
+        self.assertLess(len(agent), len(classic) * 0.65, (len(agent), len(classic)))
 
 class TrialUsersTest(unittest.TestCase):
     """指定帳號試聽：手機上的 App 只連正式機，所以「先給老闆聽、其他人不變」只能在正式機按帳號開。"""
