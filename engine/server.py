@@ -1830,7 +1830,9 @@ def update_family_invitation(invitation_id, patch):
     return (public_family_invitation(updated), "json") if updated else (None, "not_found")
 
 
-FAMILY_CIRCLE_LIMITS = {"plus": 4, "pro": 12}
+# 含本人：免費 2（本人＋1 位家人）、Plus 4、Pro 12。跟 App 的 CIRCLE_LIMITS 同一組數字。
+# Edward 2026-07-31 拍板、12-30 再確認：加 1 位家人免費，第 3 個人起才要付費方案。
+FAMILY_CIRCLE_LIMITS = {"free": 2, "plus": 4, "pro": 12}
 
 
 def family_actor_backend(actor):
@@ -1860,8 +1862,9 @@ def family_plan_entitlement(backend):
         return None, "family_entitlement_unavailable"
     plan = str(billing.get("activePlan") or "free").lower()
     subscription = billing.get("subscription") or {}
+    # 付費方案要伺服器驗過、而且還有效才算數；其餘一律照免費方案的人數，不是整個擋掉。
     if plan not in FAMILY_CIRCLE_LIMITS or subscription.get("status") != "active" or billing.get("serverVerificationRequired", True):
-        return None, "family_plan_required"
+        plan = "free"
     return {"plan": plan, "maxMembers": FAMILY_CIRCLE_LIMITS[plan]}, None
 
 
@@ -2021,6 +2024,10 @@ def family_invitations_response(data, client_ip=None, actor=None):
         entitlement, entitlement_error = family_plan_entitlement(backend)
         if entitlement_error:
             return {"ok": False, "error": entitlement_error}
+        # 圈已經滿了、升級就放得下（免費、Plus）：先說要升級，不要發一組沒人用得了的碼。
+        # 用 family_plan_required 是因為 1.0.80 收到它就會打開升級說明，不必換版。Pro 照舊在加入時擋。
+        if entitlement["plan"] != "pro" and family_circle_member_count(backend.family_group_id) >= entitlement["maxMembers"]:
+            return {"ok": False, "error": "family_plan_required"}
         # Derive all authority-bearing fields server-side.  In particular, a
         # browser cannot forge a larger limit, another family id, or another
         # person's identity by editing the request body.
