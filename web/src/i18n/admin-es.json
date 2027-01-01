@@ -295,7 +295,6 @@
     "一直停在剛認識的": "Those still just met",
     "用得最久的排前面": "Longest use first",
     "還沒有月費收入。": "No monthly revenue yet.",
-    "有人訂閱，這裡就會出現。": "This appears once someone subscribes.",
     "註冊後付費": "Paid after sign-up",
     "目標 8% 以上": "Goal: 8% or more",
     "還沒接上退訂紀錄": "Cancellations are not connected yet",
@@ -614,7 +613,31 @@
     "程度": "Level",
     "類型": "Type",
     "讀不到": "Can't be read",
-    "下面是這台主機上的備份，可能少了幾筆。": "Below is this server's backup. A few entries may be missing."
+    "下面是這台主機上的備份，可能少了幾筆。": "Below is this server's backup. A few entries may be missing.",
+    "花費": "Gastos",
+    "聊過，還有分鐘": "Habló, le quedan minutos",
+    "分鐘用完，沒再買": "Sin minutos, no compró",
+    "有月費方案": "Con plan mensual",
+    "今天剛註冊": "se registró hoy",
+    "之後沒再來": "no volvió",
+    "隔天有回來": "volvió al día siguiente",
+    "聊聊分鐘讀不到": "Minutos no disponibles",
+    "花費暫時讀不到。": "Los gastos no están disponibles ahora.",
+    "還沒有花費紀錄。": "Aún no hay gastos registrados.",
+    "還沒有花費紀錄，每週一會自動記一次。": "Aún no hay gastos registrados. Se registran cada lunes.",
+    "每個月花多少": "Gasto por mes",
+    "雲端主機": "Servidores en la nube",
+    "快用完了，該儲值了。": "Casi agotado. Hay que recargar.",
+    "還算不出能用多久。": "Aún no se puede calcular cuánto dura.",
+    "還沒有餘額紀錄。": "Aún no hay saldo registrado.",
+    "AI 還剩多少錢": "Saldo de IA",
+    "用完的話，聊聊會整個停掉。": "Si se agota, se detienen todas las llamadas.",
+    "去儲值": "Recargar",
+    "記下花費": "Gasto registrado",
+    "AI 的錢可能已經用完了。": "El saldo de IA quizá ya se agotó.",
+    "可能已經用完了，該儲值了。": "Quizá ya se agotó. Hay que recargar.",
+    "每月收入減掉這段花費，沒扣蘋果抽成": "Ingreso mensual menos este gasto, sin la comisión de Apple",
+    "——資料跟正式後台是同一份，改了就是真的改。正式後台在": ": comparte los datos reales con el panel principal, así que los cambios son reales. Panel principal:"
   },
   "patterns": [
     {
@@ -638,6 +661,10 @@
       "target": "Still missing “{0}”. Monthly invoices will not print the right details."
     },
     {
+      "source": "Google 帳單的數字，{0} 記的，每週一更新。",
+      "target": "De la factura de Google, registrado el {0}. Se actualiza cada lunes."
+    },
+    {
       "source": "近 30 天一共 {0} 件，其中 {1} 件是高風險。",
       "target": "{0} in the past 30 days, {1} of them high risk."
     },
@@ -652,14 +679,6 @@
     {
       "source": "近 90 天一共 {0} 件，其中 {1} 件是高風險。",
       "target": "{0} in the past 90 days, {1} high risk."
-    },
-    {
-      "source": "{0} 戶有月費方案，全部還有 {1} 分鐘沒用完。",
-      "target": "{0} households have a monthly plan, {1} minutes left in total."
-    },
-    {
-      "source": "還沒有人付月費，全部還有 {0} 分鐘沒用完。",
-      "target": "Nobody pays monthly yet, {0} minutes left in total."
     },
     {
       "source": "{0} 戶 Plus、{1} 戶 Pro，照牌價估。",
@@ -722,6 +741,14 @@
       "target": "Of {0} who talked, {1} have not paid yet."
     },
     {
+      "source": "已經 {0} 天沒更新，可能剩更少。",
+      "target": "Sin actualizar desde hace {0} días, quizá quede menos."
+    },
+    {
+      "source": "{0} 戶還沒聊過，{1} 戶分鐘用完。",
+      "target": "{0} aún no hablaron, {1} agotaron sus minutos."
+    },
+    {
       "source": "有 {0} 個測試帳號先藏起來了。",
       "target": "{0} test accounts are hidden for now."
     },
@@ -744,6 +771,14 @@
     {
       "source": "{0} 件跟安全有關，排在最前面。",
       "target": "{0} about safety, listed first."
+    },
+    {
+      "source": "{0} 戶註冊，{1} 戶之後有再回來。",
+      "target": "{0} hogares registrados, {1} volvieron después."
+    },
+    {
+      "source": "資料庫月費 US${0} 另外算。",
+      "target": "La base de datos, US${0} al mes, no está incluida."
     },
     {
       "source": "近 {0} 天有 {1} 天有人聊聊。",
@@ -794,6 +829,14 @@
       "target": "{0} Pro households, at list price."
     },
     {
+      "source": "照最近的用量，大約用到 {0}",
+      "target": "Al ritmo reciente, dura hasta el {0} aprox."
+    },
+    {
+      "source": "AI 只剩 {0}，該儲值了。",
+      "target": "Solo quedan {0} de saldo de IA. Hay que recargar."
+    },
+    {
       "source": "近 {0} 天還沒有人聊聊。",
       "target": "Nobody has talked in the past {0} days."
     },
@@ -816,6 +859,10 @@
     {
       "source": "近 {0} 天沒有人撥電話。",
       "target": "Nobody called in the past {0} days."
+    },
+    {
+      "source": "快用完了，大約用到 {0}。",
+      "target": "Casi agotado, dura hasta el {0} aprox."
     },
     {
       "source": "看了 {0} 次家庭看板。",
@@ -898,6 +945,10 @@
       "target": "{0} could not load."
     },
     {
+      "source": "已經 {0} 天沒更新。",
+      "target": "Sin actualizar desde hace {0} días."
+    },
+    {
       "source": "{0}，聊了 {1} 分鐘。",
       "target": "{0}: {1} minutes of conversation."
     },
@@ -926,6 +977,10 @@
       "target": "Average mood {0}."
     },
     {
+      "source": "第 {0} 天還有來",
+      "target": "vino aún el día {0}"
+    },
+    {
       "source": "{0} 自動轉回免費",
       "target": "Vuelve a Gratis el {0}"
     },
@@ -948,6 +1003,10 @@
     {
       "source": "Plus {0} 元",
       "target": "Plus NT${0}"
+    },
+    {
+      "source": "{0}到 {1} 花了 {2}。",
+      "target": "{0} hasta {1}: gasto de {2}."
     },
     {
       "source": "資料更新到 {0}",
@@ -1090,6 +1149,18 @@
       "target": "{0} stopped"
     },
     {
+      "source": "{0}（到 {1}）",
+      "target": "{0} (hasta {1})"
+    },
+    {
+      "source": "{0}花了 {1}。",
+      "target": "{0}: gasto de {1}."
+    },
+    {
+      "source": "{0} 記的。",
+      "target": "Registrado el {0}."
+    },
+    {
       "source": "{0} 分鐘",
       "target": "{0} min"
     },
@@ -1104,6 +1175,10 @@
     {
       "source": "碼尾 {0}",
       "target": "Ends in {0}"
+    },
+    {
+      "source": "{0} 註冊",
+      "target": "Alta {0}"
     },
     {
       "source": "{0} 天",
@@ -1132,6 +1207,18 @@
     {
       "source": "{0} 位",
       "target": "{0}"
+    },
+    {
+      "source": "到 {0}",
+      "target": "hasta {0}"
+    },
+    {
+      "source": "賠 {0}",
+      "target": "Pérdida {0}"
+    },
+    {
+      "source": "賺 {0}",
+      "target": "Ganancia {0}"
     },
     {
       "source": "{0}人",
