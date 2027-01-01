@@ -1,0 +1,41 @@
+// 只給雲端測試用的「假手錶」（2026-12-22）：扮演 Garmin、小米這類 App 的角色，把固定的數字寫進
+// Google 的「健康資料同步」，再看沐寧讀不讀得到一模一樣的數字（scripts/android-health-smoke.sh）。
+// 是獨立的一支 App，不會進沐寧的安裝檔，也不上架。
+// 建置：./gradlew :app:assembleDebug :health-writer:assembleDebug
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+}
+
+android {
+    namespace = "net.munea.healthwriter"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "net.munea.healthwriter"
+        minSdkVersion 28
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode 1
+        versionName "1"
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_21
+        targetCompatibility JavaVersion.VERSION_21
+    }
+}
+
+// 只要測試版；正式打包流程（assembleRelease／bundleRelease）不會動到這支
+androidComponents {
+    beforeVariants(selector().withBuildType("release")) { variant -> variant.enable = false }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21
+    }
+}
+
+dependencies {
+    implementation "androidx.activity:activity:$androidxActivityVersion"
+    implementation "androidx.health.connect:connect-client:$healthConnectVersion"
+    implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:$coroutinesVersion"
+}

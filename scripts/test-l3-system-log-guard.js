@@ -70,7 +70,7 @@ check(!/\bdebuggable\s*(=\s*)?true\b/.test(releaseBlock || ''), 'Android 正式�
 check(!/android:debuggable\s*=\s*"true"/.test(read('android/app/src/main/AndroidManifest.xml')), 'AndroidManifest.xml 不可寫死 android:debuggable="true"');
 
 // ── 3) 原生程式不寫日誌 ────────────────────────────────────────────────────
-const javaFiles = listFiles('android/app/src/main/java', '.java');
+const javaFiles = listFiles('android/app/src/main/java', '.java').concat(listFiles('android/app/src/main/java', '.kt'));
 const swiftFiles = listFiles('ios/App/App', '.swift');
 check(javaFiles.length > 0 && swiftFiles.length > 0, '找不到原生程式檔，守門規則要跟著改');
 const JAVA_LOG = /\b(?:android\.util\.)?Log\s*\.\s*(?:v|d|i|w|e|wtf|println)\s*\(|\bSystem\s*\.\s*(?:out|err)\s*\.|\.printStackTrace\s*\(|\bjava\.util\.logging\b|\bLogger\s*\.\s*(?:verbose|debug|info|warn|error)\s*\(|\bTimber\s*\./;

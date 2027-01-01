@@ -28,6 +28,11 @@ public class MainActivity extends BridgeActivity {
         SecureStorePlugin.purgeLegacyStoreIfPending(this);
         // 健康、用藥、個資、購買這些頁不給截圖（2026-12-17 資安檢測 4.1.2.3.9）
         registerPlugin(ScreenGuardPlugin.class);
+        // 手錶、手環的健康資料：外掛名稱跟 iPhone 一樣叫 Health，網頁層 health.js 兩邊共用（2026-12-22）。
+        // Google 的健康平台要 Android 9 以上；更舊的手機不登記，網頁層就不會出現連接入口。
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            registerPlugin(HealthPlugin.class);
+        }
         // 匯出個人資料、分享就診摘要：安卓的網頁元件沒有下載與分享，要由系統畫面來做（2026-12-22）
         registerPlugin(SaveFilePlugin.class);
         super.onCreate(savedInstanceState);

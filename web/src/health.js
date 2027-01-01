@@ -1,6 +1,7 @@
-/* 沐寧 · Apple 健康（HealthKit）網頁橋接
-   跟原生外掛 Capacitor.Plugins.Health 對接（原生程式：ios/App/App/HealthPlugin.swift）。
-   - 只在 iPhone 真機（有原生外掛）才會動；網頁/模擬器自動變空轉，不影響其他功能。
+/* 沐寧 · 健康資料網頁橋接（iPhone＝Apple 健康；Android＝Google 的「健康資料同步」，2026-12-22 起）
+   跟原生外掛 Capacitor.Plugins.Health 對接，兩邊同名同格式（原生程式：ios/App/App/HealthPlugin.swift、
+   android/app/src/main/java/net/munea/app/HealthPlugin.kt）。Android 的說法寫在語言檔的「鍵@android」。
+   - 有原生外掛才會動；網頁自動變空轉，不影響其他功能。
    - 讀到的值：丟給狀態頁的 window.__muneaSetHealth（Windows 端負責呈現）＋步數餵給首頁走路任務。
    對接文件：docs/Apple健康串接-給Mac的實作說明-2026-07-08.md */
 window.MuneaHealth = (function () {
@@ -153,8 +154,10 @@ window.MuneaHealth = (function () {
       const label = FIELD_LABEL[k] && FIELD_LABEL[k]();
       if (label && names.indexOf(label) < 0) names.push(label);
     });
+    const sep = t('common.listSeparator', '、');
+    const items = names.join(sep === ',' ? ', ' : sep);   // 英文、西文的逗號後面要空一格
     return names.length
-      ? fill(t('health.readOkAt', '{time} 讀到：{items}', { time: clock, items: names.join('、') }), { time: clock, items: names.join('、') })
+      ? fill(t('health.readOkAt', '{time} 讀到：{items}', { time: clock, items }), { time: clock, items })
       : fill(t('health.readNothingAt', '{time} 讀過了，一項都沒有', { time: clock }), { time: clock });
   }
 
@@ -178,7 +181,7 @@ window.MuneaHealth = (function () {
       btn.disabled = false;
       btn.setAttribute('aria-pressed', on ? 'true' : 'false');
     }
-    // App 裡沒有健康外掛（Android 目前就是）：按了也接不上，設定頁那一列就不要出現（2026-12-22）
+    // App 裡沒有健康外掛（Android 9 以下就是）：按了也接不上，設定頁那一列就不要出現（2026-12-22）
     const row = document.getElementById('setDevices');
     if (row) row.hidden = isNative() && !available();
     const state = document.getElementById('healthSettingsState');
@@ -268,8 +271,14 @@ window.MuneaHealth = (function () {
     try {
       const asked = askedBefore();
       const r = await p.requestAuthorization();
-      if (r && r.available === false) return { ok: false, reason: 'unavailable' }; // 這台沒有健康資料
+      if (r && r.available === false) {
+        // Android 13 以前，「健康資料同步」是一支要另外裝的 App：直接帶他去裝
+        if (r.reason === 'install') { await openHealthApp(); return { ok: false, reason: 'install' }; }
+        return { ok: false, reason: 'unavailable' }; // 這台沒有健康資料
+      }
       markAsked();
+      // Android 會照實說「一項都沒允許」（蘋果不會說）：沒允許就不立「已連接」的旗子
+      if (r && r.granted === false) { emitConnectionState(); return { ok: false, reason: 'denied' }; }
       try { localStorage.setItem('munea.devicesOn', '1'); } catch (e) {}
       const s = await refresh({ force: true });
       emitConnectionState();
