@@ -267,6 +267,14 @@
 - **沒做**：還沒部署（合併後照上面的順序上）；GitHub 那支服務巡邏跑得很稀的問題沒修（另開一張）；上線關卡（canary-verify）沒有加打這個門。
 - **檔**：`engine/text_selftest.py`（新）、`engine/test_text_selftest.py`（新）、`engine/server.py`（匯入＋do_GET 多一段）、`deploy/gateway/monitor.py`、`scripts/test_gateway_monitor.py`、`scripts/cloud-run-deploy-gateway-monitor.ps1`、`package.json`（test:launch 多一支）、本看板。
 
+### 2026-12-22 蘇菲｜📞 她說「幫你改好時間了」其實沒改，會自己更正（草稿 · 只動語音主機）
+
+- **為什麼**：通話裡只有新增提醒的工具，改不了也刪不掉。合成通話錄到她說「我幫你更新時間」，舊的時間到了還是會響。原本的防線只認「設好了／記好了」，沒認「改好了／取消了」。
+- **做法**：`engine/live_voice_server.py` 多認這一類說法；沒有真的寫入時，下一句老實講改不了，請他到 App 的提醒裡按「編輯」移除舊的、再加一筆新的。問句、提議、老實說改不了的都不算。
+- **還沒修**：她改用「新增」來改時間時，App 會留下新舊兩筆（提醒編號含時間）。這是下一張。
+- **會撞**：EdwardTseng33/Munea#839 是口吻檔，這張沒動口吻檔與說明書。
+- **App E2E pending**：只有單元測試（17 條），沒有真的打一通。
+
 ### 2026-11-20 蘇菲｜🔔 Android 提醒：App 關著也會響、點開到對應畫面、重開機後還在（補助案 B2 · Draft PR #735 · call-path risk 低：不碰聊聊／語音，動 App 共用的 notify.js 與 Android 打包設定 · 真機待驗）
 
 - **為什麼**：Android 以前沒有系統通知（原生只有 KeepAwake、manifest 沒通知權限、notify.js 在 Android 上 plugin() 永遠是 null），App 關著吃藥／看診提醒不會響，B2「提醒」流程過不了。
