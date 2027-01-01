@@ -345,7 +345,9 @@ html[data-font-scale="lg"] .task-check, html[data-font-scale="xl"] .task-check {
    蓋在聊聊頁人物層最上面（仍在 .face-bg 裡）；底下的擬真臉照跑但看不到（.flat-mode 整層透明，不拆）。
    她的位置用頭頂對齊：頭頂固定在上方那兩行字底下，畫面高矮只影響看得到多少身體。 */
 .face-screen.flat-mode .face-bg { background: none; }
-.face-screen.flat-mode .face-bg > :not(.flat-face) { opacity: 0 !important; }
+/* 不淡出、直接消失：底下那張整張插圖比她大一號，跟著上面 .55s 淡出的話，
+   每次開 App 第一次切進聊聊都會在她背後看到一個浮影（2026-12-28 Edward 看到） */
+.face-screen.flat-mode .face-bg > :not(.flat-face) { opacity: 0 !important; transition: none !important; }
 .face-screen.flat-mode #webVerStamp { color: rgba(35, 48, 45, .5) !important; text-shadow: none !important; }
 .flat-face { position: absolute; inset: 0; z-index: 3; overflow: hidden; pointer-events: none; container-type: size; }
 .flat-face::before { content: ""; position: absolute; left: 16px; right: 16px; top: calc(env(safe-area-inset-top, 0px) + 248px); bottom: 0; border-radius: 999px 999px 0 0; background: var(--tint-arch); }
