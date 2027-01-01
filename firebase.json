@@ -16,11 +16,6 @@
         "type": 301
       },
       {
-        "regex": "/app-tour",
-        "destination": "/features",
-        "type": 302
-      },
-      {
         "regex": "/en/app-tour",
         "destination": "/en/features",
         "type": 302
@@ -33,6 +28,11 @@
       {
         "regex": "/es/app-tour",
         "destination": "/es/features",
+        "type": 302
+      },
+      {
+        "regex": "/app-tour",
+        "destination": "/features",
         "type": 302
       },
       {
