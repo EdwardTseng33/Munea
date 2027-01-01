@@ -193,6 +193,14 @@ def in_playout_window(now, playout_head, tail_ms=None):
     return now <= playout_head + tail_ms / 1000.0
 
 
+def his_turn(last_voice_at, last_out, playout_head):
+    """她的聲音播完（或被插話停掉）之後，他開口了＝輪到他講，不必再擋小聲的聲音。
+
+    繼續擋的話，他句尾的輕聲和講完後的安靜都送不到 Google，它就一直等他講完
+    （正式線 12 月：她剛講完就短短回一句的，中位 1.8 秒才接；晚一點回的是 1.1 秒）。"""
+    return bool(last_voice_at) and last_voice_at > max(last_out or 0.0, playout_head or 0.0)
+
+
 def should_drop_uplink_frame(now, last_out, rms, enabled=None, tail_ms=None, threshold=None):
     """出聲窗內、低於門檻＝回音 → True（丟棄）；其餘一律放行。"""
     enabled = guard_enabled() if enabled is None else enabled

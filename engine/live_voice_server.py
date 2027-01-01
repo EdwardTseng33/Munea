@@ -37,7 +37,7 @@ from env_loader import load_engine_env
 from voice_echo_guard import (frame_rms, in_output_window, should_drop_uplink_frame,
                               note_playout, in_playout_window, guard_enabled, guard_rms_threshold,
                               sustained_voice_evidence, speaker_threshold,
-                              decide_speaker_evidence)
+                              decide_speaker_evidence, his_turn)
 load_engine_env()  # 跟 server.py 同款：自動吃 engine/.env.local 的鑰匙、環境變數優先
 from service_metadata import build_service_metadata
 import chat_engine as eng
@@ -3905,16 +3905,22 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
         # 如果對方真的已開口，就不再同時塞一段主動問候跟他搶話。
         await asyncio.sleep(1.0)
         st["opening_window_complete"] = True
-        if st.get("opening_voice_detected"):
+        # 他在 App 請她開口之前就先講了、她已經在回答：再送招呼會把她自己切斷（正式線 12/24 兩通）。
+        already = _already_talking()
+        if already or st.get("opening_voice_detected"):
             relay_id = str((relay or {}).get("id") or "")[:80] if isinstance(relay, dict) else ""
             if relay_id:
                 await ws.send(json.dumps({"type": "relay_interrupted", "id": relay_id}, ensure_ascii=False))
-            _diag(cid, "node.proactive_greet_skipped", reason="user_spoke_during_warmup")
-            if not await _nobody_is_talking():
+            _diag(cid, "node.proactive_greet_skipped", reason="user_spoke_during_warmup", answering=already)
+            if already or not await _nobody_is_talking():
                 return
             relay = None   # 那則傳話已請 App 留到下一通
             _diag(cid, "node.proactive_greet_rescued")
         await _do_greet(relay, care)
+
+    def _already_talking():
+        return bool(st["out"] or st["asr_turns"] or st.get("user_turn_started_at") is not None
+                    or st.get("short_opening_recoveries"))
 
     async def _nobody_is_talking():
         """以為他先開口、其實是雜音時，兩邊會互等到他掛掉（正式線 11/28 那通一聲都沒有）。
@@ -3923,8 +3929,7 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
         started = time.monotonic()
         while True:
             await asyncio.sleep(0.1)
-            if (st["out"] or st["asr_turns"] or st.get("user_turn_started_at") is not None
-                    or st.get("short_opening_recoveries")):
+            if _already_talking():
                 return False
             now = time.monotonic()
             if (now - max(started, st.get("last_voice_at") or 0.0) >= SILENT_OPENING_QUIET_S
@@ -4838,7 +4843,8 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                     st["await_first"] = True
                     if st.get("short_opening_recovery_task"):
                         _invalidate_short_opening_recovery("new_user_audio")
-                if _eg_window and guard_enabled() and _eg_rms < _eg_hot:
+                if (_eg_window and guard_enabled() and _eg_rms < _eg_hot
+                        and not his_turn(st.get("last_voice_at"), st.get("last_out"), st.get("playout_head"))):
                     st["echo_dropped"] += 1
                     if st["echo_dropped"] == 1 or st["echo_dropped"] % 200 == 0:
                         _diag(cid, "node.echo_guard_dropped", count=st["echo_dropped"])
@@ -5074,6 +5080,10 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                         st["barge_pre_duck_accepted"] += 1
                     st["last_voice_at"] = _bi_now
                     st["await_first"] = True
+                    # 先回 App 再補送他的開頭：補送要一點時間，回覆晚到的話，App 會把她新的一句當成舊的丟掉。
+                    await ws.send(json.dumps({"type": "barge_in_ack", "accepted": True,
+                                              "evidence_ms": round(_evidence_ms),
+                                              "evidence_basis": _evidence_basis}))
                     # Replay from one frame before the detected onset so the
                     # user's first consonant is not lost, without replaying the
                     # whole assistant-echo window.
@@ -5082,9 +5092,6 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                             await session.send_realtime_input(
                                 audio=types.Blob(data=_audio, mime_type="audio/pcm;rate=16000")
                             )
-                    await ws.send(json.dumps({"type": "barge_in_ack", "accepted": True,
-                                              "evidence_ms": round(_evidence_ms),
-                                              "evidence_basis": _evidence_basis}))
                     await _reset_face_audio_turn("client_barge_in")
                     _diag(cid, "node.client_barge_in", evidence_ms=round(_evidence_ms),
                           evidence_basis=_evidence_basis,
@@ -5253,6 +5260,11 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                             if st.get("client_barge_in"):
                                 st["client_barge_in"] = False
                                 _diag(cid, "node.client_barge_in_heard")
+                                if not st.get("provider_turn_active"):
+                                    # 插話時她那句早就送完、只是手機還在播：Google 不會再補一次「這輪結束」，
+                                    # App（1.0.80 以前）就一直停在「丟掉舊聲音」，把她接下來整句回答也丟了
+                                    # （正式線 12 月：30 次插話中 10 次）。替它收掉舊的那一輪。
+                                    await ws.send(json.dumps({"type": "turn_complete", "phase": "barge_in_heard"}))
                             is_hokkien = (
                                 current_profile["responseLocale"] == "zh-TW"
                                 and localization.requires_taiwanese_hokkien_fallback(transcript)
