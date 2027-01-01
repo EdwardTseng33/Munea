@@ -3,7 +3,7 @@ title: How to Check In on an Elderly Parent Living Alone
 description: Set a regular call time, ask specific questions, line up local help and agree what you will share. Here is how to do it kindly.
 slug: check-in-on-elderly-parent-living-alone
 published: 2026-11-18
-updated: 2026-11-18
+updated: 2026-12-30
 readingMinutes: 7
 keywords: app to check on elderly parents, aging parents living alone, elderly parent living alone
 related: ai-companion-for-seniors, elliq-alternatives, iphone-medication-reminders-for-a-parent
@@ -87,7 +87,7 @@ Apps and chats are for ordinary days. If your parent is at risk of falling, has 
 
 ## Where Munea fits, and what it doesn't do
 
-Munea is an iPhone app (iOS 15 or later) in which your parent talks with an AI character, Nina or Milo, by voice, and which can send medication and appointment reminders on their phone. Family members in the same family circle can see your parent’s health and mood updates, and right now every member of a family circle needs a Plus plan (US$19.99 per month, circles of up to 4) or a Pro plan (US$39.99 per month, up to 12), as shown in the app. It does not offer fall detection, an emergency button, location sharing, cameras or sensors, and it won't call your parent or alert you if the app is not opened. It is on the App Store in the US, Canada, Taiwan and Japan, and is not currently available in the UK or Australia.
+Munea is an iPhone app (iOS 15 or later) in which your parent talks with an AI character, Nina or Milo, by voice, and which can send medication and appointment reminders on their phone. Family members in the same family circle can see your parent’s health and mood updates, and a circle of two people is free; from the third person on, the person who created it needs a Plus plan (US$19.99 per month, circles of up to 4) or a Pro plan (US$39.99 per month, up to 12), as shown in the app. It does not offer fall detection, an emergency button, location sharing, cameras or sensors, and it won't call your parent or alert you if the app is not opened. It is on the App Store in the US, Canada, Taiwan and Japan, and is not currently available in the UK or Australia.
 
 ## FAQ
 

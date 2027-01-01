@@ -2,7 +2,15 @@
 <!-- ⚠ 這是「版型」，不是網站本體。改這裡或 i18n/*.json 之後要跑 `npm run site:build`。 -->
 <html lang="{{meta.htmlLang}}">
 <head>
-{{>head}}<script type="application/ld+json">{{p.crumbLd}}</script>
+{{>head}}<style>
+/* 「兩個人用，一個月多少」：三行一眼看完，金額靠右 */
+.two{max-width:760px;margin:0 auto;padding:88px 24px 0}
+.page .two h2{font-size:clamp(28px,3vw,40px);line-height:1.35;text-align:center}
+.two ul{margin:32px 0 0;padding:0;list-style:none}
+.two li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 24px;padding:20px 0;border-top:1.5px solid rgba(24,24,27,.14);font-size:18px}
+.two li b{white-space:nowrap}
+</style>
+<script type="application/ld+json">{{p.crumbLd}}</script>
 </head>
 <body class="page pricing">
 {{>header}}
@@ -29,7 +37,8 @@
     <p>{{pricep.pro.line}}</p>
   </article>
 </section>
-<section class="fine"><p class="see"><a href="{{meta.tourUrl}}">{{tour.linkPrice}}</a></p><p>{{pricep.own}}</p><p>{{price.note}}</p></section>
+<section class="two"><h2>{{lines:pricep.two.h}}</h2><ul><li>{{pricep.two.1}}</li><li>{{pricep.two.2}}</li><li>{{pricep.two.3}}</li></ul></section>
+<section class="fine" style="padding-top:28px"><p class="see"><a href="{{meta.tourUrl}}">{{tour.linkPrice}}</a></p><p>{{pricep.own}}</p><p>{{price.note}}</p></section>
 {{>cta}}</main>
 {{>footer}}</body>
 </html>
