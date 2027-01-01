@@ -120,7 +120,7 @@ const guideSlugs = Object.fromEntries(
 );
 assert.ok(guideLocales.length >= 3, "guides should exist for zh, en and ja");
 // 2026-12-23 首頁只留一個故事，功能／價格／常見問題各自一頁（四語各一個真網址）
-const TOPIC_SLUGS = ["features", "pricing", "faq"];
+const TOPIC_SLUGS = ["features", "app-tour", "pricing", "faq"];
 const topicUrl = (dir, slug) => (dir ? `https://munea.net/${dir}/${slug}` : `https://munea.net/${slug}`);
 const topicFile = (dir, slug) => `${dir ? `${dir}/` : ""}${slug}/index.html`;
 const sitemapUrls = [
@@ -259,7 +259,9 @@ for (const l of locales) {
     assert.equal(countMatches(html, /<h1(?:\s|>)/gi), 1, `${file} needs exactly one h1`);
     assert.doesNotMatch(html, /noindex/i, `${file} must remain indexable`);
     assert.doesNotMatch(html, /\{\{|PAGE_CHARS/, `${file} has an unresolved template key`);
-    assert.ok(home.includes(`href="${topicUrl(l.dir, slug)}"`), `${l.code} home must link to ${slug}`);
+    // App 畫面頁不從首頁連（Edward 2027-01-01：首頁不動）；改由功能頁接過去
+    const from = slug === "app-tour" ? read(topicFile(l.dir, "features")) : home;
+    assert.ok(from.includes(`href="${topicUrl(l.dir, slug)}"`), `${l.code} must link to ${slug}`);
     assert.match(html, /<a class="btn"[^>]*apps\.apple\.com/, `${file} must end with a download button`);
     for (const other of locales) {
       assert.match(html, new RegExp(`rel="alternate"\\s+hreflang="${other.hreflang}"\\s+href="${esc(topicUrl(other.dir, slug))}"`), `${file} hreflang ${other.code}`);

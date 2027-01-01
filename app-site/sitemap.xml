@@ -73,6 +73,42 @@
     <lastmod>2026-12-30</lastmod><changefreq>monthly</changefreq><priority>0.8</priority>
   </url>
   <url>
+    <loc>https://munea.net/app-tour</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://munea.net/app-tour"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://munea.net/en/app-tour"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://munea.net/ja/app-tour"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://munea.net/es/app-tour"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://munea.net/app-tour"/>
+    <lastmod>2026-12-30</lastmod><changefreq>monthly</changefreq><priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://munea.net/en/app-tour</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://munea.net/app-tour"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://munea.net/en/app-tour"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://munea.net/ja/app-tour"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://munea.net/es/app-tour"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://munea.net/app-tour"/>
+    <lastmod>2026-12-30</lastmod><changefreq>monthly</changefreq><priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://munea.net/ja/app-tour</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://munea.net/app-tour"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://munea.net/en/app-tour"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://munea.net/ja/app-tour"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://munea.net/es/app-tour"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://munea.net/app-tour"/>
+    <lastmod>2026-12-30</lastmod><changefreq>monthly</changefreq><priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://munea.net/es/app-tour</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://munea.net/app-tour"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://munea.net/en/app-tour"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://munea.net/ja/app-tour"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://munea.net/es/app-tour"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://munea.net/app-tour"/>
+    <lastmod>2026-12-30</lastmod><changefreq>monthly</changefreq><priority>0.8</priority>
+  </url>
+  <url>
     <loc>https://munea.net/pricing</loc>
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://munea.net/pricing"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://munea.net/en/pricing"/>
@@ -188,6 +224,7 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://munea.net/guide"/>
     <lastmod>2027-01-01</lastmod><changefreq>weekly</changefreq><priority>0.8</priority>
   </url>
+  <url><loc>https://munea.net/guide/blood-pressure-log</loc><lastmod>2027-01-01</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
   <url><loc>https://munea.net/guide/ai-companion-for-elderly</loc><lastmod>2027-01-01</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
   <url><loc>https://munea.net/guide/iphone-medication-reminder-for-parents</loc><lastmod>2026-12-30</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
   <url><loc>https://munea.net/guide/long-term-care-2-application</loc><lastmod>2026-12-30</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
