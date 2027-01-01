@@ -32,6 +32,7 @@ import health_kb
 import health_selector
 import visit_summary
 import care_week
+import call_terms
 import localization
 import supabase_adapter
 import enterprise_seats
@@ -12776,6 +12777,33 @@ def voice_health_context_response(data):
             REQUEST_DATA_IDENTITY.reset(scope_token)
 
 
+def _start_call_terms(person_id):
+    """他自己設的藥名、醫院（給語音主機的聽寫用），跟組開場素材同時撈，不讓接通多等。
+
+    身分跟著 contextvar 走，所以要連同這一刻的 context 一起帶進執行緒。撈不到就是沒有，不影響通話。
+    """
+    if not call_terms.enabled():
+        return lambda: []
+    box = []
+
+    def _load():
+        try:
+            today = datetime.now(timezone(timedelta(hours=8))).strftime("%Y-%m-%d")
+            box.extend(call_terms.from_reminders(
+                load_routine_reminders(person_id=person_id, status="active", limit=100), today))
+        except Exception as e:
+            log_fallback_exception("load call terms", e)
+
+    worker = threading.Thread(target=contextvars.copy_context().run, args=(_load,), daemon=True)
+    worker.start()
+
+    def _result():
+        worker.join(0.5)          # 素材組好了它還沒回來，最多再等半秒
+        return [] if worker.is_alive() else list(box)
+
+    return _result
+
+
 def voice_reply_context_response(data):
     """POST /voice/reply-context（內部密語驗證後才會進來）：
     Voice 開場前向 Brain 要「這位來電者自己的」開場素材——長期記憶、活的側寫（興趣、心情走勢、住哪）、
@@ -12795,11 +12823,13 @@ def voice_reply_context_response(data):
             return {"ok": True, "instruction": "", "memoryCount": 0, "identityResolved": False}
         payload = {k: data.get(k) for k in ("displayName", "location", "userMood", "interests", "locale", "canLookup")
                    if data.get(k)}
+        terms = _start_call_terms(person)
         ctx = build_reply_context([], str(data.get("char") or DEFAULT_CHAR), payload)
         return {"ok": True,
                 "instruction": reply_context_instruction(ctx),
                 "memoryCount": len(ctx.get("memories") or []),
                 "hasHealth": bool((ctx.get("healthContext") or {}).get("hasData")),
+                "callTerms": terms(),
                 "identityResolved": True}
     finally:
         if scope_token is not None:
