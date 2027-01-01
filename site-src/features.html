@@ -2,7 +2,14 @@
 <!-- ⚠ 這是「版型」，不是網站本體。改這裡或 i18n/*.json 之後要跑 `npm run site:build`。 -->
 <html lang="{{meta.htmlLang}}">
 <head>
-{{>head}}</head>
+{{>head}}<style>
+/* 四格跟上面三塊同寬，第一格不跟上一塊同色。寫在這頁裡，樣式版號就不用動（動了隱私、條款頁也會跟著變） */
+.features .tiles{max-width:1280px;padding:0 20px}
+.features .tile:nth-child(1){background:#D9E7F2}
+@media(max-width:860px){.features .tiles{padding:0 12px}}
+</style>
+<script type="application/ld+json">{{p.crumbLd}}</script>
+</head>
 <body class="page features">
 {{>header}}
 <main id="main">
@@ -15,6 +22,12 @@
     </div>
     <p class="ai">{{talk.aiBoth}}</p></section>
 <section class="feat t-butter"><div class="txt"><h2>{{lines:featp.3.h}}</h2><p>{{featp.3.p}}</p></div><div class="shot"><img data-rise src="/assets/app-family{{meta.shotSuffix}}.jpg" alt="" width="780" height="1688" loading="lazy"></div></section>
+<section class="tiles">
+  <div class="tile"><h2>{{featp.m1.h}}</h2><p>{{featp.m1.p}}</p></div>
+  <div class="tile"><h2>{{featp.m2.h}}</h2><p>{{featp.m2.p}}</p></div>
+  <div class="tile"><h2>{{featp.m3.h}}</h2><p>{{featp.m3.p}}</p></div>
+  <div class="tile"><h2>{{featp.m4.h}}</h2><p>{{featp.m4.p}}</p></div>
+</section>
 {{>cta}}</main>
 {{>footer}}<script type="application/json" id="site-data">{{meta.voiceData}}</script>
 <script src="/face.js?v={{meta.v}}"></script>

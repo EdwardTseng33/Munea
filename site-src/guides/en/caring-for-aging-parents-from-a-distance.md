@@ -6,7 +6,7 @@ published: 2026-11-18
 updated: 2026-11-18
 readingMinutes: 8
 keywords: caring for elderly parents from a distance, long distance caregiving
-related: check-in-on-elderly-parent-living-alone, medication-reminder-apps-for-seniors
+related: check-in-on-elderly-parent-living-alone, medication-reminder-apps-for-seniors, iphone-medication-reminders-for-a-parent
 ---
 
 Caring for aging parents from a distance works best when you set up a few simple systems before a crisis: people nearby you can call, a regular rhythm of contact, one up-to-date set of records, and visits that are planned rather than rushed. You can't be there every day, and you don't need to be. This checklist covers ten things to put in place, most of which take an afternoon each. It is written for the adult children who are caregivers, or carers as many in the UK and Australia say, for a parent who lives far away.

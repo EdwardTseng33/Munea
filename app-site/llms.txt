@@ -18,7 +18,10 @@ Brand line (Traditional Chinese original): 家人的健康，終於有人一直�
 - The companion remembers what you shared before and picks up where you left off.
 - Medication and check-up reminders, delivered as phone notifications even when the app is closed. Munea only reminds; it never evaluates or changes medication.
 - With permission, health data from Apple Health (steps, heart rate, blood oxygen, blood pressure, sleep) shown at a glance.
-- Family health circle: family members in the same family health circle can see health and mood updates, and can play small games together (walking challenge, quiz).
+- Family health circle: family members in the same circle can see health numbers, mood and how many of today's medicines were taken, but not the chats themselves, and can play small games together (walking challenge, quiz, vote).
+- Visit summary: doses taken, blood pressure measured at home and questions for the doctor on one page.
+- Reminders can be set by voice ("Remind me about my check-up tomorrow at 3"). Doses can be marked as taken without a connection.
+- Optional emergency contacts get a notification when a health number looks off or something in a chat sounds worrying. This is not a real-time alert.
 - The companions are AI: illustrated characters with AI-generated voices. They say plainly that they are AI and never pretend to be human or a family member.
 
 ## Pricing
@@ -34,7 +37,7 @@ Brand line (Traditional Chinese original): 家人的健康，終於有人一直�
 - Voice is encrypted and processed in the cloud only to understand what the user says.
 - Munea does not store raw audio recordings separately; only key points of conversations are saved so the companion can remember. Users can download or delete them in the app's Settings.
 - Data is never sold, never shared with data brokers, and never used for advertising.
-- Only members of the family health circle see status and summaries; full transcripts are not shown by default.
+- Members of the family health circle see health numbers, mood and medicine records. They cannot read the chats.
 
 ## What Munea does not do
 
@@ -65,7 +68,7 @@ Brand line (Traditional Chinese original): 家人的健康，終於有人一直�
 
 ## 繁體中文簡介
 
-沐寧（Munea）是 iPhone 上的 AI 健康照護管家 App，給全家人一起用。長輩可以用語音跟 AI 陪伴角色（寧寧、沐沐）聊天，她會記得你說過的近況，並到點提醒用藥與回診；在外地的子女加入全家健康圈，就看得到爸媽的健康與心情近況。沐寧只有語音聊聊，沒有打字聊天。
+沐寧（Munea）是 iPhone 上的 AI 健康照護管家 App，給全家人一起用。長輩可以用語音跟 AI 陪伴角色（寧寧、沐沐）聊天，她會記得你說過的近況，並到點提醒用藥與回診；在外地的子女加入全家健康圈，就看得到爸媽的健康、心情和今天的藥吃了幾次，看不到聊天原文。看醫生前，就診摘要會把吃藥次數、在家量的血壓和想問的事整理成一頁。沐寧只有語音聊聊，沒有打字聊天。
 
 收費：下載免費，登入就送 5 分鐘試聊。Plus 每月 100 分鐘、全家健康圈最多 4 人；Pro 每月 200 分鐘、最多 12 人。每位家人各用各的分鐘。台灣價格 Plus 每月 NT$599、Pro 每月 NT$1,199，另有年繳；其他地區以 App 內顯示為準。
 

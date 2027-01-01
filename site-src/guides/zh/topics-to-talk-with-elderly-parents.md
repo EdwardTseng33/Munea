@@ -1,12 +1,12 @@
 ---
-title: 跟長輩聊天的 50 個話題，聊不下去時怎麼接
-description: 跟長輩聊天，從他熟悉的回憶、吃的、家裡的事開始最容易接話。這篇整理 50 個有台灣生活感的話題，分成六類，另附聊不下去時的三個接話方法，電話或回家都用得上。
+title: 跟長輩聊天的 50 個話題：老人家愛聊什麼、聊不下去怎麼接
+description: 陪老人家聊天，從他熟悉的回憶、吃的、家裡的事開始最容易接話。這篇整理 50 個有台灣生活感的話題，分成六類，另附聊不下去時的三個接話方法，電話或回家都用得上。
 slug: topics-to-talk-with-elderly-parents
 published: 2026-11-18
-updated: 2026-11-18
+updated: 2026-12-30
 readingMinutes: 7
-keywords: 長輩 聊天 話題, 如何跟長輩聊天, 長輩 聊天 技巧, 跟爸媽聊什麼, 跟老人聊天
-related: parents-living-alone-7-things, ai-companion-for-elderly
+keywords: 老人聊天話題, 可以問老人的問題, 跟老人聊天話題, 陪老人聊天, 長輩聊天技巧, 長輩 聊天 話題, 如何跟長輩聊天, 長輩 聊天 技巧, 跟爸媽聊什麼, 跟老人聊天
+related: parents-living-alone-7-things, ai-companion-for-elderly, iphone-medication-reminder-for-parents
 ---
 
 跟長輩聊天，容易接話的話題是他熟悉、有細節、說得出口的事：老家的樣子、剛開始工作的日子、今天吃了什麼、鄰居的近況。與其問「最近好嗎」，不如問一件具體的小事。下面 50 個話題分成六類，可以直接拿去問；最後附上聊不下去時的三個接話方法。
@@ -17,7 +17,7 @@ related: parents-living-alone-7-things, ai-companion-for-elderly
 - **一次挑一兩個就好。** 把話題當成起點，不要像面試一樣一題接一題。
 - **同一個故事聽第二次也沒關係。** 長輩重複講的往往是他最在意的事，你可以改問新的細節，例如「那時候誰跟你一起去？」
 
-## 50 個話題，六類各取所需
+## 可以問老人家的 50 個問題，分六類
 
 ### 回憶與往事（10 個）
 

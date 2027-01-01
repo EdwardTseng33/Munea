@@ -7,6 +7,7 @@ updated: 2026-11-18
 readingMinutes: 7
 keywords: medication reminder iphone, how to set medication reminders on iphone for elderly parent
 related: medication-reminder-apps-for-seniors, caring-for-aging-parents-from-a-distance
+group: iphone-medication
 ---
 
 You can set up medication reminders on your parent's iPhone with the Medications feature in the built-in Health app, which needs iOS 16 or later, or with a daily repeating alert in the Reminders app. Both are free and already on the phone. Set it up together, with the phone in your hands, so you can test the alert before you leave. Only the doctor or pharmacist should decide what is taken and when. Everything here is about reminding, not about doses.

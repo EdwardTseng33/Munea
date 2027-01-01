@@ -7,6 +7,7 @@ updated: 2026-11-18
 readingMinutes: 8
 keywords: 服薬 リマインダー iphone,薬 飲み忘れ iphone,iphone 服薬 通知,iphone 薬 通知 設定,親 薬 リマインダー
 related: mimamori-app-guide,enkyori-kaigo-tsukareta
+group: iphone-medication
 ---
 
 iPhoneには、追加アプリを入れなくても使える服薬の通知機能があります。iOS 16以上なら、ヘルスケアアプリで薬と飲む時間を登録するだけで、時間になると通知が出ます。まずは親御さんのiPhoneのiOSのバージョンを確認し、この記事の順番で設定してみてください。

@@ -3,7 +3,7 @@ title: ElliQ Alternatives: A Robot vs. a Phone App for Aging Parents
 description: Looking for an ElliQ alternative? The main choice is a tabletop robot or a phone app. Here is how they differ in setup, cost and family features.
 slug: elliq-alternatives
 published: 2026-11-18
-updated: 2026-11-18
+updated: 2026-12-30
 readingMinutes: 7
 keywords: elliq alternative, elliq alternatives, elliq vs
 related: ai-companion-for-seniors, check-in-on-elderly-parent-living-alone
@@ -31,7 +31,7 @@ An app companion works on the phone your parent may already own. You trade the a
 
 ### Munea
 
-Munea is an iPhone app (iOS 15 or later). Your parent talks by voice with an AI character, Nina or Milo, who says plainly that it is an AI; there is no typing. Munea doesn't store raw recordings separately; it keeps only the highlights of past chats, such as a family member's name, which users can view or delete. It sends medication and appointment reminders, and family members who join the same family circle can see your parent’s health and mood updates. Munea is free to download with 5 trial credits (about 1 minute of conversation each). Plus is US$19.99 a month with 100 credits and Pro is US$39.99 a month with 200 credits; prices shown in the app are the final word. Right now, creating or joining a family circle requires each member to have a Plus or Pro plan (Plus circles hold up to 4 people, Pro up to 12, including the creator).
+Munea is an iPhone app (iOS 15 or later). Your parent talks by voice with an AI character, Nina or Milo, who says plainly that it is an AI; there is no typing. Munea doesn't store raw recordings separately; it keeps only the highlights of past chats, such as a family member's name, which users can view or delete. It sends medication and appointment reminders, and family members who join the same family circle can see your parent’s health and mood updates. Munea is free to download with 5 minutes of voice chat to try. Plus is US$19.99 a month with 100 minutes and Pro is US$39.99 a month with 200 minutes; prices shown in the app are the final word. Right now, creating or joining a family circle requires each member to have a Plus or Pro plan (Plus circles hold up to 4 people, Pro up to 12, including the creator).
 
 What Munea does not do: it has no fall detection, no emergency button, no location sharing, and no camera or sensors; it does not phone your parent; and it will not tell you something is wrong if the app is not opened. It is not a medical device. It is available on the App Store in the US, Canada, Taiwan and Japan, and is not currently available in the UK or Australia. There is no Android version.
 
@@ -50,7 +50,7 @@ Other voice companion apps exist, and new ones appear often. Whichever one you c
 | How your parent talks to it | Voice | Voice, no typing | Video-based AI companions |
 | Reminders | Medication reminders | Medication and appointment reminders | Not stated on the listing we reviewed |
 | Family features | Caregiver app: video calls, photos, reminders, alerts, last-active view | Family circle where members see health and mood updates; each member needs a paid plan | Not stated on the listing we reviewed |
-| Price model | Membership with a monthly fee; see elliq.com for current plans | Free download with 5 trial credits; Plus US$19.99/mo (100 credits), Pro US$39.99/mo (200 credits) | Free download; plans US$14.99 to US$199.99 per month by minutes |
+| Price model | Membership with a monthly fee; see elliq.com for current plans | Free download with 5 minutes to try; Plus US$19.99/mo (100 minutes), Pro US$39.99/mo (200 minutes) | Free download; plans US$14.99 to US$199.99 per month by minutes |
 | Emergency services | Not a medical device; refers members to their caregiver and contacts | No emergency button; not a medical device | Not a substitute for emergency services |
 | Availability | Regions not published | App Store in the US, Canada, Taiwan and Japan | Listed on the US App Store |
 

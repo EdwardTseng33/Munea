@@ -3,10 +3,11 @@ title: iPhone 吃藥提醒怎麼設定？幫爸媽用「用藥」與「提醒事
 description: iPhone 內建兩種吃藥提醒：「健康」App 的「用藥」（iOS 16 以上）和「提醒事項」。這篇一步步教你幫爸媽設好，並解決聲音太小、通知被關、勿擾模式擋住提醒的問題。
 slug: iphone-medication-reminder-for-parents
 published: 2026-11-18
-updated: 2026-11-18
+updated: 2026-12-30
 readingMinutes: 8
 keywords: 吃藥提醒 iphone, iphone 吃藥提醒, 用藥提醒 iphone, iphone 用藥 設定, 幫爸媽設定吃藥提醒
 related: medication-reminder-app-for-elderly, parents-living-alone-7-things, ai-companion-for-elderly
+group: iphone-medication
 ---
 
 iPhone 不用另外下載 App，就能設吃藥提醒：iOS 16 以上可以用「健康」App 裡的「用藥」，所有 iPhone 都能用「提醒事項」。「用藥」可以記錄「吃了沒」，iOS 17 以上還能在漏記時再提醒一次；「提醒事項」比較簡單，適合只想要到點響一聲的長輩。下面是兩種方法的步驟，以及長輩最常卡住的幾個地方。
@@ -39,7 +40,7 @@ iOS 17 以上也可以替藥物開啟「重要提醒」（Critical Alerts），�
 
 ### 「用藥」不能做的事
 
-- 它不會通知你「爸媽漏吃了」。跟進提醒只會再提醒他本人。
+- 它不會通知你「爸媽漏吃了」。跟進提醒只會再提醒他本人。想知道爸媽今天吃了沒，可以比較[長輩吃藥提醒 App](/guide/medication-reminder-app-for-elderly)的家人功能。
 - 它可以把用藥清單分享給親友，或匯出成 PDF 給醫師看，但只是清單，不是即時通知。
 - 它不評估藥該不該吃，也不會替你調整時間。
 
@@ -93,7 +94,7 @@ iOS 17 以上也可以替藥物開啟「重要提醒」（Critical Alerts），�
 
 ## 沐寧能幫上的地方
 
-沐寧是 iPhone App（iOS 15 以上），可以在 App 裡設定用藥與回診的時間，到點手機會跳出通知，App 沒開著也會提醒。它只負責提醒，不評估也不調整用藥。長輩用說的就能跟 AI 角色聊天，不用打字；全家健康圈裡的家人也看得到近況。但它不會在爸媽漏吃時通知你，也不會打電話給爸媽。
+沐寧是 iPhone App（iOS 15 以上），可以在 App 裡設定用藥與回診的時間，到點手機會跳出通知，App 沒開著也會提醒。它只負責提醒，不評估也不調整用藥。長輩用說的就能跟 AI 角色聊天，不用打字；全家健康圈裡的家人也看得到近況和今天的藥吃了幾次。但它不會在爸媽漏吃時通知你，也不會打電話給爸媽。
 
 ## 常見問題
 
