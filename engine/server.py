@@ -12476,11 +12476,13 @@ def butler_post_turn_response(data):
                          and _just_had_safety_call(person_id))),
     )
     stored_memories = extract.get("memoryItems") or []
-    if extract.get("safetyCall") and conversation_summary and not _summary_blocks_recap(conversation_summary):
+    heavy = bool(extract.get("safetyCall"))
+    if heavy and conversation_summary and not _summary_blocks_recap(conversation_summary):
         conversation_summary = _hold_call_summary(conversation_summary)
     elif data.get("source") != "live_voice" and data.get("storeMemory") is not False \
-            and not extract.get("safetyCall") and _just_had_safety_call(person_id):
+            and not heavy and _just_had_safety_call(person_id):
         # 舊版 App 那份先到、萃取慢，存完時語音主機那份才說是危機：再看一次，補上記號
+        heavy = True
         _mark_safety_memories()
     stage_t["extract"] = time.monotonic()
     mood = None
@@ -12490,9 +12492,9 @@ def butler_post_turn_response(data):
             mood = perception_engine.analyze_conversation_mood(history)
         except Exception as e:
             log_fallback_exception("analyze conversation mood", e)
-        if mood and extract.get("safetyCall"):
-            # 心情觀察會出現在家人的週摘要，同一圈都看得到——受暴的話，那個人可能就在圈裡。
-            # 很重的那通只留心情類別和高低，他講了什麼、掛心什麼一個字都不留（2027-01-02 信任複審）。
+        if mood and heavy:
+            # 「本週摘要」會顯示這幾欄。正式資料庫目前只存類別和高低、沒存字句，所以沒有外流過；
+            # 哪天把字句接上，受暴那通不可以被家人看到——很重的那通一個字都不留（2027-01-02 信任複審）。
             mood = {**mood, "voiceObs": "", "chatObs": "", "wordObs": "", "topics": [], "positives": [], "concerns": []}
         if mood:
             append_wellbeing_signal({

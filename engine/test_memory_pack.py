@@ -299,11 +299,18 @@ class NeverBringItUpTest(unittest.TestCase):
 
     def test_only_plain_facts_can_be_unsealed(self):
         for text, kind in (("女兒叫小雯", "relationship"), ("兒子叫小明", "relationship"), ("他搬去台北", "identity"),
-                           ("他愛喝烏龍茶", "preference"), ("他有高血壓", "health_context")):
+                           ("他愛喝烏龍茶", "preference"), ("他有高血壓", "health_context"), ("女兒叫 Amy", "relationship"),
+                           ("兒子名字是小明", "relationship"), ("大女兒叫美玲", "relationship"),
+                           ("他膝蓋不好，在台大骨科看", "health_context")):
             self.assertTrue(pack.harmless(item(text, kind, 3)), text)
         for text, kind in (("兒子小明說以後錢都他管，他不敢講話", "relationship"), ("兒子叫他滾", "relationship"),
                            ("兒子小明保管他的存摺", "routine"), ("媳婦阿芬不讓他出門", "routine"), ("他想自殺", "emotion"),
-                           ("他最近很害怕", "emotion"), ("兒子小明跟他住", "identity")):
+                           ("他最近很害怕", "emotion"), ("兒子小明跟他住", "identity"),
+                           # 信任複審混過第一版的八句
+                           ("兒子是賭鬼", "relationship"), ("兒子叫滾出去", "relationship"), ("兒子叫小明會打人", "relationship"),
+                           ("小明喝酒會動手", "routine"), ("他出門要先問過小明", "routine"), ("孩子不准他出門", "routine"),
+                           ("退休金都給小明管", "routine"), ("他手臂有瘀青", "health_context"),
+                           ("他跌倒是小明推的", "health_context")):
             self.assertFalse(pack.harmless(item(text, kind, 3)), text)
 
     def test_asking_about_it_never_gets_i_dont_remember(self):

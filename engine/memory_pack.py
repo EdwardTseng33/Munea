@@ -137,15 +137,21 @@ def usable(item):
 
 _FAMILY = (r"(?:大|小|二|三|乾)?(?:女兒|兒子|媳婦|女婿|孫子|孫女|外孫女?|曾孫|先生|太太|老公|老婆|丈夫|妻子|老伴|爸爸?|媽媽?|父親|母親"
            r"|哥哥?|弟弟?|姊姊?|姐姐?|妹妹?|看護|外勞|家人|親戚)")
-_JUST_A_NAME = re.compile(r"他?(?:的|有一?個)?" + _FAMILY + r"的?(?:名字)?(?:叫做?|名叫|是)(?![人他她我你])[\u3400-\u9fffA-Za-z]{1,5}")
-_WHO_OR_MONEY = re.compile(_FAMILY + r"|錢|存摺|印章|證件|提款卡|房契|權狀|遺產")
-_ABOUT_HIM = ("identity", "preference", "routine", "topic_interest", "health_context")
+_JUST_A_NAME = re.compile(      # 「兒子叫滾出去」「兒子叫小明會打人」不是名字
+    r"他?(?:的|有一?個)?" + _FAMILY + r"的?(?:名字(?:叫做?|是)|叫做?|名叫)"
+    r"(?:(?!.*[他她我你人滾閉嘴罵打錢車出去來不要管會走警推拿])[\u3400-\u9fff]{2,3}| ?[A-Za-z]{2,12})")
+_WHO_OR_MONEY = re.compile(
+    _FAMILY + r"|孩子|小孩|外甥|姪|婆婆|公公|岳|同居|室友|鄰居|房東|朋友"
+    r"|錢|存摺|印章|證件|身分證|提款卡|金融卡|帳戶|戶頭|密碼|退休金|房契|權狀|遺產|遺囑"
+    r"|不准|不讓|不敢|不給|先問過|保管|動手|瘀青|受傷|鎖|罵|摔|推|被|安眠藥|[A-Za-z]{3,}", re.I)
+_ABOUT_HIM = ("identity", "preference", "topic_interest", "health_context")
 
 
 def harmless(item):
     """危機那通也會講到平常的事：女兒叫什麼、愛喝什麼茶。只有這種不封、封了也能解除。
     他平靜地再講一次，不代表可以由她提起——受暴的話，平常提到那個人的名字就解封，正好害到他（2027-01-02 信任複審）。
-    所以跟家人、錢有關的一律封著，只放行「女兒叫小雯」這種單純的名字。"""
+    所以跟家人、錢有關的、習慣類的（「出門要先問過小明」）一律封著，只放行「女兒叫小雯」這種單純的名字。
+    擋詞永遠列不完，寧可多封：代價只是她不主動提，他自己講起，她照樣接得上。"""
     text = clean((item or {}).get("content"))
     if not text or _ORDER.search(text) or sounds_like_crisis(text):
         return False

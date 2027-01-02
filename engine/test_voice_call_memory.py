@@ -1235,7 +1235,7 @@ class HeavyCallNeverSmallTalkTest(unittest.TestCase):
         self.assertEqual(self.opening(), ["兒子叫小明"])
 
     def test_mood_note_of_a_heavy_call_keeps_no_words(self):
-        """心情觀察全家都看得到：很重的那通只留類別和高低。平常那通照舊。"""
+        """本週摘要會顯示心情觀察的字句（正式資料庫目前沒存）：很重的那通只留類別和高低。平常那通照舊。"""
         import perception_engine
         mood = {"mood": "低落", "level": 2, "voiceObs": "聲音小", "chatObs": "講到兒子管錢有點害怕", "wordObs": "不敢",
                 "topics": ["存摺"], "positives": ["散步"], "concerns": ["兒子拿走存摺"]}
