@@ -42,6 +42,7 @@ import voice_resume
 load_engine_env()  # 跟 server.py 同款：自動吃 engine/.env.local 的鑰匙、環境變數優先
 from service_metadata import build_service_metadata
 import call_terms
+import memory_pack
 import chat_engine as eng
 import gemini_models
 import health_kb
@@ -2474,10 +2475,11 @@ def _agent_opening(sections, character, char, name, fam, allow_reminders, allow_
     return out
 
 
-def system_instruction(char="寧寧", name=None, mood=None, topics=None, user=None, location=None, allow_reminders=False, fam=0, memory_scope=None, allow_events=False, demo_mode=False, allow_care_questions=False, locale_profile=None, allow_dose_log=False, call_words_out=None):
+def system_instruction(char="寧寧", name=None, mood=None, topics=None, user=None, location=None, allow_reminders=False, fam=0, memory_scope=None, allow_events=False, demo_mode=False, allow_care_questions=False, locale_profile=None, allow_dose_log=False, call_words_out=None, recall_out=None):
     """跟 /chat 同一套腦：角色人格 + 非醫療界線 + 記憶層 + 感知層 + 守護腦。
 
     call_words_out＝給一個空清單，順路把大腦回的藥名、醫院收進去（只給聽寫用，不進說明書）。
+    recall_out＝給一個空清單，順路把「十條以外、他以前說過的事」收進去（不進說明書，她翻的時候才給）。
     """
     # 2026-07-31：說明書與角色性格都照這通電話的語系拿。
     # sessionLocale＝這通實際講哪種語言（介面英文但講日文的人要拿日文書）。
@@ -2555,7 +2557,8 @@ def system_instruction(char="寧寧", name=None, mood=None, topics=None, user=No
         # 以前這裡在 Voice 自己的容器撈記憶，正式環境撈到的是空的，所以她只記得 12 小時內上一通的一句重點。
         # 要不到（Brain 不通、認不出人、開關關掉）→ 退回原本的路：只向 Brain 要身體狀況、其餘在本機組。
         brain_ctx = _brain_reply_context(
-            memory_scope, char, data, *([] if call_words_out is None else [call_words_out]))
+            memory_scope, char, data, *([] if call_words_out is None and recall_out is None else [call_words_out]),
+            **({} if recall_out is None else {"recall_out": recall_out}))
         if brain_ctx:
             base += brain_ctx
         else:
@@ -2579,9 +2582,11 @@ def system_instruction(char="寧寧", name=None, mood=None, topics=None, user=No
             try:
                 resp = post_internal(
                     brain_url, brain_secret, "/voice/call-recap",
-                    {"userId": memory_scope[len("voice-"):]}, timeout=3,
-                    app_key=os.environ.get("MUNEA_APP_KEY", "").strip())
+                    {"userId": memory_scope[len("voice-"):], **({} if recall_out is None else {"canRecall": True})},
+                    timeout=3, app_key=os.environ.get("MUNEA_APP_KEY", "").strip())
                 recap = str((resp or {}).get("recapLine") or "")
+                if recall_out is not None:
+                    recall_out[:] = memory_pack.accept([*((resp or {}).get("earlierCalls") or []), *recall_out])
             except Exception:
                 recap = ""
         if not recap:
@@ -3014,7 +3019,7 @@ _LIVE_LOOKUP_TOOL = types.Tool(function_declarations=[
         description=(
             "查詢需要最新或精確外部資料的問題，例如餐廳店家、地點景點、天氣、交通、新聞、"
             "活動檔期、營業時間與近期影劇資訊。需要這些資料時：先用一句自然的話順著對方的"
-            "話題回應（例如「南港喔，我幫你看看」），說完立刻呼叫本工具；不要自行編造答案。"
+            "話題回應（例如「南港，我幫你看看」），說完立刻呼叫本工具；不要自行編造答案。"
         ),
         parameters=types.Schema(
             type=types.Type.OBJECT,
@@ -3268,7 +3273,7 @@ def live_config(char="寧寧", name=None, mood=None, topics=None, user=None, loc
                  allow_care_questions=False, allow_dose_log=False,
                  start_sensitivity=None, end_sensitivity=None, prefix_padding_ms=None, silence_duration_ms=None,
                  pause_profile=None, resumption_handle=None, thinking_level=None, locale_profile=None,
-                 allow_call_words=False):
+                 allow_call_words=False, recall_out=None):
     c = eng.CHARS.get(char) or eng.CHARS["寧寧"]
     voice = c.get("voice") or "Leda"
     locale_profile = locale_profile or localization.voice_session_locale_profile()
@@ -3340,7 +3345,10 @@ def live_config(char="寧寧", name=None, mood=None, topics=None, user=None, loc
         allow_dose_log=allow_dose_log,
         locale_profile=locale_profile,
         call_words_out=call_words if allow_call_words else None,
+        recall_out=recall_out,
     )
+    if recall_out:      # 大腦真的給了可以翻的才配這個工具；沒有就不讓她空叫一趟
+        tools = tools + _tools_for_engine([memory_pack.tool(types)])
     phrases = asr_adaptation_phrases(char, name, user, topics, location, call_words)
     transcription_config = types.AudioTranscriptionConfig(
         language_hints=types.LanguageHints(
@@ -3527,7 +3535,7 @@ def _brain_memory_config():
     return (url, secret) if url and secret else (None, None)
 
 
-def _brain_reply_context(memory_scope, char, data, call_words_out=None):
+def _brain_reply_context(memory_scope, char, data, call_words_out=None, recall_out=None):
     """向 Brain 要「這位來電者自己的」整份開場素材（記憶＋側寫＋身體＋簡報，已組成說明書段落）。
 
     跟要健康、上次聊天同一條內部通道、同一個認人規矩：只有已驗證的 `voice-<user_id>` 才去要；
@@ -3543,6 +3551,8 @@ def _brain_reply_context(memory_scope, char, data, call_words_out=None):
     for k in ("displayName", "location", "userMood", "interests", "locale", "canLookup"):
         if (data or {}).get(k):
             payload[k] = data[k]
+    if recall_out is not None:
+        payload["canRecall"] = True
     try:
         resp = post_internal(
             brain_url, brain_secret, "/voice/reply-context", payload, timeout=3,
@@ -3553,6 +3563,8 @@ def _brain_reply_context(memory_scope, char, data, call_words_out=None):
         return ""
     if call_words_out is not None:
         call_words_out[:] = call_terms.accept((resp or {}).get("callTerms"))
+    if recall_out is not None:
+        recall_out[:] = memory_pack.accept((resp or {}).get("memoryRest"))
     return str((resp or {}).get("instruction") or "")
 
 
@@ -4207,7 +4219,7 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
             if level >= 2:
                 cue = (
                     "（系統提示，絕對不要唸出這段、也不要提到系統或點數：使用者還是沒說話。"
-                    "請你用一句溫柔體貼的話提醒他——如果先去忙也沒關係，記得把我們的通話關掉喔，"
+                    "請你用一句溫柔體貼的話提醒他——如果先去忙也沒關係，記得把我們的通話關掉，"
                     "不然會一直開著；想聊隨時再找你就好。語氣是關心、不是催促。）"
                 )
             else:
@@ -6138,6 +6150,9 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                                 response = await _run_live_lookup(fargs, cue_already_spoken=turn_out > 0)
                             elif function_name == voice_hangup.TOOL_NAME:
                                 response = await _voice_hang_up(cid, st, ws)
+                            elif function_name == memory_pack.TOOL_NAME:
+                                response = memory_pack.answer(fargs.get("about"), st.get("recall_pool"))
+                                _diag(cid, "node.recall", found=int(response["found"]), n=len(response["memories"]))
                             elif date_problem := spoken_date.problem(st, fargs):
                                 # 日期跟他說的對不上：不送去 App，讓她先問清楚是哪一天
                                 _diag(cid, "node.date_check", action=function_name, hour=spoken_date.taiwan_now().hour)
@@ -6630,6 +6645,7 @@ async def handle(ws):
         # 通話延長（2026-07-25）：這通電話對 App／使用者永遠是「同一通」，但底層可能換過
         # 好幾條 Gemini Live 連線（GoAway 預警接續）。resumption_handle 帶著走；st 活在
         # 這個迴圈外面，所以字幕／記憶／查詢統計在換線前後完全連續，App 無感。
+        st["recall_pool"] = []
         resumption_handle = None
         first_connect = True
         reconnect_attempts = 0
@@ -6645,7 +6661,8 @@ async def handle(ws):
                 pause_profile=pause_profile,
                 resumption_handle=resumption_handle,
                 locale_profile=voice_locale_session.current_profile(),
-                allow_call_words=call_terms.consented(client_release))
+                allow_call_words=call_terms.consented(client_release),
+                **({"recall_out": st["recall_pool"]} if memory_pack.recall_enabled() and not demo_mode else {}))
             aad = cfg.realtime_input_config.automatic_activity_detection
             st["provider_silence_ms"] = int(aad.silence_duration_ms)
             if first_connect:
@@ -6665,6 +6682,7 @@ async def handle(ws):
                 # 只寫幾個、不寫是什麼：藥名、醫院不進紀錄。拿不到就寫 0，紀錄不可以害電話打不通。
                 hearing = getattr(cfg, "input_audio_transcription", None)
                 _diag(cid, "asr_hints", n=len(getattr(hearing, "adaptation_phrases", None) or []))
+                _diag(cid, "recall_pool", n=len(st["recall_pool"]))     # 只寫幾條，不寫內容
             if first_connect and cfg.thinking_config is not None:
                 # A/B 實測要有帳可查：這通到底跑在哪一段思考深度，直接寫進通話紀錄。
                 # 沒設（正式機預設）時一個字都不印，日誌不變吵。

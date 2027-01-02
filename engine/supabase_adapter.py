@@ -3234,6 +3234,48 @@ class SupabaseAdapter:
         )
         return [self.memory_row_to_item(row) for row in rows]
 
+    def confirm_memory_items(self, item_ids, confirmed_at):
+        """他又說了一次同一件事：只更新「最後一次說起」的時間，內容不動。"""
+        if not self.enabled():
+            return None
+        ids = [str(i) for i in (item_ids or []) if self._is_uuid(str(i))]
+        if not ids:
+            return []
+        return self._request(
+            "PATCH",
+            "memory_items",
+            query={
+                "id": f"in.({','.join(ids)})",
+                "account_id": f"eq.{self.account_id}",
+                "person_id": f"eq.{self.person_id}",
+                "select": "id",
+            },
+            payload={"last_confirmed_at": confirmed_at},
+            prefer="return=representation",
+        )
+
+    def save_memory_metadata(self, items):
+        """只改這幾條的附註（例：危機那通記下的做記號），一條一條寫，內容不動。"""
+        if not self.enabled():
+            return None
+        done = []
+        for item in items or []:
+            if not self._is_uuid(str(item.get("id") or "")):
+                continue
+            done.extend(self._request(
+                "PATCH",
+                "memory_items",
+                query={
+                    "id": f"eq.{item['id']}",
+                    "account_id": f"eq.{self.account_id}",
+                    "person_id": f"eq.{self.person_id}",
+                    "select": "id",
+                },
+                payload={"metadata": item.get("metadata") or {}},
+                prefer="return=representation",
+            ) or [])
+        return done
+
     def soft_delete_memory_items(self, item_ids, deleted_at):
         """整理員用：把重複/低價值的記憶標記為隱藏（deleted_at），不真的抹掉、可還原。"""
         if not self.enabled():
@@ -5129,6 +5171,9 @@ class SupabaseAdapter:
             "lastConfirmedAt": row.get("last_confirmed_at"),
             "supersedesMemoryId": row.get("supersedes_memory_id"),
             "metadata": row.get("metadata") or {},
+            # 層級存在 metadata 裡；沒帶回來的話，新鮮度那一分永遠是 0，每通都拿同樣十條（2027-01-02）
+            **({"tier": row["metadata"]["tier"]}
+               if isinstance(row.get("metadata"), dict) and row["metadata"].get("tier") else {}),
             "createdAt": row.get("created_at"),
             "updatedAt": row.get("updated_at"),
         }

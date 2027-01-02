@@ -213,15 +213,44 @@ class RecentCallRecapLineTest(unittest.TestCase):
         finally:
             os.environ.pop("MUNEA_VOICE_RECAP_CONTENT", None)
 
+    def _call(self, hours_ago, summary="他說禮拜三要去台大看膝蓋", **extra):
+        server.append_conversation_summary({
+            "summary": summary,
+            "createdAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - hours_ago * 3600)),
+            **extra,
+        })
+
     def test_recap_expired_returns_empty(self):
         _reset_summaries()
-        server.append_conversation_summary({
-            "summary": "old call",
-            "createdAt": time.strftime(
-                "%Y-%m-%dT%H:%M:%SZ",
-                time.gmtime(time.time() - (server.VOICE_CALL_RECAP_WINDOW_HOURS + 1) * 3600)),
-        })
+        self._call(server.VOICE_CALL_RECAP_KEEP_DAYS * 24 + 1)
         self.assertEqual(server.recent_call_recap_line(), "")
+
+    def test_next_day_call_still_remembers(self):
+        """2027-01-02「要有記憶深度」：以前一過 12 小時就整段消失，每天打一通的人天天像第一次講。"""
+        _reset_summaries()
+        self._call(20)
+        line = server.recent_call_recap_line()
+        self.assertIn("看膝蓋", line)
+        self.assertIn("20 小時", line)
+        self.assertNotIn("吃飯了沒", line)      # 隔天了，吃飽沒可以再問
+
+    def test_days_old_call_says_how_many_days(self):
+        _reset_summaries()
+        self._call(24 * 5)
+        self.assertIn("5 天", server.recent_call_recap_line())
+
+    def test_next_day_without_content_stays_quiet(self):
+        """隔天以後又沒有內容可以講（危機那通、只有稽核行）：整段不提。"""
+        for extra in ({"safetyRelevant": True}, {"summary": server.INTERNAL_AUDIT_SUMMARY_PREFIX + " covered mood."}):
+            _reset_summaries()
+            self._call(20, **extra)
+            self.assertEqual(server.recent_call_recap_line(), "")
+
+    def test_next_day_does_not_jump_over_a_crisis_call(self):
+        _reset_summaries()
+        self._call(40, "他說今天去公園散步")
+        self._call(20, "他說心情很不好", safetyRelevant=True)
+        self.assertNotIn("公園", server.recent_call_recap_line())
 
     def test_recap_empty_store_returns_empty(self):
         _reset_summaries()
@@ -791,17 +820,32 @@ class NoRawTranscriptAsMemoryTest(unittest.TestCase):
         import model_router
         with patch.object(memory_engine, "extract",
                           return_value=memory_engine.ExtractResult([], ran_ok=False)), \
+                patch.object(memory_engine, "_client", None), \
                 patch.object(model_router, "memory_extract_response",
                              return_value={"candidates": []}) as keyword_fallback:
             result = server._post_turn_extract(self.HISTORY, "p-fail")
         keyword_fallback.assert_called_once()
         self.assertEqual(result["extractor"], "keyword_fallback")
 
+    def test_live_failure_never_stores_the_transcript(self):
+        """正式環境（有鑰匙）兩次都失敗：這通不記，不可以把整段原話當一條記憶存。"""
+        import memory_engine
+        import model_router
+        with patch.object(memory_engine, "extract",
+                          return_value=memory_engine.ExtractResult([], ran_ok=False)), \
+                patch.object(memory_engine, "_client", object()), \
+                patch.object(model_router, "memory_extract_response") as keyword_fallback:
+            result = server._post_turn_extract(self.HISTORY, "p-fail")
+        keyword_fallback.assert_not_called()
+        self.assertEqual(result["stored"], 0)
+        self.assertEqual(server.load_memory_items(), [])
+
     def test_plain_empty_list_keeps_old_fallback(self):
         """舊寫法（或別處替換掉 extract）回一般空清單＝分不出成功失敗，照舊退回。"""
         import memory_engine
         import model_router
         with patch.object(memory_engine, "extract", return_value=[]), \
+                patch.object(memory_engine, "_client", None), \
                 patch.object(model_router, "memory_extract_response",
                              return_value={"candidates": []}) as keyword_fallback:
             server._post_turn_extract(self.HISTORY, "p-legacy")
@@ -918,7 +962,7 @@ class RememberedFactsBlockTest(unittest.TestCase):
         text = self._block([{"type": "fact", "content": "禮拜三要去台大醫院回診看膝蓋"},
                             {"type": "fact", "content": "女兒名叫小雯"}])
         self.assertIn("你記得關於他的事", text)
-        self.assertIn("- fact: 禮拜三要去台大醫院回診看膝蓋", text)
+        self.assertIn("- 他說過：禮拜三要去台大醫院回診看膝蓋", text)
         self.assertIn("不要說不記得、也不要請他再講一次", text)
         self.assertIn("上面沒寫的細節你不知道、不准補", text)
         self.assertIn("他交代過不要再提的事，他沒先開口就不提", text)

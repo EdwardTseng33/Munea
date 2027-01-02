@@ -33,6 +33,7 @@ import health_selector
 import visit_summary
 import care_week
 import call_terms
+import memory_pack
 import localization
 import supabase_adapter
 import enterprise_seats
@@ -1054,7 +1055,7 @@ def refresh_living_profile(person_id=None):
 HEALTH_FENCE_WHEN_BLIND = (
     "（他的身體狀況：**你現在什麼都看不到**——他的血壓、心跳、血氧、睡眠、吃藥紀錄"
     "都沒有傳到你這裡。所以**絕對不要講任何他的健康數字、不要說「你今天血壓有點高」"
-    "「你最近睡不好喔」這種你根本不知道的話**（講了就是捏造，長輩會當真、傷害信任）。"
+    "「你最近睡不好」這種你根本不知道的話**（講了就是捏造，長輩會當真、傷害信任）。"
     "他自己告訴你的、或你們聊過的，才可以接話。想知道就問他。）"
 )
 
@@ -4501,10 +4502,17 @@ def build_reply_context(history, char=DEFAULT_CHAR, data=None, recall_memories=T
     # 對話中（text 非空）維持語意召回 5 條、不動原本的相關性行為。
     # recall_memories=False：聊後管線（收線代存）用不到召回的記憶，卻要拿整通對話去比對最多 200 條，
     # 主機剛換版、比對結果還沒暖時一條條排隊要 29 秒（12/04 正式 14:59 那通 context=28.9s）。
-    memories = (
-        memory_retrieve_response({"query": text, "limit": (5 if text.strip() else 10)}).get("memories", [])
-        if recall_memories else []
-    )
+    # 2027-01-02：開場那十條改由 memory_pack 挑（有日期的、他是誰、最近說的，其餘每天換一批）；
+    # 沒帶上的寫成一行一行，語音主機要的話一起給，通話中他提起時再翻。
+    memories, memory_rest = [], []
+    if recall_memories and text.strip():
+        memories = memory_retrieve_response({"query": text, "limit": 5}).get("memories", [])
+        memories = [item for item in memories if memory_pack.usable(item)]
+    elif recall_memories:
+        all_items = load_memory_items()
+        memories = memory_pack.opening(all_items)
+        if data.get("canRecall"):
+            memory_rest = memory_pack.rest(all_items, memories)
     perception = topic_perception_plan_response({"query": text})
     try:
         import perception_engine
@@ -4529,6 +4537,7 @@ def build_reply_context(history, char=DEFAULT_CHAR, data=None, recall_memories=T
         "persona": persona,
         "guardian": guardian,
         "memories": memories,
+        "memoryRest": memory_rest,
         "perception": perception,
         "livingProfile": living_profile,
         # 他自己的身體數據（檔位 2）。語音那條路的 Voice 程式沒有雲端鑰匙、也認不出來電者，
@@ -4626,9 +4635,10 @@ def reply_context_instruction(context, clock=True):
         # 失敗方向只能往「她不知道」倒，絕不能往「她以為自己看得到」倒。
         log_fallback_exception("render health context block", e)
         health_line = HEALTH_FENCE_WHEN_BLIND
+    _memory_day = memory_pack.today()
     memory_lines = [
-        f"- {item.get('type')}: {item.get('content')}"
-        for item in memories[:10]   # 2026-07-29：跟上面撈的量對齊（開場 10 條、對話中本來就只有 5 條）
+        memory_pack.line(item, _memory_day)     # 類別用中文、寫明哪一天說的、哪一天的事
+        for item in memories[:memory_pack.OPENING]
         if item.get("content")
     ]
     domain_lines = [
@@ -4693,7 +4703,7 @@ def reply_context_instruction(context, clock=True):
         "（這屬於「值得長期記住的事實」），之後再問同樣的事就直接用，不要重問。\n"
         "**他講完地名，一定要當場確認一次**（地名很容易聽錯，記錯了之後每次天氣都會報錯地方）：\n"
         "・聽得清楚：把它**複誦進你的回話裡**當作確認，不要另外問一句——"
-        "像「台北市南港區喔，我記起來了，那邊今天……」。他聽到不對會自己更正。\n"
+        "像「台北市南港區，我記起來了，那邊今天……」。他聽到不對會自己更正。\n"
         "・**沒把握（同音字、聽不清、只聽到一半）：直接問清楚、給他選**——"
         "像「你說的是台北市的南港區嗎？還是南崗？」。**寧可多問一句，也不要記錯**。\n"
         "他不想講就算了、別追問，改用他講得出來的範圍回答。"
@@ -4727,10 +4737,7 @@ def reply_context_instruction(context, clock=True):
         # （今天 2 次錯 1 次；12/15 四次裡三次只答對零到一項）。舊標題只說「相關時拿來讓建議貼身」，沒說這些就是她記得的事、
         # 被問記不記得時可以直接答。改成講明來源與用法；沒寫的細節照舊不准補。有記憶才加用法，沒記憶那句不變。
         ("（你記得關於他的事——是他之前聊天時告訴你、或他自己留下的，你真的記得：\n" + "\n".join(memory_lines)
-         + "\n用法：①話題相關時自然用上，讓你的話「只對這個人成立」、不要給通用建議；"
-           "②他問你記不記得之前（上次、昨天、前幾天）講過什麼，就從上面挑相關的直接回答，"
-           "不要說不記得、也不要請他再講一次；③上面沒寫的細節你不知道、不准補；"
-           "④他交代過不要再提的事，他沒先開口就不提。）"
+         + "\n" + memory_pack.USAGE + "）"
          if memory_lines else
          "（相關記憶——這輪如果相關，優先拿來讓建議「只對這個人成立」、不要給通用建議：\n- 沒有足夠相關記憶，不要假裝記得。\n）"),
         time_line,
@@ -12129,10 +12136,13 @@ def relationship_state_from_turn(data, context, stored_memories):
     })
 
 
-def _post_turn_extract(history, person_id, store=True, source_summary_id=None):
+def _post_turn_extract(history, person_id, store=True, source_summary_id=None, safety_call=False):
     """聊完萃取記憶：真萃取（memory_engine，只存長輩事實）優先，失敗退回關鍵字版。
-    回傳 dict 相容原本 butler 用法。保留四層 tier。"""
+    回傳 dict 相容原本 butler 用法。保留四層 tier。
+    safety_call＝這通有危機：記下的事照存（後台與家人那條看得到的範圍不變），但做記號，
+    下一通不會拿來當日常話題（「上一通重點」早就這樣做，記憶這條以前漏了）。"""
     candidates, extractor, ran_ok = [], "keyword_fallback", False
+    memory_engine = None
     try:
         import memory_engine
         candidates = memory_engine.extract(history)
@@ -12144,8 +12154,15 @@ def _post_turn_extract(history, person_id, store=True, source_summary_id=None):
             extractor = "memory_engine"
     except Exception:
         candidates, ran_ok = [], False
-    if not ran_ok:
+    if not ran_ok and not getattr(memory_engine, "_client", None):
+        # 關鍵字版存的是整段對話原文，只留給沒有鑰匙的開發環境。正式環境兩次都失敗就這通不記：
+        # 我們對外說的是不存通話原話，少記一通好過偷存一段（2027-01-02）。
         candidates = (model_router.memory_extract_response({"history": history}) or {}).get("candidates") or []
+    elif not ran_ok:
+        candidates, extractor = [], "failed_not_stored"
+        LOGGER.warning("memory extract failed twice; nothing stored for this call")
+    if safety_call:
+        candidates = [{**cand, "fromSafetyCall": True} for cand in candidates]
     stored_items = []
     superseded = 0
     if store and candidates:
@@ -12157,6 +12174,8 @@ def _post_turn_extract(history, person_id, store=True, source_summary_id=None):
             lock_key = person_id
         with _memory_write_lock(lock_key):
             stored_items, superseded = _reconcile_and_store(candidates, person_id, source_summary_id)
+    if store and safety_call:
+        _mark_safety_memories()
     return {
         "candidates": candidates,
         "memoryItems": stored_items,
@@ -12208,10 +12227,13 @@ def _reconcile_and_store(candidates, person_id, source_summary_id=None):
         item = model_router.normalize_memory_item(cand, person_id)
         if cand.get("tier"):
             item["tier"] = cand["tier"]
+        if cand.get("fromSafetyCall"):
+            item["metadata"] = {**(item.get("metadata") or {}), memory_pack.SAFETY_MARK: True}
         if source_summary_id:
             item["sourceConversationSummaryId"] = source_summary_id
         return item
 
+    _confirm_memory_items(plan.get("confirmed"))
     to_store, superseded_ids = [], []
     for cand in plan.get("add", []):
         to_store.append(_norm(cand))
@@ -12226,6 +12248,68 @@ def _reconcile_and_store(candidates, person_id, source_summary_id=None):
         _invalidate_memory_items(superseded_ids)  # 舊的下架、不再被召回（保住『不抱過時的你』）
         superseded = len(superseded_ids)
     return stored_items, superseded
+
+
+SAME_CALL_S = 20 * 60
+
+
+def _seconds_since(stamp):
+    """距今幾秒；看不懂回 None。"""
+    try:
+        return time.time() - calendar.timegm(time.strptime(str(stamp or "")[:19], "%Y-%m-%dT%H:%M:%S"))
+    except (ValueError, TypeError):
+        return None
+
+
+def _just_had_safety_call(person_id):
+    """舊版 App 掛斷時自己也送一份同一通的紀錄，它不知道語音主機亮過危機燈。剛剛有一通是危機，這份也當作是。"""
+    try:
+        recent = load_conversation_summaries(person_id=person_id, limit=5) or []
+    except Exception as e:
+        log_fallback_exception("check recent safety call", e)
+        return False
+    return any(_summary_blocks_recap(item) and 0 <= (_seconds_since(item.get("createdAt")) or -1) <= SAME_CALL_S
+               for item in recent)
+
+
+def _mark_safety_memories():
+    """危機那一通記下的事，全部補上記號——包含同一通先由舊版 App 存進去的。失敗只記一行，不影響收線。"""
+    try:
+        marked = []
+        items = load_memory_items(limit=1000)
+        for item in items:
+            meta = item.get("metadata") if isinstance(item.get("metadata"), dict) else {}
+            age = _seconds_since(item.get("createdAt"))
+            if age is None or age > SAME_CALL_S or meta.get(memory_pack.SAFETY_MARK):
+                continue
+            item["metadata"] = {**meta, memory_pack.SAFETY_MARK: True}
+            marked.append(item)
+        if not marked:
+            return
+        if data_backend().enabled():
+            data_backend().save_memory_metadata(marked)
+        else:
+            save_memory_items(items)
+    except Exception as e:
+        log_fallback_exception("mark safety call memories", e)
+
+
+def _confirm_memory_items(ids):
+    """他又說了一次同一件事：把那條的「最後一次說起」改成現在。失敗不影響存記憶。"""
+    ids = [i for i in dict.fromkeys(ids or []) if i]
+    if not ids:
+        return
+    try:
+        if data_backend().enabled():
+            data_backend().confirm_memory_items(ids, utc_now())
+            return
+        items = load_memory_items(limit=1000)
+        for item in items:
+            if item.get("id") in ids:
+                item["lastConfirmedAt"] = utc_now()
+        save_memory_items(items)
+    except Exception as e:
+        log_fallback_exception("confirm repeated memory", e)
 
 
 def consolidate_memory(person_id=None):
@@ -12315,6 +12399,9 @@ def butler_post_turn_response(data):
         person_id,
         store=(data.get("storeMemory") is not False),
         source_summary_id=(conversation_summary or {}).get("id"),
+        safety_call=(_summary_blocks_recap(conversation_summary)
+                     or (data.get("source") != "live_voice" and data.get("storeMemory") is not False
+                         and _just_had_safety_call(person_id))),
     )
     stored_memories = extract.get("memoryItems") or []
     stage_t["extract"] = time.monotonic()
@@ -12377,8 +12464,11 @@ def butler_post_turn_response(data):
     }
 
 
-# 語音通話「上一通接得上」視窗：超過就當成新的一天/新的話頭，不再提上一通。
+# 語音通話「上一通接得上」視窗：這段時間內算「剛聊過」，吃飽沒、睡得好不好不要再問一次。
 VOICE_CALL_RECAP_WINDOW_HOURS = 12
+# 超過「剛聊過」、但一週內的：上次聊了什麼還是要記得（2027-01-02 Edward「要有記憶深度」）。
+# 以前一過 12 小時就整段消失——每天打一通的人，天天都像第一次講。
+VOICE_CALL_RECAP_KEEP_DAYS = 7
 
 
 def _voice_call_memory_enabled():
@@ -12495,13 +12585,14 @@ def _recent_call_recap_line_core(now=None, person_id=None):
     if (real is not None and real is not latest
             and not _summary_blocks_recap(latest) and not _summary_blocks_recap(real)
             and (newest_block_ts is None or real_ts > newest_block_ts)
-            and now_ts_pick - real_ts <= VOICE_CALL_RECAP_WINDOW_HOURS * 3600):
+            and now_ts_pick - real_ts <= VOICE_CALL_RECAP_KEEP_DAYS * 86400):
         latest, latest_ts = real, real_ts
     now_ts = now if now is not None else time.time()
     minutes = max(0, int((now_ts - latest_ts) // 60))
-    if minutes > VOICE_CALL_RECAP_WINDOW_HOURS * 60:
+    if minutes > VOICE_CALL_RECAP_KEEP_DAYS * 24 * 60:
         return ""
-    ago = f"{minutes} 分鐘" if minutes < 60 else f"{minutes // 60} 小時"
+    just_talked = minutes <= VOICE_CALL_RECAP_WINDOW_HOURS * 60
+    ago = f"{minutes} 分鐘" if minutes < 60 else f"{minutes // 60} 小時" if minutes < 48 * 60 else f"{minutes // 1440} 天"
     # v1（2026-07-16）：她會編上一通內容，所以只給「多久前聊過」、明令內容不知道。
     # v2（2026-07-29 · Edward 90 分支柱二「有記憶」）：防編造地基蓋好之後
     # （⓪-D-4 來源自檢＋考卷 17/19 穩定），反向的問題浮出來——系統明明存有上一通的
@@ -12524,8 +12615,11 @@ def _recent_call_recap_line_core(now=None, person_id=None):
             "②不要逐字複誦紀錄、不要一開場就急著背上次聊什麼，照常輕鬆打招呼；"
             "③紀錄裡沒寫的細節你仍然不知道、不准補；"
             "④他講的跟紀錄對不上時，以他現在說的為準、不糾正他。"
-            "另外剛聊過的日常寒暄（吃飯了沒、睡得好不好）不要當開場再問一次。）"
+            + ("另外剛聊過的日常寒暄（吃飯了沒、睡得好不好）不要當開場再問一次。" if just_talked else "")
+            + "）"
         )
+    if not just_talked:
+        return ""       # 隔天以後、又沒有內容可以講：不提比較自然
     return (
         f"（你們上次聊天大約 {ago} 前結束，但你【不知道】上次聊了什麼內容。"
         "三條鐵律：①絕對不要編造或猜測上次聊過的具體內容，不准說「我們剛聊到…」"
@@ -12693,6 +12787,26 @@ def voice_call_memory_response(data):
             REQUEST_DATA_IDENTITY.reset(scope_token)
 
 
+def _earlier_call_lines(person_id, limit=8):
+    """前幾通各聊了什麼，一通一行：不放進說明書，他問「上禮拜我們聊什麼」時才翻得到。危機那幾通不在裡面。"""
+    try:
+        items = load_conversation_summaries(person_id=person_id, limit=30) or []
+    except Exception as e:
+        log_fallback_exception("load earlier calls", e)
+        return []
+    now = memory_pack.today()
+    lines = []
+    for item in items:
+        text = str(item.get("summary") or "").strip()
+        if (not text or item.get("deletedAt") or text.startswith(INTERNAL_AUDIT_SUMMARY_PREFIX)
+                or _summary_blocks_recap(item)):
+            continue
+        entry = {"type": "call", "content": text, "createdAt": item.get("createdAt")}
+        if memory_pack.usable(entry):
+            lines.append(memory_pack.line(entry, now))
+    return lines[:limit]
+
+
 def voice_call_recap_response(data):
     """POST /voice/call-recap（內部密語驗證後才會進來）：
     Voice 開場前向 Brain 要「上次聊天重點」，讀的是該用戶自己的正式紀錄。"""
@@ -12703,6 +12817,7 @@ def voice_call_recap_response(data):
             return {"ok": True, "recapLine": "", "identityResolved": False}
         return {"ok": True,
                 "recapLine": _recent_call_recap_line_core(person_id=person),
+                "earlierCalls": _earlier_call_lines(person) if person and data.get("canRecall") else [],
                 "identityResolved": bool(person)}
     finally:
         if scope_token is not None:
@@ -12822,13 +12937,15 @@ def voice_reply_context_response(data):
     try:
         if not person:
             return {"ok": True, "instruction": "", "memoryCount": 0, "identityResolved": False}
-        payload = {k: data.get(k) for k in ("displayName", "location", "userMood", "interests", "locale", "canLookup")
+        payload = {k: data.get(k) for k in ("displayName", "location", "userMood", "interests", "locale", "canLookup",
+                                            "canRecall")
                    if data.get(k)}
         terms = _start_call_terms(person)
         ctx = build_reply_context([], str(data.get("char") or DEFAULT_CHAR), payload)
         return {"ok": True,
                 "instruction": reply_context_instruction(ctx, clock=False),
                 "memoryCount": len(ctx.get("memories") or []),
+                "memoryRest": ctx.get("memoryRest") or [],
                 "hasHealth": bool((ctx.get("healthContext") or {}).get("hasData")),
                 "callTerms": terms(),
                 "identityResolved": True}

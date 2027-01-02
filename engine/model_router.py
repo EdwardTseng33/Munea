@@ -618,6 +618,9 @@ def normalize_memory_item(candidate, person_id="local-person-self"):
         "consentScope": "user",
         "metadata": {
             "topicDomains": detect_topic_domains(candidate.get("content") or ""),
+            # 層級和「哪一天的事」放這裡：資料庫沒有專門的欄位，以前存完就不見了（2027-01-02）
+            **({"tier": candidate["tier"]} if candidate.get("tier") else {}),
+            **({"eventDate": candidate["eventDate"]} if candidate.get("eventDate") else {}),
         },
     }
 
