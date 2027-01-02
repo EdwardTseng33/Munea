@@ -5283,7 +5283,9 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                                     st["language_block"] = False
                                     st["language_block_source"] = None
                                     _diag(cid, "node.language_block_released", reason="body_signal")
-                            _diag(cid, "node.asr_input", chars=len(transcript), language_block=is_hokkien)
+                            # line_ms＝手機那條線最近一次來回多久（正塞著的那次還量不到，0＝還沒量過）。她慢，是線慢還是模型慢，看這格
+                            _diag(cid, "node.asr_input", chars=len(transcript), language_block=is_hokkien,
+                                  line_ms=round(getattr(ws, "latency", 0) * 1000))
                             if is_hokkien:
                                 await _arm_language_block("audio_input")
                         if (
@@ -6460,7 +6462,7 @@ async def handle(ws):
             _call_memory_fail_alert(cid, "err", exc, wait=False)
         semantic_adaptive = st["semantic_turn_policy"].snapshot()
         _diag(
-            cid, "closed", in_bytes=st["in"], out_bytes=st["out"], echo_dropped=st["echo_dropped"],
+            cid, "closed", line=_line_end(ws), in_bytes=st["in"], out_bytes=st["out"], echo_dropped=st["echo_dropped"],
             asr_turns=st["asr_turns"], asr_chars=st["asr_chars"],
             semantic_turn_total=st["semantic_turn_shadow_total"],
             semantic_turn_holds=st["semantic_turn_shadow_holds"],
@@ -6493,6 +6495,24 @@ async def handle(ws):
 # 手機一則最多送零點幾秒的聲音（幾 KB）；沒有上限的話，一則超大訊息就能把主機的記憶體吃光
 VOICE_MESSAGE_MAX_BYTES = 1024 * 1024
 
+# 每 5 秒問手機「還在嗎」，20 秒沒回就切線，App 會自己接回來。等的時間跟套件預設一樣長，只是問得勤：
+# 預設 20 秒才問一次，線死了最久 40 秒才發現（2026-12-29 真機：他對著沒人聽的線講了 26 秒）。
+# 等的時間不能再短：同一晚手機上傳塞 8～12 秒後自己好了八次，切了，他剛講的那句就不見了。
+LINE_CHECK_EVERY_S = 5
+LINE_ANSWER_WITHIN_S = 20
+
+
+def _line_end(ws):
+    """這條線怎麼結束的（只寫進紀錄）：App 收的、手機沒回應被切、主機收的，還是直接斷掉。"""
+    line = getattr(ws, "protocol", None)
+    if line is None:
+        return "unknown"
+    if line.close_rcvd and line.close_rcvd_then_sent:
+        return f"app_{int(line.close_rcvd.code)}"
+    if line.close_sent and "keepalive" in line.close_sent.reason:
+        return "no_answer"
+    return "host" if line.close_sent else "lost"
+
 
 async def main():
     # 綁 0.0.0.0＝同一個 Wi-Fi 的手機也連得到（真機測聊聊用）；純本機測試連 127.0.0.1 亦可。
@@ -6500,6 +6520,7 @@ async def main():
     # 門牌：雲端主機（Cloud Run）會用 PORT 指定；本機沒設就照舊 8201
     port = int(os.environ.get("PORT") or os.environ.get("MUNEA_VOICE_PORT") or "8201")
     async with websockets.serve(handle, host, port, max_size=VOICE_MESSAGE_MAX_BYTES,
+                                ping_interval=LINE_CHECK_EVERY_S, ping_timeout=LINE_ANSWER_WITHIN_S,
                                 select_subprotocol=_select_voice_subprotocol,
                                 process_request=process_request_with_selftest):
         print(f"即時語音橋接已啟動：{host}:{port} （網頁＋語音同門，模型 {MODEL}）")
