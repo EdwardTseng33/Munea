@@ -42,8 +42,9 @@ class LineTest(unittest.TestCase):
         self.assertEqual(pack.line(item("愛喝烏龍茶", days_ago=53), NOW), "- 喜好（2026 年 11 月 10 日說的）：愛喝烏龍茶")
 
     def test_event_countdown_is_computed_by_code(self):
-        for event, words in (("2027-01-06", "1 月 6 日，還有 4 天"), ("2027-01-03", "1 月 3 日，明天"),
-                             ("2027-01-02", "就是今天"), ("2027-01-01", "昨天剛過"), ("2026-12-28", "2026 年 12 月 28 日，已經過了 5 天")):
+        for event, words in (("2027-01-06", "1 月 6 日禮拜三，還有 4 天"), ("2027-01-03", "1 月 3 日禮拜天，明天"),
+                             ("2027-01-02", "就是今天"), ("2027-01-01", "昨天剛過"), ("2026-12-28", "2026 年 12 月 28 日禮拜一，已經過了 5 天"),
+                             ("2027-01-20", "1 月 20 日，還有 18 天")):
             self.assertIn(words, pack.line(item("回診", "temporary_event", 3, event=event), NOW))
 
     def test_who_he_is_needs_no_date(self):

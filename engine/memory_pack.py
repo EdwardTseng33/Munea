@@ -135,7 +135,9 @@ def _when_heard(day, now):
 def _when_event(day, now):
     gap = (day - now).days
     near = {0: "就是今天", 1: "明天", 2: "後天", -1: "昨天剛過", -2: "前天剛過"}.get(gap)
-    return f"{_date_words(day, now)}，" + (near or (f"還有 {gap} 天" if gap > 0 else f"已經過了 {-gap} 天"))
+    # 只給日期，她會自己推禮拜幾，推錯就講錯；前後一週才寫，再遠的沒有人用禮拜幾講
+    week = "禮拜" + "一二三四五六天"[day.weekday()] if abs(gap) <= 7 else ""
+    return f"{_date_words(day, now)}{week}，" + (near or (f"還有 {gap} 天" if gap > 0 else f"已經過了 {-gap} 天"))
 
 
 def line(item, now):
