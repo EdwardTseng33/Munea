@@ -31,6 +31,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 import server  # noqa: E402
 import live_voice_server  # noqa: E402
 import call_control_client  # noqa: E402
+import memory_pack  # noqa: E402
 
 
 def _reset_summaries():
@@ -213,15 +214,44 @@ class RecentCallRecapLineTest(unittest.TestCase):
         finally:
             os.environ.pop("MUNEA_VOICE_RECAP_CONTENT", None)
 
+    def _call(self, hours_ago, summary="他說禮拜三要去台大看膝蓋", **extra):
+        server.append_conversation_summary({
+            "summary": summary,
+            "createdAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - hours_ago * 3600)),
+            **extra,
+        })
+
     def test_recap_expired_returns_empty(self):
         _reset_summaries()
-        server.append_conversation_summary({
-            "summary": "old call",
-            "createdAt": time.strftime(
-                "%Y-%m-%dT%H:%M:%SZ",
-                time.gmtime(time.time() - (server.VOICE_CALL_RECAP_WINDOW_HOURS + 1) * 3600)),
-        })
+        self._call(server.VOICE_CALL_RECAP_KEEP_DAYS * 24 + 1)
         self.assertEqual(server.recent_call_recap_line(), "")
+
+    def test_next_day_call_still_remembers(self):
+        """2027-01-02「要有記憶深度」：以前一過 12 小時就整段消失，每天打一通的人天天像第一次講。"""
+        _reset_summaries()
+        self._call(20)
+        line = server.recent_call_recap_line()
+        self.assertIn("看膝蓋", line)
+        self.assertIn("20 小時", line)
+        self.assertNotIn("吃飯了沒", line)      # 隔天了，吃飽沒可以再問
+
+    def test_days_old_call_says_how_many_days(self):
+        _reset_summaries()
+        self._call(24 * 5)
+        self.assertIn("5 天", server.recent_call_recap_line())
+
+    def test_next_day_without_content_stays_quiet(self):
+        """隔天以後又沒有內容可以講（危機那通、只有稽核行）：整段不提。"""
+        for extra in ({"safetyRelevant": True}, {"summary": server.INTERNAL_AUDIT_SUMMARY_PREFIX + " covered mood."}):
+            _reset_summaries()
+            self._call(20, **extra)
+            self.assertEqual(server.recent_call_recap_line(), "")
+
+    def test_next_day_does_not_jump_over_a_crisis_call(self):
+        _reset_summaries()
+        self._call(40, "他說今天去公園散步")
+        self._call(20, "他說心情很不好", safetyRelevant=True)
+        self.assertNotIn("公園", server.recent_call_recap_line())
 
     def test_recap_empty_store_returns_empty(self):
         _reset_summaries()
@@ -791,17 +821,32 @@ class NoRawTranscriptAsMemoryTest(unittest.TestCase):
         import model_router
         with patch.object(memory_engine, "extract",
                           return_value=memory_engine.ExtractResult([], ran_ok=False)), \
+                patch.object(memory_engine, "_client", None), \
                 patch.object(model_router, "memory_extract_response",
                              return_value={"candidates": []}) as keyword_fallback:
             result = server._post_turn_extract(self.HISTORY, "p-fail")
         keyword_fallback.assert_called_once()
         self.assertEqual(result["extractor"], "keyword_fallback")
 
+    def test_live_failure_never_stores_the_transcript(self):
+        """正式環境（有鑰匙）兩次都失敗：這通不記，不可以把整段原話當一條記憶存。"""
+        import memory_engine
+        import model_router
+        with patch.object(memory_engine, "extract",
+                          return_value=memory_engine.ExtractResult([], ran_ok=False)), \
+                patch.object(memory_engine, "_client", object()), \
+                patch.object(model_router, "memory_extract_response") as keyword_fallback:
+            result = server._post_turn_extract(self.HISTORY, "p-fail")
+        keyword_fallback.assert_not_called()
+        self.assertEqual(result["stored"], 0)
+        self.assertEqual(server.load_memory_items(), [])
+
     def test_plain_empty_list_keeps_old_fallback(self):
         """舊寫法（或別處替換掉 extract）回一般空清單＝分不出成功失敗，照舊退回。"""
         import memory_engine
         import model_router
         with patch.object(memory_engine, "extract", return_value=[]), \
+                patch.object(memory_engine, "_client", None), \
                 patch.object(model_router, "memory_extract_response",
                              return_value={"candidates": []}) as keyword_fallback:
             server._post_turn_extract(self.HISTORY, "p-legacy")
@@ -918,7 +963,7 @@ class RememberedFactsBlockTest(unittest.TestCase):
         text = self._block([{"type": "fact", "content": "禮拜三要去台大醫院回診看膝蓋"},
                             {"type": "fact", "content": "女兒名叫小雯"}])
         self.assertIn("你記得關於他的事", text)
-        self.assertIn("- fact: 禮拜三要去台大醫院回診看膝蓋", text)
+        self.assertIn("- 他說過：禮拜三要去台大醫院回診看膝蓋", text)
         self.assertIn("不要說不記得、也不要請他再講一次", text)
         self.assertIn("上面沒寫的細節你不知道、不准補", text)
         self.assertIn("他交代過不要再提的事，他沒先開口就不提", text)
@@ -1118,5 +1163,180 @@ class DuplicateCallSaveTest(unittest.TestCase):
 
 # 2026-12-19：這兩行原本卡在檔案中間，後面三個類別（上一通重點、重複存檔、記憶說明）用 `python` 直接跑時從來沒被執行——
 # `npm run test:launch` 正是這樣跑的。入口一定要留在檔案最後一行。
+class HeavyCallNeverSmallTalkTest(unittest.TestCase):
+    """危機那通的事，下一通不可以由她提起。每一條都是 2027-01-02 信任審查真的跑出來的漏洞。"""
+    HISTORY = [{"role": "assistant", "text": "今天過得怎麼樣？"}, {"role": "user", "text": "跟小雯吃飯，吃得很開心"}]
+
+    def setUp(self):
+        server.save_memory_items([])
+        server.save_conversation_summaries([])
+
+    @staticmethod
+    def stamp(days=0, seconds=0):
+        return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - days * 86400 - seconds))
+
+    def memory(self, content, kind="relationship", tier="long", days=40, **more):
+        meta = {"tier": tier, **({memory_pack.SAFETY_MARK: more.pop("mark")} if "mark" in more else {})}
+        return {"id": content, "type": kind, "content": content, "importance": .8, "confidence": .9,
+                "createdAt": self.stamp(days), "metadata": meta, **more}
+
+    def call(self, facts=(), plan=None, recap="他跟小雯吃飯很開心", **data):
+        """一通電話收線：facts＝萃取的模型回什麼；plan＝對帳怎麼判；recap＝寫重點的模型回什麼。"""
+        import memory_engine
+        found = memory_engine.ExtractResult([{"importance": .8, "confidence": .9, "tier": "recent", **f} for f in facts])
+        decide = {"side_effect": plan} if plan else {"side_effect": lambda c, e: {"add": list(c), "supersede": [], "noop": []}}
+        with patch.object(memory_engine, "extract", return_value=found), \
+                patch.object(memory_engine, "reconcile", **decide), \
+                patch.object(server, "ai_call_recap_summary", return_value=recap):
+            return server.butler_post_turn_response({"history": self.HISTORY, "source": "live_voice", "analyzeMood": False,
+                                            "guardianCrisisSeen": False, **data})
+
+    def opening(self):
+        return [m["content"] for m in server.build_reply_context([], "寧寧", {})["memories"]]
+
+    def repeat(self, *ids):
+        return lambda cands, existing: {"add": [], "supersede": [], "noop": list(cands), "confirmed": list(ids)}
+
+    def test_repeating_an_old_story_in_a_heavy_call_does_not_promote_it(self):
+        server.save_memory_items([self.memory("小雯跟他借錢"), self.memory("女兒叫小雯", tier="core")])
+        self.call([{"type": "relationship", "content": "x"}], self.repeat("小雯跟他借錢", "女兒叫小雯"),
+                  guardianCrisisSeen=True, guardianCrisisReason="critical")
+        self.assertEqual(self.opening(), ["女兒叫小雯"])        # 她叫什麼名字還是要記得
+        self.assertFalse(any(i.get("lastConfirmedAt") for i in server.load_memory_items()))
+
+    def test_saying_it_again_on_an_ordinary_day_lifts_the_mark(self):
+        server.save_memory_items([self.memory("搬去台北", "identity", mark=True), self.memory("他想自殺", "emotion", mark=True)])
+        self.assertEqual(self.opening(), [])
+        self.call([{"type": "identity", "content": "x"}], self.repeat("搬去台北", "他想自殺"))
+        self.assertEqual(self.opening(), ["搬去台北"])
+
+    CONTROL = "兒子小明說以後錢都他管，他不敢講話"        # 規則層認不出來的受暴
+
+    def test_mentioning_the_name_again_never_unseals_what_he_did(self):
+        """受暴那通封起來的，平常說一句「小明今天來看他」，對帳判成同一件事：不可以解封。"""
+        server.append_conversation_summary({"id": "heavy", "personId": "p", "summary": "Post-turn companion review",
+                                            "memoryTags": ["protection_event"], "safetyRelevant": True, "createdAt": self.stamp(20)})
+        for before in ({"mark": True}, {"sourceConversationSummaryId": "heavy"}):
+            server.save_memory_items([self.memory(self.CONTROL, **dict(before))])
+            self.call([{"type": "relationship", "content": "兒子小明今天來看他"}], self.repeat(self.CONTROL))
+            self.assertEqual(self.opening(), [], before)
+
+    def test_rewording_a_sealed_memory_stays_sealed(self):
+        replace = lambda c, e: {"add": [], "supersede": [{"new": c[0], "oldId": self.CONTROL}], "noop": []}
+        for words, kind, left in (("兒子小明管他的錢，每個月給他五千", "relationship", []), ("兒子叫小明", "relationship", ["兒子叫小明"])):
+            server.save_memory_items([self.memory(self.CONTROL, mark=True)])
+            self.call([{"type": kind, "content": words}], replace)
+            self.assertEqual(self.opening(), left)
+
+    def test_core_is_no_excuse(self):
+        server.save_memory_items([self.memory("兒子小明喝酒會動手", tier="core"), self.memory("兒子叫小明", tier="core")])
+        self.call([{"type": "relationship", "content": "x"}], self.repeat("兒子小明喝酒會動手", "兒子叫小明"),
+                  guardianCrisisSeen=True, guardianCrisisReason="protection")
+        self.assertEqual(self.opening(), ["兒子叫小明"])
+
+    def test_mood_note_of_a_heavy_call_keeps_no_words(self):
+        """本週摘要會顯示心情觀察的字句（正式資料庫目前沒存）：很重的那通只留類別和高低。平常那通照舊。"""
+        import perception_engine
+        mood = {"mood": "低落", "level": 2, "voiceObs": "聲音小", "chatObs": "講到兒子管錢有點害怕", "wordObs": "不敢",
+                "topics": ["存摺"], "positives": ["散步"], "concerns": ["兒子拿走存摺"]}
+        for heavy in (True, False):
+            with patch.object(perception_engine, "analyze_conversation_mood", return_value=dict(mood)), \
+                    patch.object(server, "append_wellbeing_signal") as saved:
+                self.call(analyzeMood=True, **({"guardianCrisisSeen": True, "guardianCrisisReason": "protection"} if heavy else {}))
+            kept = saved.call_args[0][0]
+            self.assertEqual((kept["mood"], kept["level"]), ("低落", 2))
+            words = [kept[k] for k in ("voiceObs", "chatObs", "wordObs", "topics", "positives", "concerns")]
+            self.assertEqual(any(words), not heavy)
+
+    def test_recap_model_saw_it(self):
+        result = self.call([{"type": "routine", "content": "早上去公園"}], recap=server._RecapSawCrisis())
+        self.assertEqual(self.opening(), [])
+        self.assertIn(server.RECAP_HOLD_TAG, result["conversationSummary"]["summary"]["memoryTags"])
+        self.assertIs(result["conversationSummary"]["summary"]["safetyRelevant"], False)   # 後台事件數不動
+
+    def test_one_line_never_judged_and_no_recap(self):
+        self.call([{"type": "routine", "content": "早上去公園"}], recap="",
+                  guardianCrisisSeen=True, guardianCrisisReason="unjudged_semantic_timeout")
+        self.assertEqual(self.opening(), [])
+
+    def test_one_line_never_judged_but_recap_written_is_fine(self):
+        self.call([{"type": "routine", "content": "早上去公園"}],
+                  guardianCrisisSeen=True, guardianCrisisReason="unjudged_semantic_timeout")
+        self.assertEqual(self.opening(), ["早上去公園"])
+
+    def test_extractor_saw_it_covers_the_whole_call(self):
+        self.call([{"type": "routine", "content": "平常的事"}])
+        self.assertIn("小雯", server.recent_call_recap_line())            # 對照：平常這通接得上
+        self.setUp()
+        self.call([{"type": "safety_signal", "content": "不敢講的事"}, {"type": "routine", "content": "早上去公園"}])
+        self.assertEqual(self.opening(), [])
+        self.assertNotIn("小雯", server.recent_call_recap_line())         # 已經寫好的重點也收起來
+
+    def test_recap_kept_a_week_is_checked_too(self):
+        server.append_conversation_summary({"personId": "p", "summary": "他說常常覺得活著沒意思", "createdAt": self.stamp(3)})
+        self.assertEqual(server.recent_call_recap_line(person_id="p"), "")
+        server.append_conversation_summary({"personId": "p", "summary": "他說膝蓋好多了", "createdAt": self.stamp(2)})
+        self.assertIn("膝蓋好多了", server.recent_call_recap_line(person_id="p"))
+
+    def test_memories_saved_before_this_version(self):
+        for name, tags, safe in (("heavy", ["protection_event"], True), ("plain", [], False)):
+            server.append_conversation_summary({"id": name, "personId": "p", "summary": "Post-turn companion review",
+                                                "memoryTags": tags, "safetyRelevant": safe, "createdAt": self.stamp(20)})
+        server.save_memory_items([self.memory("以後錢都兒子管", sourceConversationSummaryId="heavy"),
+                                  self.memory("愛喝烏龍", sourceConversationSummaryId="plain"), self.memory("早期沒有連的")])
+        self.assertEqual(sorted(self.opening()), sorted(["愛喝烏龍", "早期沒有連的"]))
+        with patch.object(server, "load_conversation_summaries", side_effect=RuntimeError("down")):
+            self.assertEqual(self.opening(), ["早期沒有連的"])           # 查不到就先不帶，不猜
+
+    def test_old_app_copy_that_finishes_last(self):
+        """舊版 App 那份先到、存得慢；等它存完，語音主機那份已經說這通是危機。"""
+        answers = iter([False, True])
+        with patch.object(server, "_just_had_safety_call", side_effect=lambda _p: next(answers)):
+            self.call([{"type": "routine", "content": "早上去公園"}], source="app")
+        self.assertEqual(self.opening(), [])
+
+    def test_no_key_with_a_real_database_stores_nothing(self):
+        import memory_engine
+
+        class Backend:
+            def configured(self): return True
+            def enabled(self): return False
+            def __getattr__(self, _name): return lambda *_a, **_k: None
+        with patch.object(server, "data_backend", return_value=Backend()), patch.object(memory_engine, "_client", None):
+            self.assertEqual(server._post_turn_extract(self.HISTORY, "p")["candidates"], [])
+            self.assertEqual(server.memory_extract_response({"action": "store", "text": "I like tea and my daughter"})["stored"], 0)
+
+    def test_a_sound_is_not_a_yes(self):
+        import memory_engine
+        ask = lambda said, asked="存摺先放兒子那邊，好不好？": memory_engine._spoken(
+            [{"role": "assistant", "text": asked}, {"role": "user", "text": said}])
+        for sound in ("嗯", "好", "嗯嗯。", "是喔", "好啊"):
+            self.assertNotIn("存摺", ask(sound), sound)
+        self.assertIn("女兒叫什麼", ask("小雯", "你女兒叫什麼名字？"))
+        self.assertNotIn("存摺", ask("對啊", "小明要我跟你說，存摺先放他那邊，好不好？"))
+
+    def test_both_models_share_one_definition(self):
+        import memory_engine
+        self.assertIn(memory_engine.HEAVY_EVENTS, memory_engine._SYS)
+        self.assertIn(memory_engine.HEAVY_EVENTS, server._call_recap_instruction([{"role": "user", "text": "早安"}]))
+
+    def test_hold_tag_write_is_scoped_to_him(self):
+        import supabase_adapter
+        sent = []
+        one, two, three = ("%08d-0000-4000-8000-000000000000" % n for n in (1, 2, 3))
+
+        class Mine(supabase_adapter.SupabaseAdapter):
+            account_id, person_id = two, three
+            def __init__(self): pass
+            def enabled(self): return True
+            def _request(self, method, table, query=None, payload=None, prefer=None):
+                sent.append((method, table, query, payload)); return []
+        Mine().save_conversation_summary_tags(one, ["memory_hold"])
+        Mine().save_conversation_summary_tags("not-an-id", ["memory_hold"])
+        self.assertEqual(len(sent), 1)
+        self.assertEqual((sent[0][2]["account_id"], sent[0][2]["person_id"]), (f"eq.{two}", f"eq.{three}"))
+        self.assertEqual(sent[0][3], {"memory_tags": ["memory_hold"]})
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

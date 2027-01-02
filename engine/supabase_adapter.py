@@ -3234,6 +3234,48 @@ class SupabaseAdapter:
         )
         return [self.memory_row_to_item(row) for row in rows]
 
+    def confirm_memory_items(self, item_ids, confirmed_at):
+        """他又說了一次同一件事：只更新「最後一次說起」的時間，內容不動。"""
+        if not self.enabled():
+            return None
+        ids = [str(i) for i in (item_ids or []) if self._is_uuid(str(i))]
+        if not ids:
+            return []
+        return self._request(
+            "PATCH",
+            "memory_items",
+            query={
+                "id": f"in.({','.join(ids)})",
+                "account_id": f"eq.{self.account_id}",
+                "person_id": f"eq.{self.person_id}",
+                "select": "id",
+            },
+            payload={"last_confirmed_at": confirmed_at},
+            prefer="return=representation",
+        )
+
+    def save_memory_metadata(self, items):
+        """只改這幾條的附註（例：危機那通記下的做記號），一條一條寫，內容不動。"""
+        if not self.enabled():
+            return None
+        done = []
+        for item in items or []:
+            if not self._is_uuid(str(item.get("id") or "")):
+                continue
+            done.extend(self._request(
+                "PATCH",
+                "memory_items",
+                query={
+                    "id": f"eq.{item['id']}",
+                    "account_id": f"eq.{self.account_id}",
+                    "person_id": f"eq.{self.person_id}",
+                    "select": "id",
+                },
+                payload={"metadata": item.get("metadata") or {}},
+                prefer="return=representation",
+            ) or [])
+        return done
+
     def soft_delete_memory_items(self, item_ids, deleted_at):
         """整理員用：把重複/低價值的記憶標記為隱藏（deleted_at），不真的抹掉、可還原。"""
         if not self.enabled():
@@ -3270,8 +3312,27 @@ class SupabaseAdapter:
             filters["person_id"] = f"eq.{person_id}"
         if not (query.get("includeDeleted") or query.get("include_deleted")):
             filters["deleted_at"] = "is.null"
+        if query.get("safetyOnly"):
+            filters["safety_relevant"] = "is.true"
         rows = self._select("conversation_summaries", filters)
         return [self.conversation_summary_row_to_item(row) for row in rows]
+
+    def save_conversation_summary_tags(self, summary_id, tags):
+        """只改這一通的標籤（例：萃取記憶時才看出有危機，收起來不接），重點內容不動。"""
+        if not self.enabled() or not self._is_uuid(str(summary_id or "")):
+            return None
+        return self._request(
+            "PATCH",
+            "conversation_summaries",
+            query={
+                "id": f"eq.{summary_id}",
+                "account_id": f"eq.{self.account_id}",
+                "person_id": f"eq.{self.person_id}",
+                "select": "id",
+            },
+            payload={"memory_tags": list(tags or [])},
+            prefer="return=representation",
+        )
 
     def save_conversation_summary(self, item):
         if not self.enabled():
@@ -5128,7 +5189,11 @@ class SupabaseAdapter:
             "validUntil": row.get("valid_until"),
             "lastConfirmedAt": row.get("last_confirmed_at"),
             "supersedesMemoryId": row.get("supersedes_memory_id"),
+            "sourceConversationSummaryId": row.get("source_conversation_summary_id"),
             "metadata": row.get("metadata") or {},
+            # 層級存在 metadata 裡；沒帶回來的話，新鮮度那一分永遠是 0，每通都拿同樣十條（2027-01-02）
+            **({"tier": row["metadata"]["tier"]}
+               if isinstance(row.get("metadata"), dict) and row["metadata"].get("tier") else {}),
             "createdAt": row.get("created_at"),
             "updatedAt": row.get("updated_at"),
         }

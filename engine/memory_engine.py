@@ -11,6 +11,7 @@
 import os
 import json
 import math
+import re
 import datetime
 
 from google import genai
@@ -29,18 +30,49 @@ TYPES = {
 }
 SENSITIVE = {"health_context", "emotion", "safety_signal"}
 
+# 哪些事不可以變成下次的話題。寫重點的模型（server.py）跟萃取記憶的模型用同一份，兩邊才不會一個收、一個放。
+HEAVY_EVENTS = ("想死、不想活、覺得活著沒意思、想傷害自己或別人、胸痛喘不過氣、昏倒、吃藥後很不舒服、"
+                "被打被罵被威脅、被關著或不准出門、錢或存摺證件被拿走、被騙錢、不給吃飯不給看病")
+
 _SYS = """你是沐寧的記憶萃取員。從「長輩（使用者）說的話」裡，抽出「值得長期記住、關於這位長輩的事實」。
 硬規則：
 - 只從使用者的話萃取；**絕對不要**把 AI／寧寧自己講的話、招呼語當成記憶。
 - 只記「關於這個人的事實」：身份、家人關係、喜好、習慣、健康、心情、興趣、近期事件、安全訊號。
 - 空泛招呼、沒有資訊的閒聊、AI 的回話 → 一律不記（回空陣列 []）。
-- content 用第三人稱、簡潔描述這位長輩的事實（例：「孫子小寶下個月結婚」「膝蓋不好、晚上追韓劇」）。
-欄位：
+- 標「寧寧問」的那幾句只是讓你看懂他在回答什麼，不是事實來源；他沒有回答、或回答「不是」的，不要記。
+- 一條只講一件事。content 用「他」當主詞，40 字以內，把人名、地點、東西的名字留下來（例：「孫子小寶 2027 年 2 月結婚」「膝蓋不好，在台大骨科看」「晚上追韓劇」）。
+- 「明天」「禮拜三」「下個月」這種說法，照給你的今天日期換算成日期再寫，不可以照抄。算不出是哪一天就照他的說法寫、eventDate 留空，不要猜。
+欄位（每一欄都要填）：
+- content：那件事實，寫成一句話
 - type：identity / preference / relationship / routine / health_context / emotion / topic_interest / temporary_event / safety_signal
+  safety_signal＝""" + HEAVY_EVENTS + """。對他做這些事的是家人也一樣，只要是這些事就填 safety_signal，不要填 emotion 或 relationship。一般的心情不好、跟家人拌嘴、慢性病、看醫生不算。
 - tier：core（定義你是誰：名字/家人/慢性病/喪偶，永久）、long（重要事件/長期喜好）、recent（近 1-2 週近況心情）、today（當天一次性）
 - importance 0-1：情感重量高、健康相關、會重複的 → 高分；一次性閒聊 → 低分。
 - confidence 0-1：這條事實有多確定。
-只回 JSON 陣列：[{"type":..,"tier":..,"content":..,"importance":..,"confidence":..}]；沒有可記的就回 []。"""
+- eventDate：這件事發生（或將要發生）在哪一天，寫 YYYY-MM-DD；不是某一天的事、或他沒講清楚，就填 ""。
+只回 JSON 陣列：[{"type":..,"tier":..,"content":..,"importance":..,"confidence":..,"eventDate":..}]；沒有可記的就回 []。"""
+
+# 2027-01-02 實測：只在文字裡說欄位，四次有四次漏掉 content（只剩類別和日期），整段等於沒記。改成規定格式。
+_ITEM_SCHEMA = types.Schema(type=types.Type.ARRAY, items=types.Schema(
+    type=types.Type.OBJECT,
+    required=["content", "type", "tier", "importance", "confidence", "eventDate"],
+    property_ordering=["content", "type", "tier", "importance", "confidence", "eventDate"],
+    properties={
+        "content": types.Schema(type=types.Type.STRING),
+        "type": types.Schema(type=types.Type.STRING, enum=sorted(TYPES)),
+        "tier": types.Schema(type=types.Type.STRING, enum=sorted(TIERS)),
+        "importance": types.Schema(type=types.Type.NUMBER),
+        "confidence": types.Schema(type=types.Type.NUMBER),
+        "eventDate": types.Schema(type=types.Type.STRING),
+    }))
+
+_WEEKDAYS = "一二三四五六日"
+_JUST_A_SOUND = re.compile(r"[\W嗯恩喔哦噢啊呀好是]*")       # 只有「嗯」「好」「是喔」：在聽，不等於同意
+# 替家人帶的話、轉述家人說的：問的人不是她，他一句「好啊」不等於他自己講了這件事
+_RELAYED = re.compile(r"(?:要|叫|請|託|拜託)我(?:跟你|問你|轉|告訴你)|轉告|帶話|留言|給你的話"
+                      r"|(?:兒子|女兒|媳婦|女婿|孫子|孫女|先生|太太|家人|哥哥|弟弟|姊姊|妹妹)[^，。？！]{0,6}[說講]")
+SHORT_ANSWER = 12       # 「小雯」「對啊，上禮拜」：這麼短的回答，少了她問的那句就看不懂
+EVENT_RANGE_DAYS = 800  # 換算出來離今天兩年多以上的，多半是算錯，不收
 
 
 def _user_text(history):
@@ -48,6 +80,38 @@ def _user_text(history):
         h.get("text", "") for h in (history or [])
         if h.get("role") == "user" and h.get("text")
     )
+
+
+def _spoken(history):
+    """給萃取員看的那一段：他說的每一句；他答得很短時，前面補她問的那句當前後文。"""
+    lines, asked = [], ""
+    for turn in history or []:
+        text = " ".join(str((turn or {}).get("text") or "").split())
+        if not text:
+            continue
+        if turn.get("role") == "user":
+            if asked and len(text) <= SHORT_ANSWER and not _JUST_A_SOUND.fullmatch(text) and not _RELAYED.search(asked):
+                lines.append(f"（寧寧問：{asked[-60:]}）")
+            lines.append(f"他說：{text}")
+            asked = ""
+        else:
+            asked = text if ("？" in text or "?" in text) else ""
+    return "\n".join(lines)
+
+
+def _today_line(today):
+    today = today or datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=8))).date()
+    return f"今天是 {today.isoformat()}（星期{_WEEKDAYS[today.weekday()]}）。\n"
+
+
+def _event_date(value, today=None):
+    """模型給的日期先驗過：看不懂、或離今天太遠，就當作沒有。"""
+    try:
+        day = datetime.date.fromisoformat(str(value or "").strip()[:10])
+    except ValueError:
+        return ""
+    today = today or datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=8))).date()
+    return day.isoformat() if abs((day - today).days) <= EVENT_RANGE_DAYS else ""
 
 
 class ExtractResult(list):
@@ -62,7 +126,7 @@ class ExtractResult(list):
         self.ran_ok = ran_ok
 
 
-def extract(history):
+def extract(history, today=None):
     """history: [{'role':'user'|'model','text':..}] → 記憶候選 list（只含長輩的事實）。
     回傳 ExtractResult：空清單時看 .ran_ok 分辨「沒有值得記的」還是「沒跑成」。"""
     if not _client:
@@ -78,12 +142,15 @@ def extract(history):
         try:
             r = _client.models.generate_content(
                 model=model,
-                contents=[types.Content(role="user", parts=[types.Part(text="長輩說的話：\n" + user_text)])],
+                contents=[types.Content(role="user", parts=[types.Part(text=_today_line(today) + "這通他說的話：\n" + _spoken(history))])],
                 config=types.GenerateContentConfig(
-                    system_instruction=_SYS, response_mime_type="application/json"
+                    system_instruction=_SYS, response_mime_type="application/json",
+                    response_schema=_ITEM_SCHEMA,
                 ),
             )
             items = json.loads(r.text)
+            if items and not any(isinstance(it, dict) and str(it.get("content") or "").strip() for it in items):
+                raise ValueError("no content")      # 有回東西、卻沒有一條寫得出內容：當作沒跑成，換一顆重問
             break
         except Exception:
             items = None
@@ -91,7 +158,7 @@ def extract(history):
         return ExtractResult(ran_ok=False)
     out = ExtractResult(ran_ok=True)
     for it in (items if isinstance(items, list) else []):
-        content = (it.get("content") or "").strip()
+        content = str((it or {}).get("content") or "").strip() if isinstance(it, dict) else ""
         if not content:
             continue
         t = it.get("type") if it.get("type") in TYPES else "temporary_event"
@@ -99,10 +166,11 @@ def extract(history):
         out.append({
             "type": t,
             "tier": tier,
-            "content": content[:500],
+            "content": content[:200],
             "importance": round(float(it.get("importance", 0.5) or 0.5), 2),
             "confidence": round(float(it.get("confidence", 0.6) or 0.6), 2),
             "sensitivity": "sensitive" if t in SENSITIVE else "normal",
+            "eventDate": _event_date(it.get("eventDate"), today),
         })
     return out
 
@@ -225,7 +293,7 @@ _RECONCILE_SYS = """你是沐寧的記憶對帳員。給你一批「新萃取的
   （例：住台南→搬台北；女兒叫美華→其實叫美玲；婚期下個月→改後年；血壓正常→最近偏高；還在上班→退休了）
 只回 JSON：{"decisions":[{"i":0,"action":"ADD|NOOP|SUPERSEDE","targetId":"","reason":"一句話"}]}
 - i = 候選的編號。
-- targetId：只有 SUPERSEDE 要填（被取代的那條既有記憶 id），其它留空字串。
+- targetId：SUPERSEDE 填被取代的那條、NOOP 填已經涵蓋它的那條（都是既有記憶的 id），ADD 留空字串。
 判斷重點：SUPERSEDE 是「同一主題的事實更新」，不是「兩件不同的事」。住哪、家人姓名、婚喪嫁娶、
 健康狀況、居住安排、工作狀態這類「會變的事實」特別要抓；抓不準時寧可 ADD，不要亂 SUPERSEDE。"""
 
@@ -233,7 +301,8 @@ _RECONCILE_SYS = """你是沐寧的記憶對帳員。給你一批「新萃取的
 def reconcile(candidates, existing):
     """寫入即對帳（借鏡 Mem0 的 ADD/UPDATE/DELETE，但只填我們自己 schema 的 supersedes 欄位）。
     對每條新候選判斷：新增 / 已知不動 / 取代某條舊記憶。
-    回 {"add":[cand...], "supersede":[{"new":cand,"oldId":id}...], "noop":[cand...]}。
+    回 {"add":[cand...], "supersede":[{"new":cand,"oldId":id}...], "noop":[cand...], "confirmed":[id...]}。
+    confirmed＝他又說了一次的那幾條舊記憶：日期要更新成今天，不然她會說「你三個月前說膝蓋痛」，其實昨天才講過。
     無 client 或無既有記憶時，全部當 ADD（跟舊行為相容）。"""
     candidates = list(candidates or [])
     if not candidates:
@@ -272,7 +341,7 @@ def reconcile(candidates, existing):
     if decisions is None:
         return {"add": candidates, "supersede": [], "noop": []}
 
-    add, supersede, noop = [], [], []
+    add, supersede, noop, confirmed = [], [], [], []
     handled = set()
     valid_ids = set(relevant.keys())
     for d in decisions if isinstance(decisions, list) else []:
@@ -288,6 +357,8 @@ def reconcile(candidates, existing):
             supersede.append({"new": candidates[i], "oldId": target})
         elif action == "NOOP":
             noop.append(candidates[i])
+            if target in valid_ids:
+                confirmed.append(target)
         else:
             add.append(candidates[i])
         handled.add(i)
@@ -295,7 +366,7 @@ def reconcile(candidates, existing):
     for i, c in enumerate(candidates):
         if i not in handled:
             add.append(c)
-    return {"add": add, "supersede": supersede, "noop": noop}
+    return {"add": add, "supersede": supersede, "noop": noop, "confirmed": confirmed}
 
 
 def consolidate(items, sim_threshold=0.9):
