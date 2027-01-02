@@ -51,8 +51,9 @@ def heard_on_phone(app):
 
 
 def levels(pcm):
+    """聽到的是哪幾段、照什麼順序。只看大小：前面墊的安靜差一格取樣，正負號就整個相反（雲端機器 1/2 就這樣紅過）。"""
     out = []
-    for v in array.array("h", pcm)[::2]:
+    for v in map(abs, array.array("h", pcm)):
         if v and (not out or out[-1] != v):
             out.append(v)
     return out
