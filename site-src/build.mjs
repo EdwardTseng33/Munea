@@ -40,6 +40,8 @@ const PAGES = [
 ];
 /** 樣式與程式的版號：改了 app-site/*.css 或 *.js 就加一，回訪的人才拿得到新的 */
 const ASSET_VERSION = '20';
+/** 首頁自己的 home.css、home.js、face.js：分開算，改首頁時隱私、條款、客服頁不用跟著重出（檢測期間不動） */
+const HOME_VERSION = '21';
 /** 首頁與功能頁「聽她說話」的字幕與嘴型（tools/ningning-rig/site_voice.py 產生） */
 const VOICE = JSON.parse(readFileSync(join(SRC, 'voice.json'), 'utf8'));
 const MOODS = ['happy', 'pleasant', 'calm', 'low', 'anxious', 'angry'];
@@ -351,6 +353,7 @@ for (const l of LOCALES) {
     'meta.guideIndex': guideUrl(l),
     'meta.footGuide': hasGuides(l.code) ? `<a href="${guideUrl(l)}">${dict['guide.navIndex']}</a>` : '',
     'meta.v': ASSET_VERSION,
+    'meta.homeV': HOME_VERSION,
     'meta.homeData': homeData(dict, l.code),
     'meta.homeGuides': homeGuides(l),
     'meta.homeGuidesCss': HOME_GUIDES[l.code] ? '<link rel="stylesheet" href="/home-guides.css?v=1">\n' : '',

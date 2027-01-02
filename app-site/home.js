@@ -84,10 +84,6 @@
       cur = k;
       words.forEach(function (v, i) { v.classList.toggle('on', i === k); v.classList.toggle('out', i < k); });
     }
-    if (!still) {
-      $('arch').style.transform = 'scaleY(' + out(intro * 1.5) + ')';
-      $('her').style.clipPath = intro < 1 ? 'inset(' + (100 - 100 * out(intro * 1.5 - .3)) + '% 0 0 0)' : '';
-    }
   }
 
   M.talker($('talk'), new M.Face($('her'), 'ningning'), data.voice.ningning, function (v) { aim = v; });

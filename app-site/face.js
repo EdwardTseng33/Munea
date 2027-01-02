@@ -8,14 +8,17 @@
 
   function Face(host, who) {
     var dir = '/assets/face/' + who + '/';
-    var stage = document.createElement('div');
+    // 首頁的人物已經寫在網頁裡，第一個畫面就看得到：直接接手，不重畫一次
+    var stage = host.querySelector('.face') || document.createElement('div');
     stage.className = 'face';
     stage.setAttribute('aria-hidden', 'true');
     stage.style.webkitMaskImage = stage.style.maskImage = 'url(' + dir + 'mask.png)';
     var img = {};
     // 閉眼放最後：覆蓋貼圖一律畫在最上面
     ['body', 'mouth-half', 'mouth-open', 'eyes-closed'].forEach(function (k) {
-      var im = new Image();
+      var im = k === 'body' && stage.querySelector('img');
+      if (im) { img[k] = im; return; }
+      im = new Image();
       im.alt = '';
       im.decoding = 'async';
       im.src = dir + k + '.webp';
