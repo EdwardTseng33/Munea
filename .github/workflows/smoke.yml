@@ -69,6 +69,9 @@ jobs:
           PYTHONUTF8: "1"
         run: python engine/test_guardian_crisis.py
 
+      - name: 守護腦「想不開」再看一眼（日常話收回、有疑慮照原本警示）
+        run: python engine/test_guardian_second_look.py
+
       - name: Summarize guardian crisis gate
         if: always()
         shell: pwsh
