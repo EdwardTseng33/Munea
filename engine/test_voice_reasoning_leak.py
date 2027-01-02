@@ -14,6 +14,7 @@ import os
 import re
 import sys
 import unittest
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -241,6 +242,64 @@ class ServerHandling(unittest.TestCase):
     def test_redo_cue_tells_her_not_to_read_it_out(self):
         self.assertIn("絕對不要唸出提示內容", leak.REDO_CUE)
         self.assertIn("不要分析", leak.REDO_CUE)
+
+
+# 2027-01-02 真的問到的那一段（聲音 17.6 秒、只講了中文；英文只出現在字幕）
+NOTES_IN_CAPTION = (
+    "一般來說，成年人?).\n2.  **Determine the appropriate persona/response style:** Warm, caring, conversational "
+    "(Ningning). Provide general health/wellness knowledge naturally without sounding clinical.\n"
+    "3.  **Formulate the response:**\n    *   Conclusion first: Around 30 minutes a day is great, but can be broken up.\n"
+    "    *   Elaborate warmly: Mention it can be split into 10-minute intervals.每天健走三十分鐘對身體很好。"
+    "如果覺得時間太長，分成三次，每次十分鐘效果也一樣。"
+)
+
+
+def captions(text, size, locale="zh-TW"):
+    """照伺服器的順序，一小段一小段餵"""
+    st, shown = {"leak_scan_text": ""}, ""
+    for i in range(0, len(text), size):
+        piece = text[i:i + size]
+        st["leak_scan_text"] = leak.append_scan_text(st["leak_scan_text"], piece)
+        shown += leak.hide_notes(st, piece, locale)
+    return shown
+
+
+class NotesOnlyInCaptionTest(unittest.TestCase):
+    def test_voice_was_fine_so_she_is_not_cut_off(self):
+        self.assertFalse(leak.looks_like_reasoning_leak(NOTES_IN_CAPTION))
+
+    def test_notes_are_kept_out_of_the_caption(self):
+        whole = captions(NOTES_IN_CAPTION, 10000)
+        self.assertTrue(whole.startswith("一般來說，成年人"))
+        self.assertTrue(whole.endswith("每天健走三十分鐘對身體很好。如果覺得時間太長，分成三次，每次十分鐘效果也一樣。"))
+        for size in (1, 2, 3, 5, 8, 13, 40, 10000):
+            shown = captions(NOTES_IN_CAPTION, size)
+            self.assertIn("每天健走三十分鐘對身體很好。如果覺得時間太長", shown, size)
+            for word in ("persona", "response", "Conclusion", "Elaborate", "minutes"):
+                self.assertNotIn(word, shown, size)
+
+    def test_what_she_really_says_is_untouched(self):
+        for said in (
+            "英文的早安就是 Good morning，你跟著我唸一次看看。",
+            "可以分三步：\n1. 先燒水\n2. 放綠豆\n3. 轉小火煮半小時。",
+            "1. **Apple** 是蘋果，2. **Banana** 是香蕉。",
+            "你可以去辦一張 VISA 卡，或者用 Apple Pay。",
+        ):
+            for size in (1, 4, 10000):
+                self.assertEqual(captions(said, size), said)
+        self.assertEqual(captions(NOTES_IN_CAPTION, 7, "en-US"), NOTES_IN_CAPTION)   # 英文通話不動
+
+    def test_next_turn_starts_clean(self):
+        st = {"leak_scan_text": "2.  **Determine the persona"}
+        self.assertNotIn("persona", leak.hide_notes(st, st["leak_scan_text"], "zh-TW"))
+        st["leak_scan_text"] = "好啊"
+        self.assertEqual(leak.hide_notes(st, "好啊", "zh-TW"), "好啊")
+
+    def test_server_uses_it_before_the_caption_goes_out(self):
+        src = (Path(__file__).resolve().parent / "live_voice_server.py").read_text(encoding="utf-8")
+        at = src.index("voice_reasoning_leak.hide_notes(st, ot.text")
+        self.assertLess(src.index('st["leak_scan_text"] = voice_reasoning_leak.append_scan_text('), at)
+        self.assertLess(at, src.index('"who": "nening", "text": caption_text'))
 
 
 if __name__ == "__main__":

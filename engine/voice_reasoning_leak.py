@@ -131,6 +131,39 @@ def cue_for_attempt(redos_so_far, safety_cues=()):
     return LAST_RESORT_CUE
 
 
+# 2027-01-02（逐題重問 35 題，中了一題）：「走路走多久比較剛好」她聲音講得好好的，字幕中間卻多了
+# 六百個字的英文筆記（2.  **Determine the appropriate persona/response style:** …）。17.6 秒的聲音唸不完
+# 那麼多字＝只有字幕漏。這一型不能照上面那樣切掉重講（他聽到的是好的），只要不把筆記放進字幕、通話紀錄。
+_NOTE_START = re.compile(
+    r"(?:^|\n)[ \t]*(?:\d+\.[ \t]+\*\*|\*[ \t]{2,}(?:\*\*)?|\*\*)[ \t]*"
+    r"(?:Determine|Formulate|Analy[sz]e|Identify|Draft|Craft|Construct|Refine|Consider|Understand|Assess|Evaluate"
+    r"|Plan|Select|Review|Check|Intent|Persona|Role|Tone|Context|Conclusion|(?:The )?[Uu]ser)" + _R)
+_BACK_TO_HIM = re.compile(r"[\u3040-\u30ff\u3400-\u9fff，。、！？]{6,}[^A-Za-z*]*$")
+
+
+def hide_notes(st, fragment, locale):
+    """中文、日文的通話：這一小段字幕裡能給他看的部分。筆記從記號開始藏，藏到她又好好講話為止。
+
+    st["leak_scan_text"]＝這一輪到目前的原始字幕（已經含這一小段）；每一輪收尾都會清空。"""
+    fragment = str(fragment or "")
+    if not str(locale or "").lower().startswith(("zh", "ja")):
+        return fragment
+    scan = str(st.get("leak_scan_text") or "")
+    if len(scan) <= len(fragment):
+        st["notes_hidden"] = None                       # 新的一輪
+    hidden, shown, rest = st.get("notes_hidden"), "", fragment
+    if hidden is None:
+        before = scan[:-len(fragment)][-40:] if fragment and scan.endswith(fragment) else ""
+        start = next((m for m in _NOTE_START.finditer(before + fragment) if m.end() > len(before)), None)
+        if start is None:
+            return fragment
+        shown, rest, hidden = fragment[:max(0, start.start() - len(before))], fragment[start.end() - len(before):], ""
+    hidden = (hidden + rest)[-SCAN_WINDOW_CHARS:]
+    back = _BACK_TO_HIM.search(hidden)
+    st["notes_hidden"] = None if back else hidden
+    return shown + (hidden[back.start():] if back else "")
+
+
 def append_scan_text(previous, fragment):
     """把新到的一小段字幕接上去，只留掃描視窗的長度。"""
     return (str(previous or "") + str(fragment or ""))[-SCAN_WINDOW_CHARS:]
