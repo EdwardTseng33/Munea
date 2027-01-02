@@ -381,9 +381,13 @@ class ConfirmContactTest(_IsolatedTestCase):
 class AdminNotifiedTest(_IsolatedTestCase):
     """後台安全紀錄：每一件都看得到通知有沒有送到聯絡人手機。"""
 
+    # 事件時間從「現在」往回推兩小時。原本寫死 2026-12-23 08:00，過了 12 小時
+    # （SAFETY_ALERT_EXPIRES_HOURS）「還在送」就會被算成「沒送出去」，測試從隔天清晨起一直紅。
+    EVENT_AT = server.datetime.now(server.timezone.utc) - server.timedelta(hours=2)
+
     @staticmethod
     def _row(contact, minutes, deliveries, category="guardian"):
-        at = server.datetime(2026, 12, 23, 8, 0, tzinfo=server.timezone.utc) + server.timedelta(minutes=minutes)
+        at = AdminNotifiedTest.EVENT_AT + server.timedelta(minutes=minutes)
         return {"actor_person_id": "e", "recipient_person_id": contact, "created_at": at.isoformat(),
                 "metadata": {"category": category}, "notification_deliveries": deliveries}
 
@@ -394,7 +398,7 @@ class AdminNotifiedTest(_IsolatedTestCase):
             backend.load_safety_notifications.side_effect = rows
         else:
             backend.load_safety_notifications.return_value = rows
-        event = {"source": "guardian", "personId": "e", "eventTime": "2026-12-23T08:00:00Z"}
+        event = {"source": "guardian", "personId": "e", "eventTime": self.EVENT_AT.isoformat()}
         with mock.patch.object(server, "data_backend", return_value=backend):
             return server.attach_safety_notifications([event], "2026-12-01T00:00:00Z"), event
 
