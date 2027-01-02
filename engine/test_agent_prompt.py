@@ -145,6 +145,10 @@ class AgentPromptTest(unittest.TestCase):
             core = core.replace(kept, "")
         self.assertEqual(core.count("喔"), 0)
         self.assertNotIn("喔", live_lookup.hold_cue("zh-TW"))
+        # 查資料時的過場句和安撫句是先合成好、原樣播出去的，不經過她自己判斷（2027-01-02 補抓到六句）。
+        spoken = [p for pool in live_lookup.CUE_PHRASES_BY_LOCALE["zh-TW"].values() for p in pool]
+        for phrase in spoken + list(live_lookup.WAIT_PHRASES_BY_LOCALE["zh-TW"]):
+            self.assertNotIn("喔", phrase)
 
     def test_comforting_examples_sound_like_family_not_a_counsellor(self):
         # 2026-12-24 調研（PR #912）：接住情緒的三句範例都用「聽起來」開頭，她就 24 句有 10 句照這樣開頭。
@@ -186,6 +190,29 @@ class AgentPromptTest(unittest.TestCase):
         for mode in ("native", "server"):
             os.environ["MUNEA_VOICE_SEARCH_MODE"] = mode
             self.assertIn("他問今天有什麼新聞，就挑三到五則", self._agent(), mode)
+
+    def test_remembered_things_are_picked_up_without_planting_a_memory(self):
+        # 2027-01-02 Edward 要「記憶深度」：他提起以前的事，就從那一次接著問。
+        # 範例會被照抄。寫成「你禮拜二說要去看老同學」，她就可能對沒講過這件事的人這樣說，
+        # 等於編一段記憶給他——所以這句只留空格，不放真的日子和事情。
+        talk = eng.agent_sections("zh-TW")["identity"]
+        line = next(l for l in talk.splitlines() if l.startswith("他提起以前講過的人或事"))
+        self.assertIn("「你（哪天）說（哪件事），後來呢？」", line)
+        self.assertIn("記憶裡沒有的，就照實說不記得", line)
+        for day in ("禮拜", "星期", "上週", "昨天", "前天", "上次"):
+            self.assertNotIn(day, line)
+        # 是他先提起才接；開場只打招呼（2026-08-01 Edward 拍板）照舊。底線那條也還在。
+        self.assertIn("不假裝記得他沒說過的事", eng.agent_sections("zh-TW")["limits"])
+
+    def test_replies_carry_one_thing_he_can_hold_on_to(self):
+        # 2027-01-02 Edward：內容要正確、有意義、不空泛。「一樣」就好，不然又會越講越長；
+        # 數字和地名要有把握才講，免得為了具體去編。難過的時候照舊先聽，不搶著給辦法。
+        talk = eng.agent_sections("zh-TW")["identity"]
+        self.assertIn("講一樣他抓得住的", talk)
+        self.assertIn("你有把握的數字或地名", talk)
+        self.assertIn("「先問他想吃什麼，菜今天就能買。」", talk)
+        self.assertIn("不急著給建議、不講道理、不催他振作", talk)
+        self.assertIn("沒有來源就說不確定", eng.agent_sections("zh-TW")["limits"])
 
     def test_agent_book_stays_short(self):
         # 只量規則，不量當天的資料。組說明書時會在背景抓今天的天氣，抓到了兩本就各多約 180 字、
