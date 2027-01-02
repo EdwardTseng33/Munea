@@ -86,7 +86,10 @@
     }
   }
 
-  M.talker($('talk'), new M.Face($('her'), 'ningning'), data.voice.ningning, function (v) { aim = v; });
+  // 網頁裡先放好的靜態人物頂住第一個畫面；會動的臉疊在上面、圖解碼好了才把靜態的拿掉，中間不閃
+  var first = $('her').querySelector('.face'), face = new M.Face($('her'), 'ningning');
+  if (first) $('her').lastElementChild.querySelector('img').decode().then(function () { setTimeout(function () { first.remove(); }, 300); }, function () {});
+  M.talker($('talk'), face, data.voice.ningning, function (v) { aim = v; });
 
   /* ── 今天心情如何：六張臉、顏色、回話都是 App 首頁現有的 ── */
   var FACES = [
