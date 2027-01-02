@@ -41,6 +41,7 @@ from voice_echo_guard import (frame_rms, in_output_window, should_drop_uplink_fr
 import voice_resume
 load_engine_env()  # 跟 server.py 同款：自動吃 engine/.env.local 的鑰匙、環境變數優先
 from service_metadata import build_service_metadata
+import call_terms
 import chat_engine as eng
 import gemini_models
 import health_kb
@@ -2214,8 +2215,11 @@ def _agent_opening(sections, character, char, name, fam, allow_reminders, allow_
     return out
 
 
-def system_instruction(char="寧寧", name=None, mood=None, topics=None, user=None, location=None, allow_reminders=False, fam=0, memory_scope=None, allow_events=False, demo_mode=False, allow_care_questions=False, locale_profile=None, allow_dose_log=False):
-    """跟 /chat 同一套腦：角色人格 + 非醫療界線 + 記憶層 + 感知層 + 守護腦。"""
+def system_instruction(char="寧寧", name=None, mood=None, topics=None, user=None, location=None, allow_reminders=False, fam=0, memory_scope=None, allow_events=False, demo_mode=False, allow_care_questions=False, locale_profile=None, allow_dose_log=False, call_words_out=None):
+    """跟 /chat 同一套腦：角色人格 + 非醫療界線 + 記憶層 + 感知層 + 守護腦。
+
+    call_words_out＝給一個空清單，順路把大腦回的藥名、醫院收進去（只給聽寫用，不進說明書）。
+    """
     # 2026-07-31：說明書與角色性格都照這通電話的語系拿。
     # sessionLocale＝這通實際講哪種語言（介面英文但講日文的人要拿日文書）。
     # 角色性格原本固定讀繁中版，於是英文說明書中間夾著中文個性描述——
@@ -2291,7 +2295,8 @@ def system_instruction(char="寧寧", name=None, mood=None, topics=None, user=No
         # 2026-11-18（補助案 A4 記憶接續）：先整份向 Brain 要——長期記憶、活的側寫、身體狀況都是「這位來電者自己的」。
         # 以前這裡在 Voice 自己的容器撈記憶，正式環境撈到的是空的，所以她只記得 12 小時內上一通的一句重點。
         # 要不到（Brain 不通、認不出人、開關關掉）→ 退回原本的路：只向 Brain 要身體狀況、其餘在本機組。
-        brain_ctx = _brain_reply_context(memory_scope, char, data)
+        brain_ctx = _brain_reply_context(
+            memory_scope, char, data, *([] if call_words_out is None else [call_words_out]))
         if brain_ctx:
             base += brain_ctx
         else:
@@ -2771,11 +2776,17 @@ _ASR_PRODUCT_PHRASES = (
 )
 
 
-def asr_adaptation_phrases(char=None, name=None, user=None, topics=None, location=None):
-    """Build bounded Taiwan-Mandarin ASR hints from this call's real context."""
+def asr_adaptation_phrases(char=None, name=None, user=None, topics=None, location=None, call_words=None):
+    """Build bounded Taiwan-Mandarin ASR hints from this call's real context.
+
+    call_words＝他自己的藥名、醫院（call_terms）。排在最前面，上限也跟著放寬，不擠掉原本的詞。
+    """
     # Put call-specific proper nouns first. Names are the hardest terms to
     # recover from homophones, while generic care vocabulary is easier for ASR.
+    call_words = list(call_words or [])
+    limit = 28 + len(call_words)
     values = [
+        *call_words,
         user,
         f"我叫{user}" if user else None,
         f"我是{user}" if user else None,
@@ -2794,7 +2805,7 @@ def asr_adaptation_phrases(char=None, name=None, user=None, topics=None, locatio
             continue
         seen.add(key)
         phrases.append(value)
-        if len(phrases) >= 28:
+        if len(phrases) >= limit:
             break
     return phrases
 
@@ -2997,7 +3008,8 @@ def _model_accepts_thinking_level():
 def live_config(char="寧寧", name=None, mood=None, topics=None, user=None, location=None, allow_reminders=False, fam=0, memory_scope=None, allow_events=False, demo_mode=False,
                  allow_care_questions=False, allow_dose_log=False,
                  start_sensitivity=None, end_sensitivity=None, prefix_padding_ms=None, silence_duration_ms=None,
-                 pause_profile=None, resumption_handle=None, thinking_level=None, locale_profile=None):
+                 pause_profile=None, resumption_handle=None, thinking_level=None, locale_profile=None,
+                 allow_call_words=False):
     c = eng.CHARS.get(char) or eng.CHARS["寧寧"]
     voice = c.get("voice") or "Leda"
     locale_profile = locale_profile or localization.voice_session_locale_profile()
@@ -3055,7 +3067,20 @@ def live_config(char="寧寧", name=None, mood=None, topics=None, user=None, loc
         types.ThinkingConfig(thinking_level=resolved_thinking)
         if resolved_thinking is not None else None
     )
-    phrases = asr_adaptation_phrases(char, name, user, topics, location)
+    # 說明書要先組：大腦在同一次來回裡，順路把他的藥名、醫院帶回來給聽寫用。
+    # locale_profile 與 allow_care_questions 一律用具名傳。
+    # system_instruction 的參數順序是 ..., demo_mode, allow_care_questions, locale_profile，
+    # 照位置排下去會讓 locale_profile 落進 allow_care_questions 那格。
+    call_words = []
+    instruction = system_instruction(
+        char, name, mood, topics, user, location, allow_reminders, fam,
+        memory_scope, allow_events, demo_mode,
+        allow_care_questions=allow_care_questions,
+        allow_dose_log=allow_dose_log,
+        locale_profile=locale_profile,
+        call_words_out=call_words if allow_call_words else None,
+    )
+    phrases = asr_adaptation_phrases(char, name, user, topics, location, call_words)
     transcription_config = types.AudioTranscriptionConfig(
         language_hints=types.LanguageHints(
             language_codes=localization.asr_language_hints(
@@ -3067,16 +3092,7 @@ def live_config(char="寧寧", name=None, mood=None, topics=None, user=None, loc
     return types.LiveConnectConfig(
         **extra_cfg,
         response_modalities=["AUDIO"],
-        # locale_profile 與 allow_care_questions 一律用具名傳。
-        # system_instruction 的參數順序是 ..., demo_mode, allow_care_questions, locale_profile，
-        # 照位置排下去會讓 locale_profile 落進 allow_care_questions 那格。
-        system_instruction=system_instruction(
-            char, name, mood, topics, user, location, allow_reminders, fam,
-            memory_scope, allow_events, demo_mode,
-            allow_care_questions=allow_care_questions,
-            allow_dose_log=allow_dose_log,
-            locale_profile=locale_profile,
-        ),
+        system_instruction=instruction,
         tools=tools,
         output_audio_transcription=transcription_config,
         input_audio_transcription=transcription_config,
@@ -3247,11 +3263,12 @@ def _brain_memory_config():
     return (url, secret) if url and secret else (None, None)
 
 
-def _brain_reply_context(memory_scope, char, data):
+def _brain_reply_context(memory_scope, char, data, call_words_out=None):
     """向 Brain 要「這位來電者自己的」整份開場素材（記憶＋側寫＋身體＋簡報，已組成說明書段落）。
 
     跟要健康、上次聊天同一條內部通道、同一個認人規矩：只有已驗證的 `voice-<user_id>` 才去要；
     Brain 認不出人、通道沒設、失敗、或 MUNEA_VOICE_BRAIN_REPLY_CONTEXT=0 → 回空字串，呼叫端退回原本的路。
+    同一次來回順路帶回他的藥名、醫院（call_words_out），不為了這個多等一趟。
     """
     if os.environ.get("MUNEA_VOICE_BRAIN_REPLY_CONTEXT", "1").strip() == "0":
         return ""
@@ -3270,6 +3287,8 @@ def _brain_reply_context(memory_scope, char, data):
         return ""
     if not (resp or {}).get("identityResolved"):
         return ""
+    if call_words_out is not None:
+        call_words_out[:] = call_terms.accept((resp or {}).get("callTerms"))
     return str((resp or {}).get("instruction") or "")
 
 
@@ -6356,7 +6375,8 @@ async def handle(ws):
                 allow_dose_log=allow_dose_log,
                 pause_profile=pause_profile,
                 resumption_handle=resumption_handle,
-                locale_profile=voice_locale_session.current_profile())
+                locale_profile=voice_locale_session.current_profile(),
+                allow_call_words=call_terms.consented(client_release))
             aad = cfg.realtime_input_config.automatic_activity_detection
             st["provider_silence_ms"] = int(aad.silence_duration_ms)
             if first_connect:
@@ -6373,6 +6393,9 @@ async def handle(ws):
                     pause=pause_label,
                     silence_ms=aad.silence_duration_ms,
                 )
+                # 只寫幾個、不寫是什麼：藥名、醫院不進紀錄。拿不到就寫 0，紀錄不可以害電話打不通。
+                hearing = getattr(cfg, "input_audio_transcription", None)
+                _diag(cid, "asr_hints", n=len(getattr(hearing, "adaptation_phrases", None) or []))
             if first_connect and cfg.thinking_config is not None:
                 # A/B 實測要有帳可查：這通到底跑在哪一段思考深度，直接寫進通話紀錄。
                 # 沒設（正式機預設）時一個字都不印，日誌不變吵。
