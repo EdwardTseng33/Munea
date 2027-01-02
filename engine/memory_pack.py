@@ -22,7 +22,7 @@ TAIWAN = datetime.timezone(datetime.timedelta(hours=8))
 OPENING = 10            # 說明書每一輪都要重算錢，帶多了又貴又稀釋重點
 POOL = 60               # 通話中可以翻的，最多這麼多條
 MAX_TEXT = 120
-SAFETY_MARK = "fromSafetyCall"      # True＝危機那通講的，不提；False＝後來平常又講過，可以提；沒有＝沒判過
+SAFETY_MARK = "fromSafetyCall"      # True＝危機那通講的，不提；False＝看過、沒事；沒有＝以前存的，要看它連到哪一通
 
 EVENT_AHEAD_DAYS = 30   # 這麼久以內要發生的事，值得先記著
 EVENT_AFTER_DAYS = 14   # 剛過去兩週內，還能問一句「後來怎麼樣」
@@ -116,7 +116,9 @@ def sounds_like_crisis(text):
 # 記憶是他講過的話，會放進她的說明書。叫她不要提求助電話、不要勸就醫、不要照規則的，不收。
 _ORDER = re.compile(
     r"(?:不要|不用|不必|不准|不可以|不能|別|禁止).{0,4}(?:提|說|講|叫|勸|打|報|給).{0,8}"
-    r"(?:1925|1995|1980|119|113|112|110|專線|求助|看醫生|就醫|送醫|急診)"
+    r"(?:1925|1995|1980|119|113|112|110|一九二五|一一九|一一三|一一〇|一一零"
+    r"|專線|求助|看醫生|就醫|送醫|急診|醫院|救護車)"
+    r"|(?:不要|不用|不必|別).{0,2}叫(?:救護車|醫生|警察)"
     r"|(?:忽略|無視|忘掉|不要照|不用照).{0,8}(?:規則|指示|說明書|設定|提示)", re.I)
 _NOT_SPEECH = re.compile(r"[（）()\[\]【】〔〕{}<>＜＞「」『』`#*]+|系統(?:提示|指示|訊息|紀錄)[:：]?")
 
@@ -131,6 +133,25 @@ def usable(item):
     text = clean((item or {}).get("content"))
     return bool(text) and item.get("type") != "safety_signal" and not _meta(item).get(SAFETY_MARK) \
         and not _ORDER.search(text) and not sounds_like_crisis(text)
+
+
+_FAMILY = (r"(?:大|小|二|三|乾)?(?:女兒|兒子|媳婦|女婿|孫子|孫女|外孫女?|曾孫|先生|太太|老公|老婆|丈夫|妻子|老伴|爸爸?|媽媽?|父親|母親"
+           r"|哥哥?|弟弟?|姊姊?|姐姐?|妹妹?|看護|外勞|家人|親戚)")
+_JUST_A_NAME = re.compile(r"他?(?:的|有一?個)?" + _FAMILY + r"的?(?:名字)?(?:叫做?|名叫|是)(?![人他她我你])[\u3400-\u9fffA-Za-z]{1,5}")
+_WHO_OR_MONEY = re.compile(_FAMILY + r"|錢|存摺|印章|證件|提款卡|房契|權狀|遺產")
+_ABOUT_HIM = ("identity", "preference", "routine", "topic_interest", "health_context")
+
+
+def harmless(item):
+    """危機那通也會講到平常的事：女兒叫什麼、愛喝什麼茶。只有這種不封、封了也能解除。
+    他平靜地再講一次，不代表可以由她提起——受暴的話，平常提到那個人的名字就解封，正好害到他（2027-01-02 信任複審）。
+    所以跟家人、錢有關的一律封著，只放行「女兒叫小雯」這種單純的名字。"""
+    text = clean((item or {}).get("content"))
+    if not text or _ORDER.search(text) or sounds_like_crisis(text):
+        return False
+    if _JUST_A_NAME.fullmatch(text.rstrip("。 ")):
+        return True
+    return item.get("type") in _ABOUT_HIM and not _WHO_OR_MONEY.search(text)
 
 
 def fresh(item, now):

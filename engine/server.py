@@ -12269,6 +12269,11 @@ def _reconcile_and_store(candidates, person_id, source_summary_id=None, safety_c
         to_store.append(_norm(cand))
     for pair in plan.get("supersede", []):
         item = _norm(pair["new"])
+        # 取代掉的那條是封起來的（或連到危機那幾通）：新的也封著，不然換個說法就漏出來
+        before = [old for old in existing if old.get("id") == pair["oldId"]]
+        if before and not memory_pack.harmless(item) and (
+                (before[0].get("metadata") or {}).get(memory_pack.SAFETY_MARK) is True or not _without_safety_calls(before)):
+            item["metadata"][memory_pack.SAFETY_MARK] = True
         item["supersedesMemoryId"] = pair["oldId"]  # 新的指向它取代的舊記憶
         to_store.append(item)
         superseded_ids.append(pair["oldId"])
@@ -12336,7 +12341,10 @@ def _hold_call_summary(summary):
     tags = [RECAP_HOLD_TAG] + [t for t in (summary.get("memoryTags") or []) if t not in (RECAP_HOLD_TAG, RECAP_SHAREABLE_TAG)][:7]
     try:
         if data_backend().enabled():
-            data_backend().save_conversation_summary_tags(summary.get("id"), tags)
+            try:
+                data_backend().save_conversation_summary_tags(summary.get("id"), tags)
+            except Exception:  # noqa: BLE001  沒收起來，下一通就會接著講：再試一次
+                data_backend().save_conversation_summary_tags(summary.get("id"), tags)
         else:
             save_conversation_summaries([{**row, "memoryTags": tags} if row.get("id") == summary.get("id") else row
                                          for row in load_conversation_summaries(limit=1000, include_deleted=True)])
@@ -12346,26 +12354,20 @@ def _hold_call_summary(summary):
         return summary
 
 
-_WHO_HE_IS = ("identity", "relationship", "health_context")
-
-
 def _confirm_memory_items(ids, existing=None, safety_call=False):
     """他又說了一次同一件事。失敗不影響存記憶。
-    平常通話：「最後一次說起」改成現在；以前危機那通留下的記號也解除（他後來平常又講，就能提）。
-    危機通話：日期不動——改成今天，最重的那件事反而排到最前面當話題；改成做記號。
-    名字、家人、慢性病這種「他是誰」的不封，不然她下一通連他女兒叫什麼都不知道。"""
+    平常通話：「最後一次說起」改成現在；以前封起來、但本身不重的（名字、愛喝什麼）解除記號。
+    危機通話：日期不動——改成今天，最重的那件事反而排到最前面當話題；改成做記號，不重的照舊。
+    什麼算「不重」見 memory_pack.harmless。沒有記號的不寫成「沒事」：那是以前存的，要看它連到哪一通。"""
     ids = [i for i in dict.fromkeys(ids or []) if i]
     if not ids:
         return
     known, changed = {item.get("id"): item for item in existing or []}, []
     for item in (known[i] for i in ids if i in known):
         meta = item.get("metadata") if isinstance(item.get("metadata"), dict) else {}
-        heavy = item.get("type") == "safety_signal" or memory_pack.sounds_like_crisis(str(item.get("content") or ""))
-        who = memory_pack.tier(item) == "core" and item.get("type") in _WHO_HE_IS
-        mark = meta.get(memory_pack.SAFETY_MARK)
-        want = (True if heavy or not who else mark) if safety_call else (mark if heavy else False)
-        if want is not None and want != mark:
-            changed.append({**item, "metadata": {**meta, memory_pack.SAFETY_MARK: want}})
+        sealed = meta.get(memory_pack.SAFETY_MARK) is True
+        if sealed != safety_call and memory_pack.harmless(item) != safety_call:
+            changed.append({**item, "metadata": {**meta, memory_pack.SAFETY_MARK: safety_call}})
     try:
         _save_memory_marks(changed)
         if safety_call:
@@ -12476,8 +12478,8 @@ def butler_post_turn_response(data):
     stored_memories = extract.get("memoryItems") or []
     if extract.get("safetyCall") and conversation_summary and not _summary_blocks_recap(conversation_summary):
         conversation_summary = _hold_call_summary(conversation_summary)
-    elif stored_memories and data.get("source") != "live_voice" and not extract.get("safetyCall") \
-            and _just_had_safety_call(person_id):
+    elif data.get("source") != "live_voice" and data.get("storeMemory") is not False \
+            and not extract.get("safetyCall") and _just_had_safety_call(person_id):
         # 舊版 App 那份先到、萃取慢，存完時語音主機那份才說是危機：再看一次，補上記號
         _mark_safety_memories()
     stage_t["extract"] = time.monotonic()
@@ -12488,6 +12490,10 @@ def butler_post_turn_response(data):
             mood = perception_engine.analyze_conversation_mood(history)
         except Exception as e:
             log_fallback_exception("analyze conversation mood", e)
+        if mood and extract.get("safetyCall"):
+            # 心情觀察會出現在家人的週摘要，同一圈都看得到——受暴的話，那個人可能就在圈裡。
+            # 很重的那通只留心情類別和高低，他講了什麼、掛心什麼一個字都不留（2027-01-02 信任複審）。
+            mood = {**mood, "voiceObs": "", "chatObs": "", "wordObs": "", "topics": [], "positives": [], "concerns": []}
         if mood:
             append_wellbeing_signal({
                 "id": "wb_" + uuid.uuid4().hex[:10],

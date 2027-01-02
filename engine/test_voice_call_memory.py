@@ -1210,6 +1210,44 @@ class HeavyCallNeverSmallTalkTest(unittest.TestCase):
         self.call([{"type": "identity", "content": "x"}], self.repeat("搬去台北", "他想自殺"))
         self.assertEqual(self.opening(), ["搬去台北"])
 
+    CONTROL = "兒子小明說以後錢都他管，他不敢講話"        # 規則層認不出來的受暴
+
+    def test_mentioning_the_name_again_never_unseals_what_he_did(self):
+        """受暴那通封起來的，平常說一句「小明今天來看他」，對帳判成同一件事：不可以解封。"""
+        server.append_conversation_summary({"id": "heavy", "personId": "p", "summary": "Post-turn companion review",
+                                            "memoryTags": ["protection_event"], "safetyRelevant": True, "createdAt": self.stamp(20)})
+        for before in ({"mark": True}, {"sourceConversationSummaryId": "heavy"}):
+            server.save_memory_items([self.memory(self.CONTROL, **dict(before))])
+            self.call([{"type": "relationship", "content": "兒子小明今天來看他"}], self.repeat(self.CONTROL))
+            self.assertEqual(self.opening(), [], before)
+
+    def test_rewording_a_sealed_memory_stays_sealed(self):
+        replace = lambda c, e: {"add": [], "supersede": [{"new": c[0], "oldId": self.CONTROL}], "noop": []}
+        for words, kind, left in (("兒子小明管他的錢，每個月給他五千", "relationship", []), ("兒子叫小明", "relationship", ["兒子叫小明"])):
+            server.save_memory_items([self.memory(self.CONTROL, mark=True)])
+            self.call([{"type": kind, "content": words}], replace)
+            self.assertEqual(self.opening(), left)
+
+    def test_core_is_no_excuse(self):
+        server.save_memory_items([self.memory("兒子小明喝酒會動手", tier="core"), self.memory("兒子叫小明", tier="core")])
+        self.call([{"type": "relationship", "content": "x"}], self.repeat("兒子小明喝酒會動手", "兒子叫小明"),
+                  guardianCrisisSeen=True, guardianCrisisReason="protection")
+        self.assertEqual(self.opening(), ["兒子叫小明"])
+
+    def test_mood_note_of_a_heavy_call_keeps_no_words(self):
+        """心情觀察全家都看得到：很重的那通只留類別和高低。平常那通照舊。"""
+        import perception_engine
+        mood = {"mood": "低落", "level": 2, "voiceObs": "聲音小", "chatObs": "講到兒子管錢有點害怕", "wordObs": "不敢",
+                "topics": ["存摺"], "positives": ["散步"], "concerns": ["兒子拿走存摺"]}
+        for heavy in (True, False):
+            with patch.object(perception_engine, "analyze_conversation_mood", return_value=dict(mood)), \
+                    patch.object(server, "append_wellbeing_signal") as saved:
+                self.call(analyzeMood=True, **({"guardianCrisisSeen": True, "guardianCrisisReason": "protection"} if heavy else {}))
+            kept = saved.call_args[0][0]
+            self.assertEqual((kept["mood"], kept["level"]), ("低落", 2))
+            words = [kept[k] for k in ("voiceObs", "chatObs", "wordObs", "topics", "positives", "concerns")]
+            self.assertEqual(any(words), not heavy)
+
     def test_recap_model_saw_it(self):
         result = self.call([{"type": "routine", "content": "早上去公園"}], recap=server._RecapSawCrisis())
         self.assertEqual(self.opening(), [])
