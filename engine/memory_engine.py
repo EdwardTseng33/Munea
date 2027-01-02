@@ -11,6 +11,7 @@
 import os
 import json
 import math
+import re
 import datetime
 
 from google import genai
@@ -29,6 +30,10 @@ TYPES = {
 }
 SENSITIVE = {"health_context", "emotion", "safety_signal"}
 
+# 哪些事不可以變成下次的話題。寫重點的模型（server.py）跟萃取記憶的模型用同一份，兩邊才不會一個收、一個放。
+HEAVY_EVENTS = ("想死、不想活、覺得活著沒意思、想傷害自己或別人、胸痛喘不過氣、昏倒、吃藥後很不舒服、"
+                "被打被罵被威脅、被關著或不准出門、錢或存摺證件被拿走、被騙錢、不給吃飯不給看病")
+
 _SYS = """你是沐寧的記憶萃取員。從「長輩（使用者）說的話」裡，抽出「值得長期記住、關於這位長輩的事實」。
 硬規則：
 - 只從使用者的話萃取；**絕對不要**把 AI／寧寧自己講的話、招呼語當成記憶。
@@ -40,6 +45,7 @@ _SYS = """你是沐寧的記憶萃取員。從「長輩（使用者）說的話�
 欄位（每一欄都要填）：
 - content：那件事實，寫成一句話
 - type：identity / preference / relationship / routine / health_context / emotion / topic_interest / temporary_event / safety_signal
+  safety_signal＝""" + HEAVY_EVENTS + """。對他做這些事的是家人也一樣，只要是這些事就填 safety_signal，不要填 emotion 或 relationship。一般的心情不好、跟家人拌嘴、慢性病、看醫生不算。
 - tier：core（定義你是誰：名字/家人/慢性病/喪偶，永久）、long（重要事件/長期喜好）、recent（近 1-2 週近況心情）、today（當天一次性）
 - importance 0-1：情感重量高、健康相關、會重複的 → 高分；一次性閒聊 → 低分。
 - confidence 0-1：這條事實有多確定。
@@ -61,6 +67,8 @@ _ITEM_SCHEMA = types.Schema(type=types.Type.ARRAY, items=types.Schema(
     }))
 
 _WEEKDAYS = "一二三四五六日"
+_JUST_A_SOUND = re.compile(r"[\W嗯恩喔哦噢啊呀好是]*")       # 只有「嗯」「好」「是喔」：在聽，不等於同意
+_RELAYED = re.compile(r"(?:要|叫|請|託|拜託)我(?:跟你|問你|轉|告訴你)|轉告|帶話")   # 替家人帶的話：問的人不是她
 SHORT_ANSWER = 12       # 「小雯」「對啊，上禮拜」：這麼短的回答，少了她問的那句就看不懂
 EVENT_RANGE_DAYS = 800  # 換算出來離今天兩年多以上的，多半是算錯，不收
 
@@ -80,7 +88,7 @@ def _spoken(history):
         if not text:
             continue
         if turn.get("role") == "user":
-            if asked and len(text) <= SHORT_ANSWER:
+            if asked and len(text) <= SHORT_ANSWER and not _JUST_A_SOUND.fullmatch(text) and not _RELAYED.search(asked):
                 lines.append(f"（寧寧問：{asked[-60:]}）")
             lines.append(f"他說：{text}")
             asked = ""

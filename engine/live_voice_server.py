@@ -1594,7 +1594,8 @@ async def _hang_up_now(cid, session, st, ws, round_no, his, hers, agreed, again)
             now - voice_at < voice_hangup.VOICE_QUIET_S
             or (more and now - text_at < voice_hangup.CAPTION_QUIET_S)
             or (voice_at > max(ended, text_at) and now - voice_at < voice_hangup.CAPTION_WAIT_S)
-            or not (known or more) or voice_hangup.still_judging(st))
+            or not (known or more) or voice_hangup.still_judging(st)
+            or getattr(st.get("voice_resume"), "waiting", False))   # 喊錯插話，她的話還沒接著講完：先不掛
         if waiting:
             if now - began < voice_hangup.JUDGE_WAIT_S:
                 await asyncio.sleep(0.05)

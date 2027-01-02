@@ -100,6 +100,21 @@ def test_he_says_bye_and_the_phone_hangs_up():
     assert call.app.log == ["probe", "said"] and call.line.sent == []      # 先問會不會掛；她道別完才真的掛
 
 
+def test_her_goodbye_is_finished_before_hanging_up():
+    """道別那句被喊錯插話（咳嗽、電視），剩下的還等著接著講：講完才掛，不可以掛掉半句叮嚀"""
+    async def scene(call):
+        call.hear("好，再見")
+        call.st["voice_resume"].waiting = True
+        await call.she()
+        await asyncio.sleep(0.3)
+        before = list(call.app.log)
+        call.st["voice_resume"].waiting = False
+        await asyncio.sleep(0.2)
+        return before
+    call = play(scene)
+    assert call.answer == ["probe"] and call.app.log == ["probe", "said"]
+
+
 def test_old_app_cannot_so_she_says_so():
     call = goodbye(hers="你按一下結束就好，晚安。", can=False)
     assert call.answer["status"] == "error" and "結束" in call.answer["message"] and "不可以說你會掛" in call.answer["message"]

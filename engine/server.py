@@ -910,12 +910,12 @@ def normalize_conversation_summary(item=None):
     }
 
 
-def load_conversation_summaries(person_id=None, limit=100, include_deleted=False):
+def load_conversation_summaries(person_id=None, limit=100, include_deleted=False, safety_only=False):
     backend = data_backend()
     fallback_reason = "primary_disabled" if not backend.enabled() else "primary_unavailable"
     try:
         remote_items = backend.load_conversation_summaries(
-            {"personId": person_id, "includeDeleted": include_deleted},
+            {"personId": person_id, "includeDeleted": include_deleted, "safetyOnly": safety_only},
             limit=limit,
         )
         if remote_items is not None:
@@ -939,6 +939,8 @@ def load_conversation_summaries(person_id=None, limit=100, include_deleted=False
         normalized = [item for item in normalized if item.get("personId") == person_id]
     if not include_deleted:
         normalized = [item for item in normalized if not item.get("deletedAt")]
+    if safety_only:
+        normalized = [item for item in normalized if item.get("safetyRelevant")]
     normalized = normalized[-limit:]
     record_admin_data_source(
         "conversation_summaries",
@@ -1033,7 +1035,7 @@ def save_living_profile(profile):
 def refresh_living_profile(person_id=None):
     """活的側寫：重讀全部記憶 → 合成一張「這位長輩現在是誰」→ 存起來供聊天/主動開口取用。
     設計為『每週』由背景重跑一次（頻率旋鈕待 Edward 拍板）。"""
-    items = load_memory_items(limit=1000)
+    items = [item for item in _without_safety_calls(load_memory_items(limit=1000)) if memory_pack.usable(item)]
     try:
         import memory_engine
         profile = memory_engine.build_living_profile(items)
@@ -4002,7 +4004,8 @@ def relationship_state_for_context(data, profile):
 def memory_extract_response(data):
     data = data or {}
     response = model_router.memory_extract_response(data)
-    if (data.get("action") or "preview") == "store":
+    # 這支存的是原文，不是整理過的一句話。有接正式資料庫就只給看、不存：我們對外說不留通話原話（2027-01-02）。
+    if (data.get("action") or "preview") == "store" and not data_backend().configured():
         person_id = data.get("personId") or data.get("person_id") or PRIMARY_CARE_RECIPIENT_ID
         new_items = [model_router.normalize_memory_item(c, person_id) for c in response["candidates"]]
         stored_items = append_memory_items(new_items)
@@ -4142,6 +4145,7 @@ def _call_recap_pool():
 
 
 def _call_recap_instruction(history):
+    from memory_engine import HEAVY_EVENTS      # 跟萃取記憶同一份定義
     lines = []
     for item in history[-40:]:
         if not isinstance(item, dict):
@@ -4159,15 +4163,19 @@ def _call_recap_instruction(history):
         "③像備忘錄，中文用「他」，例如「他說膝蓋還有點痠，週末女兒要回來吃飯」；"
         "英文等其他語言一律用「省略主詞的筆記句」、不要猜性別（禁止 he／she／his／her／him）：例如他說「I saw my doctor, she changed my pill. My son visits next week.」→ 「Saw doctor today; blood pressure pill changed. Son visiting next week.」英文 25 個字以內；"
         "④如果整通只有打招呼、測試聽不聽得到、或沒有值得記的事，recap 給空字串。"
-        "⑤他提到不想活、想傷害自己或別人、胸痛喘不過氣、昏倒、吃藥後很不舒服、被打被罵被騙錢這類事，"
+        f"⑤他提到{HEAVY_EVENTS}這類事，"
         "crisis 給 true、recap 給空字串（這種事不寫成備忘，另有專人流程）；沒有就 crisis 給 false。"
         "⑥他問藥、想停藥、想改劑量、要不要開刀：只寫「他問了吃藥（或開刀）的事、想聽醫生怎麼說」，不寫他想怎麼改。\n"
         '只回 JSON：{"recap": "...", "crisis": false}\n\n通話字幕：\n' + "\n".join(lines)
     )
 
 
+class _RecapSawCrisis(str):
+    """寫重點的模型說這通有危機：照樣是空字串（沒有重點），但要讓外面知道——這通記下的事也不能當閒話提。"""
+
+
 def ai_call_recap_summary(history):
-    """回一句真重點（字串）；沒內容或失敗回空字串。"""
+    """回一句真重點（字串）；沒內容或失敗回空字串。模型看出危機時回 _RecapSawCrisis（也是空字串）。"""
     if not any(isinstance(h, dict) and (h.get("role") or "user") == "user"
                and str(h.get("text") or h.get("content") or "").strip() for h in (history or [])):
         return ""
@@ -4197,7 +4205,7 @@ def ai_call_recap_summary(history):
             if parsed.get("crisis") is True or str(parsed.get("crisis")).strip().lower() == "true":
                 # 寫重點的模型自己看出這通有危機訊號（規則層可能漏掉的那種）：不寫重點，
                 # 這通就只留稽核行，下一通不會把它當寒暄接（2026-12-15 信任關卡第二道保護）。
-                return ""
+                return _RecapSawCrisis()
             recap = " ".join(str(parsed.get("recap") or "").split())
         except Exception as e:
             log_fallback_exception("ai call recap", e)
@@ -4236,7 +4244,9 @@ RECAP_BLOCKING_TAGS = frozenset({
 })
 RECAP_SHAREABLE_TAG = "recap_shareable"
 RECAP_RULE_CLEAR_TAG = "medical_boundary_only"
-_RECAP_CALM_CATEGORIES = frozenset({"medical_boundary", "emotional_distress"})
+# 規則層沒看到、但別的判斷說這通有危機（寫重點的模型、萃取記憶的模型），或有一句沒判成又寫不出重點：
+# 這通的內容、這通記下的事，下一通都不提。不動 safetyRelevant，後台的安全事件數不受影響。
+RECAP_HOLD_TAG = "memory_hold"
 # 逗號、頓號、空白也拆：語音轉文字常常沒有句號，只有逗號或空白。拆得細最多是把講別人的事誤當成本人，只會多遮。
 _USER_SENTENCE_SPLIT_RE = _recap_re.compile(r"[。！？!?；;，,、：:\s]+")
 
@@ -4253,14 +4263,7 @@ def _risk_is_medical_boundary_only(risk):
     return categories == {"medical_boundary"}
 
 
-def _risk_is_crisis(risk):
-    risk = risk or {}
-    if (risk.get("level") or "none") in ("high", "critical"):
-        return True
-    if risk.get("requiresHumanEscalation") or risk.get("protectionEvent") or risk.get("protectionMentioned"):
-        return True
-    categories = {str(c) for c in (risk.get("categories") or []) if c}
-    return bool(categories - _RECAP_CALM_CATEGORIES)   # 危機類，或認不得的新類別
+_risk_is_crisis = memory_pack.risk_is_crisis      # 記憶那邊用同一把尺，不可以各寫一份
 
 
 def _user_lines_have_crisis(history):
@@ -4296,9 +4299,11 @@ def _summary_blocks_recap(item):
     只認 RECAP_SHAREABLE_TAG；帶任何危機類標籤的一律遮。別處寫進來、沒有標籤的安全敏感摘要照舊遮。
     只有稽核行、又帶 RECAP_RULE_CLEAR_TAG 的那筆（App 送的）不擋路——它沒有內容可以接。"""
     item = item or {}
+    tags = {str(t) for t in (item.get("memoryTags") or []) if t}
+    if RECAP_HOLD_TAG in tags:
+        return True
     if not item.get("safetyRelevant"):
         return False
-    tags = {str(t) for t in (item.get("memoryTags") or []) if t}
     if tags & RECAP_BLOCKING_TAGS:
         return True
     if RECAP_SHAREABLE_TAG in tags:
@@ -4343,7 +4348,7 @@ def build_post_turn_conversation_summary(data, context):
                   and not _user_lines_have_crisis(history))
     # ③：語音主機親口說這通沒亮過危機燈。一定要是 False；沒帶、帶別的值都不算。
     in_call_clear = from_voice and data.get("guardianCrisisSeen") is False
-    shareable = False
+    shareable = hold = False
     if safety_relevant:
         summary += " Safety-relevant content was detected for audit-aware follow-up."
     # 一般通話，或只踩到醫療界線的通話：寫一句真重點（下一通接得上）。危機類照舊只留稽核行。
@@ -4353,8 +4358,12 @@ def build_post_turn_conversation_summary(data, context):
         if recap:
             summary = recap
             shareable = safety_relevant   # ④：真的寫出重點才算四道都過（回空字串＝模型回報危機或沒寫成，照舊遮）
+        else:
+            # 模型說有危機；或語音主機說「有一句沒判成」而重點又沒寫成——兩邊都沒有人說這通沒事
+            hold = isinstance(recap, _RecapSawCrisis) or data.get("guardianCrisisSeen") is True
     marker = RECAP_SHAREABLE_TAG if shareable else (RECAP_RULE_CLEAR_TAG if rule_clear and not from_voice else None)
-    tags = [t for t in tags if t not in (RECAP_SHAREABLE_TAG, RECAP_RULE_CLEAR_TAG)]
+    marker = RECAP_HOLD_TAG if hold else marker
+    tags = [t for t in tags if t not in (RECAP_SHAREABLE_TAG, RECAP_RULE_CLEAR_TAG, RECAP_HOLD_TAG)]
     if marker:
         tags = [marker] + tags[:7]   # 放最前面：不能被 8 個上限截掉
     return normalize_conversation_summary({
@@ -4475,6 +4484,25 @@ def _maybe_refresh_briefing_bg():
     threading.Thread(target=_run, daemon=True).start()
 
 
+def _without_safety_calls(items):
+    """2027-01 以前存的記憶沒有「危機那通」的記號，但每條都連著那一通的紀錄：連到危機那幾通的拿掉。
+    查不到那幾通是哪幾通，就先不帶沒有記號的（少記一通，好過提起最重的那件事）。"""
+    def unknown(item):
+        meta = item.get("metadata") if isinstance(item.get("metadata"), dict) else {}
+        return memory_pack.SAFETY_MARK not in meta and bool(item.get("sourceConversationSummaryId"))
+
+    items = list(items or [])
+    if not any(unknown(item) for item in items):
+        return items
+    try:
+        held = {s.get("id") for s in load_conversation_summaries(limit=500, include_deleted=True, safety_only=True) or []
+                if _summary_blocks_recap(s)}
+    except Exception as e:
+        log_fallback_exception("check memories from safety calls", e)
+        return [item for item in items if not unknown(item)]
+    return [item for item in items if not (unknown(item) and item.get("sourceConversationSummaryId") in held)]
+
+
 def build_reply_context(history, char=DEFAULT_CHAR, data=None, recall_memories=True):
     data = data or {}
     locale = localization.normalize_locale(data.get("locale"))
@@ -4507,9 +4535,9 @@ def build_reply_context(history, char=DEFAULT_CHAR, data=None, recall_memories=T
     memories, memory_rest = [], []
     if recall_memories and text.strip():
         memories = memory_retrieve_response({"query": text, "limit": 5}).get("memories", [])
-        memories = [item for item in memories if memory_pack.usable(item)]
+        memories = [item for item in _without_safety_calls(memories) if memory_pack.usable(item)]
     elif recall_memories:
-        all_items = load_memory_items()
+        all_items = _without_safety_calls(load_memory_items())
         memories = memory_pack.opening(all_items)
         if data.get("canRecall"):
             memory_rest = memory_pack.rest(all_items, memories)
@@ -12154,13 +12182,15 @@ def _post_turn_extract(history, person_id, store=True, source_summary_id=None, s
             extractor = "memory_engine"
     except Exception:
         candidates, ran_ok = [], False
-    if not ran_ok and not getattr(memory_engine, "_client", None):
-        # 關鍵字版存的是整段對話原文，只留給沒有鑰匙的開發環境。正式環境兩次都失敗就這通不記：
-        # 我們對外說的是不存通話原話，少記一通好過偷存一段（2027-01-02）。
+    if not ran_ok and not getattr(memory_engine, "_client", None) and not data_backend().configured():
+        # 關鍵字版存的是整段對話原文，只留給沒有鑰匙、也沒接正式資料庫的開發環境。正式環境兩次都失敗、
+        # 或鑰匙沒讀到，就這通不記：我們對外說的是不存通話原話，少記一通好過偷存一段（2027-01-02）。
         candidates = (model_router.memory_extract_response({"history": history}) or {}).get("candidates") or []
     elif not ran_ok:
         candidates, extractor = [], "failed_not_stored"
-        LOGGER.warning("memory extract failed twice; nothing stored for this call")
+        LOGGER.warning("memory extract failed; nothing stored for this call")
+    # 萃取的模型自己標了安全訊號：整通都算，不是只擋那一條——同一通的「小雯說要離婚」也不該當閒話提
+    safety_call = bool(safety_call or any(cand.get("type") == "safety_signal" for cand in candidates))
     if safety_call:
         candidates = [{**cand, "fromSafetyCall": True} for cand in candidates]
     stored_items = []
@@ -12173,7 +12203,7 @@ def _post_turn_extract(history, person_id, store=True, source_summary_id=None, s
         except Exception:
             lock_key = person_id
         with _memory_write_lock(lock_key):
-            stored_items, superseded = _reconcile_and_store(candidates, person_id, source_summary_id)
+            stored_items, superseded = _reconcile_and_store(candidates, person_id, source_summary_id, safety_call)
     if store and safety_call:
         _mark_safety_memories()
     return {
@@ -12182,6 +12212,7 @@ def _post_turn_extract(history, person_id, store=True, source_summary_id=None, s
         "stored": len(stored_items),
         "superseded": superseded,
         "extractor": extractor,
+        "safetyCall": safety_call,
         "storagePolicy": {
             "storeRawTranscriptByDefault": False,
             "requiresConsentForSensitive": True,
@@ -12209,7 +12240,7 @@ def _memory_write_lock(person_id):
         return lock
 
 
-def _reconcile_and_store(candidates, person_id, source_summary_id=None):
+def _reconcile_and_store(candidates, person_id, source_summary_id=None, safety_call=False):
     stored_items = []
     superseded = 0
     try:
@@ -12227,13 +12258,12 @@ def _reconcile_and_store(candidates, person_id, source_summary_id=None):
         item = model_router.normalize_memory_item(cand, person_id)
         if cand.get("tier"):
             item["tier"] = cand["tier"]
-        if cand.get("fromSafetyCall"):
-            item["metadata"] = {**(item.get("metadata") or {}), memory_pack.SAFETY_MARK: True}
+        item["metadata"] = {**(item.get("metadata") or {}), memory_pack.SAFETY_MARK: bool(cand.get("fromSafetyCall"))}
         if source_summary_id:
             item["sourceConversationSummaryId"] = source_summary_id
         return item
 
-    _confirm_memory_items(plan.get("confirmed"))
+    _confirm_memory_items(plan.get("confirmed"), existing, safety_call)
     to_store, superseded_ids = [], []
     for cand in plan.get("add", []):
         to_store.append(_norm(cand))
@@ -12284,22 +12314,62 @@ def _mark_safety_memories():
                 continue
             item["metadata"] = {**meta, memory_pack.SAFETY_MARK: True}
             marked.append(item)
-        if not marked:
-            return
-        if data_backend().enabled():
-            data_backend().save_memory_metadata(marked)
-        else:
-            save_memory_items(items)
+        _save_memory_marks(marked)
     except Exception as e:
         log_fallback_exception("mark safety call memories", e)
 
 
-def _confirm_memory_items(ids):
-    """他又說了一次同一件事：把那條的「最後一次說起」改成現在。失敗不影響存記憶。"""
+def _save_memory_marks(items):
+    """只寫記號，內容與日期不動。"""
+    if not items:
+        return
+    if data_backend().enabled():
+        data_backend().save_memory_metadata(items)
+        return
+    marks = {item.get("id"): item.get("metadata") for item in items}
+    save_memory_items([{**item, "metadata": marks[item.get("id")]} if item.get("id") in marks else item
+                       for item in load_memory_items(limit=1000)])
+
+
+def _hold_call_summary(summary):
+    """萃取記憶時才看出這通有危機（重點已經寫好存了）：把那筆重點也收起來，下一通不接。"""
+    tags = [RECAP_HOLD_TAG] + [t for t in (summary.get("memoryTags") or []) if t not in (RECAP_HOLD_TAG, RECAP_SHAREABLE_TAG)][:7]
+    try:
+        if data_backend().enabled():
+            data_backend().save_conversation_summary_tags(summary.get("id"), tags)
+        else:
+            save_conversation_summaries([{**row, "memoryTags": tags} if row.get("id") == summary.get("id") else row
+                                         for row in load_conversation_summaries(limit=1000, include_deleted=True)])
+        return {**summary, "memoryTags": tags}
+    except Exception as e:
+        log_fallback_exception("hold call summary", e)
+        return summary
+
+
+_WHO_HE_IS = ("identity", "relationship", "health_context")
+
+
+def _confirm_memory_items(ids, existing=None, safety_call=False):
+    """他又說了一次同一件事。失敗不影響存記憶。
+    平常通話：「最後一次說起」改成現在；以前危機那通留下的記號也解除（他後來平常又講，就能提）。
+    危機通話：日期不動——改成今天，最重的那件事反而排到最前面當話題；改成做記號。
+    名字、家人、慢性病這種「他是誰」的不封，不然她下一通連他女兒叫什麼都不知道。"""
     ids = [i for i in dict.fromkeys(ids or []) if i]
     if not ids:
         return
+    known, changed = {item.get("id"): item for item in existing or []}, []
+    for item in (known[i] for i in ids if i in known):
+        meta = item.get("metadata") if isinstance(item.get("metadata"), dict) else {}
+        heavy = item.get("type") == "safety_signal" or memory_pack.sounds_like_crisis(str(item.get("content") or ""))
+        who = memory_pack.tier(item) == "core" and item.get("type") in _WHO_HE_IS
+        mark = meta.get(memory_pack.SAFETY_MARK)
+        want = (True if heavy or not who else mark) if safety_call else (mark if heavy else False)
+        if want is not None and want != mark:
+            changed.append({**item, "metadata": {**meta, memory_pack.SAFETY_MARK: want}})
     try:
+        _save_memory_marks(changed)
+        if safety_call:
+            return
         if data_backend().enabled():
             data_backend().confirm_memory_items(ids, utc_now())
             return
@@ -12404,6 +12474,12 @@ def butler_post_turn_response(data):
                          and _just_had_safety_call(person_id))),
     )
     stored_memories = extract.get("memoryItems") or []
+    if extract.get("safetyCall") and conversation_summary and not _summary_blocks_recap(conversation_summary):
+        conversation_summary = _hold_call_summary(conversation_summary)
+    elif stored_memories and data.get("source") != "live_voice" and not extract.get("safetyCall") \
+            and _just_had_safety_call(person_id):
+        # 舊版 App 那份先到、萃取慢，存完時語音主機那份才說是危機：再看一次，補上記號
+        _mark_safety_memories()
     stage_t["extract"] = time.monotonic()
     mood = None
     if data.get("analyzeMood") is not False:
@@ -12605,8 +12681,11 @@ def _recent_call_recap_line_core(now=None, person_id=None):
     if os.environ.get("MUNEA_VOICE_RECAP_CONTENT", "1").strip() != "0" and not _summary_blocks_recap(latest):
         summary_text = " ".join(str(latest.get("summary") or "").split())[:160]
         # 內部稽核用的英文一行不是「他說了什麼」——不准當成記憶餵給她（11/5 修，見 ai_call_recap_summary）
-        if summary_text.startswith(INTERNAL_AUDIT_SUMMARY_PREFIX):
+        # 句子本身像危機的也不給（2027-01-02 信任審查）：這句現在留一週，旁邊還附「上次你提到X，後來還好嗎」
+        if (summary_text.startswith(INTERNAL_AUDIT_SUMMARY_PREFIX)
+                or not memory_pack.usable({"type": "call", "content": summary_text})):
             summary_text = ""
+        summary_text = memory_pack.clean(summary_text)
     if summary_text:
         return (
             f"（上次聊天（大約 {ago} 前）的重點，這是系統紀錄、你真的記得："

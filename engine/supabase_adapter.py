@@ -3312,8 +3312,27 @@ class SupabaseAdapter:
             filters["person_id"] = f"eq.{person_id}"
         if not (query.get("includeDeleted") or query.get("include_deleted")):
             filters["deleted_at"] = "is.null"
+        if query.get("safetyOnly"):
+            filters["safety_relevant"] = "is.true"
         rows = self._select("conversation_summaries", filters)
         return [self.conversation_summary_row_to_item(row) for row in rows]
+
+    def save_conversation_summary_tags(self, summary_id, tags):
+        """只改這一通的標籤（例：萃取記憶時才看出有危機，收起來不接），重點內容不動。"""
+        if not self.enabled() or not self._is_uuid(str(summary_id or "")):
+            return None
+        return self._request(
+            "PATCH",
+            "conversation_summaries",
+            query={
+                "id": f"eq.{summary_id}",
+                "account_id": f"eq.{self.account_id}",
+                "person_id": f"eq.{self.person_id}",
+                "select": "id",
+            },
+            payload={"memory_tags": list(tags or [])},
+            prefer="return=representation",
+        )
 
     def save_conversation_summary(self, item):
         if not self.enabled():
@@ -5170,6 +5189,7 @@ class SupabaseAdapter:
             "validUntil": row.get("valid_until"),
             "lastConfirmedAt": row.get("last_confirmed_at"),
             "supersedesMemoryId": row.get("supersedes_memory_id"),
+            "sourceConversationSummaryId": row.get("source_conversation_summary_id"),
             "metadata": row.get("metadata") or {},
             # 層級存在 metadata 裡；沒帶回來的話，新鮮度那一分永遠是 0，每通都拿同樣十條（2027-01-02）
             **({"tier": row["metadata"]["tier"]}

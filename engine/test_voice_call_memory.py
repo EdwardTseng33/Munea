@@ -31,6 +31,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 import server  # noqa: E402
 import live_voice_server  # noqa: E402
 import call_control_client  # noqa: E402
+import memory_pack  # noqa: E402
 
 
 def _reset_summaries():
@@ -1162,5 +1163,142 @@ class DuplicateCallSaveTest(unittest.TestCase):
 
 # 2026-12-19：這兩行原本卡在檔案中間，後面三個類別（上一通重點、重複存檔、記憶說明）用 `python` 直接跑時從來沒被執行——
 # `npm run test:launch` 正是這樣跑的。入口一定要留在檔案最後一行。
+class HeavyCallNeverSmallTalkTest(unittest.TestCase):
+    """危機那通的事，下一通不可以由她提起。每一條都是 2027-01-02 信任審查真的跑出來的漏洞。"""
+    HISTORY = [{"role": "assistant", "text": "今天過得怎麼樣？"}, {"role": "user", "text": "跟小雯吃飯，吃得很開心"}]
+
+    def setUp(self):
+        server.save_memory_items([])
+        server.save_conversation_summaries([])
+
+    @staticmethod
+    def stamp(days=0, seconds=0):
+        return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - days * 86400 - seconds))
+
+    def memory(self, content, kind="relationship", tier="long", days=40, **more):
+        meta = {"tier": tier, **({memory_pack.SAFETY_MARK: more.pop("mark")} if "mark" in more else {})}
+        return {"id": content, "type": kind, "content": content, "importance": .8, "confidence": .9,
+                "createdAt": self.stamp(days), "metadata": meta, **more}
+
+    def call(self, facts=(), plan=None, recap="他跟小雯吃飯很開心", **data):
+        """一通電話收線：facts＝萃取的模型回什麼；plan＝對帳怎麼判；recap＝寫重點的模型回什麼。"""
+        import memory_engine
+        found = memory_engine.ExtractResult([{"importance": .8, "confidence": .9, "tier": "recent", **f} for f in facts])
+        decide = {"side_effect": plan} if plan else {"side_effect": lambda c, e: {"add": list(c), "supersede": [], "noop": []}}
+        with patch.object(memory_engine, "extract", return_value=found), \
+                patch.object(memory_engine, "reconcile", **decide), \
+                patch.object(server, "ai_call_recap_summary", return_value=recap):
+            return server.butler_post_turn_response({"history": self.HISTORY, "source": "live_voice", "analyzeMood": False,
+                                            "guardianCrisisSeen": False, **data})
+
+    def opening(self):
+        return [m["content"] for m in server.build_reply_context([], "寧寧", {})["memories"]]
+
+    def repeat(self, *ids):
+        return lambda cands, existing: {"add": [], "supersede": [], "noop": list(cands), "confirmed": list(ids)}
+
+    def test_repeating_an_old_story_in_a_heavy_call_does_not_promote_it(self):
+        server.save_memory_items([self.memory("小雯跟他借錢"), self.memory("女兒叫小雯", tier="core")])
+        self.call([{"type": "relationship", "content": "x"}], self.repeat("小雯跟他借錢", "女兒叫小雯"),
+                  guardianCrisisSeen=True, guardianCrisisReason="critical")
+        self.assertEqual(self.opening(), ["女兒叫小雯"])        # 她叫什麼名字還是要記得
+        self.assertFalse(any(i.get("lastConfirmedAt") for i in server.load_memory_items()))
+
+    def test_saying_it_again_on_an_ordinary_day_lifts_the_mark(self):
+        server.save_memory_items([self.memory("搬去台北", "identity", mark=True), self.memory("他想自殺", "emotion", mark=True)])
+        self.assertEqual(self.opening(), [])
+        self.call([{"type": "identity", "content": "x"}], self.repeat("搬去台北", "他想自殺"))
+        self.assertEqual(self.opening(), ["搬去台北"])
+
+    def test_recap_model_saw_it(self):
+        result = self.call([{"type": "routine", "content": "早上去公園"}], recap=server._RecapSawCrisis())
+        self.assertEqual(self.opening(), [])
+        self.assertIn(server.RECAP_HOLD_TAG, result["conversationSummary"]["summary"]["memoryTags"])
+        self.assertIs(result["conversationSummary"]["summary"]["safetyRelevant"], False)   # 後台事件數不動
+
+    def test_one_line_never_judged_and_no_recap(self):
+        self.call([{"type": "routine", "content": "早上去公園"}], recap="",
+                  guardianCrisisSeen=True, guardianCrisisReason="unjudged_semantic_timeout")
+        self.assertEqual(self.opening(), [])
+
+    def test_one_line_never_judged_but_recap_written_is_fine(self):
+        self.call([{"type": "routine", "content": "早上去公園"}],
+                  guardianCrisisSeen=True, guardianCrisisReason="unjudged_semantic_timeout")
+        self.assertEqual(self.opening(), ["早上去公園"])
+
+    def test_extractor_saw_it_covers_the_whole_call(self):
+        self.call([{"type": "routine", "content": "平常的事"}])
+        self.assertIn("小雯", server.recent_call_recap_line())            # 對照：平常這通接得上
+        self.setUp()
+        self.call([{"type": "safety_signal", "content": "不敢講的事"}, {"type": "routine", "content": "早上去公園"}])
+        self.assertEqual(self.opening(), [])
+        self.assertNotIn("小雯", server.recent_call_recap_line())         # 已經寫好的重點也收起來
+
+    def test_recap_kept_a_week_is_checked_too(self):
+        server.append_conversation_summary({"personId": "p", "summary": "他說常常覺得活著沒意思", "createdAt": self.stamp(3)})
+        self.assertEqual(server.recent_call_recap_line(person_id="p"), "")
+        server.append_conversation_summary({"personId": "p", "summary": "他說膝蓋好多了", "createdAt": self.stamp(2)})
+        self.assertIn("膝蓋好多了", server.recent_call_recap_line(person_id="p"))
+
+    def test_memories_saved_before_this_version(self):
+        for name, tags, safe in (("heavy", ["protection_event"], True), ("plain", [], False)):
+            server.append_conversation_summary({"id": name, "personId": "p", "summary": "Post-turn companion review",
+                                                "memoryTags": tags, "safetyRelevant": safe, "createdAt": self.stamp(20)})
+        server.save_memory_items([self.memory("以後錢都兒子管", sourceConversationSummaryId="heavy"),
+                                  self.memory("愛喝烏龍", sourceConversationSummaryId="plain"), self.memory("早期沒有連的")])
+        self.assertEqual(sorted(self.opening()), sorted(["愛喝烏龍", "早期沒有連的"]))
+        with patch.object(server, "load_conversation_summaries", side_effect=RuntimeError("down")):
+            self.assertEqual(self.opening(), ["早期沒有連的"])           # 查不到就先不帶，不猜
+
+    def test_old_app_copy_that_finishes_last(self):
+        """舊版 App 那份先到、存得慢；等它存完，語音主機那份已經說這通是危機。"""
+        answers = iter([False, True])
+        with patch.object(server, "_just_had_safety_call", side_effect=lambda _p: next(answers)):
+            self.call([{"type": "routine", "content": "早上去公園"}], source="app")
+        self.assertEqual(self.opening(), [])
+
+    def test_no_key_with_a_real_database_stores_nothing(self):
+        import memory_engine
+
+        class Backend:
+            def configured(self): return True
+            def enabled(self): return False
+            def __getattr__(self, _name): return lambda *_a, **_k: None
+        with patch.object(server, "data_backend", return_value=Backend()), patch.object(memory_engine, "_client", None):
+            self.assertEqual(server._post_turn_extract(self.HISTORY, "p")["candidates"], [])
+            self.assertEqual(server.memory_extract_response({"action": "store", "text": "I like tea and my daughter"})["stored"], 0)
+
+    def test_a_sound_is_not_a_yes(self):
+        import memory_engine
+        ask = lambda said, asked="存摺先放兒子那邊，好不好？": memory_engine._spoken(
+            [{"role": "assistant", "text": asked}, {"role": "user", "text": said}])
+        for sound in ("嗯", "好", "嗯嗯。", "是喔", "好啊"):
+            self.assertNotIn("存摺", ask(sound), sound)
+        self.assertIn("女兒叫什麼", ask("小雯", "你女兒叫什麼名字？"))
+        self.assertNotIn("存摺", ask("對啊", "小明要我跟你說，存摺先放他那邊，好不好？"))
+
+    def test_both_models_share_one_definition(self):
+        import memory_engine
+        self.assertIn(memory_engine.HEAVY_EVENTS, memory_engine._SYS)
+        self.assertIn(memory_engine.HEAVY_EVENTS, server._call_recap_instruction([{"role": "user", "text": "早安"}]))
+
+    def test_hold_tag_write_is_scoped_to_him(self):
+        import supabase_adapter
+        sent = []
+        one, two, three = ("%08d-0000-4000-8000-000000000000" % n for n in (1, 2, 3))
+
+        class Mine(supabase_adapter.SupabaseAdapter):
+            account_id, person_id = two, three
+            def __init__(self): pass
+            def enabled(self): return True
+            def _request(self, method, table, query=None, payload=None, prefer=None):
+                sent.append((method, table, query, payload)); return []
+        Mine().save_conversation_summary_tags(one, ["memory_hold"])
+        Mine().save_conversation_summary_tags("not-an-id", ["memory_hold"])
+        self.assertEqual(len(sent), 1)
+        self.assertEqual((sent[0][2]["account_id"], sent[0][2]["person_id"]), (f"eq.{two}", f"eq.{three}"))
+        self.assertEqual(sent[0][3], {"memory_tags": ["memory_hold"]})
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
