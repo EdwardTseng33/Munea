@@ -152,6 +152,10 @@ class AgentPromptTest(unittest.TestCase):
             core = core.replace(kept, "")
         self.assertEqual(core.count("喔"), 0)
         self.assertNotIn("喔", live_lookup.hold_cue("zh-TW"))
+        # 查資料時的過場句和安撫句是先合成好、原樣播出去的，不經過她自己判斷（2027-01-02 補抓到六句）。
+        spoken = [p for pool in live_lookup.CUE_PHRASES_BY_LOCALE["zh-TW"].values() for p in pool]
+        for phrase in spoken + list(live_lookup.WAIT_PHRASES_BY_LOCALE["zh-TW"]):
+            self.assertNotIn("喔", phrase)
 
     def test_comforting_examples_sound_like_family_not_a_counsellor(self):
         # 2026-12-24 調研（PR #912）：接住情緒的三句範例都用「聽起來」開頭，她就 24 句有 10 句照這樣開頭。

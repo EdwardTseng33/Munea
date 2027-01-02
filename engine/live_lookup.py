@@ -190,7 +190,7 @@ def classify_query_topic(query, locale="zh-TW"):
 CUE_PHRASES_BY_LOCALE = {
     "zh-TW": {
         CUE_CATEGORY_WEATHER: (
-            "我幫你看一下天氣喔",
+            "我幫你看一下天氣",
             "等我一下，我查查外面天氣",
             "好，我看一下天氣怎麼樣",
         ),
@@ -201,13 +201,13 @@ CUE_PHRASES_BY_LOCALE = {
         ),
         CUE_CATEGORY_STORE: (
             "好，我幫你看看",
-            "我查一下這個喔",
+            "我查一下這個",
             "等我一下，我看看",
         ),
         CUE_CATEGORY_OTHER: (
             CUE_TEXT,
             "等我一下，我查查看",
-            "好，我看一下喔",
+            "好，我看一下",
         ),
     },
     "en": {
@@ -293,9 +293,9 @@ def cue_phrase(category, index=0, locale="zh-TW"):
 # 查太久（5.5 秒安撫句）同樣去罐頭化：原本固定一句，現在跟過場句一樣輪替。
 WAIT_PHRASES_BY_LOCALE = {
     "zh-TW": (
-        "還在幫你找喔，再等我一下。",
-        "資料有點多，我再看一下喔。",
-        "快好了，再等我幾秒喔。",
+        "還在幫你找，再等我一下。",
+        "資料有點多，我再看一下。",
+        "快好了，再等我幾秒。",
     ),
     "en": (
         "I am still looking. Give me another moment.",
