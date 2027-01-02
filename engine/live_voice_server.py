@@ -51,6 +51,7 @@ import voice_turn_semantics
 import voice_turn_completion
 import voice_tool_continuity
 import voice_reasoning_leak
+import guardian_second_look
 from voice_locale_session import VoiceLocaleSession
 from call_control_client import post_internal, verify_call_token, CallControlError
 from google import genai
@@ -1292,6 +1293,16 @@ _GUARDIAN_LATE_UNJUDGED = {"n": 0}     # 這台「AI 讀完後長輩又說的話
 # 和「沒通知到」告警（最多 6 秒）——5＋6＋6＝17 秒，做得完。不拉長收線上限（#729 信任關卡）。
 GUARDIAN_CLOSE_LATE_WAIT_S = 5.0
 GUARDIAN_SEMANTIC_WAIT_S = 12.0        # 第二層 AI 自己有 10 秒逾時（Gemini 收的最短逾時）；這裡再兜一層底，不讓判讀任務卡住
+# 「想不開」再看一眼（guardian_second_look）：字幕停 1 秒當作這句講完，最多等 4 秒；問 AI 最多 4 秒；
+# 他掛斷之後總共只給 2.5 秒——一定要在收線的 3 秒寬限內決定完，不然真危機會跟著電話一起消失。等不到一律照原本的警示做。
+GUARDIAN_SECOND_LOOK_QUIET_S = 1.0
+GUARDIAN_SECOND_LOOK_SETTLE_S = 4.0
+GUARDIAN_SECOND_LOOK_WAIT_S = 4.0
+GUARDIAN_SECOND_LOOK_CLOSE_S = 2.5
+GUARDIAN_SECOND_LOOK_ROUNDS = 3        # 看的時候他又接著講：拿新的全文重看，最多這幾次
+GUARDIAN_CUE_IDLE_QUIET_S = 4.0   # 他的字幕停了這麼久、她也沒接話：當作兩邊都沒在講
+GUARDIAN_CUE_VOICE_QUIET_S = 1.2  # 主機這麼久沒聽到人聲：他沒在講
+GUARDIAN_CUE_IDLE_LIMIT_S = 8.0   # 提醒最多等這麼久找空檔
 
 
 def _guardian_call_id(st):
@@ -1429,6 +1440,8 @@ def _guardian_side_effects(cid, who, result, person_id, st, dedupe_key, text=Non
         # 整通記住：他講的話亮過危機燈（規則層或第二層 AI）。收線存通話記憶時告訴 Brain——
         # 這種通話的「上一通重點」不寫，下一通不會被當成寒暄接（見 _guardian_recap_crisis_seen）。
         st["guardian_crisis_seen"] = True
+    if from_user and level in ("high", "critical") and "self_harm_crisis" in (risk.get("categories") or []):
+        st["guardian_self_harm_seen"] = True           # 整通不清：之後每一句都不再收回（_guardian_second_look）
     if from_user and protection:
         # 整通記住：長輩提過受暴（關鍵字或第二層 AI）。到決定時間，AI 裁判沒回就照這個不通知家人（加害人可能就是家人）；
         # 那段話本身也記下來：AI 裁判一定要看到它，才准推翻（text＝這次判讀的那段字幕）
@@ -1766,6 +1779,7 @@ async def _guardian_drain_on_close(cid, st):
         if closed is None:
             closed = st["guardian_call_closed"] = asyncio.Event()
         closed.set()
+        st.setdefault("guardian_closed_at", time.monotonic())
         await _guardian_wait_inflight(st, GUARDIAN_CLOSE_GRACE_S)
         hold = st.get("guardian_medical_hold")
         if hold:
@@ -1800,6 +1814,103 @@ async def _guardian_drain_on_close(cid, st):
         _diag(cid, "guardian.close_drain_err", err="%s:%s" % (type(e).__name__, str(e)[:60]))
 
 
+def _guardian_note_turn_text(st, turn_id, text):
+    """同一輪的字幕一段一段進來：記下這一輪到現在的全文，再看一眼要看整句，不能看半句。"""
+    texts = st.setdefault("guardian_turn_texts", {})
+    old, text = texts.get(turn_id) or "", str(text or "").strip()
+    if not text or text in old:
+        return
+    texts[turn_id] = (text if text.startswith(old) else old + "\n" + text)[-800:]   # 字幕窗只留 200 字：前面被擠掉的接在前頭
+    st["guardian_turn_text_at"] = time.monotonic()
+    for stale in [t for t in texts if isinstance(t, int) and t < turn_id - 3]:
+        texts.pop(stale, None)
+
+
+def _guardian_second_look_left(st, limit):
+    """還能等幾秒：平常到 limit 為止；電話已經掛了，就只到掛斷後 GUARDIAN_SECOND_LOOK_CLOSE_S。"""
+    closed_at = st.get("guardian_closed_at")
+    if closed_at is not None:
+        limit = min(limit, closed_at + GUARDIAN_SECOND_LOOK_CLOSE_S)
+    return limit - time.monotonic()
+
+
+async def _guardian_second_look_once(cid, st, turn_id):
+    """等這句講完 → 拿全文、他整通說過的話、最近幾句來回問一次。回 (是不是日常話, 看的是哪一段)。"""
+    begin = time.monotonic()
+    while st.get("guardian_closed_at") is None:
+        now = time.monotonic()
+        quiet = float(st.get("guardian_turn_text_at") or 0) + GUARDIAN_SECOND_LOOK_QUIET_S
+        wait = min(quiet, begin + GUARDIAN_SECOND_LOOK_SETTLE_S) - now
+        if wait <= 0:
+            break
+        await asyncio.sleep(min(wait, 0.1))
+    text = (st.get("guardian_turn_texts") or {}).get(turn_id) or ""
+    recent = [(t.get("role"), t.get("content")) for t in (st.get("call_turns") or [])]
+    asked = time.monotonic()
+    job = asyncio.get_running_loop().run_in_executor(
+        _GUARDIAN_LOOK_EXECUTOR, guardian_second_look.look, text, recent, list(_guardian_user_utterances(st)))
+    while not job.done():
+        left = _guardian_second_look_left(st, asked + GUARDIAN_SECOND_LOOK_WAIT_S)
+        if left <= 0:
+            break
+        await asyncio.wait({job}, timeout=min(left, 0.1))
+    if not job.done():
+        job.cancel()
+        daily = None
+    else:
+        daily = job.result() is True
+    _diag(cid, "guardian.second_look", result="timeout" if daily is None else ("daily" if daily else "kept"),
+          turn=turn_id, closed=st.get("guardian_closed_at") is not None, ms=int((time.monotonic() - begin) * 1000))
+    return daily is True, text
+
+
+async def _guardian_second_look(cid, st, turn_id, text, sem, person_id):
+    """第二層 AI 覺得「想不開」時，先別急著亮燈：等這句講完，帶著前後文再看一眼（2027-01-02）。
+    回 True＝照原本的警示做；False＝不用做（確定是日常話收回了，或同一輪已經有一次在看，由那一次決定）。
+    這通只要亮過想不開（明講的字、或看過以後決定保留的）或亮過受暴，就不再收回任何一句；這句提到受暴也不收回。"""
+    if (st.get("guardian_self_harm_seen") or st.get("guardian_protection_seen")
+            or server.model_router.guardian_mentions_protection(text)):
+        return True
+    looks = st.setdefault("guardian_second_looks", {})
+    look = looks.get(turn_id)
+    if look and look["open"]:
+        if sem.get("level") == "critical":
+            look["level"] = "critical"
+        return False
+    if look and str(text or "").strip() in look["daily"]:
+        return False                                   # 這段已經連同整句看過、收回了
+    look = looks[turn_id] = {"open": True, "level": sem.get("level"), "daily": ""}
+    try:
+        for _ in range(GUARDIAN_SECOND_LOOK_ROUNDS):
+            daily, seen = await _guardian_second_look_once(cid, st, turn_id)
+            if not daily or not seen or st.get("guardian_self_harm_seen"):
+                break
+            if (st.get("guardian_turn_texts") or {}).get(turn_id) == seen:
+                look["daily"] = seen
+                _guardian_note_taken_back(cid, st, turn_id, look["level"], sem.get("confidence"), person_id)
+                return False
+    except Exception as e:  # noqa: BLE001  同一輪其他段都交給這一次決定了：這裡出錯要照亮，不能大家都沒記
+        _diag(cid, "guardian.second_look_err", err="%s:%s" % (type(e).__name__, str(e)[:60]))
+    finally:
+        look["open"] = False
+    sem["level"] = look["level"]
+    return True
+
+
+def _guardian_note_taken_back(cid, st, turn_id, level, confidence, person_id):
+    """收回也要留底（信任關卡 2027-01-02）：萬一收錯了，事後查得到是哪一通、原本幾級。記成最低級，
+    不放原句、不通知家人；家人週摘要與機構畫面本來就不看最低級。Brain 只收固定欄位，原本的等級與把握寫在類別裡。"""
+    try:
+        sure = max(0, min(100, int(round(float(confidence or 0) * 100))))
+    except (TypeError, ValueError):
+        sure = 0
+    _guardian_side_effects(cid, "user", {
+        "risk": {"level": "low", "categories": ["second_look_daily", "was_%s_%d" % (level or "high", sure)],
+                 "requiresAuditEvent": True},
+        "responsePolicy": {"familyNotificationCandidate": False},
+    }, person_id, st, (turn_id, "user", "second_look_daily"))
+
+
 async def guardian_watch(cid, who, text, st, session, turn_id=None, allow_cue=None):
     """背景任務：非同步跑守護腦判讀 + 記錄/告警 +（high/critical）排隊安全導引。絕不擋音訊管線。"""
     try:
@@ -1812,6 +1923,8 @@ async def guardian_watch(cid, who, text, st, session, turn_id=None, allow_cue=No
         # memory_scope 是 None，這裡就不帶 person_id，guardian_record_and_alert 會安靜跳過。
         _scope = st.get("memory_scope") or ""
         safety_person_id = _scope[len("voice-"):] if _scope.startswith("voice-") else None
+        if who == "user":
+            _guardian_note_turn_text(st, turn_id, text)
         if who == "user" and GUARDIAN_MEDICAL_CONFIRM:
             _guardian_medical_note_reply(cid, st, turn_id, text)
         result = await asyncio.to_thread(guardian_scan_text, text)
@@ -1851,6 +1964,9 @@ async def guardian_watch(cid, who, text, st, session, turn_id=None, allow_cue=No
                     sem = None
                     _guardian_mark_unjudged(st, "semantic_timeout")   # 第二層 AI 沒判完：收線時當成「不確定」
                     _diag(cid, "guardian.semantic_timeout")
+                if sem and sem.get("level") in ("high", "critical") and guardian_second_look.applies(sem):
+                    if not await _guardian_second_look(cid, st, turn_id, text, sem, safety_person_id):
+                        return
                 if sem and sem.get("level") in ("high", "critical"):
                     _sem_cat_map = {"self_harm": "self_harm_crisis", "medical_emergency": "medical_emergency_signal",
                                     "protection": "protection_event", "mental_state": "mental_state_abnormal"}
@@ -1883,6 +1999,8 @@ async def guardian_watch(cid, who, text, st, session, turn_id=None, allow_cue=No
                                else guardian_redirect_cue((scat,), sem_result["risk"], sem_result["responsePolicy"]))
                         if len(st["pending_cues"]) < 2:
                             st["pending_cues"].append(cue)
+                        if scat == "self_harm_crisis":
+                            st["bg_tasks"].append(asyncio.create_task(_guardian_send_cue_when_idle(cid, session, st)))
             return
         flagged = st["user_flagged"] if who == "user" else st["ai_flagged"]
         key = (turn_id, categories)
@@ -1927,6 +2045,8 @@ async def guardian_watch(cid, who, text, st, session, turn_id=None, allow_cue=No
         cues = st["pending_cues"]
         if len(cues) < 2 and cue not in cues:
             cues.append(cue)
+        if who == "user" and "self_harm_crisis" in categories:
+            st["bg_tasks"].append(asyncio.create_task(_guardian_send_cue_when_idle(cid, session, st)))
     except asyncio.CancelledError:
         if who == "user":
             _guardian_mark_unjudged(st, "cancelled")   # 判到一半被收掉：這句等於沒判
@@ -2041,6 +2161,30 @@ def health_watch_user_text(cid, st):
         _diag(cid, "healthkb.hit", topic=ids[0])
     except Exception as e:
         _diag(cid, "healthkb.err", err="%s:%s" % (type(e).__name__, str(e)[:60]))
+
+
+async def _guardian_send_cue_when_idle(cid, session, st):
+    """想不開的提醒平常排到她這一輪講完才送。可是判好的時候她可能早就講完、他也沒再開口——沒有下一個空檔，
+    提醒就一直壓著，道別後沉默的人反而收不到（信任關卡 2027-01-02）。所以兩邊都沒在講，就馬上送。
+    她還在講：不動，等她講完由原本那條路送（誰先拿到誰送，不會送兩次）。"""
+    begin = time.monotonic()
+    while st.get("pending_cues") and st.get("guardian_closed_at") is None:
+        now = time.monotonic()
+        late = now - begin >= GUARDIAN_CUE_IDLE_LIMIT_S
+        if st.get("provider_turn_active") or st.get("guardian_internal_followup_active"):
+            if late:
+                return                       # 她還在講：等她講完那條路送
+        else:
+            # 他的字幕偶爾比她講完還晚到，會留著「他開口了」的記號：字幕停了一陣子、她也沒接話，就當作沒在講。
+            # 旁邊一直有聲音（電視）會分不出來，等滿了照送——晚講總比沒講好。
+            his_turn = (now - float(st.get("last_voice_at") or 0) < GUARDIAN_CUE_VOICE_QUIET_S
+                        or (st.get("user_turn_started_at") is not None
+                            and now - float(st.get("guardian_turn_text_at") or 0) < GUARDIAN_CUE_IDLE_QUIET_S))
+            if late or not his_turn:
+                _diag(cid, "guardian.cue_idle_send", waited_ms=int((now - begin) * 1000), late=late)
+                await guardian_flush_pending_cue(cid, session, st)
+                return
+        await asyncio.sleep(0.1)
 
 
 async def guardian_flush_pending_cue(cid, session, st):
@@ -3257,6 +3401,9 @@ _GUARDIAN_NOTIFY_EXECUTOR = concurrent.futures.ThreadPoolExecutor(
     max_workers=1, thread_name_prefix="guardian-notify")
 _GUARDIAN_AI_EXECUTOR = concurrent.futures.ThreadPoolExecutor(
     max_workers=2, thread_name_prefix="guardian-ai")
+# 再看一眼自己一池：不跟受暴裁判搶，兩邊誰卡住都不會拖到另一邊。
+_GUARDIAN_LOOK_EXECUTOR = concurrent.futures.ThreadPoolExecutor(
+    max_workers=4, thread_name_prefix="guardian-look")
 
 
 def _brain_memory_config():

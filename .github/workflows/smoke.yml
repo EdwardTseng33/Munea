@@ -95,6 +95,7 @@ jobs:
           node scripts/test-app-no-embedded-credentials.js
           node scripts/test-auth-sdk-vendored.js
           node scripts/test-family-names-escaped.js
+          python engine/test_guardian_second_look.py
           node scripts/test-app-html-escaping.js
           node scripts/test-app-csp.js
           node scripts/test-launch-covers-ui-contracts.js
