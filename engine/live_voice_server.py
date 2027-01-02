@@ -5914,7 +5914,7 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                                 or voice_locale_session.current_profile()
                             )
                             raw_caption = localization.display_text(
-                                ot.text,
+                                voice_reasoning_leak.hide_notes(st, ot.text, current_profile["responseLocale"]),
                                 current_profile["responseLocale"],
                             )
                             # 2026-12-04：字幕是分段到的，一句話常被切在中間。把「這一句前面
@@ -5939,6 +5939,7 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                                 not st.get("language_block")
                                 and not st.get("client_barge_in")
                                 and not st.get("srv_lookup_hold")
+                                and (caption_text or st.get("notes_hidden") is None)
                             ):
                                 await ws.send(json.dumps({"type": "caption", "who": "nening", "text": caption_text}))
                                 st["ai_buf"] = (st["ai_buf"] + caption_text)[-200:]
