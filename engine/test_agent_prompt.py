@@ -15,7 +15,9 @@
 跑法：python engine/test_agent_prompt.py（不需要網路或鑰匙）
 """
 import os
+import tempfile
 import unittest
+from unittest import mock
 
 os.environ.setdefault("GEMINI_API_KEY", "test")
 
@@ -175,7 +177,7 @@ class AgentPromptTest(unittest.TestCase):
     def test_same_form_of_you_all_the_way(self):
         # 2027-01-02：27 個回答有 6 個突然叫「您」。寫成一句事實，整本也不出現「您」，免得她照抄。
         prompt = self._agent()
-        self.assertIn("你跟他講話也是，從第一句到最後一句都一樣", prompt)
+        self.assertIn("你跟他也是，從頭到尾都一樣", prompt)
         self.assertNotIn("您", prompt)
 
     def test_news_means_several_items_in_every_lookup_mode(self):
@@ -186,8 +188,17 @@ class AgentPromptTest(unittest.TestCase):
             self.assertIn("他問今天有什麼新聞，就挑三到五則", self._agent(), mode)
 
     def test_agent_book_stays_short(self):
-        classic = voice.system_instruction(**KW)
-        agent = self._agent()
+        # 只量規則，不量當天的資料。組說明書時會在背景抓今天的天氣，抓到了兩本就各多約 180 字、
+        # 比例跟著變，同一份說明書會隨天氣時紅時綠（2027-01-02 #945 就是這樣紅的）。
+        # 記憶、側寫同理。做法跟 test_voice_style_rules.py 的字數上限一樣：讀不到、也不去抓。
+        nowhere = os.path.join(tempfile.mkdtemp(prefix="munea-agent-book-"), "none.json")
+        with mock.patch.multiple(
+                voice.server, _maybe_refresh_briefing_bg=lambda *a, **k: None,
+                **{name: nowhere for name in ("PERCEPTION_SNAPSHOTS_PATH", "MEMORY_ITEMS_PATH", "RELATIONSHIP_STATES_PATH",
+                                              "COMPANION_PROFILE_PATH", "PERSON_PROFILE_PATH", "APP_PROFILE_STORE_PATH")}):
+            classic = voice.system_instruction(**KW)
+            agent = self._agent()
+        self.assertNotIn("明天預告", classic)
         self.assertLess(len(agent), len(classic) * 0.6, (len(agent), len(classic)))
 
 class TrialUsersTest(unittest.TestCase):
