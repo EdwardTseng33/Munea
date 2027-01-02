@@ -270,8 +270,11 @@ class EveryShippedVoiceStyleBookTest(unittest.TestCase):
 
 
 _CLOCK_LINE = re.compile(
-    r"（現在時間：\d{4}-\d{2}-\d{2}（星期.）\S+ \d{2}:\d{2}。時段語氣：[^）]*）")
-_CLOCK_LINE_FIXED = "（現在時間：2026-11-17（星期二）傍晚 17:57。時段語氣：可以關心晚餐、今天過得如何。）"
+    r"現在是台灣時間 \d{4}年\d+月\d+日星期.，\S+ \d{2}:\d{2}。明天\d+月\d+日星期.，後天\d+月\d+日星期.。|（時段語氣：[^）]*）")
+_CLOCK_LINE_FIXED = {
+    "現": "現在是台灣時間 2026年11月17日星期二，傍晚 17:57。明天11月18日星期三，後天11月19日星期四。",
+    "（": "（時段語氣：可以關心晚餐、今天過得如何。）",
+}
 
 
 class VoicePromptBudgetTest(unittest.TestCase):
@@ -368,9 +371,9 @@ class VoicePromptBudgetTest(unittest.TestCase):
             # 2026-11-17：時段問候那一行會跟著「現在幾點」變長變短（早上／傍晚／深夜差 6 字），
             # 上限只剩 1～4 字的空間，於是半夜跑就紅、白天跑就綠。那一行是時鐘、不是規則，
             # 量之前換成固定的一句。格式改了這裡會直接報錯，不會靜靜量錯。
-            prompt, replaced = _CLOCK_LINE.subn(_CLOCK_LINE_FIXED, prompt)
-            if replaced != 1:
-                raise AssertionError(f"說明書裡的時段問候行應該剛好一行，實際 {replaced} 行")
+            prompt, replaced = _CLOCK_LINE.subn(lambda m: _CLOCK_LINE_FIXED[m.group()[0]], prompt)
+            if replaced != 2:
+                raise AssertionError(f"說明書裡的時間與時段語氣應該各剛好一行，實際共 {replaced} 行")
             return prompt
         finally:
             for key, old in env_backup.items():

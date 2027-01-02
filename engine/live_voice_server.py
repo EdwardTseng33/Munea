@@ -45,6 +45,7 @@ import gemini_models
 import health_kb
 import health_selector
 import care_opening
+import spoken_date
 import localization
 import live_lookup
 import voice_turn_semantics
@@ -2176,21 +2177,8 @@ def agent_prompt_enabled(memory_scope=None):
     return bool(user_id) and user_id in _prompt_trial_users()
 
 
-def _agent_time_line(now=None):
-    """現在時間（含時段）。開放版實測下午說早安——她得被告知現在是一天的什麼時候。"""
-    tw = now or (datetime.datetime.utcnow() + datetime.timedelta(hours=8))
-    wd = "一二三四五六日"[tw.weekday()]
-    hour = tw.hour
-    period = ("凌晨" if hour < 5 else "早上" if hour < 11 else "中午" if hour < 13
-              else "下午" if hour < 18 else "晚上")
-    return (
-        f"現在是台灣時間 {tw.year}年{tw.month}月{tw.day}日（星期{wd}）{period} {tw.hour:02d}:{tw.minute:02d}。"
-        "打招呼、算「明天／今晚／下週三」都以這個時間為準。"
-    )
-
-
 def _agent_opening(sections, character, char, name, fam, allow_reminders, allow_events,
-                   allow_care_questions, now=None, allow_dose_log=False):
+                   allow_care_questions, allow_dose_log=False):
     """agent 版說明書的開頭：她是誰＋聲音＋處境＋做得到與做不到＋底線。"""
     display = (name or "").strip() or char
     out = sections["identity"].replace("&&NAME&&", display)
@@ -2199,9 +2187,7 @@ def _agent_opening(sections, character, char, name, fam, allow_reminders, allow_
     out += "\n" + (voice if voice else character.get("persona", ""))
     familiarity = sections["familiarity-new" if fam < 1 else "familiarity-mid" if fam < 3 else "familiarity-close"]
     out += "\n" + (
-        sections["situation"]
-        .replace("&&TIME&&", _agent_time_line(now))
-        .replace("&&FAMILIARITY&&", familiarity)
+        sections["situation"].replace("&&FAMILIARITY&&", familiarity)
     )
     able, unable = [], []
     if search_online_enabled() or live_lookup_enabled():
@@ -2245,9 +2231,8 @@ def system_instruction(char="寧寧", name=None, mood=None, topics=None, user=No
     # agent 版（預設關）：這個語系有寫才用；試用訪客（demo）沒有記憶與工具，照舊用原本那套。
     _AGENT = eng.agent_sections(_book_locale) if (agent_prompt_enabled(memory_scope) and not demo_mode) else {}
     agent = bool(_AGENT)
-    base = "" if agent else (
-        _priority_contract(_book_locale)
-    )
+    # 時間排在整份的第一句：埋在九千多字後面時，她用了自己的世界時間（2026-12-29，見 spoken_date.py）。
+    base = spoken_date.clock_line(locale=_book_locale) + ("" if agent else _priority_contract(_book_locale))
     # 共同底盤（管家身分＋專業邊界＋告警/情緒/調解能力）在最前面，角色性格疊在上面
     # 共同底盤依查詢模式組裝（2026-07-30）：開內建搜尋＝線上版查詢規則（不再跟
     # 「你不會自己上網查」同時出現＝不打架）；其餘模式＝離線版原行為。
@@ -2313,7 +2298,7 @@ def system_instruction(char="寧寧", name=None, mood=None, topics=None, user=No
             if health_ctx:
                 data["healthContext"] = health_ctx
             ctx = server.build_reply_context([], char, data)
-            base += server.reply_context_instruction(ctx)
+            base += server.reply_context_instruction(ctx, clock=False)
     except Exception:
         pass
     try:
@@ -2408,15 +2393,6 @@ def system_instruction(char="寧寧", name=None, mood=None, topics=None, user=No
         base += (
             _SECTIONS["name-unknown"]
         )
-    # 今天日期時間（台灣時間）——所有版本都給，讓「明天／今晚」算得準（2026-07-09 Edward）
-    # agent 版的時間（含早上／下午這類時段）已經放在最前面的「處境」，不重貼。
-    tw = datetime.datetime.utcnow() + datetime.timedelta(hours=8)
-    wd = "一二三四五六日"[tw.weekday()]
-    if not agent:
-        base += (
-            f"（現在是台灣時間 {tw.year}-{tw.month:02d}-{tw.day:02d}（星期{wd}）{tw.hour:02d}:{tw.minute:02d}。"
-            "算「明天／後天／今晚／下週三」這類日期時間時，一律以這個現在時間為準換算。）"
-        )
     # 「幫你設提醒」工具說明——只給接得住的新版 App（能力握手 ?cap_rem=1），舊版不講、免得它亂試假成功
     if allow_reminders:
         base += (
@@ -2503,6 +2479,7 @@ _REMINDER_TOOLS = types.Tool(function_declarations=[
             properties={
                 "title": types.Schema(type=types.Type.STRING, description="看診名稱，例如「台大骨科回診」"),
                 "date": types.Schema(type=types.Type.STRING, description="日期，格式 YYYY-MM-DD（把「明天」等相對日期換算成實際日期）"),
+                spoken_date.SAID: types.Schema(type=types.Type.STRING, description=spoken_date.SAID_HELP),
                 "time": types.Schema(type=types.Type.STRING, description="時間，24 小時制 HH:MM，例如下午四點=16:00"),
                 "remindBefore": types.Schema(
                     type=types.Type.INTEGER,
@@ -2515,7 +2492,7 @@ _REMINDER_TOOLS = types.Tool(function_declarations=[
                     ),
                 ),
             },
-            required=["title", "date", "time"],
+            required=["title", "date", spoken_date.SAID, "time"],
         ),
     ),
     types.FunctionDeclaration(
@@ -2622,10 +2599,11 @@ _EVENT_TOOLS = types.Tool(function_declarations=[
             properties={
                 "title": types.Schema(type=types.Type.STRING, description="行程名目，例如「和老婆吃飯」「孫子來訪」"),
                 "date": types.Schema(type=types.Type.STRING, description="日期，格式 YYYY-MM-DD（把「明天」等相對日期換算成實際日期；深夜凌晨要先跟使用者確認是哪一天）"),
+                spoken_date.SAID: types.Schema(type=types.Type.STRING, description=spoken_date.SAID_HELP),
                 "time": types.Schema(type=types.Type.STRING, description="時間，24 小時制 HH:MM。用常識判斷：吃飯約會講「7點」通常是 19:00"),
                 "place": types.Schema(type=types.Type.STRING, description="地點，沒講就留空"),
             },
-            required=["title", "date", "time"],
+            required=["title", "date", spoken_date.SAID, "time"],
         ),
     ),
     # 家庭圈的另外四種活動（Edward 2026-08-01：所有家庭圈活動都要能用講的設）。
@@ -2659,6 +2637,7 @@ _EVENT_TOOLS = types.Tool(function_declarations=[
                     type=types.Type.STRING,
                     description="日期，格式 YYYY-MM-DD。運動／問答／投票＝截止那天；抽獎＝開獎那天。相對日期要換算成實際日期。",
                 ),
+                spoken_date.SAID: types.Schema(type=types.Type.STRING, description=spoken_date.SAID_HELP),
                 "time": types.Schema(type=types.Type.STRING, description="時間，24 小時制 HH:MM。沒講就填 20:00。"),
                 "options": types.Schema(
                     type=types.Type.ARRAY,
@@ -2679,7 +2658,7 @@ _EVENT_TOOLS = types.Tool(function_declarations=[
                     description="機智問答要出幾題，5 到 20 之間，沒講就不要填（App 會用 10 題）。只有 kind=quiz 要填。",
                 ),
             },
-            required=["kind", "date"],
+            required=["kind", "date", spoken_date.SAID],
         ),
     ),
 ])
@@ -3887,7 +3866,7 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                     # 今天有一件事要關心（藥、看醫生）→ 這一通改用那一段；沒有就照原本的招呼輪替。
                     greet_cue = care_cue
             await session.send_client_content(
-                turns=types.Content(role="user", parts=[types.Part(text=greet_cue)]),
+                turns=types.Content(role="user", parts=[types.Part(text=spoken_date.greeting_note() + greet_cue)]),
                 turn_complete=True,
             )
             st["await_first"] = True
@@ -5808,9 +5787,16 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                             _diag(cid, "node.tool_call", name=function_name or "?", action_id=action_id)
                             if function_name == live_lookup.TOOL_NAME:
                                 response = await _run_live_lookup(fargs, cue_already_spoken=turn_out > 0)
+                            elif date_problem := spoken_date.problem(st, fargs):
+                                # 日期跟他說的對不上：不送去 App，讓她先問清楚是哪一天
+                                _diag(cid, "node.date_check", action=function_name, hour=spoken_date.taiwan_now().hour)
+                                response = tool_response_for_model({
+                                    "status": "error", "error": "date_unclear", "message": date_problem, "retryable": True})
+                                st["turn_write_failed"] = function_name
                             else:
                                 future = asyncio.get_running_loop().create_future()
                                 st["action_results"][action_id] = future
+                                fargs.pop(spoken_date.SAID, None)      # 只給主機核對，手機用不到
                                 await ws.send(json.dumps({
                                     "type": "action", "id": action_id,
                                     "action": function_name, "args": fargs,
