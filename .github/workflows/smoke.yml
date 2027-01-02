@@ -98,6 +98,7 @@ jobs:
           python engine/test_guardian_second_look.py
           node scripts/test-app-html-escaping.js
           node scripts/test-app-csp.js
+          python engine/test_voice_hangup.py
           node scripts/test-launch-covers-ui-contracts.js
           python engine/test_admin_security_headers.py
           python engine/test_locale_path_safety.py
