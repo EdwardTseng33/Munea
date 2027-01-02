@@ -8,6 +8,7 @@
 .arch,.her{position:absolute;left:50%;bottom:0;width:var(--aw);margin-left:calc(var(--aw)/-2)}
 .arch{z-index:2;height:calc(var(--aw)*1.4);border-radius:calc(var(--aw)/2) calc(var(--aw)/2) 0 0;background:var(--arch);transform-origin:50% 100%}
 .her{z-index:3;height:calc(var(--aw)*1.56);overflow:hidden}
+.wait .arch,.wait .her{visibility:hidden}
 .orb{position:absolute;left:0;top:0;z-index:1;width:0;height:0;will-change:transform}
 .o{position:absolute;overflow:hidden;border-radius:999px;will-change:transform,width,height}
 .half{position:absolute;right:0;top:0;bottom:0;width:50%;background:#fff;transform:scaleX(0);transform-origin:100% 50%}

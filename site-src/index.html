@@ -5,9 +5,9 @@
      功能、價格、常見問題各自一頁，不塞回首頁。 -->
 <html lang="{{meta.htmlLang}}">
 <head>
-{{>head}}<link rel="stylesheet" href="/home.css?v={{meta.v}}">
+{{>head}}<link rel="stylesheet" href="/home.css?v={{meta.homeV}}">
 {{meta.homeGuidesCss}}<link rel="preload" as="image" href="/assets/face/ningning/body.webp" fetchpriority="high">
-<link rel="preload" as="image" href="/assets/face/ningning/mask.png">
+<link rel="preload" as="image" href="/assets/face/ningning/mask.png" crossorigin>
 <script>
 /* 舊網址的區塊（/#pricing 等）搬到自己的頁面了，連過來的人直接帶過去 */
 (function(){var t={pricing:'{{meta.pricingUrl}}',faq:'{{meta.faqUrl}}',features:'{{meta.featuresUrl}}',personas:'{{meta.featuresUrl}}',livedemo:'{{meta.featuresUrl}}',start:'{{meta.faqUrl}}'}[location.hash.slice(1)];if(t)location.replace(new URL(t).pathname)})();
@@ -31,7 +31,16 @@
 <section class="day" id="day"><div class="pin" id="pin">
   <div class="arch" id="arch"></div>
   <div class="orb" id="orb" aria-hidden="true"><div class="o" id="o"><i class="half" id="half"></i></div><div class="num" id="num"><b id="steps">0</b>{{home.steps}}</div><div class="smile" id="smile"></div></div>
-  <div class="her" id="her"></div>
+  <div class="her" id="her"><div class="face" aria-hidden="true" style="-webkit-mask-image:url(/assets/face/ningning/mask.png);mask-image:url(/assets/face/ningning/mask.png)"><img src="/assets/face/ningning/body.webp" alt="" decoding="sync" fetchpriority="high"></div></div>
+  <script>
+  /* 人物一打開就在定位（Edward 2027-01-02：不要從下往上展開）。圖還沒下載完時，人物和背後的拱形一起等，不先露出空拱形。 */
+  (function(){var b=document.body,i=document.querySelector('#her img'),m=new Image(),n=2;
+  function ok(){if(!--n)b.classList.remove('wait')}
+  m.crossOrigin='anonymous';m.src='/assets/face/ningning/mask.png';
+  if(i.complete&&m.complete)return;
+  b.classList.add('wait');[i,m].forEach(function(x){if(x.complete)ok();else x.onload=x.onerror=ok});
+  })();
+  </script>
   <div class="words">
     <div class="w on"><h1>{{lines:home.1.h}}</h1><p>{{home.1.p}}</p></div>
     <div class="w"><h2>{{lines:home.2.h}}</h2><p>{{home.2.p}}</p></div>
@@ -49,6 +58,6 @@
 {{meta.homeGuides}}</main>
 {{>footer}}<script type="application/json" id="site-data">{{meta.homeData}}</script>
 <script src="/face.js?v={{meta.v}}"></script>
-<script src="/home.js?v={{meta.v}}"></script>
+<script src="/home.js?v={{meta.homeV}}"></script>
 </body>
 </html>

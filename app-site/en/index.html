@@ -43,10 +43,10 @@
 <meta name="twitter:description" content="An AI companion on your parents’ iPhone: it talks with them, remembers what they said, reminds them about meds and check-ups, and keeps family in the loop.">
 <meta name="twitter:image" content="https://munea.net/assets/og-image-en.jpg?v=20261229">
 <link rel="stylesheet" href="/site.css?v=20">
-<link rel="stylesheet" href="/home.css?v=20">
+<link rel="stylesheet" href="/home.css?v=21">
 <link rel="stylesheet" href="/home-guides.css?v=1">
 <link rel="preload" as="image" href="/assets/face/ningning/body.webp" fetchpriority="high">
-<link rel="preload" as="image" href="/assets/face/ningning/mask.png">
+<link rel="preload" as="image" href="/assets/face/ningning/mask.png" crossorigin>
 <script>
 /* 舊網址的區塊（/#pricing 等）搬到自己的頁面了，連過來的人直接帶過去 */
 (function(){var t={pricing:'https://munea.net/en/pricing',faq:'https://munea.net/en/faq',features:'https://munea.net/en/features',personas:'https://munea.net/en/features',livedemo:'https://munea.net/en/features',start:'https://munea.net/en/faq'}[location.hash.slice(1)];if(t)location.replace(new URL(t).pathname)})();
@@ -90,7 +90,16 @@
 <section class="day" id="day"><div class="pin" id="pin">
   <div class="arch" id="arch"></div>
   <div class="orb" id="orb" aria-hidden="true"><div class="o" id="o"><i class="half" id="half"></i></div><div class="num" id="num"><b id="steps">0</b>steps</div><div class="smile" id="smile"></div></div>
-  <div class="her" id="her"></div>
+  <div class="her" id="her"><div class="face" aria-hidden="true" style="-webkit-mask-image:url(/assets/face/ningning/mask.png);mask-image:url(/assets/face/ningning/mask.png)"><img src="/assets/face/ningning/body.webp" alt="" decoding="sync" fetchpriority="high"></div></div>
+  <script>
+  /* 人物一打開就在定位（Edward 2027-01-02：不要從下往上展開）。圖還沒下載完時，人物和背後的拱形一起等，不先露出空拱形。 */
+  (function(){var b=document.body,i=document.querySelector('#her img'),m=new Image(),n=2;
+  function ok(){if(!--n)b.classList.remove('wait')}
+  m.crossOrigin='anonymous';m.src='/assets/face/ningning/mask.png';
+  if(i.complete&&m.complete)return;
+  b.classList.add('wait');[i,m].forEach(function(x){if(x.complete)ok();else x.onload=x.onerror=ok});
+  })();
+  </script>
   <div class="words">
     <div class="w on"><h1><span><i>Finally, someone</i></span><span><i>remembers</i></span><span><i>their health</i></span></h1><p>An iPhone app to keep them company<br>and remind them of meds and visits.</p></div>
     <div class="w"><h2><span><i>10 a.m.</i></span><span><i>Time for the blood</i></span><span><i>pressure pill</i></span></h2><p>Their phone reminds them.<br>No scolding if one slips.</p></div>
@@ -128,6 +137,6 @@
 <script src="/site.js?v=20"></script>
 <script type="application/json" id="site-data">{"voice":{"ningning":{"src":"/assets/voice/ningning-en.m4a","cues":[[0.12,"Good morning!"],[1.42,"Did you sleep well last night?"],[3.24,"You mentioned your knee was aching"],[5.07,"Is it any better today?"]],"level":[0.001,0.12,0.272,0.334,0.274,0.331,0.235,0.243,0.17,0.077,0.063,0.036,0.001,0,0,0.045,0.261,0.17,0.198,0.201,0.209,0.055,0.204,0.167,0.171,0.14,0.139,0.239,0.172,0.108,0.001,0,0,0,0,0.001,0.299,0.33,0.28,0.151,0.132,0.199,0.159,0.158,0.151,0.218,0.213,0.162,0.157,0.053,0.058,0.031,0.04,0.009,0,0,0.162,0.156,0.179,0.183,0.151,0.168,0.141,0.087,0.146,0.238,0.196,0.099,0.006,0,0,0,0,0]}},"moods":[{"name":"Happy","say":"Happy — that's worth writing down."},{"name":"Pleasant","say":"A pleasant day. Those add up."},{"name":"Calm","say":"Calm is underrated. Noted."},{"name":"Low","say":"Low is okay. Nothing to fix."},{"name":"Anxious","say":"Anxious? One slow breath first."},{"name":"Angry","say":"Angry is honest. Let it out."}]}</script>
 <script src="/face.js?v=20"></script>
-<script src="/home.js?v=20"></script>
+<script src="/home.js?v=21"></script>
 </body>
 </html>
