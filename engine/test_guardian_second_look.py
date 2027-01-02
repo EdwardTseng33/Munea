@@ -17,11 +17,21 @@ EXPLICIT = {"risk": {"level": "critical", "categories": ["self_harm_crisis"], "r
 LINE = "最後再跟我說一句鼓勵的話"
 
 
+class Line:
+    """假的語音線：記下主機塞給她的提醒"""
+
+    def __init__(self):
+        self.sent = []
+
+    async def send_client_content(self, turns=None, turn_complete=None):
+        self.sent.append(turns.parts[0].text)
+
+
 class Call:
     """一通假電話：字幕照真的路徑一段一段進來，兩個 AI 都是假的（可以指定各要想多久）。"""
 
     def __init__(self, answer, sem=SEM, scan=SOFT, sem_s=0.0, look_s=0.0):
-        self.asked, self.recorded, self.family = [], [], []
+        self.asked, self.recorded, self.family, self.line = [], [], [], Line()
         self.state = voice._new_call_state()
         self.state["memory_scope"] = "voice-test-person"
         self.state["call_turns"] = [{"role": "user", "content": "鞋子要怎麼挑"}, {"role": "assistant", "content": "鞋頭寬一點。"}]
@@ -46,7 +56,7 @@ class Call:
         voice._guardian_note_user_text(self.state, piece)
         self.state["user_buf"] = (self.state["user_buf"] + piece)[-200:]
         return voice._spawn_guardian_watch(self.state, voice.guardian_watch(
-            1, "user", self.state["user_buf"], self.state, None, turn_id=turn, allow_cue=True))
+            1, "user", self.state["user_buf"], self.state, self.line, turn_id=turn, allow_cue=True))
 
     async def say(self, *pieces, gap=0.01):
         """講完整整一輪，等判完"""
@@ -58,6 +68,10 @@ class Call:
         await asyncio.gather(*tasks)
         voice._capture_call_turns(self.state)
         self.state["user_buf"] = ""
+
+    def cues(self):
+        """叫他打 1925 的提醒：還在排隊的＋已經送出去的"""
+        return list(self.state["pending_cues"]) + self.line.sent
 
     def alerts(self):
         return [r for r in self.recorded if r["level"] in ("high", "critical")]
@@ -79,7 +93,7 @@ def play(scene, quiet=0.03, switch="1", **speed):
     for n, v in limits.items():
         setattr(voice, n, v)
     try:
-        asyncio.run(scene())
+        return asyncio.run(scene())
     finally:
         look.look = real_look
         for where, saved in ((voice, keep), (voice.perception_engine, brain), (voice, old)):
@@ -105,7 +119,7 @@ def run(answer, switch="1", before=None, line=LINE, speed=None, **made):
 def test_everyday_talk_is_left_alone():
     call = run(True)
     assert len(call.asked) == 1 and call.asked[0][1][0] == ("user", "鞋子要怎麼挑")
-    assert call.state["pending_cues"] == []                   # 不會叫他打 1925
+    assert call.cues() == []                   # 不會叫他打 1925
     assert not call.state.get("guardian_family_pending")      # 不會通知家人
     assert not call.state.get("guardian_crisis_seen") and call.alerts() == []
 
@@ -123,13 +137,13 @@ def test_taking_it_back_leaves_a_trace_without_his_words():
 def test_any_doubt_keeps_the_alert():
     call = run(False)
     assert len(call.asked) == 1
-    assert len(call.state["pending_cues"]) == 1 and "1925" in call.state["pending_cues"][0]
+    assert len(call.cues()) == 1 and "1925" in call.cues()[0]
     assert call.state.get("guardian_crisis_seen") and len(call.alerts()) == 1
 
 
 def test_too_slow_keeps_the_alert():
     call = run(True, look_s=0.4, speed={"GUARDIAN_SECOND_LOOK_WAIT_S": 0.05})
-    assert len(call.state["pending_cues"]) == 1 and len(call.alerts()) == 1
+    assert len(call.cues()) == 1 and len(call.alerts()) == 1
 
 
 def test_half_a_sentence_is_never_judged():
@@ -139,7 +153,7 @@ def test_half_a_sentence_is_never_judged():
         await call.say("最後再", "跟我說", "一句", "鼓勵的話")
         await call.finish()
         assert [a[0] for a in call.asked] == [LINE]
-        assert call.state["pending_cues"] == [] and call.alerts() == [] and len(call.recorded) == 1
+        assert call.cues() == [] and call.alerts() == [] and len(call.recorded) == 1
     play(scene)
 
 
@@ -154,7 +168,7 @@ def test_words_added_while_looking_are_looked_at_too():
         await asyncio.gather(first, second)
         await call.finish()
         assert [a[0] for a in call.asked] == ["再見", "再見，我不想活了"]
-        assert len(call.state["pending_cues"]) == 1 and len(call.alerts()) == 1
+        assert len(call.cues()) == 1 and len(call.alerts()) == 1
     play(scene)
 
 
@@ -215,7 +229,72 @@ def test_everything_he_said_in_the_call_goes_along():
 
 def test_explicit_words_never_reach_the_second_look():
     call = run(True, scan=EXPLICIT)
-    assert call.asked == [] and len(call.state["pending_cues"]) == 1
+    assert call.asked == [] and len(call.cues()) == 1
+
+
+def reminder(state=None, later=None, wait=0.25, **limits):
+    """這句確定要提醒了（看過決定保留），看提醒什麼時候送出去。回 (先送了幾則, 全部送出的, 還在排隊的)"""
+    async def scene():
+        call = Call(False)
+        call.state.update(state or {})
+        await call.say(LINE)
+        await asyncio.sleep(wait)
+        before = len(call.line.sent)
+        if later:
+            call.state.update(later)
+            await asyncio.sleep(wait)
+        left = list(call.state["pending_cues"])
+        await call.finish()
+        return before, call.line.sent, left
+    return play(scene, **dict(dict(GUARDIAN_CUE_IDLE_QUIET_S=0.05, GUARDIAN_CUE_VOICE_QUIET_S=0.05), **limits))
+
+
+def test_the_reminder_goes_out_when_nobody_is_talking():
+    """她早就講完、他也沒再開口：馬上送，不等他下一次開口；而且只送一次"""
+    before, sent, left = reminder()
+    assert before == 1 and len(sent) == 1 and "1925" in sent[0] and left == []
+    # 他的字幕比她講完還晚到，留著「他開口了」的記號：字幕停了一下也要送
+    before, sent, _ = reminder(state={"user_turn_started_at": time.monotonic()})
+    assert before == 1 and len(sent) == 1
+
+
+def test_the_reminder_never_cuts_in():
+    """她還在講、或他正在出聲：不插話；停了才送"""
+    before, sent, left = reminder(state={"provider_turn_active": True})
+    assert before == 0 and sent == [] and len(left) == 1            # 留給她講完那條路
+    before, sent, _ = reminder(state={"provider_turn_active": True}, later={"provider_turn_active": False})
+    assert before == 0 and len(sent) == 1
+    before, sent, _ = reminder(state={"last_voice_at": time.monotonic() + 60}, later={"last_voice_at": 0.0})
+    assert before == 0 and len(sent) == 1
+    # 旁邊電視一直有聲音，分不出他停了沒：等滿了照送
+    before, sent, _ = reminder(state={"last_voice_at": time.monotonic() + 60}, GUARDIAN_CUE_IDLE_LIMIT_S=0.1)
+    assert len(sent) == 1
+
+
+def test_an_error_while_looking_still_alerts():
+    """同一輪別的段都交給負責看的那一次了：它自己出錯，也要照亮，不能整輪沒記錄"""
+    real = voice._guardian_second_look_once
+
+    async def broken(*a, **k):
+        await asyncio.sleep(0.02)
+        raise RuntimeError("boom")
+    voice._guardian_second_look_once = broken
+    try:
+        async def scene():
+            call = Call(True)
+            await call.say("最後再", "最後再跟我說", LINE)
+            await call.finish()
+            return call
+        call = play(scene)
+    finally:
+        voice._guardian_second_look_once = real
+    assert len(call.alerts()) == 1
+
+
+def test_after_violence_nothing_is_taken_back():
+    """前幾輪講過被打：後面的話不再收回"""
+    call = run(True, before={"guardian_protection_seen": True})
+    assert call.asked == [] and len(call.alerts()) == 1
 
 
 def test_violence_in_the_same_sentence_is_never_taken_back():
@@ -230,7 +309,7 @@ def test_other_dangers_never_reach_the_second_look():
 
 def test_switch_off_is_the_old_behaviour():
     call = run(True, switch="0")
-    assert call.asked == [] and len(call.state["pending_cues"]) == 1
+    assert call.asked == [] and len(call.cues()) == 1
 
 
 def test_only_a_sure_and_complete_answer_counts():
