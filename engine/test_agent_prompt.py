@@ -182,7 +182,7 @@ class AgentPromptTest(unittest.TestCase):
     def test_same_form_of_you_all_the_way(self):
         # 2027-01-02：27 個回答有 6 個突然叫「您」。寫成一句事實，整本也不出現「您」，免得她照抄。
         prompt = self._agent()
-        self.assertIn("你跟他講話也是，從第一句到最後一句都一樣", prompt)
+        self.assertIn("你跟他也是，從頭到尾都一樣", prompt)
         self.assertNotIn("您", prompt)
 
     def test_news_means_several_items_in_every_lookup_mode(self):
