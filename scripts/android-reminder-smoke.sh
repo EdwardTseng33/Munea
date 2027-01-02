@@ -141,35 +141,49 @@ shot "00-launch"
 # 2026-12-20：新裝的 App 先播三頁開場介紹，按了「開始使用」才出現資料使用同意畫面；沒同意之前，
 # 點通知不會跳過同意畫面直接進內頁（刻意的）。以前這裡用程式把介紹藏起來，同意畫面就永遠不會出現，
 # 「點通知」因此停在首頁。改成照真人的順序真的點過去。
-INTRO_OK=0
-for i in $(seq 1 10); do
-  ensure_front   # 中途被系統收掉就叫回來，介紹會從第一頁重播（真人也是這樣）
-  if tap_text "開始使用,Get started" "00-intro-start" 4; then INTRO_OK=1; break; fi
-  tap_text "下一步,Next" "00-intro-next" 20 || true
-  sleep 2
-done
-if [ "$INTRO_OK" -eq 1 ]; then
-  record "開場三頁介紹" "一頁一頁看完、按「開始使用」" "成功" "00-launch.png"
-else
-  record "開場三頁介紹" "一頁一頁看完、按「開始使用」" "沒走完（後面的同意畫面不會出現）" "00-launch.png"
-fi
-sleep 1
-shot "00-consent"
+app_pid() { adb shell pidof "$PKG" | tr -d '\r'; }
+walk_intro() {
+  local i miss=0
+  for i in $(seq 1 10); do
+    ensure_front   # 中途被系統收掉就叫回來，介紹會從第一頁重播（真人也是這樣）
+    if tap_text "開始使用,Get started" "00-intro-start" 4; then return 0; fi
+    if tap_text "下一步,Next" "00-intro-next" 20; then miss=0; else miss=$((miss + 1)); fi
+    [ "$miss" -ge 2 ] && return 1   # 兩次都沒有介紹的按鈕：不在介紹頁了
+    sleep 2
+  done
+  return 1
+}
 # 2026-12-23：Play 服務自己更新時，Android 會把 App 一起收掉（見下面字型服務那段）；剛好收在按下去之前，
-# 那一下就按在空氣上。只有「App 換了一個行程」才重按；行程沒換卻沒記下來＝真的壞了，照樣算失敗。
+# 那一下就按在空氣上。只有「App 換了一個行程」才重來；行程沒換卻沒記下來＝真的壞了，照樣算失敗。
+# 2027-01-02（#945 雲端）：這次收在按「開始使用」的同一秒，叫回來的 App 從介紹第一頁重播，同意畫面等不到。
+# 所以行程要從「開始看介紹之前」算起，重來也要從介紹走起。
+INTRO_OK=0
 CONSENT_OK=0
+REPLAYS=0
 for i in 1 2 3; do
   ensure_front
-  PID_BEFORE="$(adb shell pidof "$PKG" | tr -d '\r')"
+  PID_BEFORE="$(app_pid)"
+  if walk_intro; then INTRO_OK=1; fi
+  sleep 1
+  [ "$i" -eq 1 ] && shot "00-consent"
+  ensure_front
   tap_text "同意，開始使用,Agree and start" "00-consent" 30 || true
   sleep 2
   if js "return !!localStorage.getItem('munea.consent.data.v1')" | grep -q true; then CONSENT_OK=1; break; fi
-  PID_AFTER="$(adb shell pidof "$PKG" | tr -d '\r')"
+  PID_AFTER="$(app_pid)"
   if [ -n "$PID_AFTER" ] && [ "$PID_BEFORE" = "$PID_AFTER" ]; then break; fi
-  echo "App 在按同意前後被系統收掉（行程 ${PID_BEFORE:-無} → ${PID_AFTER:-無}），叫回來重按"
+  REPLAYS=$((REPLAYS + 1))
+  echo "App 在看介紹、按同意前後被系統收掉（行程 ${PID_BEFORE:-無} → ${PID_AFTER:-無}），叫回來從介紹重走"
 done
+REPLAY_NOTE=""
+[ "$REPLAYS" -gt 0 ] && REPLAY_NOTE="（途中被系統收掉，重走 ${REPLAYS} 次）"
+if [ "$INTRO_OK" -eq 1 ]; then
+  record "開場三頁介紹" "一頁一頁看完、按「開始使用」" "成功${REPLAY_NOTE}" "00-launch.png"
+else
+  record "開場三頁介紹" "一頁一頁看完、按「開始使用」" "沒走完（後面的同意畫面不會出現）" "00-launch.png"
+fi
 if [ "$CONSENT_OK" -eq 1 ]; then
-  record "資料使用同意畫面" "按「同意，開始使用」後有記下來" "成功" "00-consent.png"
+  record "資料使用同意畫面" "按「同意，開始使用」後有記下來" "成功${REPLAY_NOTE}" "00-consent.png"
 else
   OVERALL_OK=0
   record "資料使用同意畫面" "按「同意，開始使用」後有記下來" "失敗：手機裡沒有同意紀錄（後面的「點通知」會停在首頁）" "00-consent.png"
