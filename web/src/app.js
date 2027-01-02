@@ -3642,9 +3642,29 @@ async function handleVoiceAction(action, args) {
   if (action === 'send_family_relay') {
     return await createFamilyRelay(args.recipientName, args.message);
   }
+  if (action === 'end_call') return voiceHangUp(args);
   return { ok: false, error: 'unsupported_action' };
 }
 window.__muneaHandleVoiceAction = handleVoiceAction;
+
+// 他說要掛、她就真的掛（2027-01-02）：規則在 voice-hangup.js，這裡只把這通電話接給它。
+let _voiceHangup = null;
+function voiceHangUp(args) {
+  if (!window.MuneaVoiceHangup || !callConnected) return { ok: false, error: 'not_in_call' };
+  const turn = CallTurn.no;
+  if (_voiceHangup && _voiceHangup.turn === turn) return _voiceHangup.request(args);
+  if (_voiceHangup) _voiceHangup.cancel();       // 上一通留下的不能掛到這一通
+  _voiceHangup = window.MuneaVoiceHangup.create({
+    inCall: () => callConnected && CallTurn.isCurrent(turn),
+    speaking: speechActive,
+    mic: () => Number(LiveVoice.micLevel) || 0,
+    hangUp: () => { const b = $('#callToggle'); if (b) b.click(); },
+    now: () => performance.now(),
+    every: (fn, ms) => { const id = setInterval(fn, ms); return () => clearInterval(id); },
+  });
+  _voiceHangup.turn = turn;
+  return _voiceHangup.request(args);
+}
 
 // 用講的設好提醒，但這支手機的通知沒開（2026-12-29：以前只有在畫面上設才會問，用講的設完就默默不響）。
 // 通話中不跳視窗：先把實情放進回給寧寧的結果，讓她照實說；要不要開通知，沒在通話時才問，問一次。
