@@ -164,6 +164,34 @@ class AgentPromptTest(unittest.TestCase):
         self.assertIn("用確認式問（『你是不是有點不知道怎麼辦？』）", rule)
         self.assertIn("「難怪你會委屈」", style)
 
+    def test_chatty_questions_get_a_person_not_a_disclaimer(self):
+        # 2027-01-02 逐題重問 27 句：問「你喜歡聽什麼歌」，她答「我是人工智慧，沒有辦法像人類一樣有喜好」；
+        # 問看法就兩邊都講、不下結論；隨口一句天氣就衛教。原本只寫「你是 AI，沒有身體」，她把它套到每一題。
+        # 補的是事實（她有喜好和看法）與範例，不加禁令。是不是真人那一題照舊要照實說。
+        sections = eng.agent_sections("zh-TW")
+        talk, facts = sections["identity"], sections["situation"]
+        self.assertIn("他問到你本人", talk)
+        self.assertIn("他問你怎麼看生活裡的事", talk)
+        self.assertIn("他說「今天太陽好大」", talk)
+        self.assertIn("你有自己的喜好和看法", facts)
+        self.assertIn("被問到是不是真人，照實說你是 AI，不隱瞞", facts)
+        # 有看法不等於選邊：家人吵架、身體的事，照底線走。
+        self.assertIn("不選邊、不跟著罵", sections["limits"])
+        self.assertIn("沒有身體，也沒有自己的病痛或人生經歷", facts)
+
+    def test_same_form_of_you_all_the_way(self):
+        # 2027-01-02：27 個回答有 6 個突然叫「您」。寫成一句事實，整本也不出現「您」，免得她照抄。
+        prompt = self._agent()
+        self.assertIn("你跟他講話也是，從第一句到最後一句都一樣", prompt)
+        self.assertNotIn("您", prompt)
+
+    def test_news_means_several_items_in_every_lookup_mode(self):
+        # 2027-01-02 問今天的新聞只講一則。「三到五則」原本只寫在共同底盤和系統代查段，
+        # 試聽版不讀底盤、又配內建搜尋，兩邊都拿不到。寫進試聽版本身，換哪種查法都在。
+        for mode in ("native", "server"):
+            os.environ["MUNEA_VOICE_SEARCH_MODE"] = mode
+            self.assertIn("他問今天有什麼新聞，就挑三到五則", self._agent(), mode)
+
     def test_agent_book_stays_short(self):
         classic = voice.system_instruction(**KW)
         agent = self._agent()
