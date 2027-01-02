@@ -1511,39 +1511,66 @@ def _guardian_track_decision(st, task):
     return task
 
 
-async def _voice_hang_up(cid, st, ws, action_id, said=False):
-    """她要掛電話：先等他道別那句的安全判讀，危機亮過的不准掛；其他交給 App（等她講完才掛）。said＝她已經道別過了。"""
-    await _guardian_wait_inflight(st, voice_hangup.JUDGE_WAIT_S)
-    blocked = voice_hangup.blocked(st)
-    if blocked:
-        _diag(cid, "node.hangup", result=blocked["error"], promised=bool(said))
-        return blocked
+async def _app_end_call(cid, st, ws, **args):
+    """叫 App 掛電話（probe＝只問會不會、said＝她道別完了，可以掛）。App 沒回、線剛好斷＝None。"""
+    action_id, result = uuid.uuid4().hex, None
     future = asyncio.get_running_loop().create_future()
     st["action_results"][action_id] = future
-    result = None
     try:
-        await ws.send(json.dumps({"type": "action", "id": action_id, "action": voice_hangup.TOOL_NAME,
-                                  "args": {"said": bool(said)}}, ensure_ascii=False))
+        await ws.send(json.dumps({"type": "action", "id": action_id, "action": voice_hangup.TOOL_NAME, "args": args},
+                                 ensure_ascii=False))
         result = await asyncio.wait_for(future, timeout=3)
-    except Exception as e:  # noqa: BLE001  App 沒回、線剛好斷：當成掛不了，讓她請他自己按
+    except Exception as e:  # noqa: BLE001
         _diag(cid, "node.hangup_err", err=type(e).__name__)
     finally:
         st["action_results"].pop(action_id, None)
-    response = voice_hangup.answer(result)
+    return result
+
+
+async def _voice_hang_up(cid, st, ws):
+    """她叫了 end_call：這裡只決定能不能答應，真的掛要等她道別完（_hang_up_now）。"""
+    response = voice_hangup.blocked(st) or voice_hangup.answer(await _app_end_call(cid, st, ws, probe=True))
     if response["status"] == "ok":
-        st["hangup_turn"] = st.get("guardian_real_turn_id")      # 這一輪已經叫 App 掛了，不重複叫
-    _diag(cid, "node.hangup", result=response["status"], err=response.get("error") or "-", promised=bool(said))
+        st["hangup_promised"] = True
+    _diag(cid, "node.hangup_ask", result=response.get("error") or "ok")
     return response
 
 
-def _hang_up_as_promised(cid, st, ws):
-    """她嘴上說了要掛、卻沒叫工具：這一輪講完由主機補做（在清掉這一輪字幕之前呼叫）。"""
-    if not voice_hangup.enabled() or st.get("hangup_turn", -1) == st.get("guardian_real_turn_id"):
+def _hang_up_after_turn(cid, session, st, ws):
+    """她這一輪講完（在清掉這一輪字幕之前呼叫）：答應過、嘴上說了要掛、或互道再見，就去掛。"""
+    agreed = st.pop("hangup_promised", False)
+    if not voice_hangup.enabled():
         return
     his = st.get("user_buf") or next(
         (t.get("content") for t in reversed(st.get("call_turns") or []) if t.get("role") == "user"), "")
-    if voice_hangup.promised(st.get("turn_ai_text"), his):
-        st["bg_tasks"].append(asyncio.create_task(_voice_hang_up(cid, st, ws, uuid.uuid4().hex, said=True)))
+    again = (time.monotonic() - float(st.get("hangup_sent_at") or -1e9) < voice_hangup.AGAIN_S
+             and voice_hangup.only_goodbye(his))
+    if agreed or again or voice_hangup.promised(st.get("turn_ai_text"), his):
+        st["bg_tasks"].append(asyncio.create_task(_hang_up_now(cid, session, st, ws)))
+
+
+async def _hang_up_now(cid, session, st, ws):
+    """她道別完了：他最後那句判完、沒有危機才叫 App 掛。掛不了就讓她老實說一次，不要再一次「說會掛結果沒掛」。"""
+    await _guardian_wait_inflight(st, voice_hangup.JUDGE_WAIT_S)
+    blocked = voice_hangup.blocked(st)
+    if blocked and blocked["error"] == "stay_on_the_line":
+        _diag(cid, "node.hangup", result="stay_on_the_line")
+        return                                          # 提醒 1925／119 的那句會接著講
+    if blocked or voice_hangup.still_judging(st):
+        error = "not_judged"
+    else:
+        result = await _app_end_call(cid, st, ws, said=True)
+        error = "" if result and result.get("ok") else str((result or {}).get("error") or "app_timeout")[:60]
+    _diag(cid, "node.hangup", result=error or "ok")
+    if not error:
+        st["hangup_sent_at"] = time.monotonic()
+        return
+    if (st.get("hangup_corrected") or error == "not_in_call" or st.get("provider_turn_active")
+            or st.get("user_turn_started_at") is not None or st.get("guardian_closed_at") is not None):
+        return
+    st["hangup_corrected"] = True                       # 一通最多更正一次
+    st["pending_promise_cue"] = voice_hangup.CANNOT_CUE
+    await guardian_flush_pending_cue(cid, session, st)
 
 
 async def _guardian_wait_inflight(st, timeout):
@@ -5952,7 +5979,7 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                             st["ai_buf"] = ""
                             st["guardian_internal_followup_active"] = False
                             st["guardian_internal_followup_sources"] = ()
-                            _hang_up_as_promised(cid, st, ws)
+                            _hang_up_after_turn(cid, session, st, ws)
                             queue_unfulfilled_claim_cue(cid, st)
                             if st.get("pending_cues") or st.get("pending_health_cue") or st.get("pending_promise_cue"):
                                 st["bg_tasks"].append(asyncio.create_task(guardian_flush_pending_cue(cid, session, st)))
@@ -5981,7 +6008,7 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                             if function_name == live_lookup.TOOL_NAME:
                                 response = await _run_live_lookup(fargs, cue_already_spoken=turn_out > 0)
                             elif function_name == voice_hangup.TOOL_NAME:
-                                response = await _voice_hang_up(cid, st, ws, action_id)
+                                response = await _voice_hang_up(cid, st, ws)
                             else:
                                 future = asyncio.get_running_loop().create_future()
                                 st["action_results"][action_id] = future
@@ -6113,7 +6140,7 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                     st["guardian_internal_followup_sources"] = ()
                     # 這條「對方的結束訊號遲到、我們先替它收尾」的路才是實務上最常走的
                     # （2026-11-13 測試機每一通都是走這裡），不接這裡等於沒做。
-                    _hang_up_as_promised(cid, st, ws)
+                    _hang_up_after_turn(cid, session, st, ws)
                     queue_unfulfilled_claim_cue(cid, st)
                     if (
                         st.get("pending_cues")

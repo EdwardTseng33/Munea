@@ -1,17 +1,18 @@
 """她說要掛電話，就真的掛（2027-01-02 Edward 真機：「他說他會掛掉電話結果也沒掛」）。
 
-她以前沒有掛電話的能力，卻會答應。現在兩條路都收得到：
-① 他說要掛／道別 → 她叫 end_call，App 等她把道別講完才掛，跟他自己按「結束」走同一條路。
-② 她嘴上說了「那我先掛囉」卻忘了叫工具 → 這一輪講完由主機補叫。要他這一輪真的有道別，兩邊都成立才算。
+她以前沒有掛電話的能力，卻會答應。現在分兩步：
+① 他說要掛／道別 → 她叫 end_call → 主機問 App 會不會掛。會＝她講一句道別；不會（舊版 App）＝老實請他按「結束」。
+② 她這一輪講完 → 等他最後那句的安全判讀判完、沒有危機 → 才叫 App 掛。App 等喇叭放完、安靜一下再掛；他又開口就不掛。
+她嘴上說了「那我先掛囉」卻忘了叫工具：要他也真的有道別，一樣走第 ② 步。
 
-這通亮過危機燈、或還有話沒判完，就不准掛：人要留在線上。
-舊版 App 不會掛，會回「不支援」——她就老實說，請他自己按畫面上的「結束」。關掉：MUNEA_VOICE_HANGUP=0
+這通亮過危機燈就不准掛，人要留在線上；有話沒判成＝拿不準，請他自己按。關掉：MUNEA_VOICE_HANGUP=0
 """
 import os
 import re
 
 TOOL_NAME = "end_call"
-JUDGE_WAIT_S = 3.0      # 他道別那句還在做安全判讀：最多等這麼久
+JUDGE_WAIT_S = 6.0      # 她道別完，他最後那句還在做安全判讀：最多等這麼久
+AGAIN_S = 30.0          # 互道再見：答應掛之後這段時間內，他又回一句「掰掰」，講完照掛
 
 DESCRIPTION = (
     "掛掉這通電話。他明確說要掛、要結束，或已經在跟你道別（「再見」「先這樣」「我要去忙了」）時呼叫；"
@@ -21,6 +22,10 @@ DESCRIPTION = (
 )
 OK_MESSAGE = "可以掛了。現在講一句短短的道別就好，不要再問問題；你講完電話會自己掛掉。"
 STAY_MESSAGE = "先不要掛。他剛剛講的話要有人陪著，留在線上，慢慢聽他說。他堅持要掛，就請他自己按畫面上的「結束」。不要說你會掛電話。"
+CANNOT_CUE = (
+    "（系統提示，不要唸出來：你剛剛說要掛電話，但這通你掛不了。用一句話老實說，"
+    "請他按一下畫面上的「結束」就好；不要道歉很久、不要再問問題。）"
+)
 UNSUPPORTED_MESSAGE = "你掛不了這通電話。老實說，請他按一下畫面上的「結束」就好。不可以說你會掛或已經掛了。"
 
 _SHE_SAYS = re.compile(r"我(?:這邊|現在|就|先|來|幫[你您妳]|把)*(?:把?(?:電話|通話))?(?:掛(?:斷|掉|電話|了|囉|喔|啦|上)|結束(?:通話|電話|這通))")
@@ -40,13 +45,23 @@ def tool(types):
 
 def blocked(st):
     """不由她掛的兩種情形，回要給她看的結果；可以掛回 None。
-    這通有過危機燈、正在確認急症＝留在線上陪他；有話還沒判完、沒判成＝拿不準，請他自己按「結束」。"""
+    這通有過危機燈、正在確認急症＝留在線上陪他；有話沒判成＝拿不準，請他自己按「結束」。"""
     if (st.get("guardian_crisis_seen") or st.get("guardian_protection_seen") or st.get("guardian_medical_hold")
             or st.get("pending_cues")):
         return {"status": "error", "error": "stay_on_the_line", "message": STAY_MESSAGE, "retryable": False}
-    if st.get("guardian_unjudged") or any(not task.done() for task in list(st.get("guardian_watch_tasks") or ())):
-        return answer({"ok": False, "error": "not_judged_yet"})
+    if st.get("guardian_unjudged"):
+        return answer({"ok": False, "error": "not_judged"})
     return None
+
+
+def still_judging(st):
+    return any(not task.done() for task in list(st.get("guardian_watch_tasks") or ()))
+
+
+def only_goodbye(his_words):
+    """他這句只是回一聲再見，沒有別的話。"""
+    words = str(his_words or "").strip()
+    return bool(len(words) <= 12 and _HE_SAYS.search(words) and not _NOT_NOW.search(words) and "？" not in words)
 
 
 def promised(her_words, his_words):
