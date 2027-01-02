@@ -1,6 +1,7 @@
 // 寧寧說要掛電話，就真的掛（2027-01-02 Edward 真機：「他說他會掛掉電話結果也沒掛」）。
 // 主機先問會不會掛（probe）；她道別完、他的話也判完沒有危機，才送 said。這裡等喇叭放完、安靜一下，
 // 再按通話鍵——跟他自己按「結束」走同一條路，結束卡、分鐘、通話紀錄都一樣。
+// 等的這段時間主機也盯著：他講了別的、亮了危機燈，會送 cancel 收回來（他講得很小聲、手機聽不到，也收得回來）。
 (function (root, factory) {
   const api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api;
@@ -10,7 +11,7 @@
   const QUIET_MS = 1200;      // 她講完後安靜這麼久才掛，不切到尾音，也留一口氣讓他回話
   const AFTER_HIM_MS = 4000;  // 他出過聲（回一句、咳一聲）：等久一點，她要是接話了就不掛
   const LIMIT_MS = 20000;     // 一直靜不下來：算了，讓他自己按
-  const VOICE = 0.08;         // 跟沉默計時同一條線：超過就是有人在講話
+  const VOICE = 0.12;         // 安靜房間的底噪約 0.05–0.1（FaceWave.QUIET_FLOOR 同一條線），壓在底噪上會永遠掛不了
 
   // deps：inCall() 還是同一通嗎、speaking() 她在出聲嗎、mic() 他的音量、hangUp() 掛掉、
   //       now() 毫秒、every(fn, ms) 回停止函式
@@ -18,6 +19,7 @@
     let stop = null;
     function cancel() { if (stop) { stop(); stop = null; } }
     function request(args) {
+      if (args && args.cancel) { cancel(); return { ok: true }; }
       if (!deps.inCall()) return { ok: false, error: 'not_in_call' };
       if ((args && args.probe) || stop) return { ok: true };
       const began = deps.now();

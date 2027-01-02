@@ -47,6 +47,14 @@ function call() {
   const c = call(); c.h.request({ said: true }); c.on = false; c.run(8000); assert.strictEqual(c.hung, 0); assert.strictEqual(c.h.pending(), false);
   assert.deepStrictEqual(c.h.request({ said: true }), { ok: false, error: 'not_in_call' });
 }
+{ // 主機收回（他講了別的、亮了危機燈）：不掛；沒在等的時候收回也沒事；之後再說要掛還掛得掉
+  const c = call(); c.h.request({ said: true }); c.run(1000); assert.deepStrictEqual(c.h.request({ cancel: true }), { ok: true });
+  c.run(30000); assert.strictEqual(c.hung, 0); assert.strictEqual(c.h.pending(), false);
+  assert.deepStrictEqual(c.h.request({ cancel: true }), { ok: true }); c.h.request({ said: true }); c.run(1600); assert.strictEqual(c.hung, 1);
+}
+{ // 安靜房間的底噪不算有人在講話，不然永遠掛不了
+  const c = call(); c.mic = 0.1; c.h.request({ said: true }); c.run(1600); assert.strictEqual(c.hung, 1);
+}
 { // 旁邊一直有聲音：20 秒後放棄，不硬切
   const c = call(); c.h.request({ said: true }); c.mic = 0.5; c.run(21000); c.mic = 0; c.run(8000); assert.strictEqual(c.hung, 0);
 }
