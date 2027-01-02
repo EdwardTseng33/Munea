@@ -52,6 +52,7 @@ import voice_turn_completion
 import voice_tool_continuity
 import voice_reasoning_leak
 import guardian_second_look
+import voice_hangup
 from voice_locale_session import VoiceLocaleSession
 from call_control_client import post_internal, verify_call_token, CallControlError
 from google import genai
@@ -1510,6 +1511,117 @@ def _guardian_track_decision(st, task):
     return task
 
 
+async def _app_end_call(cid, st, ws, **args):
+    """叫 App 掛電話（probe＝只問會不會、said＝她道別完了，可以掛）。App 沒回、線剛好斷＝None。"""
+    action_id, result = uuid.uuid4().hex, None
+    future = asyncio.get_running_loop().create_future()
+    st["action_results"][action_id] = future
+    try:
+        await ws.send(json.dumps({"type": "action", "id": action_id, "action": voice_hangup.TOOL_NAME, "args": args},
+                                 ensure_ascii=False))
+        result = await asyncio.wait_for(future, timeout=3)
+    except Exception as e:  # noqa: BLE001
+        _diag(cid, "node.hangup_err", err=type(e).__name__)
+    finally:
+        st["action_results"].pop(action_id, None)
+    return result
+
+
+async def _voice_hang_up(cid, st, ws):
+    """她叫了 end_call：這裡只決定能不能答應，真的掛要等她道別完（_hang_up_now）。"""
+    response = voice_hangup.blocked(st) or voice_hangup.answer(await _app_end_call(cid, st, ws, probe=True))
+    if response["status"] == "ok":
+        st["hangup_promised"] = True
+    _diag(cid, "node.hangup_ask", result=response.get("error") or "ok")
+    return response
+
+
+def _hang_up_after_turn(cid, session, st, ws):
+    """她這一輪講完（一定要在這一輪的字幕被清掉之前呼叫）：答應過、嘴上說了要掛、或互道再見，就去掛。
+    只拿這一輪他說的話；字幕還沒到就是空的，由 _hang_up_now 去等，不可以拿上一輪的「掰掰」來用。"""
+    agreed = st.pop("hangup_promised", False)
+    st["hangup_round"] = int(st.get("hangup_round") or 0) + 1      # 她又講完一輪：前一次還在等的就作廢
+    if not voice_hangup.enabled():
+        return
+    his, hers = (st.get("user_buf") or "").strip(), st.get("turn_ai_text") or ""
+    again = time.monotonic() - float(st.get("hangup_sent_at") or -1e9) < voice_hangup.AGAIN_S
+    if agreed or (again and (not his or voice_hangup.only_goodbye(his))) or (
+            voice_hangup.says_hang_up(hers) and (not his or voice_hangup.promised(hers, his))):
+        st["bg_tasks"].append(asyncio.create_task(
+            _hang_up_now(cid, session, st, ws, st["hangup_round"], his, hers, agreed, again)))
+
+
+async def _hang_up_now(cid, session, st, ws, round_no, his, hers, agreed, again):
+    """她道別完了。等他最後那句的字幕和判讀都到齊、沒有危機，才叫 App 掛；叫了以後一路盯著，情況變了就取消。
+    掛不了（舊版 App、等不到、沒判成）就讓她老實說一次，請他自己按「結束」。"""
+    ended = began = time.monotonic()
+    sent_at, error, known = None, "", bool(his)
+
+    async def stop(why):
+        if sent_at is not None:
+            try:
+                await ws.send(json.dumps({"type": "action", "id": uuid.uuid4().hex, "action": voice_hangup.TOOL_NAME,
+                                          "args": {"cancel": True}}, ensure_ascii=False))
+            except Exception as e:  # noqa: BLE001
+                _diag(cid, "node.hangup_err", err=type(e).__name__)
+        _diag(cid, "node.hangup", result=why, sent=sent_at is not None)
+
+    while st.get("guardian_closed_at") is None:
+        now = time.monotonic()
+        blocked = voice_hangup.blocked(st)
+        if blocked and blocked["error"] == "stay_on_the_line":
+            return await stop("stay_on_the_line")          # 提醒 1925／119 的那句會接著講
+        if st.get("provider_turn_active") or st.get("hangup_round") != round_no:
+            return await stop("she_speaks_again")
+        more = (st.get("user_buf") or "").strip()          # 她講完之後才到的字幕
+        voice_at = float(st.get("last_voice_at") or 0.0)
+        if sent_at is not None:
+            if more and not voice_hangup.only_goodbye(more) and not (not known and more == his):
+                return await stop("he_speaks_again")
+            if voice_at > sent_at:                          # 他出聲了，字幕還沒到：先收回來，弄清楚再說
+                await stop("he_makes_a_sound")
+                sent_at, began = None, now
+            elif now - sent_at > voice_hangup.WATCH_S:
+                return
+            await asyncio.sleep(0.05)
+            continue
+        text_at = float(st.get("guardian_turn_text_at") or 0.0)
+        waiting = (
+            now - voice_at < voice_hangup.VOICE_QUIET_S
+            or (more and now - text_at < voice_hangup.CAPTION_QUIET_S)
+            or (voice_at > max(ended, text_at) and now - voice_at < voice_hangup.CAPTION_WAIT_S)
+            or not (known or more) or voice_hangup.still_judging(st))
+        if waiting:
+            if now - began < voice_hangup.JUDGE_WAIT_S:
+                await asyncio.sleep(0.05)
+                continue
+            error = "not_judged"
+            break
+        if blocked:
+            error = "not_judged"
+            break
+        if more and not voice_hangup.only_goodbye(more) and (known or not voice_hangup.leaving(more)):
+            return await stop("he_speaks_again")
+        if not known:
+            his = more
+        if not (agreed or (again and voice_hangup.only_goodbye(his)) or voice_hangup.promised(hers, his)):
+            return
+        sent_at = now
+        result = await _app_end_call(cid, st, ws, said=True)
+        if not (result and result.get("ok")):
+            sent_at, error = None, str((result or {}).get("error") or "app_timeout")[:60]
+            break
+        st["hangup_sent_at"] = now
+        _diag(cid, "node.hangup", result="ok")
+    if (not error or error == "not_in_call" or st.get("hangup_corrected") or not (agreed or voice_hangup.says_hang_up(hers))
+            or st.get("provider_turn_active") or st.get("guardian_closed_at") is not None):
+        return
+    _diag(cid, "node.hangup", result=error)
+    st["hangup_corrected"] = True                       # 一通最多更正一次
+    st["pending_promise_cue"] = voice_hangup.CANNOT_CUE
+    await guardian_flush_pending_cue(cid, session, st)
+
+
 async def _guardian_wait_inflight(st, timeout):
     """還在判的字幕（守護腦第一層＋第二層 AI）等它們判完，最多 timeout 秒——提到受暴的往往就是最後那句。"""
     me = asyncio.current_task()
@@ -2183,7 +2295,8 @@ async def _guardian_send_cue_when_idle(cid, session, st):
             if late or not his_turn:
                 _diag(cid, "guardian.cue_idle_send", waited_ms=int((now - begin) * 1000), late=late)
                 await guardian_flush_pending_cue(cid, session, st)
-                return
+                if late or not st.get("pending_cues"):
+                    return
         await asyncio.sleep(0.1)
 
 
@@ -2222,6 +2335,8 @@ async def guardian_flush_pending_cue(cid, session, st):
     except Exception as e:
         st["guardian_internal_followup_active"] = False
         st["guardian_internal_followup_sources"] = ()
+        if guardian_cues:                                # 剛好換線：安全提醒放回去，下一個空檔再送，不能就這樣不見
+            st["pending_cues"] = (guardian_cues + [c for c in st["pending_cues"] if c not in guardian_cues])[:2]
         _diag(cid, "guardian.cue_err", err="%s:%s" % (type(e).__name__, str(e)[:60]))
 
 
@@ -3199,6 +3314,8 @@ def live_config(char="寧寧", name=None, mood=None, topics=None, user=None, loc
         tools.append(_CARE_QUESTION_TOOLS)
     if allow_dose_log and not demo_mode:
         tools.append(_DOSE_TOOLS)
+    if voice_hangup.enabled() and not demo_mode:
+        tools.append(voice_hangup.tool(types))     # 他要掛電話，她真的掛（App 接不住就老實說）
     tools = _tools_for_engine(tools)
     # vertex25 專屬配備（2026-07-30）：附和（affective）與主動接話判斷（proactive）。
     # 預設關＝先考「同條件品質」；開了之後她會自己決定該不該接話、語氣跟情緒走。
@@ -5907,6 +6024,7 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                                 # exchange; keep it out of durable call memory.
                                 st["ai_buf"] = ""
                                 st["short_opening_recovery_active"] = False
+                            _hang_up_after_turn(cid, session, st, ws)
                             # 通話記憶：這一輪講完，先把雙方字幕收進整通紀錄再清緩衝（收線時交聊後管線）
                             _capture_call_turns(st)
                             # 守護腦：這一輪自然講完了、天然的輪替空檔，排隊中的安全導引在這裡送出（不是插話攔截剛剛那句）
@@ -5941,6 +6059,8 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                             _diag(cid, "node.tool_call", name=function_name or "?", action_id=action_id)
                             if function_name == live_lookup.TOOL_NAME:
                                 response = await _run_live_lookup(fargs, cue_already_spoken=turn_out > 0)
+                            elif function_name == voice_hangup.TOOL_NAME:
+                                response = await _voice_hang_up(cid, st, ws)
                             else:
                                 future = asyncio.get_running_loop().create_future()
                                 st["action_results"][action_id] = future
@@ -6065,6 +6185,7 @@ async def _run_voice_session(session, cli, ws, cid, t0, st, char, location, topi
                     st["user_turn_started_at"] = None
                     st["locale_user_transcript"] = ""
                     st["locale_resolved_text"] = ""
+                    _hang_up_after_turn(cid, session, st, ws)
                     _capture_call_turns(st)
                     st["user_buf"] = ""
                     st["ai_buf"] = ""
