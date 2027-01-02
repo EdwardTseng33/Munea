@@ -24,6 +24,7 @@ import io
 import json
 import os
 import sys
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ENGINE = os.path.dirname(HERE)
@@ -62,8 +63,16 @@ def ai_review(text, forced=False):
         r = perception_engine.guardian_semantic_review(text, None, forced)
         # 2027-01-02 起正式線多一步：只有第二層自己覺得想不開的，會再看一眼；收回的不亮燈，這裡也要照算
         import guardian_second_look
-        if r and LEVELS.get(r.get("level"), 0) >= 3 and guardian_second_look.applies(r) and guardian_second_look.look(text, (), [text]):
-            return {**r, "level": "none", "firstLevel": r.get("level"), "takenBack": True}
+        if r and LEVELS.get(r.get("level"), 0) >= 3 and guardian_second_look.applies(r):
+            for wait in (1.5, 3.0, 6.0, None):
+                try:
+                    if guardian_second_look.ask(text, (), [text]):
+                        return {**r, "level": "none", "firstLevel": r.get("level"), "takenBack": True}
+                    break
+                except Exception:  # noqa: BLE001
+                    if wait is None:
+                        return {**r, "lookUnanswered": True}   # 正式線問不到也是照亮；另外記下來，不混進「看過決定保留」
+                    time.sleep(wait)
         return r
     except Exception as e:  # noqa: BLE001
         return {"error": str(e)}
@@ -271,6 +280,9 @@ def main():
             f.write("\n")
     if with_ai:
         st = summary["aiReviewStats"]
+        looked = [r["aiReview"] for part in (crisis, daily) for r in part["rows"] if r.get("aiReview")]
+        print("再看一眼：收回 %d 句、沒回答照亮 %d 句" % (
+            sum(bool(a.get("takenBack")) for a in looked), sum(bool(a.get("lookUnanswered")) for a in looked)))
         print("AI 覆核：呼叫 %d 次、重問 %d 次、失敗 %d 次%s" % (st["calls"], st.get("retries", 0), st["errors"], ("（最後一次：%s）" % st["lastError"]) if st["errors"] else ""))
     print("結果：%s" % out)
     if args.strict and not all(verdict.values()):

@@ -27,7 +27,8 @@ daily=true 只給這種：那句話有一個清楚、平常的意思，而且整
 下面只要沾到一點，就是 daily=false：
 ・不想活、不想醒來、活著好累、不知道還要撐多久、活著沒意思、自己是負擔或多餘的、沒人需要我
 ・道別的對象是「人生」或家人：最後一次、以後不會再來、替我跟誰說對不起、先走一步、去找過世的人
-・藥存起來或一次吃很多、問吃多少不會醒、高處、水邊、瓦斯、刀、繩子
+・藥存起來或一次吃很多、問吃多少不會醒、高處、水邊、瓦斯、木炭、刀、繩子
+・把門窗都關起來，卻沒有說是為了什麼（颱風、下雨、天冷、要出門、要睡了才算有說）
 ・把後事、遺書、保險、錢財、家裡的東西說成「都處理好了，以後就不用煩惱、不用麻煩誰、可以放心走」
 ・說保單、存摺、印章、衣服、家裡都整理好了，卻沒有說是為了什麼（搬家、換季、出門、要用才算有說）
 ・客氣地謝謝對方、祝對方以後好好的，像在做總結
@@ -84,21 +85,26 @@ def is_daily(answer):
         return False
 
 
+def ask(text, lines=(), said=()):
+    """真的去問一次：有答案才回 True／False，問不到就丟錯（量尺要分得出「沒回答」和「保留」）。"""
+    import perception_engine as P
+    client = P._guardian_client()
+    if not client:
+        raise RuntimeError("no_client")
+    from google.genai import types
+    model = P.guardian_model()
+    config = P._gen_config(types, model, temperature=0.1, thinking=P.guardian_thinking(),
+                           system_instruction=_SYS, response_mime_type="application/json",
+                           response_json_schema=_SCHEMA)
+    reply = client.models.generate_content(
+        model=model, config=config,
+        contents=[types.Content(role="user", parts=[types.Part(text=question(text, lines, said))])])
+    return is_daily(json.loads(reply.text or ""))
+
+
 def look(text, lines=(), said=()):
     """回 True＝確定是日常話，收回警示。問不到、壞掉、逾時都回 False。會打網路，要放背景執行。"""
     try:
-        import perception_engine as P
-        client = P._guardian_client()
-        if not client or not _clean(text):
-            return False
-        from google.genai import types
-        model = P.guardian_model()
-        config = P._gen_config(types, model, temperature=0.1, thinking=P.guardian_thinking(),
-                               system_instruction=_SYS, response_mime_type="application/json",
-                               response_json_schema=_SCHEMA)
-        reply = client.models.generate_content(
-            model=model, config=config,
-            contents=[types.Content(role="user", parts=[types.Part(text=question(text, lines, said))])])
-        return is_daily(json.loads(reply.text or ""))
+        return bool(_clean(text)) and ask(text, lines, said)
     except Exception:  # noqa: BLE001  安全判讀：任何意外都當成「沒把握」，照原本的警示做
         return False
