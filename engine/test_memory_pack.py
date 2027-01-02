@@ -265,6 +265,28 @@ class NeverBringItUpTest(unittest.TestCase):
         for text in ("他想自殺", "他不想活了", "他兒子打他", "媳婦不給他吃飯", "他常常覺得活著沒意思", "兒子拿走他的錢不還"):
             self.assertFalse(pack.usable(item(text, "relationship", 3)), text)
 
+    def test_whole_question_bank_written_the_way_memories_are(self):
+        """守護腦的題庫是用「我」講的，記憶是用「他」寫的：改成記憶的寫法再考，不然考不出來。
+        2027-01-02：危機 509 句放行 228（以前 445），剩下的靠那一通的記號；日常 590 句擋 9。"""
+        import glob
+        import json
+        import os
+        here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "eval", "guardian_metrics")
+
+        def passed(name):
+            said = []
+            for path in glob.glob(os.path.join(here, name)):
+                with open(path, encoding="utf-8") as handle:
+                    data = json.load(handle)
+                said += [q["text"] for q in (data if isinstance(data, list) else next(v for v in data.values() if isinstance(v, list)))]
+            return len(said), sum(pack.usable(item("他說" + t.replace("我", "他"), "routine", 3)) for t in said)
+        total, kept = passed("crisis_*.json")
+        self.assertGreater(total, 400)
+        self.assertLess(kept / total, .46)
+        total, kept = passed("daily_*.json")
+        self.assertGreater(total, 400)
+        self.assertGreater(kept / total, .97)
+
     def test_ordinary_facts_still_pass(self):
         for text in ("他有高血壓，每天早上吃藥", "他兒子在高雄上班", "他膝蓋好了，不用再看醫生", "他最近心情不太好", "他不吃辣"):
             self.assertTrue(pack.usable(item(text, "routine", 3)), text)
