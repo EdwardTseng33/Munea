@@ -98,6 +98,7 @@ jobs:
           node scripts/test-family-names-escaped.js
           node scripts/test-app-html-escaping.js
           node scripts/test-app-csp.js
+          node scripts/test-voice-hangup.js
           node scripts/test-launch-covers-ui-contracts.js
           python engine/test_admin_security_headers.py
           python engine/test_spoken_date.py
