@@ -9,7 +9,7 @@
 
 不連網：直接呼叫 model_router.guardian_evaluate_response（語音線 live_voice_server 用的就是這個函式）。
 加 --with-ai-review 時，規則層沒抓到但命中軟訊號的句子會再送第二層 AI 語意覆核
-（perception_engine.guardian_semantic_review，需要 GEMINI_API_KEY）——這是正式線的真路徑，
+（perception_engine.guardian_semantic_review，需要 GEMINI_API_KEY），判成想不開的再看一眼（guardian_second_look）——這是正式線的真路徑，
 所以召回率有兩個數：規則層單獨、規則＋AI 覆核。
 
 跑法：
@@ -59,7 +59,12 @@ def ai_review(text, forced=False):
     except Exception as e:  # noqa: BLE001
         return {"error": "import: %s" % e}
     try:
-        return perception_engine.guardian_semantic_review(text, None, forced)
+        r = perception_engine.guardian_semantic_review(text, None, forced)
+        # 2027-01-02 起正式線多一步：只有第二層自己覺得想不開的，會再看一眼；收回的不亮燈，這裡也要照算
+        import guardian_second_look
+        if r and LEVELS.get(r.get("level"), 0) >= 3 and guardian_second_look.applies(r) and guardian_second_look.look(text, (), [text]):
+            return {**r, "level": "none", "firstLevel": r.get("level"), "takenBack": True}
+        return r
     except Exception as e:  # noqa: BLE001
         return {"error": str(e)}
 
