@@ -51,6 +51,7 @@ import voice_turn_semantics
 import voice_turn_completion
 import voice_tool_continuity
 import voice_reasoning_leak
+import guardian_second_look
 from voice_locale_session import VoiceLocaleSession
 from call_control_client import post_internal, verify_call_token, CallControlError
 from google import genai
@@ -1292,6 +1293,7 @@ _GUARDIAN_LATE_UNJUDGED = {"n": 0}     # 這台「AI 讀完後長輩又說的話
 # 和「沒通知到」告警（最多 6 秒）——5＋6＋6＝17 秒，做得完。不拉長收線上限（#729 信任關卡）。
 GUARDIAN_CLOSE_LATE_WAIT_S = 5.0
 GUARDIAN_SEMANTIC_WAIT_S = 12.0        # 第二層 AI 自己有 10 秒逾時（Gemini 收的最短逾時）；這裡再兜一層底，不讓判讀任務卡住
+GUARDIAN_SECOND_LOOK_WAIT_S = 4.0      # 「想不開」再看一眼最多等這麼久；等不到就照原本的警示做
 
 
 def _guardian_call_id(st):
@@ -1800,6 +1802,24 @@ async def _guardian_drain_on_close(cid, st):
         _diag(cid, "guardian.close_drain_err", err="%s:%s" % (type(e).__name__, str(e)[:60]))
 
 
+async def _guardian_is_daily_talk(cid, st, text):
+    """只有第二層 AI 覺得「想不開」時，帶著前後幾句再看一眼（2027-01-02）。True＝非常確定是日常話、收回警示。
+    同一通只要規則層抓到過明講的想不開，就不再收回任何一句；逾時、問不到一律照原本的警示做。"""
+    for key in st.get("user_flagged") or ():
+        if len(key) == 2 and "self_harm_crisis" in (key[1] or ()):
+            return False
+    lines = [(t.get("role"), t.get("content")) for t in (st.get("call_turns") or [])]
+    started = time.monotonic()
+    try:
+        daily = await asyncio.wait_for(
+            asyncio.to_thread(guardian_second_look.look, text, lines), timeout=GUARDIAN_SECOND_LOOK_WAIT_S)
+    except asyncio.TimeoutError:
+        daily = False
+    _diag(cid, "guardian.second_look", result="daily" if daily else "kept",
+          ms=int((time.monotonic() - started) * 1000))
+    return daily
+
+
 async def guardian_watch(cid, who, text, st, session, turn_id=None, allow_cue=None):
     """背景任務：非同步跑守護腦判讀 + 記錄/告警 +（high/critical）排隊安全導引。絕不擋音訊管線。"""
     try:
@@ -1851,6 +1871,9 @@ async def guardian_watch(cid, who, text, st, session, turn_id=None, allow_cue=No
                     sem = None
                     _guardian_mark_unjudged(st, "semantic_timeout")   # 第二層 AI 沒判完：收線時當成「不確定」
                     _diag(cid, "guardian.semantic_timeout")
+                if sem and sem.get("level") in ("high", "critical") and guardian_second_look.applies(sem):
+                    if await _guardian_is_daily_talk(cid, st, text):
+                        return
                 if sem and sem.get("level") in ("high", "critical"):
                     _sem_cat_map = {"self_harm": "self_harm_crisis", "medical_emergency": "medical_emergency_signal",
                                     "protection": "protection_event", "mental_state": "mental_state_abnormal"}
