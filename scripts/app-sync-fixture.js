@@ -84,7 +84,7 @@ const NAMES = ['ACCOUNT_BOOTSTRAP_KEY', 'ACCOUNT_BOOTSTRAP_USER_KEY', 'accountBo
   'currentAuthUserId', 'syncAccountBootstrap', 'accountScopeRetryFailedAt', 'accountScopeRetryOkAt', 'accountScopeAlreadyKnown', 'waitForAccountBootstrap',
   'isAccountScopeMissing', 'BRAIN_PATIENCE', 'dataConsentHeld', 'brainPost', 'BRAIN_GUEST_PATHS',
   // 提醒
-  'routineRemindersPost', 'stableReminderId', 'splitReminderSlots', 'medScheduleTimes', 'ensureMedReminderId', 'ensureVisitReminderId',
+  'routineRemindersPost', 'stableReminderId', 'splitReminderSlots', 'medClock', 'medNearestMeal', 'medTimesToSave', 'medFirstDue', 'addMedReminder', 'careDayKey', 'careClockMinutes', 'medScheduleTimes', 'ensureMedReminderId', 'ensureVisitReminderId',
   '_reminderSending', '_reminderTouched', '_reminderRefresh', '_reminderRefreshedAt', 'isCloudReminderId', 'reminderIds', 'reminderRowIds', 'pushReminder', 'sendReminder',
   'sendReminderOnce', 'flushReminderOutbox', 'saveReminderItem', 'syncMedicationReminder', 'syncVisitReminder', 'archiveReminderItem', 'archiveRoutineReminder',
   'reminderToLocalMed', 'reminderToLocalVisit', 'medReminder', 'visitReminder', 'queueReminder', 'REMINDER_ACTIVE_ROWS', 'REMINDER_ALL_ROWS', 'REMINDER_BY_CLOUD', 'newReminderId', 'reminderContent', 'seenReminderRow', 'seenReminderContents', 'localReminderId', 'reminderChangedElsewhere', 'listAllReminders', 'linkReminderRow',
@@ -123,7 +123,7 @@ function makePhone(cloud, uid, options = {}) {
     VISIT_LEAD_CHOICES: [0, 30, 60, 120, 1440], VISIT_LEAD_DEFAULT: 120,
     muneaIsCleanDisplayText: () => true, muneaIsCleanSpeechText: () => true, canonicalMedicationSlot: slot => slot, canonicalMedicationDuration: days => days || '長期', muneaLocale: () => 'zh-TW',
     myMoodToday: () => null, myMedToday: () => null, maybeNotifySafetyContactsFromVitals() {}, muneaT: (key, fallback) => fallback, toast: text => phone.toasts.push(text),
-    updateMedCount() {}, renderPillTask() {}, cname: () => '寧寧', myFeedName: () => '家人', medSlotLabel: slot => slot, renderPoints() {}, renderFamilyFeed() {}, renderHomeGreeting() {}, renderDailyTasks() {}, plain: text => String(text), brainCalls: [],
+    startMedCourse() {}, updateMedCount() {}, renderPillTask() {}, showDoseOnHome() {}, cname: () => '寧寧', myFeedName: () => '家人', medSlotLabel: slot => slot, renderPoints() {}, renderFamilyFeed() {}, renderHomeGreeting() {}, renderDailyTasks() {}, plain: text => String(text), brainCalls: [],
     muneaInitial: name => name[0], muneaAssignTints: list => list, addEventListener() {}, dispatchEvent() {}, CustomEvent: function CustomEvent(name, init) { this.type = name; this.detail = init.detail; },
     Intl, Number, String, Object, Array,
   };

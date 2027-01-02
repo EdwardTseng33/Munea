@@ -44,7 +44,8 @@ class ApiContractInventoryTests(unittest.TestCase):
         # 2026-11-09 再補：緊急聯絡人通知 2 支（長輩選人 POST /safety-contacts ＋ App 端健康數據觸發 POST /safety-alert）
         # 2026-12-22 再補：待處理「處理好了」記號 /admin/inbox/mark 1 支
         # 2026-12-24 再補：總機 /v1/internal/calls/{call_id}/state 1 支（語音主機問這通還算不算數）
-        self.assertEqual(self.inventory["routeCounts"], {"brain": 127, "gateway": 24, "voice": 4})
+        # 2026-12-28 再補：後台花費 2 支（讀 /admin/costs、每週記一筆 /admin/costs/record）
+        self.assertEqual(self.inventory["routeCounts"], {"brain": 129, "gateway": 24, "voice": 4})
         self.assertIn(Route("voice", "WS", "/"), self.routes)
 
     def test_new_source_route_must_be_registered(self) -> None:

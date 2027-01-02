@@ -277,7 +277,7 @@ function localizeCanonicalLegacyPanels() {
     summary.className = 'modal-sub';
     summary.textContent = muneaT(
       'version.localizedSummary',
-      'Points are now simply called minutes throughout the app.',
+      'Medication and visit changes made offline are now saved once you reconnect.',
     );
     changelog.appendChild(summary);
   }
@@ -754,6 +754,11 @@ function chatPhase() {
   if (callDialing || callPreflightPending) return 'dialing';
   return _callEndState ? 'ended' : 'idle';
 }
+// 主機說剩 0 分鐘（不是手機自己猜的、也不是上次留下來的舊數字）才算用完。還沒問到、訪客、測試身分都照舊可以按開始。
+function chatOutOfMinutes() {
+  try { return isLoggedIn() && !_creditFromSnap && Number.isFinite(POINTS.serverRemaining) && POINTS.serverRemaining <= 0 && !isGatewayDeveloperProfile(); }
+  catch (e) { return false; }
+}
 function renderChatSay() {
   try {
     const chat = document.getElementById('chat');
@@ -764,7 +769,15 @@ function renderChatSay() {
     const inCall = phase === 'call';
     const done = inCall ? chatDone : null;
     let text = '', dots = false;
-    if (phase === 'idle') text = muneaT('voice.call.offline', '');
+    // 待機而且分鐘用完：直接講，底下換成去看方案／加買的那顆（2026-12-29）。以前要按了「開始聊聊」才知道。
+    // 只換待機的字和按鈕；撥號鍵 #callToggle 本身不動，分鐘一回來就換它出來。
+    const out = phase === 'idle' && chatOutOfMinutes(), outBtn = document.getElementById('chatOutBtn');
+    chat.classList.toggle('no-minutes', out);
+    if (outBtn) {
+      outBtn.hidden = !out;
+      outBtn.textContent = !out ? '' : (window.MMPLAN && window.MMPLAN.isFree()) ? muneaT('paywall.seePlans', '看看方案') : muneaT('settings.topUpCredits', '加買分鐘');
+    }
+    if (phase === 'idle') text = out ? muneaT('credits.exhaustedTitle', '') : muneaT('voice.call.offline', '');
     else if (phase === 'dialing') { text = muneaT('voice.call.dialing', ''); dots = true; }
     else if (done) text = done.title;
     else if (inCall && micMuted) text = voiceRuntimeCopy('microphoneMutedHint');
@@ -1598,10 +1611,20 @@ function stableReminderId(prefix, raw) {
 function splitReminderSlots(value) {
   return String(value || '').split('\u3001').map(x => x.trim()).filter(Boolean);
 }
+// 自己選的時間（2026-12-28 Edward：「明天早上 7 點吃魚油」）：手機上時段直接寫「07:00」，一個時間一筆。
+function medClock(slot) {
+  const schedule = window.MuneaMedicationScheduleI18n;
+  return (schedule && schedule.clockSlot && schedule.clockSlot(slot)) || '';
+}
+function medNearestMeal(slot) {
+  const clock = medClock(slot);
+  if (!clock) return slot;
+  return window.MuneaMedicationScheduleI18n.nearestMeal(clock, MED_SLOT_DEF.map(def => ({ label: def[0], time: medSlotTime(def[1], def[2]) }))) || MED_SLOT_DEF[0][0];
+}
 function medScheduleTimes(med) {
   return splitReminderSlots(med && med.time).map(label => {
     const def = (typeof MED_SLOT_DEF !== 'undefined' ? MED_SLOT_DEF : []).find(x => x[0] === label);
-    return { label, time: def ? medSlotTime(def[1], def[2]) : '' };
+    return { label, time: def ? medSlotTime(def[1], def[2]) : medClock(label) };
   });
 }
 // 新加的一律給新編號：同樣的藥再加一次＝新的療程。沿用舊編號會接著舊的開始日算（當天就過期、不提醒），
@@ -1814,19 +1837,25 @@ function saveReminderItem(item, reminder, wanted) {
 }
 function medReminder(med) {
   ensureMedReminderId(med);
+  // 舊版 App 看到「07:00」整顆藥會從清單消失：雲端寫最接近的那一餐，實際時間放 clock
+  const clock = medClock(med.time);
+  const meal = clock && medNearestMeal(clock);
+  const shared = window.MuneaMedicationScheduleI18n;
+  const lead = med.startDate ? Math.round((new Date(med.startDate + 'T12:00:00') - new Date(careDayKey(new Date()) + 'T12:00:00')) / 86400000) : 0;
+  const oldDays = shared && shared.daysForOldApp ? shared.daysForOldApp(med.days, lead) : med.days || '\u9577\u671f';
   return {
     id: med.id,
     title: med.name,
     type: 'medication',
     status: 'active',
     // 用藥照片只留本機、不上雲（隱私政策對外承諾）：schedule 不含照片欄位，合併時由 mergeReminderItems 保留。
-    schedule: {
-      slotLabels: splitReminderSlots(med.time),
-      times: medScheduleTimes(med),
-      days: med.days || '\u9577\u671f',
+    schedule: Object.assign({
+      slotLabels: clock ? [meal] : splitReminderSlots(med.time),
+      times: clock ? [{ label: meal, time: clock }] : medScheduleTimes(med),
+      days: oldDays,
       by: med.by || '',
       source: 'munea-web'
-    }
+    }, oldDays !== (med.days || '\u9577\u671f') ? { courseDays: med.days } : {}, clock ? { clock } : {}, med.startDate ? { startDate: med.startDate } : {})
   };
 }
 function visitReminder(visit) {
@@ -1862,14 +1891,14 @@ function reminderToLocalMed(reminder) {
   const labels = Array.isArray(schedule.slotLabels) ? schedule.slotLabels : splitReminderSlots(schedule.slotLabels || '');
   const fallbackLabels = Array.isArray(schedule.times) ? schedule.times.map(x => x && x.label).filter(Boolean) : [];
   // \u4e0d\u5f9e\u96f2\u7aef\u8b80 photo\uff1a\u7167\u7247\u662f\u672c\u6a5f\u8cc7\u6599\uff0c\u96f2\u7aef\u4e0d\u8a72\u6709\u3002\u820a\u5e33\u865f\u82e5\u9084\u6709\u6b98\u7559\u7684 schedule.photo \u4e5f\u4e00\u5f8b\u5ffd\u7565\u3002
-  return {
+  return Object.assign({
     id: reminder.id,
     name: reminder.title || '\u85e5',
-    time: (labels.length ? labels : fallbackLabels).join('\u3001'),
-    days: schedule.days || schedule.repeat || '\u9577\u671f',
+    time: medClock(schedule.clock) || (labels.length ? labels : fallbackLabels).join('\u3001'),
+    days: (typeof schedule.courseDays === 'string' && schedule.courseDays) || schedule.days || schedule.repeat || '\u9577\u671f',
     by: schedule.by || REMINDER_BY_CLOUD,
     photo: ''
-  };
+  }, /^\d{4}-\d{2}-\d{2}$/.test(schedule.startDate || '') ? { startDate: schedule.startDate } : {});
 }
 function reminderToLocalVisit(reminder) {
   const schedule = reminder.schedule || {};
@@ -1891,7 +1920,7 @@ const REMINDER_KINDS = {
     toCloud: medReminder,
     usable: med => !!(med.name && med.time),
     // 天數也算進去：同名同時段但一個吃三天、一個長期，是兩回事
-    sameAs: med => [med.name, splitReminderSlots(med.time).sort().join('\u3001'), med.days || '\u9577\u671f'].join('|'),
+    sameAs: med => [med.name, splitReminderSlots(med.time).sort().join('\u3001'), med.days || '\u9577\u671f'].concat(med.startDate || []).join('|'),
   },
   check_in: {
     store: 'munea.visits',
@@ -2636,6 +2665,9 @@ function vsLocalMedication(range) {
     let scheduled = 0;
     let taken = 0;
     for (const key of dayKeys) {
+      // 還沒開始、已經結束的日子不算次數
+      const planned = window.MuneaMedication ? window.MuneaMedication.slotsFor([med], key).length : slots.length;
+      if (!planned) continue;
       for (const slot of slots) {
         scheduled += 1;
         if (done[key][slot + '|' + med.name]) taken += 1;
@@ -2680,7 +2712,7 @@ function visitCountdown(v) {
 function visitInfoHtml(v) {
   return visitDateTile(v) + '<div class="vi-info"><b>'
     + rptEsc(muneaSafeDisplayText(v.title, muneaT('visit.defaultTitle', '回診'))) + '</b><span>'
-    + rptEsc([_clock24(v.time), visitCountdown(v)].filter(Boolean).join('・')) + '</span></div>';
+    + rptEsc([_clock12(v.time), visitCountdown(v)].filter(Boolean).join('・')) + '</span></div>';
 }
 function renderVisitQuestions() {
   const top = document.getElementById('rptTop');
@@ -3303,35 +3335,87 @@ function medCourseStarted(med) {
   const start = starts[med.id + '|' + (med.time || '')];
   return !!start && start < _todayISO();
 }
+// 有天數的藥，今天該吃的時間都過了就從明天算起：晚上才說「吃一次中午的藥」，從今天算就一次都不會響。
+function startMedCourse(med, now = new Date()) {
+  const schedule = window.MuneaMedicationScheduleI18n;
+  if (!schedule || med.startDate) return;   // 長期的也算：晚上八點才加的「早餐」，今天不能被算成漏一次
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const due = medScheduleTimes(med).map(slot => careClockMinutes(slot.time)).filter(minutes => minutes !== null);
+  if (!due.length || due.some(minutes => minutes > nowMin)) return;
+  try {
+    const starts = JSON.parse(localStorage.getItem('munea.medStartDates.v1') || '{}') || {};
+    starts[med.id + '|' + med.time] = careDayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
+    localStorage.setItem('munea.medStartDates.v1', JSON.stringify(starts));
+  } catch (e) {}
+}
 async function aiAddMedReminder(a) {
   const rawName = String((a && a.name) || '').trim();
   const name = (rawName && muneaIsCleanDisplayText(rawName)) ? rawName : '';
+  const asked = (a && Array.isArray(a.times)) ? a.times : [];
+  const times = asked.map(medClock);
+  if (times.includes('')) return { ok: false, error: 'medication_time_unclear' };   // 有一個時間看不懂就整筆不存，不要少存一次
   let slots = (a && Array.isArray(a.slots))
     ? a.slots.map(canonicalMedicationSlot).filter(Boolean)
     : [];
-  slots = [...new Set(slots)];
+  slots = [...new Set(slots.concat(times))];
   if (!name || !slots.length) return { ok: false, error: 'medication_name_or_slots_required' };
-  const meds = (typeof loadMeds === 'function') ? loadMeds() : [];
-  const wanted = {
-    name,
-    time: slots.join('、'),
-    days: canonicalMedicationDuration(a && a.days),
-    by: '',
-    photo: '',
+  const shared = window.MuneaMedicationScheduleI18n;
+  const days = shared && shared.spokenDuration ? shared.spokenDuration(a && a.days) : canonicalMedicationDuration(a && a.days);
+  if (!days) return { ok: false, error: 'medication_days_unclear' };
+  const now = new Date();
+  const today = careDayKey(now);
+  const from = String((a && a.startDate) || '').trim();
+  if (from && (!/^\d{4}-\d{2}-\d{2}$/.test(from) || careDayKey(new Date(from + 'T12:00:00')) !== from || from < today
+    || from > careDayKey(new Date(now.getFullYear() + 1, now.getMonth(), now.getDate())))) return { ok: false, error: 'medication_start_date_unclear' };
+  const saved = medTimesToSave(slots).map(time => addMedReminder(Object.assign(
+    { name, time, days, by: '', photo: '' },
+    from > today ? { startDate: from } : {},
+  )));
+  if (saved.some(item => !item)) return { ok: false, error: 'local_write_failed' };
+  // 主機只等 8 秒：已經存在手機上了，網路慢就先回報，雲端那份待送清單會補
+  let cloud = [];
+  try {
+    cloud = await Promise.race([
+      Promise.all(saved.map(({ med, again }) => syncMedicationReminder(med, again).catch(() => null))),
+      new Promise(resolve => setTimeout(resolve, 5000, [])),
+    ]);
+  } catch (e) {}
+  try { if (typeof updateMedCount === 'function') updateMedCount(); } catch (e) {}
+  try { if (typeof renderMedList === 'function') renderMedList(); } catch (e) {}
+  try { if (window.MuneaNotify) window.MuneaNotify.sync(); } catch (e) {}
+  return {
+    ok: true, name, slots, reminderId: saved[0].med.id,
+    // 她照這個唸回去：實際存成幾點、第一次是哪天幾點
+    saved: saved.flatMap(({ med }) => medScheduleTimes(med).map(slot => ({ slot: slot.label, time: slot.time, first: medFirstDue(med, slot, now), days: med.days }))),
+    persistence: cloud.length && cloud.every(item => item && item.ok) ? 'cloud' : 'device',
   };
+}
+// 三餐睡前的收成一筆，自己選的時間一個一筆（舊版 App 一筆只能對到一個餐別）
+function medTimesToSave(slots) {
+  const own = slots.filter(medClock), meals = slots.filter(slot => !medClock(slot));
+  return (meals.length ? [meals.join('、')] : []).concat(own);
+}
+// 第一次會響的日子與時間
+function medFirstDue(med, slot, now = new Date()) {
+  if (!window.MuneaMedication || !slot.time) return '';
+  for (let add = 0; add <= 370; add += 1) {
+    const day = careDayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + add));
+    if (add === 0 && careClockMinutes(slot.time) <= now.getHours() * 60 + now.getMinutes()) continue;
+    if (window.MuneaMedication.slotsFor([med], day).some(dose => dose.slot === slot.label)) return day + ' ' + slot.time;
+  }
+  return '';
+}
+function addMedReminder(wanted) {
+  const meds = (typeof loadMeds === 'function') ? loadMeds() : [];
   // 手機上已經有一模一樣的就沿用（她同一件事叫兩次不會變兩份）；療程昨天以前就開始的，再加一次是新的一輪
   const same = REMINDER_KINDS.medication.sameAs;
   const again = meds.find(m => m && m.id && ['', REMINDER_BY_CLOUD].includes(m.by || '') && same(m) === same(wanted) && !medCourseStarted(m));
   const med = again || Object.assign({ id: newReminderId('med_') }, wanted);
   const nextMeds = meds.filter(m => m !== med);
   nextMeds.push(med);
-  try { localStorage.setItem('munea.meds', JSON.stringify(nextMeds)); } catch (e) { return { ok: false, error: 'local_write_failed' }; }
-  let cloud = null;
-  try { cloud = await syncMedicationReminder(med, !!again); } catch (e) {}
-  try { if (typeof updateMedCount === 'function') updateMedCount(); } catch (e) {}
-  try { if (typeof renderMedList === 'function') renderMedList(); } catch (e) {}
-  try { if (window.MuneaNotify) window.MuneaNotify.sync(); } catch (e) {}
-  return { ok: true, name, slots, reminderId: med.id, persistence: cloud && cloud.ok ? 'cloud' : 'device' };
+  try { localStorage.setItem('munea.meds', JSON.stringify(nextMeds)); } catch (e) { return null; }
+  if (!again) startMedCourse(med);
+  return { med, again: !!again };
 }
 // ===== 她接起電話先關心的那一件（2026-12-21）=====
 // 首頁卡片會說「早餐的藥，吃了嗎？」，電話裡她卻只會打招呼。現在接通時帶一個提示給她。
@@ -3409,12 +3493,16 @@ async function aiLogMedicationTaken(a, now = new Date()) {
   if (!slot) return { ok: false, error: 'dose_slot_unclear' };
   if (!window.MuneaMedication) return { ok: false, error: 'app_action_unavailable' };
   const events = window.MuneaMedication.dayEvents(loadMeds(), careDayKey(now));
-  const openIn = name => events.filter(event => canonicalMedicationSlot(event.slot) === name && event.status !== 'taken' && event.status !== 'skipped');
-  if (!events.some(event => canonicalMedicationSlot(event.slot) === slot)) return { ok: false, error: 'no_medicine_in_slot' };
-  const open = openIn(slot);
-  if (!open.length) return { ok: true, slot, already: true };
-  const due = careSlotDueMinutes(slot);
   const nowMin = now.getHours() * 60 + now.getMinutes();
+  // 自己選時間的藥算在最接近的那一餐；離那個時間還有半小時以上的不算，免得「早上的吃了」把九點那次也勾掉
+  const ownDue = event => careClockMinutes(medClock(event.slot));
+  const inSlot = name => events.filter(event => medNearestMeal(canonicalMedicationSlot(event.slot)) === name);
+  const openIn = name => inSlot(name).filter(event => event.status !== 'taken' && event.status !== 'skipped' && (ownDue(event) === null || ownDue(event) - nowMin <= 30));
+  if (!inSlot(slot).length) return { ok: false, error: 'no_medicine_in_slot' };
+  const open = openIn(slot);
+  if (!open.length) return inSlot(slot).some(event => event.status === 'taken') || inSlot(slot).every(event => event.status === 'skipped')
+    ? { ok: true, slot, already: true } : { ok: false, error: 'dose_not_due_yet' };
+  const due = open.every(event => ownDue(event) !== null) ? null : careSlotDueMinutes(slot);
   if (due !== null && due - nowMin > DOSE_EARLY_MIN) return { ok: false, error: 'dose_not_due_yet' };
   // 睡前設在半夜以後的人：晚上說的「睡前那次」算到明天，今天這一格是昨晚的，不能勾
   if (slot === '睡前' && due !== null && due < 12 * 60 && nowMin >= 12 * 60) return { ok: false, error: 'dose_not_due_yet' };
@@ -3500,10 +3588,11 @@ async function handleVoiceAction(action, args) {
     return r;
   }
   if (action === 'set_medication_reminder') {
-    const r = await aiAddMedReminder({ name: args.name, slots: args.slots, days: args.days });
+    const r = await aiAddMedReminder({ name: args.name, slots: args.slots, times: args.times, startDate: args.startDate, days: args.days });
     if (r.ok) {
       const slots = localizedMedicationSlotList(r.slots);
-      announceVoiceDone(muneaT('voice.done.medication', '用藥提醒設好了。'), [r.name, slots], muneaT(
+      const added = loadMeds().find(med => med.id === r.reminderId);
+      announceVoiceDone(muneaT('voice.done.medication', '用藥提醒設好了。'), [r.name, slots, added && medStartsLater(added) ? medCourseText(added) : ''], muneaT(
         'medication.action.added',
         '用藥提醒已設定：{slots}服用「{name}」',
         { slots, name: r.name },
@@ -3556,6 +3645,53 @@ async function handleVoiceAction(action, args) {
   return { ok: false, error: 'unsupported_action' };
 }
 window.__muneaHandleVoiceAction = handleVoiceAction;
+
+// 用講的設好提醒，但這支手機的通知沒開（2026-12-29：以前只有在畫面上設才會問，用講的設完就默默不響）。
+// 通話中不跳視窗：先把實情放進回給寧寧的結果，讓她照實說；要不要開通知，沒在通話時才問，問一次。
+const VOICE_REMINDER_KIND = { set_medication_reminder: 'medication', set_clinic_reminder: 'clinic', set_personal_event: 'family' };
+let askNotifyLater = null;   // { kind, who }：等著要問的那一件，跟著帳號走
+let askNotifyTimer = 0;
+// 查通知跟存提醒同時進行、最多等 1 秒：語音主機只等 8 秒，不能讓「存好了」因為多查這一下而遲到。
+// 手機答得慢，來不及告訴她的，掛斷後還是會問。
+async function withRingNote(action, saving) {
+  const kind = VOICE_REMINDER_KIND[action];
+  const notify = window.MuneaNotify;
+  if (!kind || !notify || !notify.notRingingNote) return saving;
+  const who = planAskUserId();
+  const checking = notify.notRingingNote(kind).catch(() => '');
+  const inTime = Promise.race([checking, new Promise(resolve => setTimeout(resolve, 1000, ''))]);
+  const result = await saving;
+  if (!result || !result.ok) return result;
+  checking.then(note => {
+    if (!note || who !== planAskUserId() || (askNotifyLater && askNotifyLater.who === who)) return;
+    askNotifyLater = { kind, who };
+    askNotifySoon();
+  });
+  const note = await inTime;
+  return note ? Object.assign({}, result, { willRing: false, message: note }) : result;
+}
+function freeToAskNotify() {
+  const card = document.getElementById('busyCard');
+  return !callConnected && !callDialing && !callPreflightPending && document.visibilityState !== 'hidden'
+    && !(card && !card.hidden) && !document.querySelector('.modal-mask.show, .reader-page.show, .pts-pop');
+}
+function askNotifySoon() { clearTimeout(askNotifyTimer); askNotifyTimer = setTimeout(askNotifyWhenFree, 1500); }
+// 每 1.5 秒看一次，直到問了、或換了帳號。真的要跳出來的那一刻才認領（claim）：還在通話、人不在畫面上、
+// 別的視窗開著都不跳；手機一直沒回答也不會卡住，因為下一次照樣會看，而且只有一次認領得到。
+function askNotifyWhenFree() {
+  const ask = askNotifyLater;
+  if (!ask) return;
+  if (ask.who !== planAskUserId()) { askNotifyLater = null; return; }
+  askNotifySoon();
+  if (!freeToAskNotify()) return;
+  const done = () => { if (askNotifyLater === ask) askNotifyLater = null; };
+  const claim = () => {
+    if (askNotifyLater !== ask || ask.who !== planAskUserId() || !freeToAskNotify()) return false;
+    done();
+    return true;
+  };
+  window.MuneaNotify.askInContext(ask.kind, claim).then(asked => { if (asked !== false) done(); }, done);
+}
 
 /* ===== VoiceProvider：先立合約，之後可換 Gemini Live / Interactions，不綁死 App 核心 ===== */
 /* 識別碼用的亂數一律走 Web Crypto（作業系統提供的安全亂數），不用 Math.random。
@@ -5342,12 +5478,27 @@ const LiveVoice = {
   },
   _sendMicBuffer(buf) {
     if (!this.ws || this.ws.readyState !== 1 || !buf) return;
+    this._watchUplink(this.ws, buf.byteLength || 0);
     this.ws.send(buf);
     this._micPackets = (this._micPackets || 0) + 1;
     if (!this._firstMicPacketRecorded) {
       this._firstMicPacketRecorded = true;
       voiceCallMark('microphone_first_packet', 'pass', { bytes: buf.byteLength || 0, silent: buf === this._silentBuf });
     }
+  },
+  // 線兩頭都死掉時不會有斷線通知，畫面會一直停在「在聽」（12/29 重演：等了一分鐘都沒發現）。
+  // 看得出來的只有：連續 15 秒，一點聲音都沒有真的送出去。只要還有在送，再慢、積再多都不切。
+  // 不能再短：上傳塞 8～12 秒會自己好，太早重接會弄丟他剛講的那句。
+  // 不能只看積壓有沒有變少：剛送出的那塊會先算進去，慢線也會越積越多，兩種都會誤切。
+  _watchUplink(ws, bytes) {
+    const now = Date.now(), up = ws._uplink || (ws._uplink = { given: 0, gone: -1, at: now, moved: now });
+    const gone = up.given - (ws.bufferedAmount || 0);   // 真的離開手機的量
+    if (gone > up.gone || now - up.at > 1000) up.moved = now;   // 停送過一陣子（她在講話）就重新算
+    up.gone = gone; up.at = now; up.given += bytes;   // 只跟上一次比：插話這類文字也會積在裡面，跟最高點比會誤切慢線
+    if (now - up.moved < 15000) return;
+    up.moved = now;
+    // 死掉的線叫它關也等不到回音，直接走斷線那條路，會自動接回來。排到下一輪，不讓正在送聲音的那段程式跑到一半線就不見
+    setTimeout(() => ws.onclose({ code: 0, reason: 'uplink_stuck', wasClean: false }), 0);
   },
   _markOpeningHeard(source, peakRms, threshold) {
     if (this._openingHeardShown || (this._playbackTurn || 0) > 0) return;
@@ -5384,7 +5535,7 @@ const LiveVoice = {
           const pending = this._pendingUserSpeech;
           if (!pending) return;
           this._pendingUserSpeech = null;
-          try { trackProductEvent('voice_user_speech_unrecognized', { waitMs: Math.round(performance.now() - pending.startedAt), peakRms: +pending.peakRms.toFixed(4) }); } catch (e) {}
+          try { trackProductEvent('voice_user_speech_unrecognized', { waitMs: Math.round(performance.now() - pending.startedAt), peakRms: +pending.peakRms.toFixed(4), queuedBytes: (this.ws && this.ws.bufferedAmount) || 0 }); } catch (e) {}
         }, 4000);
       }
       return;
@@ -5448,7 +5599,7 @@ const LiveVoice = {
     (this._srcs || []).forEach(source => { try { source.stop(); } catch (e) {} });
     this._srcs = [];
     if (this.playCtx) this.playHead = this.playCtx.currentTime;
-    this.playLevel = 0;
+    this.playLevel = 0; this._mouthLevels = [];
     this.speaking = false;
     this._playoutUntil = performance.now();
     this._newAvatarTurn = true;
@@ -5600,6 +5751,24 @@ const LiveVoice = {
     const base = (this._playbackTurn || 0) <= 1 ? 0.48 : 0.22;
     return Math.min(0.72, base + Math.min(3, this._playbackUnderruns || 0) * 0.08);
   },
+  // 每 40 毫秒記一格「幾點播出、多大聲」，臉照播放時鐘查，嘴巴才會跟著她真正出聲的時間動
+  _noteMouthLevels(f, startAt) {
+    if (!this._mouthLevels) this._mouthLevels = [];
+    for (let from = 0; from < f.length; from += 960) {
+      const to = Math.min(f.length, from + 960);
+      let sum = 0;
+      for (let i = from; i < to; i++) sum += f[i] * f[i];
+      this._mouthLevels.push({ at: startAt + from / 24000, until: startAt + to / 24000, rms: Math.sqrt(sum / (to - from)) });
+    }
+  },
+  // 此刻喇叭播到的音量；兩段聲音中間的空檔是 0，沒有紀錄（聲音不是從這裡播）回 -1
+  mouthLevelNow() {
+    const levels = this._mouthLevels, ctx = this.playCtx;
+    if (!ctx || !levels || !levels.length) return -1;
+    const at = ctx.currentTime - (ctx.outputLatency || ctx.baseLatency || 0) + 0.03;   // 嘴巴張開要一點時間，提早 30 毫秒
+    while (levels.length > 1 && levels[0].until <= at) levels.shift();
+    return at >= levels[0].at && at < levels[0].until ? levels[0].rms : 0;
+  },
   _scheduleLocalPlayback(f) {
     const b = this.playCtx.createBuffer(1, f.length, 24000); b.getChannelData(0).set(f);
     const s = this.playCtx.createBufferSource(); s.buffer = b; s.connect(this._ensureLocalPlaybackGain() || this._avAnalyser || this.playCtx.destination);
@@ -5619,9 +5788,17 @@ const LiveVoice = {
       this._turnHasScheduledAudio = true;
     } else if (this.playHead < now + 0.06) {
       this._playbackUnderruns = (this._playbackUnderruns || 0) + 1;
+      const ranOutAt = this.playHead;
       this.playHead = now + this._playbackLeadSeconds();
-      try { trackProductEvent('voice_playback_underrun', { turn: this._playbackTurn, count: this._playbackUnderruns }); } catch (e) {}
+      try {
+        trackProductEvent('voice_playback_underrun', {
+          turn: this._playbackTurn, count: this._playbackUnderruns,
+          gapMs: Math.round((this.playHead - ranOutAt) * 1000),   // 他聽到的停頓
+          lateMs: Math.round((now - ranOutAt) * 1000),            // 聲音晚到多少；負的＝還剩一點點沒播完
+        });
+      } catch (e) {}
     }
+    this._noteMouthLevels(f, this.playHead);
     s.start(this.playHead); this.playHead += b.duration;
     if (!this._srcs) this._srcs = [];
     this._srcs.push(s); s.onended = () => { const k2 = this._srcs.indexOf(s); if (k2 >= 0) this._srcs.splice(k2, 1); this._toListening(); };
@@ -6269,6 +6446,7 @@ const LiveVoice = {
     url += '&cap_ask=1';
     // 能力握手：「接得住他說藥吃了就替他打勾」（2026-12-21）→ 舊版不會拿到工具
     url += '&cap_dose=1';
+    url += '&cap_med_time=1';   // 吃藥提醒收得下「幾點」和「哪天開始」（2026-12-28）
     const _clientRelease = await clientReleaseInfo();
     url += '&app_version=' + encodeURIComponent(_clientRelease.version || '');
     url += '&app_build=' + encodeURIComponent(_clientRelease.build || '');
@@ -6310,7 +6488,7 @@ const LiveVoice = {
     this._topicSaved = false; this._userBuf = '';   // 每通電話重新抓「你聊了什麼」
     this._playoutUntil = 0; this._newAvatarTurn = true; this._micPackets = 0; this._micRebuilds = 0; this._silentKeepaliveAt = 0;
     this._micRecoveries = 0; this._micRecoverAt = 0; this._micTapHintShown = false;   // 通話中復原（換聲音裝置）的次數每通重算
-    this._playbackTurn = 0; this._playbackUnderruns = 0; this._turnHasScheduledAudio = false;
+    this._playbackTurn = 0; this._playbackUnderruns = 0; this._turnHasScheduledAudio = false; this._mouthLevels = []; this._turnReceived = true;
     this._voiceTurnId = 0; this._localVoiceTurnId = 0; this._lastHumanVoiceAt = 0;
     this._slFallbackAfterTurn = ''; this._slSlowLeads = 0; this._slWouldFallbackSent = false;
     try { clearTimeout(this._slBoundaryFallbackT); } catch (e) {} this._slBoundaryFallbackT = null;
@@ -6407,8 +6585,11 @@ const LiveVoice = {
               this._bargeProposalPending = false;
               if (accepted) {
                 this._bargeInActive = true;
-                this._dropAssistantAudio = true;
+                // 她那句已經整句收完、只是還在播：停掉就好。再等「這輪結束」等不到，會把她下一句整句丟掉。
+                if (!this._turnReceived) this._dropAssistantAudio = true;
                 this._stopAssistantPlayback();
+                this._postGuardUntil = 0;   // 主機確認是他在講、她也停了：小聲的和講完後的安靜都要送出去，不然會一直等他講完
+                window.__muneaSpeechTs = 0;   // 她已經停了：不再多算 0.4 秒「她在出聲」，不然安靜照樣送不出去、他同一句話還會被當成第二次插話
                 if (this.onListen) this.onListen();
               } else {
                 this._dropAssistantAudio = false;
@@ -6532,6 +6713,7 @@ const LiveVoice = {
               }
             }
             if (o.type === 'turn_complete') {
+              this._turnReceived = true;
               const interruptedTurn = !!this._dropAssistantAudio;
               this._dropAssistantAudio = false;
               this._resetBargeInDetector();
@@ -6549,7 +6731,7 @@ const LiveVoice = {
             if (o.type === 'action' && o.action) {   // AI 要「幫你做進 App」（設看診/用藥提醒）→ 執行
               let result = { ok: false, error: 'app_action_unavailable' };
               try {
-                if (window.__muneaHandleVoiceAction) result = await window.__muneaHandleVoiceAction(o.action, o.args || {});
+                if (window.__muneaHandleVoiceAction) result = await withRingNote(o.action, window.__muneaHandleVoiceAction(o.action, o.args || {}));
               } catch (eAct) { result = { ok: false, error: String(eAct && eAct.message || 'app_action_failed') }; }
               try {
                 if (isCurrent() && ws.readyState === 1) ws.send(JSON.stringify({   // 做完時可能已換下一通，結果不能回給別通
@@ -6563,6 +6745,7 @@ const LiveVoice = {
           return;
         }
         if (!this.playCtx) return;
+        this._turnReceived = false;   // 這一輪的聲音還在來；收到 turn_complete 才算整句收完
         if (this._dropAssistantAudio) return;
         const audioData = this._takeAssistantAudio(ev.data);
         if (!audioData) return;
@@ -6584,8 +6767,7 @@ const LiveVoice = {
           if (this._openMicAfterGreet) { this._setMicOpen(true); this._openMicAfterGreet = false; }
           this._newAvatarTurn = false;
           this._playoutUntil = 0;
-          this._playbackTurn = (this._playbackTurn || 0) + 1;
-          this._playbackUnderruns = 0;
+          this._playbackTurn = (this._playbackTurn || 0) + 1;   // 斷過聲就整通都多留一點緩衝，不每輪從頭再斷一次
           this._turnHasScheduledAudio = false;
         }
         this._notePlayout(audioData.byteLength);     // Gemini 會快轉送完資料；用「音訊實際長度」算何時真的播完
@@ -7346,6 +7528,7 @@ function showView(id) {
   // 2026-11-05 Edward 拍板 C：語音機器沒人用會睡（醒來要 3–6 秒）。進聊聊頁就先輕拍一下，
   // 等他按撥號時已經醒了；不常駐、不多花錢。preDialConnWarm 自帶 60 秒防抖，開 App／回前景已會拍。
   if (id === 'chat') { try { preDialConnWarm('chat_view'); } catch (e) {} }
+  if (id === 'chat' && chatOutOfMinutes()) { try { void refreshServerCredits(); } catch (e) {} }   // 寫著「用完了」就再問一次，剛補進來的分鐘不能被擋在外面
   if (id === 'status') {
     renderStatusCharts();
     if (typeof window.__muneaRefreshMedicationUi === 'function') window.__muneaRefreshMedicationUi();
@@ -7361,7 +7544,6 @@ function showView(id) {
     }
   }
   $$('.screen').forEach(s => s.classList.toggle('active', s.id === id));
-  if (id === 'settings' && window.__muneaReplayPlanCard) window.__muneaReplayPlanCard();   // 每次進設定頁，分鐘數字從 0 滾上來
   if (window.__muneaApplyUserAvatar) window.__muneaApplyUserAvatar();
   setTimeout(refreshHscrollHints, 60); // 分頁切換後重算「右邊還有」提示
   const overlay = OVERLAYS.includes(id);
@@ -7390,6 +7572,7 @@ function startFlatFace() {
   face.speaking = () => {
     try { return !!callConnected && speechActive(); } catch (e) { return false; }
   };
+  face.levelNow = () => LiveVoice.mouthLevelNow();
   face.sampleLevel = async () => {
     try {
       if (!LiveVoice._sameLine) return -1;
@@ -7399,6 +7582,15 @@ function startFlatFace() {
   };
   face.start();
 }
+// 開 App 後先把她備好（圖都在手機裡，共約 170KB）：第一次切進聊聊時，她才會跟畫面一起浮現。
+// 要先告訴它現在是誰在陪，不然選沐沐的人會先看到一下寧寧。
+function warmFlatFace() {
+  const face = window.MuneaFlatFace;
+  if (!face || face.root) return;
+  face.skin = flatSkinFor();
+  face.mount(document.querySelector('#chat .face-bg'));
+}
+try { setTimeout(warmFlatFace, 1200); } catch (e) {}
 
 // 登入把關（7/9 Edward 拍板）：聊聊＋家人連線類要登入·用到才問；solo（今日健康/心情/提醒）免登入
 // 回 true=已登入可繼續；回 false=擋下並跳「先登入」提示（不是一開 App 就擋登入牆）
@@ -7407,6 +7599,7 @@ function requireLogin(reasonText, feature) {
   try {
     if (isLoggedIn()) return true;
     if (typeof openAuthSheet === 'function') openAuthSheet();
+    if ($('#authSheet')) $('#authSheet').classList.toggle('for-chat', feature === 'chat');   // 從聊聊來的那句已經講了送 5 分鐘，上面那段就收起來
     if (typeof setAuthMessage === 'function') {
       setAuthMessage(reasonText || muneaT('auth.signInRequired', '請使用 Google 或 Apple 登入'), 'ok');
     }
@@ -7581,6 +7774,7 @@ function openAuthSheet() {
   try { syncAuthProviderButtons(); } catch (e) {}
   sheet.classList.add('show');
   sheet.setAttribute('aria-hidden', 'false');
+  sheet.classList.remove('for-chat');
   setAuthMessage('');
   const devBtn = $('#authDeveloperBtn');
   if (devBtn) {
@@ -7736,6 +7930,12 @@ function updateAuthUI() {
   renderAuthAvatar(state, signedIn);
   const card = $('#authCard');
   if (card) card.dataset.authState = signedIn ? 'signed-in' : 'guest';
+  // 還沒登入：登入這張放最上面（首頁沒有登入鈕，進設定就要看得到）；登入後四格在前、帳號在後
+  const setHero = card && card.closest('.set-hero'), setTiles = $('#settings .set-tiles');
+  if (setHero && setTiles) {   // 順序對就不動，免得每次更新都重播進場動畫
+    if (signedIn && setTiles.nextElementSibling !== setHero) setTiles.after(setHero);
+    if (!signedIn && setHero.nextElementSibling !== setTiles) setTiles.before(setHero);
+  }
   const status = $('#authStatusText');
   if (status) status.textContent = signedIn
     ? (authDisplayName(state) || muneaT('auth.signedIn', '已登入'))
@@ -7960,8 +8160,9 @@ async function syncHomeFamilyRelay() {
     rememberSpokenFamilyRelay(relay);         // 記下這則已經到了，通話時不必再唸一次
   } catch (e) {}
 }
-// 下一次要吃的藥：時段＋那個時段還沒吃的藥名。跟「今天的計畫」的吃藥那一列同一套算法（renderPillTask）
-function _muneaNextPillToday() {
+// 下一次要吃的藥：時段＋那個時段還沒吃的藥名。跟「今天的計畫」的吃藥那一列同一套算法（renderPillTask）。
+// due＝提醒時間到了還沒吃；keys＝按「我吃過了」要一起記下的那幾種（跟提醒彈窗的 keys 同一個寫法）
+function _muneaNextPillToday(now = new Date()) {
   try {
     const meds = loadMeds();
     if (!meds.length || !window.MuneaMedication) return null;
@@ -7969,13 +8170,14 @@ function _muneaNextPillToday() {
       .filter(event => event.status !== 'taken' && event.status !== 'skipped');
     if (!open.length) return null;
     const slot = open[0].slot;
-    const names = open.filter(event => event.slot === slot)
-      .map(event => muneaSafeDisplayText(event.medicationName, '')).filter(Boolean);
+    const mine = open.filter(event => event.slot === slot);
+    const names = mine.map(event => muneaSafeDisplayText(event.medicationName, '')).filter(Boolean);
     const time = (medScheduleTimes({ time: canonicalMedicationSlot(slot) })[0] || {}).time || '';
-    return { slot, names, time };
+    const clock = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+    return { slot, names, time, due: !!time && clock >= time, keys: mine.map(event => event.slot + '|' + event.medicationName) };
   } catch (e) { return null; }
 }
-// 3 天內（含今天）最近一筆回診
+// 幾天內（含今天）最近一筆回診
 function _muneaVisitWithinDays(days) {
   try {
     const arr = JSON.parse(localStorage.getItem('munea.visits') || 'null');
@@ -8032,15 +8234,18 @@ function _muneaChattedTodayLine(now) {
 }
 
 // ===== 寧寧卡：她今天要跟你說的事，一疊最多三則（2026-12-19 新設計）=====
-// 順位：家人帶話 > 剛點的心情她回一句 > 第一次見面的自我介紹 > 今明兩天的看診 > 下一次的藥 > 後天起的看診 > 個人資料還沒填 > 連續吃藥 > 平常的問候。
+// 順位：家人帶話 > 時間到了還沒吃的藥／剛記好的藥 > 剛點的心情她回一句 > 第一次見面的自我介紹 > 今明兩天的看診 > 下一次的藥 > 兩週內的看診 > 個人資料還沒填 > 連續吃藥 > 平常的問候。
 // 每一則都是手機裡真的有的資料；沒有就少一則，不拿示範句子補滿。
 const HOME_SLIDE_MAX = 3;
 const HOME_CARD_MS = 6000;          // 多久自己換下一則
 const HOME_CARD_RELAY_MS = 12000;   // 家人帶話字多、也最重要，停久一點
 let _homeCardTurned = false;        // 他翻過、或已經自動換過：之後重算才停在原來那一則
+const HOME_VISIT_DAYS = 14;         // 回診幾天前開始提（2026-12-29 從 3 天放寬：要請假、要記問題，三天太趕）
+const HOME_TAKEN_MS = 10 * 60 * 1000;   // 「記好了」留多久；之後回到「接下來，晚餐的藥」
 const HOME_CARD_HINT_KEY = 'munea.homeCardHinted';
 const _homeCard = { at: 0, slides: [], html: '', timer: 0, startedAt: 0, left: HOME_CARD_MS, held: false, busy: false };
 let _homeMoodReply = null;          // { i, text, day, locale }：只在今天、同一個語言下有效
+let _homeTaken = null;              // { day, at, doses }：剛按了「我吃過了」（不管從哪裡按的）；doses＝這一下記的那幾筆，「按錯了」只收回它們
 function homeCardCalm() {
   try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return false; }
 }
@@ -8060,6 +8265,17 @@ function buildHomeSlides(now = new Date()) {
   const slides = [];
   const relayText = homeRelayText(_muneaHomeRelay);
   if (relayText) slides.push({ kind: 'relay', text: relayText });
+  const pill = _muneaNextPillToday(now);
+  const taken = !!_homeTaken && _homeTaken.day === _todayISO() && Math.abs(now.getTime() - _homeTaken.at) < HOME_TAKEN_MS;
+  if (taken) slides.push(homeTakenSlide(pill));
+  else if (pill && pill.due) {
+    // 提醒時間已經過了就不說「接下來」，改成問一聲；下面那顆主按鈕同時換成「我吃過了」
+    slides.push({
+      kind: 'pill', due: pill.keys,
+      title: muneaT('home.hero.pillLateTitle', '{slot}的藥，吃了嗎？', { slot: medSlotLabel(pill.slot) }),
+      body: [pill.names.join(muneaListSeparator()), muneaT('home.hero.pillLateBody', '吃過了就按一下，我記下來。')].filter(Boolean).join('\n'),
+    });
+  }
   if (_homeMoodReply && _homeMoodReply.day === _todayISO() && _homeMoodReply.locale === muneaLocale()) {
     slides.push({ kind: 'mood', title: _homeMoodReply.text, body: muneaT('home.cheer.mood', '今天的心情記好了，謝謝你願意照顧自己的感受。'), mood: _homeMoodReply.i });
   }
@@ -8084,36 +8300,30 @@ function buildHomeSlides(now = new Date()) {
   const pushVisit = visit => {
     // 招呼卡引用看診標題前守門（Edward 2026-07-15 事故）
     const title = muneaSafeDisplayText(visit.title, '') || muneaSafeDisplayText(visit.label, '') || muneaT('visit.defaultTitle', '回診');
-    const date = [_visitDayShort(visit), _clock24(visit.time)].filter(Boolean).join(' ');
+    const date = [_visitDayShort(visit), _clock12(visit.time)].filter(Boolean).join(' ');
+    const days = Math.round((new Date(visit.dateISO + 'T00:00') - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000);
     const asks = openCareQuestions().length;
     slides.push({
       kind: 'visit',
-      title: muneaT('home.care.visitSoon', '{title}快到了', { title }),
+      title: days <= 0 ? muneaT('home.care.visitToday', '{title}，就是今天', { title })
+        : days === 1 ? muneaT('home.care.visitTomorrow', '{title}，就是明天', { title })
+          : muneaT('home.care.visitInDays', '{title}，還有 {count} 天', { title, count: days }),
       body: date + '\n' + (asks
         ? muneaT('home.hero.visitAsk', '想問醫生的 {count} 題，都記好了。', { count: asks })
         : muneaT('home.hero.visitNote', '有想問醫生的嗎？先記下來。')),
-      link: muneaT('home.care.open', '去看看'),
     });
   };
-  const soonVisit = _muneaVisitWithinDays(1), laterVisit = soonVisit ? null : _muneaVisitWithinDays(3);
+  const soonVisit = _muneaVisitWithinDays(1), laterVisit = soonVisit ? null : _muneaVisitWithinDays(HOME_VISIT_DAYS);
   if (soonVisit) pushVisit(soonVisit);
-  const pill = _muneaNextPillToday();
   const streak = realMedStreak();
-  if (pill) {
-    const names = pill.names.join(muneaListSeparator());
-    // 提醒時間已經過了就不說「接下來」，改成問一聲；時間跟右下「今天的計畫」那一列是同一個
-    const clock = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
-    const late = !!pill.time && clock > pill.time;
-    const slot = medSlotLabel(pill.slot);
-    const lines = [names, late
-      ? muneaT('home.hero.pillLateBody', '吃過了，就在下面打個勾。')
-      : muneaT('home.hero.pillBody', '吃完跟我說一聲。')].filter(Boolean);
-    if (streak >= 3 && !late) lines.push(streakLine(streak));   // 這次還沒吃就先別誇
-    slides.push({ kind: 'pill', title: late
-      ? muneaT('home.hero.pillLateTitle', '{slot}的藥，吃了嗎？', { slot })
-      : muneaT('home.hero.pillTitle', '接下來，{slot}的藥', { slot }), body: lines.join('\n') });
+  if (pill && !pill.due && !taken) {
+    const lines = [pill.names.join(muneaListSeparator()), muneaT('home.hero.pillBody', '吃完跟我說一聲。')].filter(Boolean);
+    if (streak >= 3) lines.push(streakLine(streak));
+    slides.push({ kind: 'pill', title: muneaT('home.hero.pillTitle', '接下來，{slot}的藥', { slot: medSlotLabel(pill.slot) }), body: lines.join('\n') });
   }
-  if (laterVisit) pushVisit(laterVisit);
+  // 三天內排在問候前面；更早只是先提一下，固定排第二則（下面），不讓同一件事連占主卡兩個禮拜
+  const visitSoonish = !!_muneaVisitWithinDays(3);
+  if (laterVisit && visitSoonish) pushVisit(laterVisit);
   if (shouldShowProfileNudge()) {
     slides.push({
       kind: 'profile',
@@ -8136,7 +8346,28 @@ function buildHomeSlides(now = new Date()) {
       slides.push(lead ? { kind: 'greeting', title: lead, body: ask } : { kind: 'greeting', title: ask });
     }
   }
+  if (laterVisit && !visitSoonish) { pushVisit(laterVisit); slides.splice(1, 0, slides.pop()); }
   return slides.slice(0, HOME_SLIDE_MAX);
+}
+// 「記好了」那一則：下面一行寫下一次什麼時候；同一餐還有別的藥沒記，就照實講、按鈕留著
+function homeTakenSlide(next) {
+  // 「我吃過了」跟平常的「開始聊聊」在同一個位置，順手按錯很容易；這張卡還在的時候都能收回
+  const slide = { kind: 'taken', title: muneaT('home.hero.takenTitle', '記好了'), link: muneaT('home.hero.takenUndo', '按錯了') };
+  if (next && next.due) {
+    slide.due = next.keys;
+    slide.body = muneaT('home.hero.takenMore', '還有{names}，吃了也按一下。', { names: next.names.join(muneaListSeparator()) || medSlotLabel(next.slot) });
+  } else if (next) {
+    const slot = medSlotLabel(next.slot), time = _clock12(next.time);
+    slide.body = !time || slot === time
+      ? muneaT('home.hero.takenNextAt', '下一次是{time}。', { time: slot })
+      : muneaT('home.hero.takenNext', '下一次是{slot}，{time}。', { slot, time });
+  } else {
+    const sum = window.MuneaMedication ? window.MuneaMedication.daySummary(pillDateKey(), loadMeds()) : null;
+    slide.body = sum && sum.taken < sum.expected
+      ? muneaT('home.hero.takenNoMore', '今天沒有要再吃的藥了。')   // 有一次說了「這次不吃」：不能寫成都吃完了
+      : muneaT('home.hero.takenAll', '今天的藥都吃完了。');
+  }
+  return slide;
 }
 function homeSlideHtml(slide) {
   const esc = muneaEscapeHtml;
@@ -8194,15 +8425,20 @@ function paintHomeCard() {
     count.setAttribute('aria-label', muneaT('home.hero.nextAria', '第 {at} 則，共 {total} 則，點一下看下一則', { at: at + 1, total: n }));
   }
   if (slide.kind === 'mood') card.dataset.mood = String(slide.mood);
-  card.classList.toggle('mood-on', slide.kind === 'mood');
+  if (slide.kind === 'taken') card.dataset.mood = 'taken';
+  card.classList.toggle('mood-on', slide.kind === 'mood' || slide.kind === 'taken');
+  // 卡片只有一顆主按鈕：吃藥時間到了是「我吃過了」、回診那一則是「準備回診」，其他時候都是「開始聊聊」
+  const buttons = [$('#startCall'), $('#bcTaken'), $('#bcVisit')];
+  const want = slide.due && slide.due.length ? 1 : slide.kind === 'visit' ? 2 : 0;
+  if (buttons.every(Boolean) && buttons[want].hidden) { buttons.forEach((b, i) => { b.hidden = i !== want; }); _homeCard.swappedAt = performance.now(); }
   card.classList.toggle('has-relay', slide.kind === 'relay');
   const msg = $('#bcSlides .bc-msg-t'), more = $('#bcSlides .bc-relay-more');
   if (msg && more) more.hidden = !(slide.kind === 'relay' && !card.classList.contains('relay-open') && msg.scrollHeight > msg.clientHeight + 1);
 }
-// 現在該不該自己換：只有一則、手指按著、正在看全文、開著別的頁或彈窗、系統設了減少動態——都不換
+// 現在該不該自己換：只有一則、手指按著、正在看全文、開著別的頁或彈窗、系統設了減少動態、正在等他按「我吃過了」——都不換
 function homeCardCanRotate() {
   const card = $('#butlerCard');
-  return _homeCard.slides.length > 1 && !_homeCard.held && !_homeCard.busy && !homeCardCalm() && !document.hidden
+  return _homeCard.slides.length > 1 && !(_homeCard.slides[_homeCard.at] || {}).due && !_homeCard.held && !_homeCard.busy && !homeCardCalm() && !document.hidden
     && !!card && !card.classList.contains('relay-open') && !!$('#home.active') && !document.querySelector('.modal-mask.show');
 }
 function pauseHomeCard() {
@@ -8326,14 +8562,23 @@ function setupHomeCard() {
   };
   window.addEventListener('pointerup', up);
   window.addEventListener('pointercancel', up);
+  // 卡片剛自己翻過來、那顆按鈕才換字：這一下多半是要按原本那顆，不算數（不能誤記成吃過了，也不能誤撥電話）
+  card.addEventListener('click', e => {
+    if (e.target.closest('.video-btn') && performance.now() - (_homeCard.swappedAt || 0) < 700) { e.stopPropagation(); e.preventDefault(); }
+  }, true);
   card.addEventListener('click', e => {
     if (e.target.closest('#bcCount')) { moveHomeCard(1); return; }
+    if (e.target.closest('#bcVisit')) { openVisitSummary('home-card'); return; }
+    if (e.target.closest('#bcTaken')) {
+      markDosesTaken((_homeCard.slides[_homeCard.at] || {}).due);
+      return;
+    }
     const more = e.target.closest('.bc-relay-more');
     if (more) { card.classList.add('relay-open'); more.hidden = true; pauseHomeCard(); return; }
     const link = e.target.closest('.bc-link');
     if (!link) return;
+    if (link.dataset.go === 'taken') { undoJustTaken(); return; }
     if (link.dataset.go === 'profile') { fillPersonProfile(); $('#profileModal').classList.add('show'); }
-    else if (link.dataset.go === 'visit') openVisitSummary('home-card');
   });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) armHomeCard(); });
   window.addEventListener('resize', paintHomeCard);
@@ -8345,6 +8590,52 @@ function setupHomeCard() {
       face.animate([{ transform: 'none' }, { transform: 'translateX(-26px) rotate(-1.8deg)', offset: .4 }, { transform: 'none' }], { duration: 900, easing: 'cubic-bezier(.4,0,.3,1)' });
     } catch (e) {}
   }, 2200);
+}
+
+// 「我吃過了」只有這一個動作：提醒彈窗、寧寧卡都走這裡，把那幾種藥一起記下
+function markDosesTaken(keys) {
+  for (const key of keys || []) {
+    const dose = window.MuneaMedication.findDose(loadMeds(), key, pillDateKey());
+    if (dose) window.MuneaMedication.setStatus(dose, 'taken', 'notification');
+  }
+}
+function undoJustTaken() {
+  const doses = (_homeTaken && _homeTaken.doses) || [];
+  doses.forEach(dose => window.MuneaMedication.setStatus(dose, 'scheduled', 'home-undo'));
+}
+// 吃藥有變動，首頁當場接住：剛記好的，卡片換成「記好了」、那一列的圓圈填成黑勾停一下再換下一次、次數跳一下
+// what：'taken'＝剛記了一筆／'undone'＝他取消或改了／''＝背景更新（雲端拉回、換日排程），只重算、不打斷正在停的那一下
+function showDoseOnHome(what, dose) {
+  if (what === 'taken') {
+    // 同一餐好幾種藥是一口氣記的：一秒內的算同一下，收回時一起收回
+    const same = _homeTaken && (!dose || Date.now() - _homeTaken.at < 1000) ? _homeTaken.doses : [];
+    _homeTaken = { day: _todayISO(), at: Date.now(), doses: dose ? same.concat(dose) : same };
+  }
+  if (what === 'undone') { _homeTaken = null; releasePillRow(); }
+  if ($('#medRemindModal.show')) return;   // 提醒彈窗還蓋著首頁：等它收起來再換，他才看得到（#medTaken 收彈窗時會再叫一次）
+  const card = $('#butlerCard'), item = $('#taskCard .task-item[data-task="pill"]');
+  if (what !== 'taken') { renderPillTask(); renderCompanionGreeting(); return; }
+  holdPillRow(item);
+  if (card) { card.classList.remove('mood-on'); void card.offsetWidth; }   // 先收掉再漫開；連按兩次也看得到
+  renderCompanionGreeting(new Date(), 'taken');
+}
+const PILL_HOLD_MS = 1100;
+let _pillHold = 0;
+function holdPillRow(item) {
+  clearTimeout(_pillHold);
+  _pillHold = 0;
+  const seen = item && item.style.display !== 'none' && $('#home.active') && !homeCardCalm();
+  if (seen && _muneaNextPillToday()) { item.classList.add('just-done'); _pillHold = setTimeout(() => { releasePillRow(); renderPillTask(); }, PILL_HOLD_MS); }
+  renderPillTask();
+  if (seen) popHomeNode(item.querySelector('.task-check'), 1.3);
+}
+function releasePillRow() {
+  clearTimeout(_pillHold);
+  _pillHold = 0;
+  $$('#taskCard .just-done').forEach(el => el.classList.remove('just-done'));
+}
+function popHomeNode(node, size) {
+  if (node && node.animate && !homeCardCalm()) node.animate([{ transform: 'scale(1)' }, { transform: 'scale(' + size + ')', offset: .4 }, { transform: 'scale(1)' }], { duration: 420, easing: 'cubic-bezier(.3,.7,.3,1)' });
 }
 
 function renderHomeGreeting() {
@@ -8409,11 +8700,13 @@ const PILL_SLOT_KEYS = Object.freeze({
 function localizedMedicationSlot(slot) {
   const label = String(slot || '').trim();
   const key = PILL_SLOT_KEYS[label];
+  if (!key && medClock(label)) return _clock12(medClock(label));   // 「07:00」
   return key ? muneaT(key, label) : label;
 }
 function canonicalMedicationSlot(slot) {
   const label = String(slot || '').trim();
   if (PILL_SLOT_KEYS[label]) return label;
+  if (medClock(label)) return medClock(label);
   const stableIds = {
     afterBreakfast: '早餐後',
     afterLunch: '午餐後',
@@ -8497,8 +8790,11 @@ function renderPillTask() {
   const title = $('#pillTitle'), sub = $('#pillSub');
   if (!card || !title || !sub) return;
   const meds = loadMeds();
+  const add = $('#firstMedRow');
+  if (add) add.hidden = meds.length > 0;   // 一種藥都還沒設：第一列放入口（2026-12-29：以前首頁沒有、要自己找到設定頁）
   if (!meds.length) {
     // 沒設定用藥就不該有這個任務——整條收起來，不留佔位（Edward 2026-07-07）
+    releasePillRow();
     card.style.display = 'none';
     card.classList.remove('done');
     if (typeof refreshTaskProgress === 'function') refreshTaskProgress();
@@ -8528,7 +8824,14 @@ function renderPillTask() {
   const next = slots.find(s => s.status !== 'taken' && s.status !== 'skipped');
   // 右邊的時間＝下一次提醒的時間，跟提醒通知同一個來源；以前畫面檔寫死 14:00，每個人都看到一樣的假時間（2026-12-19 查到）
   const pillTime = $('#pillTime');
-  if (pillTime) pillTime.textContent = next ? ((medScheduleTimes({ time: canonicalMedicationSlot(next.slot) })[0] || {}).time || '') : '';
+  const countText = '\u0001' + doneN;
+  // 剛按「我吃過了」：打了勾的這一列先停住讓他看到，只有次數先變；時間到（PILL_HOLD_MS）才換成下一次的藥
+  if (_pillHold) {
+    const n = sub.querySelector('.task-count');
+    if (n) { n.textContent = muneaT('medication.taskProgress', '{slot} · {done}/{total} 次', { slot: '', done: countText, total }).split('\u0001')[1]; popHomeNode(n, 1.25); }
+    return;
+  }
+  if (pillTime) pillTime.textContent = next ? _clock12((medScheduleTimes({ time: canonicalMedicationSlot(next.slot) })[0] || {}).time) : '';
   if (next) {
     const genericName = muneaT('medication.genericName', '藥');
     const rawName = String(next.name || '').trim();
@@ -8537,11 +8840,17 @@ function renderPillTask() {
       : rawName;
     const shortName = muneaSafeDisplayText(shortSource, genericName);
     title.textContent = muneaT('medication.takeName', '吃{name}', { name: shortName });
-    sub.textContent = muneaT('medication.taskProgress', '{slot} · 今天 {done}/{total} 次', {
-      slot: localizedMedicationSlot(next.slot),
-      done: doneN,
+    // 「1/3 次」自己一塊、不拆開：放不下時整塊換行，「次」不會單獨掉到第二行。
+    // 自己選時間的藥，右邊已經寫了幾點，這裡就不再寫一次。
+    const [lead, tail] = muneaT('medication.taskProgress', '{slot} · {done}/{total} 次', {
+      slot: medClock(next.slot) ? '' : localizedMedicationSlot(next.slot),
+      done: countText,
       total,
-    });
+    }).split('\u0001');
+    const count = document.createElement('span');
+    count.className = 'task-count';
+    count.textContent = tail;
+    sub.replaceChildren(medClock(next.slot) ? '' : lead, count);
     card.classList.remove('done');
   } else {
     title.textContent = muneaT('medication.allDone', '都完成了');
@@ -8572,23 +8881,21 @@ function muneaListSeparator() {
   const sep = muneaT('common.listSeparator', '、');
   return (locale === 'en' || locale === 'es') ? sep + ' ' : sep;
 }
+// 給人看的時間只有這一種寫法：中文、日文「14:30」（24 小時制，Edward 2026-07-14），英文「2:30 PM」。
+// 2026-12-29 收成一種；原本就診寫「下午 2:30」、自選吃藥時間寫「下午 14:30」，跟首頁的 14:30 混著看。存檔、比大小、排鬧鐘仍用 24 小時的 HH:MM，不經過這裡。
 function _clock12(tv) {
-  const p = String(tv || '').split(':'); const hh = +p[0], mm = +p[1] || 0;
+  const p = String(tv || '').split(':'); const hh = parseInt(p[0], 10), mm = +p[1] || 0;
   if (isNaN(hh)) return '';
   const date = new Date(2024, 0, 1, hh, mm);
   // 整點原本會省略分鐘，四個語系印出來差很多：
   //   中文「下午8時」／英文「8 PM」／日文「20時」／西班牙文只剩一個「20」。
   // 西班牙文那個看起來像壞掉（2026-08-01 Edward 指出）。一律帶分鐘就四語一致。
-  return new Intl.DateTimeFormat(muneaLocale(), {
+  const locale = muneaLocale();
+  if (/^zh/i.test(locale)) return String(date.getHours()).padStart(2, '0') + ':' + String(mm).padStart(2, '0');
+  return new Intl.DateTimeFormat(locale, {
     hour: 'numeric',
     minute: '2-digit',
   }).format(date);
-}
-// 24 小時制，跟用藥任務的「14:00」一致（Edward 2026-07-14）
-function _clock24(tv) {
-  const p = String(tv || '').split(':'); const hh = +p[0], mm = +p[1] || 0;
-  if (isNaN(hh)) return '';
-  return String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0');
 }
 // 只要「7/14（週二）」——不帶標題、不帶時間（Edward 2026-07-14）
 function _visitDayShort(v) {
@@ -8603,7 +8910,7 @@ function _visitDayShort(v) {
       }).format(d);
     }
   }
-  return String(v.label || '').split(/\s*[上下]午/)[0].trim();  // 舊資料兜底
+  return String(v.label || '').split(/\s*(?:[上下]午|\d{1,2}:\d{2})/)[0].trim();  // 舊資料兜底（「下午 2:30」和「14:30」兩種都有）
 }
 function renderVisitTask() {
   const card = document.getElementById('visitTask');
@@ -8620,7 +8927,7 @@ function renderVisitTask() {
     if (qn > 0) sub = muneaT('visit.openForQuestions', '點開看這次要問的 {n} 個問題', { n: qn });
   } catch (e) {}
   if (s) s.textContent = sub;
-  if (tm) tm.textContent = _clock24(v.time) || muneaT('common.today', '今天');
+  if (tm) tm.textContent = _clock12(v.time) || muneaT('common.today', '今天');
   if (typeof refreshTaskProgress === 'function') refreshTaskProgress();
 }
 // 行程（揪一攤約會/聚餐）跟回診同一條規矩：只在「當天」進今日任務（Edward 7/16「今天的行程才顯示今天」）
@@ -8641,7 +8948,7 @@ function renderEventTask() {
   const t = $('#eventTaskTitle'), s = $('#eventTaskSub'), tm = $('#eventTaskTime');
   if (t) t.textContent = muneaSafeDisplayText(ev.title, '') || muneaT('event.familyTitle', '和家人的約');
   if (s) s.textContent = muneaSafeDisplayText(ev.place, '') || muneaT('event.arriveOnTime', '記得準時赴約');
-  if (tm) tm.textContent = _clock24(ev.time) || muneaT('common.today', '今天');
+  if (tm) tm.textContent = _clock12(ev.time) || muneaT('common.today', '今天');
   if (typeof refreshTaskProgress === 'function') refreshTaskProgress();
 }
 // 首頁「今天的計畫」整組重算：用藥（有設才有）＋回診（當天才有）＋行程（當天才有）＋走走
@@ -8852,7 +9159,89 @@ window.__muneaSetHealth = function (s) {
     mergeHealthHistory([Object.assign({ date: day }, cur)]);
   } catch (e) {}
 };
-function renderMedList() { renderMedSlots(); }
+function renderMedList() { renderMedSlots(); paintMedStart(); void paintMedQuiet(); }
+// 從哪天開始：平常自己算好寫出來（選的時間今天都過了就是明天），要改才點
+function paintMedStart() {
+  const input = $('#medStart'), text = $('#medStartText');
+  if (!input || !text) return;
+  const now = new Date(), today = careDayKey(now), nowMin = now.getHours() * 60 + now.getMinutes();
+  const times = [...document.querySelectorAll('#medTimeChips .mchip.on')].map(chip => chip.dataset.t).filter(Boolean);
+  const due = times.length ? medScheduleTimes({ time: times.join('、') }).map(slot => careClockMinutes(slot.time)).filter(minutes => minutes !== null) : [];
+  if (input.value && input.value < today) input.value = '';
+  const start = input.value || (due.length && due.every(minutes => minutes <= nowMin) ? careDayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)) : today);
+  const away = Math.round((new Date(start + 'T12:00:00') - new Date(today + 'T12:00:00')) / 86400000);
+  input.min = today;
+  text.textContent = muneaT('medication.course.from', '{date}開始', { date: away < 2
+    ? new Intl.RelativeTimeFormat(muneaLocale(), { numeric: 'auto' }).format(away, 'day')
+    : new Intl.DateTimeFormat(muneaLocale(), { month: 'numeric', day: 'numeric' }).format(new Date(start + 'T12:00:00')) });
+}
+// 提醒其實不會響（手機沒開通知，或沐寧的提醒關著）就在藥單最上面講實話，按了直接去打開；會響就不出現
+async function paintMedQuiet() {
+  const row = $('#medQuiet');
+  if (!row) return;
+  let note = '';
+  try { if (window.MuneaNotify) note = await window.MuneaNotify.notRingingNote('medication'); } catch (e) {}
+  row.hidden = !note || !loadMeds().length;
+  const promise = document.querySelector('#medMgrModal .med-sub [data-i18n="medicationManager.subtitle"]');
+  if (promise) promise.hidden = !row.hidden;   // 「時間到，手機會通知你」這句同時收起來，不能兩句互相打架
+}
+// 剛打開（或關掉）通知：等提醒那邊存好再看一次。狀態沒變就不看——看的時候會去問手機，
+// 問完又會收到同一個消息；不擋的話，每 0.6 秒問一次、永遠不停（2026-12-29 雲端模擬器抓到）。
+let _medQuietPermission = '';
+function recheckMedQuiet(event) {
+  const state = JSON.stringify((event && event.detail) || {});
+  if (state === _medQuietPermission) return;
+  _medQuietPermission = state;
+  setTimeout(paintMedQuiet, 600);
+}
+// 今天的藥（2026-12-29）：狀態頁那一格點下去看這裡。看就只是看；要記、要收回，都對著「那一餐的那一種藥」按。
+// 以前點那一格就直接記下一筆，全記完再點又收回一筆：想看一眼的人會不小心改到自己的紀錄。
+let _medTodayLast = { key: '', at: 0 };
+function renderMedToday() {
+  const box = $('#medTodayList');
+  if (!box || !window.MuneaMedication) return;
+  const esc = muneaEscapeHtml, groups = [];
+  window.MuneaMedication.dayEvents(loadMeds(), pillDateKey()).forEach(dose => {
+    const last = groups[groups.length - 1];
+    if (last && last.slot === dose.slot) last.doses.push(dose); else groups.push({ slot: dose.slot, doses: [dose] });
+  });
+  box.innerHTML = groups.map(group => {
+    const own = medClock(group.slot), label = own ? medPartOfDay(own) : medSlotLabel(group.slot);
+    const time = _clock12((medScheduleTimes({ time: canonicalMedicationSlot(group.slot) })[0] || {}).time);
+    return '<div class="ms-group"><div class="ms-head"><b>' + esc(label) + '</b><span>' + esc(time) + '</span></div>' + group.doses.map(dose => {
+      const taken = dose.status === 'taken';
+      const name = muneaSafeDisplayText(dose.medicationName, muneaT('medication.genericName', '藥物'));
+      const act = taken ? muneaT('home.hero.takenUndo', '按錯了') : muneaT('medicationReminder.taken', '我吃過了');
+      const state = taken ? muneaT('home.hero.takenTitle', '記好了') : muneaT('mood.notRecorded', '還沒記錄');
+      return '<div class="ms-med mt-dose' + (taken ? ' taken' : '') + '"><span class="task-check" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg></span><b>' + esc(name) + '</b>'
+        + '<button type="button" data-dose="' + esc(dose.doseKey) + '" data-to="' + (taken ? 'scheduled' : 'taken') + '" aria-label="' + esc([label, name, state, act].join(' ')) + '">' + esc(act) + '</button></div>';
+    }).join('') + '</div>';
+  }).join('');
+}
+function openMedToday() {
+  renderMedToday();
+  $('#medTodayModal').classList.add('show');
+}
+window.__muneaOpenMedToday = openMedToday;
+// 有藥但今天還沒開始：那一格寫最快的那一種從哪天開始
+window.__muneaMedStartsText = meds => {
+  const next = meds.map(med => [medStartsLater(med), med]).filter(item => item[0]).sort((a, b) => (a[0] < b[0] ? -1 : 1))[0];
+  return next ? medCourseText(next[1]) : '';
+};
+function pressMedToday(button) {
+  const key = button.dataset.dose;
+  // 按完同一個位置會換成「按錯了」：連按兩下不能剛記好又收回
+  if (_medTodayLast.key === key && Date.now() - _medTodayLast.at < 700) return;
+  const dose = window.MuneaMedication.dayEvents(loadMeds(), pillDateKey()).find(event => event.doseKey === key);
+  if (!dose) return;
+  _medTodayLast = { key, at: Date.now() };
+  window.MuneaMedication.setStatus(dose, button.dataset.to, button.dataset.to === 'taken' ? 'status' : 'status-undo');
+  renderMedToday();
+  const again = [...document.querySelectorAll('#medTodayList button')].find(node => node.dataset.dose === key);
+  if (!again) return;
+  again.focus({ preventScroll: true });
+  if (button.dataset.to === 'taken') popHomeNode(again.parentElement.querySelector('.task-check'), 1.3);
+}
 const MED_SLOT_DEF = [
   ['早餐後', 'b', 30], ['午餐後', 'l', 30], ['晚餐後', 'd', 30], ['睡前', 's', -30]
 ];
@@ -8866,7 +9255,7 @@ const MED_SLOT_LABEL = {
   '晚餐後': () => muneaT('medication.slot.afterDinner', '晚餐'),
   '睡前': () => muneaT('medication.slot.bedtime', '睡前'),
 };
-function medSlotLabel(slot) { return MED_SLOT_LABEL[slot] ? MED_SLOT_LABEL[slot]() : slot; }
+function medSlotLabel(slot) { return MED_SLOT_LABEL[slot] ? MED_SLOT_LABEL[slot]() : localizedMedicationSlot(slot); }
 window.__muneaMedSlotLabel = medSlotLabel;   // 狀態頁用藥卡（index.html）也要顯示餐別名：以前直接印內部代號，英日文畫面看得到中文「早餐後」
 function medSlotTime(rtKey, offset) {
   let rt = { b: '07:30', l: '12:00', d: '18:00', s: '22:00' };
@@ -8874,6 +9263,47 @@ function medSlotTime(rtKey, offset) {
   let parts = (rt[rtKey] || '08:00').split(':').map(Number);
   const total = (parts[0] * 60 + parts[1] + offset + 1440) % 1440;
   return String(Math.floor(total / 60)).padStart(2, '0') + ':' + String(total % 60).padStart(2, '0');
+}
+// 自己選的時間，清單左邊寫「早上」、右邊寫 07:00
+function medPartOfDay(clock) {
+  const hour = Number(clock.slice(0, 2));
+  if (hour < 5) return muneaT('medication.part.night', '半夜');
+  if (hour < 11) return muneaT('medication.part.morning', '早上');
+  if (hour < 13) return muneaT('medication.part.noon', '中午');
+  if (hour < 18) return muneaT('medication.part.afternoon', '下午');
+  return muneaT('medication.part.evening', '晚上');
+}
+function medStartsLater(med) {
+  let start = med.startDate || '';
+  if (!start) {
+    try { start = (JSON.parse(localStorage.getItem('munea.medStartDates.v1') || '{}') || {})[med.id + '|' + med.time] || ''; } catch (e) {}
+  }
+  return start > careDayKey(new Date()) ? start : '';
+}
+// 吃多久；還沒開始的寫清楚哪天開始：「只有明天」「明天開始」「12/31起 7 天」
+function medCourseText(med) {
+  const days = localizedMedicationDuration(med.days), start = medStartsLater(med);
+  if (!start) return days;
+  const at = new Date(start + 'T12:00:00'), now = new Date();
+  const date = start === careDayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1))
+    ? new Intl.RelativeTimeFormat(muneaLocale(), { numeric: 'auto' }).format(1, 'day')
+    : new Intl.DateTimeFormat(muneaLocale(), { month: 'numeric', day: 'numeric' }).format(at);
+  const count = window.MuneaMedicationScheduleI18n ? window.MuneaMedicationScheduleI18n.durationDays(med.days) : null;
+  if (count === 1) return muneaT('medication.course.only', '只有{date}', { date });
+  if (!count) return muneaT('medication.course.from', '{date}開始', { date });
+  return muneaT('medication.course.fromFor', '{date}起 {days}', { date, days });
+}
+// 改了自己選的時間：那個時間的藥一起改，今天打的勾跟著走
+function changeOwnMedTime(from, to) {
+  if (!to || to === from) return;
+  const meds = loadMeds();
+  const moved = meds.filter(med => med.time === from);
+  moved.forEach(med => { med.time = to; });
+  try { localStorage.setItem('munea.meds', JSON.stringify(meds)); } catch (e) { return; }
+  moved.forEach(med => {
+    if (window.MuneaMedication) window.MuneaMedication.moveSlot(med, from);
+    syncMedicationReminder(med);
+  });
 }
 // 藥物照片只認自己拍下來壓好的那種格式；不是就當作沒有照片，不把別的字接進畫面
 function medPhotoUrl(raw) {
@@ -8910,27 +9340,32 @@ function renderMedSlots() {
   const meds = loadMeds();
   if (!meds.length) { _medEditing = false; _medFormOpen = false; }
   // 只列有藥的時段；沒排的時段不佔位子，要加就在下面的表單選（2026-12-20）
-  const groups = MED_SLOT_DEF.map(def => {
+  const own = [...new Set(meds.map(m => medClock(m.time)).filter(Boolean))];
+  const defs = MED_SLOT_DEF.map(def => [...def, medSlotTime(def[1], def[2])]).concat(own.map(clock => [clock, '', 0, clock]));
+  // 有自己選的時間就照幾點排；睡前過了半夜的仍排最後
+  const order = def => careClockMinutes(def[3]) + (def[1] === 's' && careClockMinutes(def[3]) < 720 ? 1440 : 0);
+  if (own.length) defs.sort((a, b) => order(a) - order(b));
+  const groups = defs.map(def => {
     const slot = def[0], k = def[1], off = def[2];
     const inSlot = meds.filter(m => String(m.time).split('、').map(x => x.trim()).includes(slot));
     if (!inSlot.length) return '';
-    const label = localizedMedicationSlot(slot);
+    const label = k ? localizedMedicationSlot(slot) : medPartOfDay(slot);
     const rows = inSlot.map(m => {
       const safeName = muneaSafeDisplayText(m.name, muneaT('medication.genericName', '藥物'));
-      const removeLabel = muneaT('medicationManager.removeSlot', '從{slot}移除{name}', { slot: label, name: safeName });
+      const removeLabel = muneaT('medicationManager.removeSlot', '從{slot}移除{name}', { slot: k ? label : _clock12(slot), name: safeName });
       return '<div class="ms-med" data-name="' + muneaEscapeHtml(m.name) + '">'
         + (medPhotoUrl(m.photo) ? '<span class="ms-thumb" data-name="' + muneaEscapeHtml(m.name) + '" style="background-image:url(' + muneaEscapeHtml(medPhotoUrl(m.photo)) + ')"></span>' : '')
         + '<b>' + muneaEscapeHtml(safeName) + '</b>'
         + (_medEditing
           ? '<button type="button" class="ms-del" data-slot="' + muneaEscapeHtml(slot) + '" data-name="' + muneaEscapeHtml(m.name) + '" aria-label="' + muneaEscapeHtml(removeLabel) + '">' + muneaEscapeHtml(muneaT('medicationManager.remove', '移除')) + '</button>'
-          : '<span>' + muneaEscapeHtml(localizedMedicationDuration(m.days)) + '</span>')
+          : '<span>' + muneaEscapeHtml(medCourseText(m)) + '</span>')
         + '</div>';
     }).join('');   // 用藥管理清單顯示名守門（data-name 保留原文供刪除比對，Edward 2026-07-15 事故）
-    const reminderTime = medSlotTime(k, off);
+    const reminderTime = def[3];
     return '<div class="ms-group" data-slot="' + muneaEscapeHtml(slot) + '"><div class="ms-head"><b>' + muneaEscapeHtml(label) + '</b>'
-      + '<label class="ms-time-control"><span class="ms-time-display" aria-hidden="true">' + reminderTime + '</span>'
+      + '<label class="ms-time-control"><span class="ms-time-display" aria-hidden="true">' + muneaEscapeHtml(_clock12(reminderTime)) + '</span>'
       + '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>'
-      + '<input type="time" class="ms-time" data-k="' + k + '" data-off="' + off + '" value="' + reminderTime + '" aria-label="' + muneaEscapeHtml(muneaT('medicationManager.reminderTime', '提醒時間')) + '" /></label></div>'
+      + '<input type="time" class="ms-time" data-own="' + (k ? '' : slot) + '" data-k="' + k + '" data-off="' + off + '" value="' + reminderTime + '" aria-label="' + muneaEscapeHtml(muneaT('medicationManager.reminderTime', '提醒時間')) + '" /></label></div>'
       + rows + '</div>';
   }).join('');
   box.innerHTML = groups ? '<h2 class="set-section vs-sec-act">' + muneaEscapeHtml(muneaT('medicationManager.listTitle', '你的藥'))
@@ -8942,7 +9377,7 @@ function renderMedSlots() {
   // 選時段的時候就看得到幾點會響
   document.querySelectorAll('#medTimeChips .mchip').forEach(chip => {
     const def = MED_SLOT_DEF.find(d => d[0] === chip.dataset.t);
-    if (def) chip.dataset.time = medSlotTime(def[1], def[2]);
+    if (def) chip.dataset.time = _clock12(medSlotTime(def[1], def[2]));
   });
 }
 
@@ -9034,7 +9469,7 @@ function localizeMedicationSurfaces() {
     );
     const durationLabel = document.getElementById('medDayChips')?.previousElementSibling;
     if (durationLabel) durationLabel.textContent = muneaT('medicationManager.duration', '吃多久');
-    document.querySelectorAll('#medTimeChips .mchip').forEach(chip => {
+    document.querySelectorAll('#medTimeChips .mchip:not(.own)').forEach(chip => {
       chip.textContent = localizedMedicationSlot(chip.dataset.t);
     });
     document.querySelectorAll('#medDayChips .mchip').forEach(chip => {
@@ -9330,6 +9765,7 @@ function renderPoints() {
   try { if (window.__muneaRenderCreditRow) window.__muneaRenderCreditRow(); } catch (e) {}
   if ($('#ptsBar')) $('#ptsBar').style.width = (POINTS.total > 0 ? Math.round(POINTS.used / POINTS.total * 100) : 0) + '%';
   refreshLowState();
+  try { renderChatSay(); } catch (e) {}   // 分鐘用完／又有分鐘了，聊聊待機那句話和按鈕跟著換
 }
 
 // 主機給的錢包摘要（月額剩多少、加買剩多少、合計）→ 寫進畫面用的那幾個數字。
@@ -9573,7 +10009,7 @@ function localizeChatControls() {
   const captions = document.getElementById('captionToggle');
   if (captions) captions.setAttribute('aria-label', muneaT('accessibility.toggleCaptions', '字幕開關'));
   const microphone = document.getElementById('chatMic');
-  if (microphone) microphone.setAttribute('aria-label', muneaT('accessibility.toggleMicrophone', '麥克風開關'));
+  if (microphone) microphone.setAttribute('aria-label', muneaT('accessibility.toggleMicrophone', '靜音'));
 
   // 通話鍵的字（2026-08-01）：它原本掛 data-i18n="voice.call.start"，於是通話中程式改成
   // 「結束通話」之後，巡邏的翻譯層會把它打回「開始聊聊」——正在通話的人看到一顆寫著
@@ -9994,16 +10430,25 @@ function configureMedicationService() {
     post: body => brainPost('/medication-doses', body),
   }).catch(() => []);
 }
-let _lastMedFeed = { key: '', at: 0 };
+let _lastMedFeed = { key: '', at: 0, lines: {} };   // lines：這次開著 App 時，每一餐發給家人的那一句（收回時才找得到是哪一則）
 function handleMedicationChange(event) {
   const dose = event && event.detail ? event.detail : {};
-  renderPillTask();
+  const background = ['cloud-refresh', 'configured', 'schedule', 'legacy-import', 'missed-reconciliation'].includes(dose.source);
+  showDoseOnHome(background ? '' : dose.status === 'taken' ? 'taken' : 'undone', dose);
   if (typeof window.__muneaRefreshMedicationUi === 'function') window.__muneaRefreshMedicationUi();
   // 家人頁那一格的「今天的藥 2／3」：自己打勾或取消時補推一次（雲端拉回、排程、匯入不算他自己動的，不推）
   if (isLoggedIn() && !['cloud-refresh', 'configured', 'schedule', 'legacy-import'].includes(dose.source)) {
     let log = {};
     try { log = JSON.parse(localStorage.getItem('munea.healthLog') || '{}') || {}; } catch (e) {}
     pushOwnHealthLog(log, { skipSafety: true });
+  }
+  // 收回了：這一餐一筆都不剩，剛剛發給家人的「已記錄早餐服藥」也要拿掉，不能讓家人以為吃了
+  const feedKey = (dose.date || '') + '|' + (dose.slot || '');
+  if (!background && dose.status === 'scheduled' && _lastMedFeed.lines[feedKey]
+    && !window.MuneaMedication.dayEvents(loadMeds(), dose.date).some(event => event.slot === dose.slot && event.status === 'taken')) {
+    removeFamilyFeedItem(loadFeed().indexOf(_lastMedFeed.lines[feedKey]), true);
+    delete _lastMedFeed.lines[feedKey];
+    if (_lastMedFeed.key === feedKey) _lastMedFeed.key = '';
   }
   if (dose.status !== 'taken' || ['cloud-refresh', 'configured', 'schedule', 'legacy-import'].includes(dose.source)) return;
   trackProductEvent('routine_reminder_completed', {
@@ -10012,10 +10457,11 @@ function handleMedicationChange(event) {
     source: dose.source || 'app',
   });
   // 家庭圈只分享服藥時段，不分享藥名，兼顧照護與用藥隱私。同一餐好幾種藥一起打勾，只說一次。
-  const feedKey = (dose.date || '') + '|' + (dose.slot || '');
   if (['notification', 'voice'].includes(dose.source) && _lastMedFeed.key === feedKey && Date.now() - _lastMedFeed.at < 5000) return;
-  _lastMedFeed = { key: feedKey, at: Date.now() };
-  pushFamilyFeed('<b>' + myFeedName() + '</b>已記錄' + (dose.slot ? medSlotLabel(dose.slot) : '這次') + '服藥，' + cname() + '有看著');
+  if (dose.source === 'status' && _lastMedFeed.lines[feedKey]) return;   // 「今天的藥」是一種一種按的
+  _lastMedFeed.key = feedKey;
+  _lastMedFeed.at = Date.now();
+  _lastMedFeed.lines[feedKey] = pushFamilyFeed('<b>' + myFeedName() + '</b>已記錄' + (dose.slot ? medSlotLabel(dose.slot) : '這次') + '服藥，' + cname() + '有看著');
 }
 // 真的連續按下「吃了」幾天（Edward 2026-08-02 送審前抓到）。
 //
@@ -10087,16 +10533,17 @@ function pushFamilyFeed(text) {
   try { localStorage.setItem('munea.familyFeed2', JSON.stringify(a)); } catch (e) {}
   syncPush('familyFeed', a);
   renderFamilyFeed();
+  return text;
 }
 // 蘋果 UGC 審核要求（7/9）：家人動態/傳話/塗鴉要能「移除」「檢舉」——都是真動作，不是假成功
-function removeFamilyFeedItem(idx) {
+function removeFamilyFeedItem(idx, quiet) {
   const a = loadFeed();
   if (idx < 0 || idx >= a.length) return;
   a.splice(idx, 1);
   try { localStorage.setItem('munea.familyFeed2', JSON.stringify(a)); } catch (e) {}
   syncPush('familyFeed', a);
   renderFamilyFeed();
-  toast(muneaT('notification.removedToast', "已經移除這則了"));
+  if (!quiet) toast(muneaT('notification.removedToast', "已經移除這則了"));
 }
 const _feedReporting = new Set();
 async function reportFamilyFeedItem(idx, button) {
@@ -10310,8 +10757,11 @@ function refreshTaskProgress() {
   if (empty) empty.hidden = items.length > 0;
   const tp = $('#taskProgress');
   if (tp) {
+    const text = done + '／' + items.length, more = !tp.hidden && done > +(tp.dataset.done || 0);
     tp.hidden = !items.length;   // 沒有任務可數就不顯示 0／0
-    tp.textContent = done + '／' + items.length;
+    tp.textContent = text;
+    tp.dataset.done = String(done);
+    if (more) popHomeNode(tp, 1.25);
     tp.classList.toggle('full', items.length > 0 && done === items.length);
   }
   // 至少兩件、全部做完才跟家人說（只有「出門走走」一件時，走到就好，不算「該做的都完成了」）
@@ -10336,6 +10786,7 @@ function refreshTaskProgress() {
 let _uncheckArm = null;
 function toggleTask(item) {
   if (item.dataset.task === 'pill' && window.MuneaMedication) {
+    if (item.classList.contains('just-done')) return;   // 剛打勾、還停在這一次：手抖多按一下，不能把下一次的也記成吃了
     if (item.classList.contains('done')) {
       // 防手抖：完成整天用藥後，第二次確認才取消最後一筆。
       if (_uncheckArm === item) {
@@ -10953,7 +11404,12 @@ async function connectCall() {
       try { trackProductEvent('voice_readiness_timeout', { voiceReady: _voiceReady, faceReady: _faceReady }); } catch (e) {}
     }, 30000);
 
-    LiveVoice.onReady = () => { _voiceReady = true; tryStart(); };   // 語音伺服器接上腦＝語音就緒
+    let _userSpoke = false;
+    LiveVoice.onReady = () => {   // 語音伺服器接上腦＝語音就緒
+      _voiceReady = true; tryStart();
+      // 斷線接回來、他還沒講過話：新的這條線不知道要先開口，沒人出聲會一直安靜，再請她招呼一次
+      if (_started && callConnected && !_userSpoke) LiveVoice.greet();
+    };
     LiveVoice.onConnecting = () => { if (chatEl) chatEl.dataset.state = 'connecting'; setLocalizedCallHint('connecting', true); };
     // 開場後才顯示狀態（撥通中維持待機動畫、不搶戲）
     const onListen = () => { if (!_started) return; if (chatEl) chatEl.dataset.state = 'listening'; setFaceState('listening'); setLocalizedCallHint('ready'); FaceWave.start(); };
@@ -10963,6 +11419,7 @@ async function connectCall() {
     // 斷線自動接回：掉了就自動重連；多次失敗則收整通，不退成純語音。
     let _reconnects = 0;
     const onDrop = () => {
+      _userSpoke = _userSpoke || LiveVoice._firstUserCaptionRecorded === true;
       if (!stillOn()) return;                             // 使用者已掛斷/取消 → 不重連
       if (_reconnects++ > 6) {                            // Voice＋Avatar 是同一項服務；任一邊斷線就收整通
         endCallDisconnected('reconnect_failed');
@@ -11375,6 +11832,7 @@ function init() {
     }
   } catch (e) {}
   window.addEventListener('munea:medication-change', handleMedicationChange);
+  window.addEventListener('munea:medication-change', () => { if ($('#medTodayModal.show')) renderMedToday(); });
   const __pullPromise = Promise.resolve(syncPullAll());
   const __medicationPromise = __pullPromise.then(configureMedicationService);
   refreshServerPlanEntitlement();
@@ -11528,6 +11986,8 @@ function init() {
     else if (action === 'reopen-auth') { setTimeout(() => { try { openAuthSheet(); } catch (e2) {} }, 0); }
     else if (action === 'retry-microphone') { setTimeout(() => { try { startVoiceCapture(); } catch (e2) {} }, 0); }
   });
+  // 分鐘用完時的那顆鍵：走現有的方案頁／加買分鐘，不碰撥號
+  if ($('#chatOutBtn')) $('#chatOutBtn').addEventListener('click', () => { const door = $(circlePlan() === 'free' ? '#managePlanBtn' : '#topUpBtn'); if (door) door.click(); });
   if ($('#callToggle')) $('#callToggle').addEventListener('click', () => {
     // 撥通中（含排隊／前置連線）再按一次＝取消撥號、回到待機
     if ((callDialing || callPreflightPending) && !callConnected) {
@@ -12041,6 +12501,22 @@ function init() {
   if ($('#fcJoinBtn')) $('#fcJoinBtn').addEventListener('click', () => { if (!requireLoginForFamily(muneaT('familyCircle.joinLoginPrompt', '先登入，才能加入家人的健康圈。'))) return; $('#famCircleModal').classList.remove('show'); if ($('#joinCircleModal')) $('#joinCircleModal').classList.add('show'); });
   if ($('#joinCircleClose')) $('#joinCircleClose').addEventListener('click', () => $('#joinCircleModal').classList.remove('show'));
   if ($('#joinCircleModal')) $('#joinCircleModal').addEventListener('click', e => { if (e.target === $('#joinCircleModal')) $('#joinCircleModal').classList.remove('show'); });
+  // 只有主機真的說「查無此碼」才請他核對數字；其他原因照實講，不讓家人白白去對一組沒錯的邀請碼。
+  // 沒有回覆（斷線、逾時、主機出錯）時 brainPost 給的是 null。
+  function joinFailText(j) {
+    if (!j) return muneaT('common.cloudRetryToast', '現在連不上雲端，等網路好一點再試一次。');
+    switch (j.error) {
+      case 'invitation_not_found':
+      case 'short_code_required':
+        return muneaT('familyCircle.inviteCodeNotFound', '找不到這組邀請碼，跟家人核對一下數字。');
+      case 'too_many_attempts':
+        return muneaT('familyCircle.joinTooManyToast', '試太多次了，請晚一點再試。');
+      case 'family_plan_required':
+        return muneaT('familyCircle.joinNotOpenToast', '邀請碼沒有錯，是我們這邊還沒辦法讓你加入，請晚一點再試。');
+      default:   // family_membership_provision_failed 等：碼是對的，沒接好的是我們
+        return muneaT('familyCircle.joinOurSideToast', '是我們這邊沒接好，不是邀請碼的問題，請再試一次。');
+    }
+  }
   if ($('#joinCircleBtn')) $('#joinCircleBtn').addEventListener('click', async () => {
     if (!requireLoginForFamily(muneaT('familyCircle.loginToJoin', '先登入，才能加入家人的健康圈。'))) return;   // 雙保險：訪客不能入別人的圈
     // 2026-07-31：免費也能加入別人的圈（見上方 #fcJoinBtn 的說明）。人數上限由圈主的方案決定，
@@ -12070,7 +12546,7 @@ function init() {
       } else if (j && j.error === 'circle_full') {
         toast(muneaT('familyCircle.circleFullToast', "這個全家健康圈人數已滿，請家人升級方案後再邀請你。"));
       } else {
-        toast(muneaT('familyCircle.inviteCodeNotFound', '找不到這組邀請碼，跟家人核對一下數字。'));
+        toast(joinFailText(j));
       }
     } catch (e) {
       toast(muneaT('common.cloudRetryToast', '現在連不上雲端，等網路好一點再試一次。'));
@@ -12472,6 +12948,20 @@ function init() {
     const text = muneaEscapeHtml(label).replace(/\d+\s*[／/]\s*\d+/, '<span class="hr-frac">$&</span>');
     return '<span class="hr-status med ' + kind + '"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + FAM_MED_ICONS[kind] + '</svg><span class="hr-slabel">' + text + '</span></span>';
   }
+  // 一位家人那頁的「今天的藥 2／3」：跟上面格子同一份資料、同一個規矩（不是今天送來的就不算）。
+  // 他連上了、但今天還沒有這份資料 → 照實寫還沒有紀錄，不寫 0；整個人還沒連上 → 下面那張說明已經講了，這列不出現。
+  function renderPersonMed(p) {
+    const row = $('#famMed'), rv = famVitalsFor(p);
+    if (!row) return;
+    row.hidden = !rv;
+    if (!rv) return;
+    const m = rv.med && rv.med.date === _todayISO() ? rv.med : null;
+    const total = m ? Math.max(0, Math.floor(+m.expected || 0)) : 0;
+    const taken = m ? Math.min(total, Math.max(0, Math.floor(+m.taken || 0))) : 0;
+    $('#famMedLabel').textContent = total ? muneaT('family.med.today', '今天的藥') : muneaT('family.med.label', '用藥');
+    $('#famMedValue').textContent = total ? muneaT('family.med.count', '{done}／{total}', { done: taken, total })
+      : m ? muneaT('family.status.noMedToday', '今天沒有藥') : muneaT('family.med.none', '今天還沒有紀錄');
+  }
   // 家人的心情臉跟首頁那六張同一組（同一張臉、同一個色）。「疲累」「煩躁」沒有自己的臉，
   // 借最接近的那張，字仍寫他真正的心情（Edward 2026-08-01：不要被歸納掉）。
   const FAM_FACE_INDEX = { happy: 0, glad: 1, calm: 2, down: 3, tired: 3, anxious: 4, angry: 5, upset: 5 };
@@ -12535,7 +13025,8 @@ function init() {
         (mood ? '<span class="hr-mood">' + (mood.yesterday ? '<small>' + muneaT('common.yesterday', '昨天') + '</small>' : '') + mood.label + '</span>' : '') + '</span>' +
         '<span class="hr-name">' + muneaEscapeHtml(m.name) + '</span>' +
         (medLine || '<span class="hr-status ' + st.cls + '"><span class="hr-slabel">' + st.label + when + '</span></span>') + '</button>';
-    }).join('') : '<div class="fam-empty"><b>' + muneaT('familyCircle.emptyRosterTitle', '圈裡還沒有家人') + '</b><span>' + muneaT('familyCircle.emptyRosterBody', '點上面「邀請」把家人拉進來，就看得到大家的狀態') + '</span></div>';
+    }).join('') : '';   // 沒有家人：整頁只留一張「邀請家人」（renderFamAlone）
+    renderFamAlone();
     if (currentPerson && !FAM_ORDER.includes(currentPerson)) { currentPerson = FAM_ORDER[0] || ''; if ($('#viewPerson') && $('#viewPerson').classList.contains('active')) showFamAll(); }
     renderFamDots();
   }
@@ -12569,12 +13060,15 @@ function init() {
     if ($('#ptName')) $('#ptName').textContent = p;   // 名字只在這裡出現一次（不再放稱謂副標、不放說明文字）
     renderPersonStats(p);
     renderPersonMood(p);   // 心情監測每個人都有（Edward 7/9）
+    renderPersonMed(p);
+    if (!wasActive) openFamTrends(false);   // 從全家頁點進來一律先收著；左右換人時維持他剛剛的樣子，好比較
     renderFamTrends();     // 活動量/睡眠的走勢跟著換人（跟狀態頁同款圖）
     $$('.fam-switch-item').forEach(b => b.classList.toggle('active', b.dataset.person === p));
     // 左右切換鍵：到邊就變淡（美華在最左、小寶在最右）
     const idx = FAM_ORDER.indexOf(p);
     if ($('#ptPrev')) $('#ptPrev').disabled = idx <= 0;
     if ($('#ptNext')) $('#ptNext').disabled = idx < 0 || idx >= FAM_ORDER.length - 1;
+    ['#ptPrev', '#ptNext'].forEach(id => { if ($(id)) $(id).hidden = FAM_ORDER.length < 2; });   // 只有一位家人：沒有上一位下一位，不擺兩顆按不動的鍵
     // 從全家頁進來＝整頁置頂（第一眼就看到這是誰）；左右換人保持原捲動位置（治晃動 · Edward 7/9）
     if (!wasActive) { const sc = $('#family'); if (sc) sc.scrollTop = 0; }
   }
@@ -12636,19 +13130,24 @@ function init() {
     if (mask) { _medEditing = false; _medFormOpen = false; renderMedList(); mask.classList.add('show'); }
   });
   if ($('#medMgrClose')) $('#medMgrClose').addEventListener('click', () => $('#medMgrModal').classList.remove('show'));
+  if ($('#medQuiet')) $('#medQuiet').addEventListener('click', () => { $('#medMgrModal').classList.remove('show'); const row = $('#notificationCenterRow'); if (row) row.click(); });
+  window.addEventListener('munea:notification-permission', recheckMedQuiet);
+  if ($('#medTodayList')) $('#medTodayList').addEventListener('click', e => { const button = e.target.closest('[data-dose]'); if (button) pressMedToday(button); });
+  if ($('#medTodayManage')) $('#medTodayManage').addEventListener('click', () => { $('#medTodayModal').classList.remove('show'); if (setReminders) setReminders.click(); });
   if ($('#medMgrModal')) $('#medMgrModal').addEventListener('click', e => { if (e.target === $('#medMgrModal')) $('#medMgrModal').classList.remove('show'); });
   const chipToggle = (boxId, single) => {
     const box = $(boxId);
     if (!box) return;
     box.addEventListener('click', e => {
       const b = e.target.closest('.mchip');
-      if (!b) return;
+      if (!b || b.classList.contains('own')) return;   // 自己選時間的那顆，選了時間才算
       if (single) box.querySelectorAll('.mchip').forEach(x => x.classList.remove('on'));
       b.classList.toggle('on');
     });
   };
   chipToggle('#medTimeChips', false);
   chipToggle('#medDayChips', true);
+  ['click', 'change'].forEach(type => { if ($('#medForm')) $('#medForm').addEventListener(type, () => setTimeout(paintMedStart, 0)); });
   if ($('#medSlots')) $('#medSlots').addEventListener('click', e => {
     const thumb = e.target.closest('.ms-thumb');
     if (thumb) { const _m = loadMeds().find(x => x.name === thumb.dataset.name); if (_m && _m.photo) showMedPhoto(_m.photo, _m.name); return; }
@@ -12681,7 +13180,17 @@ function init() {
   });
   if ($('#medSlots')) $('#medSlots').addEventListener('change', e => {
     const ti = e.target.closest('input.ms-time');
-    if (ti && ti.value) {
+    if (ti && ti.dataset.own) {
+      const commit = () => {
+        changeOwnMedTime(ti.dataset.own, medClock(ti.value));
+        renderMedSlots();
+        updateMedCount();
+      };
+      // iPhone 的轉輪每停一下就送一次：等它關起來才換，不然轉到一半會跟別的時間併成一組
+      const cap = window.Capacitor;
+      if (cap && cap.getPlatform && cap.getPlatform() === 'ios' && document.activeElement === ti) ti.addEventListener('blur', commit, { once: true });
+      else commit();
+    } else if (ti && ti.value) {
       const rt = loadRoutine();
       rt[ti.dataset.k] = shiftTime(ti.value, -(+ti.dataset.off || 0));
       saveRoutine(rt);
@@ -12689,6 +13198,35 @@ function init() {
       updateMedCount();
     }
   });
+  // 自己選時間：按了開手機的選時間畫面。選好的那顆留著（再按可以改、按 ✕ 拿掉），後面永遠有一顆空的可以再加
+  const ownTimeChips = () => [...document.querySelectorAll('#medTimeChips .mchip.own')];
+  const paintOwnTimes = () => {
+    ownTimeChips().forEach(chip => {
+      const clock = medClock(chip.querySelector('input').value);
+      const text = _clock12(clock);
+      chip.dataset.t = clock;
+      chip.classList.toggle('on', !!clock);
+      chip.querySelector('b').textContent = text;
+      chip.querySelector('button').setAttribute('aria-label', muneaT('common.remove', '移除') + ' ' + text);
+    });
+    const empty = ownTimeChips().filter(chip => !chip.dataset.t);
+    empty.slice(0, -1).forEach(chip => chip.remove());
+    if (empty.length || !ownTimeChips().length) return;
+    const next = ownTimeChips().pop().cloneNode(true);
+    next.querySelector('input').value = '';
+    $('#medTimeChips').appendChild(next);
+    paintOwnTimes();
+  };
+  const clearOwnTimes = () => { ownTimeChips().forEach(chip => { chip.querySelector('input').value = ''; }); paintOwnTimes(); };
+  if ($('#medTimeChips')) {
+    $('#medTimeChips').addEventListener('change', paintOwnTimes);
+    $('#medTimeChips').addEventListener('click', e => {
+      const remove = e.target.closest('.own button');
+      if (!remove) return;
+      remove.closest('.own').querySelector('input').value = '';
+      paintOwnTimes();
+    });
+  }
   if ($('#medAddOpen')) $('#medAddOpen').addEventListener('click', () => {
     _medFormOpen = true; _medEditing = false;
     renderMedSlots();
@@ -12700,7 +13238,7 @@ function init() {
   if ($('#medPhotoFile')) $('#medPhotoFile').addEventListener('change', e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return; const box = $('#medPhotoBox'); if (box) box.classList.add('processing'); resizeSquare(f, url => { if (box) box.classList.remove('processing'); _medPendingPhoto = url; if (box) { box.style.backgroundImage = 'url(' + url + ')'; box.classList.add('has'); } }, () => { if (box) box.classList.remove('processing'); toast(muneaT('medicationManager.photoReadError', '這張照片讀不到，請換一張相簿裡的照片。')); }); });
   if ($('#medAddBtn')) $('#medAddBtn').addEventListener('click', () => {
     const name = $('#medName').value.trim();
-    const times = [...document.querySelectorAll('#medTimeChips .mchip.on')].map(b => b.dataset.t);
+    const times = [...new Set([...document.querySelectorAll('#medTimeChips .mchip.on')].map(b => b.dataset.t))];   // 同一個時間選兩次只算一次
     const days = document.querySelector('#medDayChips .mchip.on')?.dataset.d || '長期';
     if (!name) {
       toast(muneaT(
@@ -12717,18 +13255,22 @@ function init() {
       return;
     }
     const meds = loadMeds();
-    const med = { id: newReminderId('med_'), name, time: times.join('、'), days, by: '本人', photo: _medPendingPhoto };
-    meds.push(med);
+    const from = ($('#medStart') || {}).value || '';   // 他自己選的開始日；沒選就由 startMedCourse 算
+    const added = medTimesToSave(times).map(time => Object.assign({ id: newReminderId('med_'), name, time, days, by: '本人', photo: _medPendingPhoto }, from > careDayKey(new Date()) ? { startDate: from } : {}));
+    added.forEach(med => { if (!from) startMedCourse(med); meds.push(med); });
     try { localStorage.setItem('munea.meds', JSON.stringify(meds)); } catch (e) {}
-    syncMedicationReminder(med);
+    added.forEach(med => syncMedicationReminder(med));
     $('#medName').value = '';
     _medPendingPhoto = ''; { const _b = $('#medPhotoBox'); if (_b) { _b.style.backgroundImage = ''; _b.classList.remove('has'); } }
     document.querySelectorAll('#medTimeChips .mchip.on').forEach(x => x.classList.remove('on'));
+    clearOwnTimes();
+    if ($('#medStart')) $('#medStart').value = '';
     _medFormOpen = false;
     renderMedList();
     markJustAdded([...document.querySelectorAll('#medSlots .ms-med')].filter(r => r.dataset.name === name && times.includes(r.parentElement.dataset.slot)));
     updateMedCount();
-    toast(muneaT(
+    // 提醒其實不會響的時候，不能說「會提醒你」（2026-12-29）
+    const say = quiet => toast(quiet ? muneaT('medicationManager.quietSaved', '記好了。提醒還沒打開，時間到不會響。') : muneaT(
       'medicationManager.addedToast',
       '記好了，{slots}會提醒你吃{name}。',
       {
@@ -12736,10 +13278,14 @@ function init() {
         name,
       },
     ));
+    const notify = window.MuneaNotify;
+    if (notify && notify.notRingingNote) notify.notRingingNote('medication').then(say, () => say(''));
+    else say('');
     // 2026-11-09 Edward 拍板 A 案：通知權限改成「需要時才問」——第一次成功建立吃藥提醒之後，
     // 才用一句人話問要不要開通知，不在開 App 時就問。
     try { if (window.MuneaNotify) window.MuneaNotify.askInContext('medication'); } catch (e) {}
   });
+  if ($('#firstMedRow')) $('#firstMedRow').addEventListener('click', () => { if (setReminders) setReminders.click(); });   // 跟設定頁那一格同一扇門
   if ($('#medEntryStatus')) $('#medEntryStatus').addEventListener('click', () => { _medEditing = false; _medFormOpen = false; renderMedList(); $('#medMgrModal').classList.add('show'); });
   if ($('#medTileBtn')) $('#medTileBtn').addEventListener('click', () => { _medEditing = false; _medFormOpen = false; renderMedList(); $('#medMgrModal').classList.add('show'); });
   initHealthDashboard();
@@ -12983,6 +13529,8 @@ function init() {
     // 免費不能買分鐘（Edward 7/17 拍板 Ⓐ）：加買是會員的東西 → 那一列入口只給已訂閱的人看，免費只看得到訂閱方案。
     const topUpRow = $('#planTopUpRow');
     if (topUpRow) topUpRow.style.display = cur === 'free' ? 'none' : '';
+    const manageSub = $('#planCancelBtn');
+    if (manageSub) manageSub.hidden = cur === 'free';   // 免費的人沒有訂閱可以管理；「恢復購買」一直都在
     const unlock = $('#pointsUnlockNotice');
     if (unlock) unlock.style.display = cur === 'free' ? '' : 'none';
     renderPlanTrialChip();
@@ -12990,22 +13538,14 @@ function init() {
     // 確認欄開著就跟著重畫，畫面寫的跟等下要扣的永遠一致
     if (typeof syncPlanConfirm === 'function') syncPlanConfirm();
   }
-  // 付費頁最上面的狀態小標：手上還能聊幾分鐘。免費＝登入送的那份；有訂閱＝這個月剩的＋加買的。拿不到數字就不出現。
+  // 付費頁右上角的小標：免費的人手上還能聊幾分鐘。拿不到數字就不出現；有訂閱的人看下面那一列（#planTopUpRow），不寫兩次。
   function renderPlanTrialChip() {
     const chip = $('#planTrialChip');
     if (!chip) return;
-    const nf = new Intl.NumberFormat(muneaLocale());
-    let text = '';
-    if (circlePlan() === 'free') {
-      const a = muneaAllowance();
-      if (a && a.mode === 'free_once') text = muneaT('subscription.trialChip', '{minutes} min left', { minutes: nf.format(muneaNonNegInt(a.remaining)) });
-    } else {
-      const f = planMonthFacts();
-      if (f) text = muneaT('subscription.planChip', '{plan} · {minutes} min left', {
-        plan: muneaT(f.plan === 'pro' ? 'subscription.planPro' : 'subscription.planPlus', f.plan === 'pro' ? 'Pro' : 'Plus'),
-        minutes: nf.format(f.remaining + muneaNonNegInt(CREDIT_META.purchased)),
-      });
-    }
+    const a = circlePlan() === 'free' ? muneaAllowance() : null;
+    const text = a && a.mode === 'free_once'
+      ? muneaT('subscription.trialChip', '{minutes} min left', { minutes: new Intl.NumberFormat(muneaLocale()).format(muneaNonNegInt(a.remaining)) })
+      : '';
     chip.hidden = !text;
     chip.textContent = text;
   }
@@ -13036,36 +13576,6 @@ function init() {
     });
   }
   window.__muneaRenderTopUpLeft = renderTopUpLeft;
-  // ===== 設定頁方案卡（2026-11-20 Edward 核可設計稿 P3／P4）=====
-  // 三種樣子：legacy（後端還沒給新欄位＝舊排法、只是改講分鐘）／free（註冊送的分鐘還剩多少）／
-  // share（＝有訂閱：自己方案這個月還剩多少；名字是歷史包袱，已經沒有共用）。由 #planCard 的 data-mode 切換，
-  // 舊排法的元素（餘額、進度條、說明句）照舊由 renderCreditRow 管，這裡只負責新樣子的內容。
-  function setBigMinutes(el, key, fallback, minutes) {
-    if (!el) return;
-    const marker = '__MUNEA_MIN__';
-    const parts = muneaT(key, fallback, { minutes: marker }).split(marker);
-    const num = document.createElement('b');
-    num.className = 'pc-num';
-    const nf = new Intl.NumberFormat(muneaLocale());
-    const target = Math.max(0, Number(minutes) || 0);
-    num.textContent = nf.format(target);
-    const tail = document.createElement('small');
-    tail.textContent = parts.slice(1).join(marker);
-    // 質感：數字變了才從上一次的數字滾到新數字（約 0.5 秒）；系統設定「減少動態」就直接顯示
-    const prev = Number(el.dataset.shown);
-    el.dataset.shown = String(target);
-    el.replaceChildren(document.createTextNode(parts[0] || ''), num, tail);
-    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reduce || !Number.isFinite(prev) || prev === target || typeof requestAnimationFrame !== 'function') return;
-    const t0 = performance.now();
-    const step = (now) => {
-      const k = Math.min(1, (now - t0) / 520);
-      const ease = 1 - Math.pow(1 - k, 3);
-      num.textContent = nf.format(Math.round(prev + (target - prev) * ease));
-      if (k < 1 && num.isConnected) requestAnimationFrame(step);
-    };
-    requestAnimationFrame(step);
-  }
   // 有訂閱的人這個月的方案分鐘：方案、每月給幾分、還剩幾分、哪天續訂。只算自己的（沒有共用）。
   // 舊後端（#732）還會回 familyShare＝圈主自己的方案月額，先用它；#752 之後改讀自己錢包的 includedMonthly。
   // 下一次給分鐘是哪一天。分鐘每個月照訂閱那一天給（伺服器 credit_period_window 同一個算法）：
@@ -13105,8 +13615,10 @@ function init() {
       grantsAt: nextMinutesAt(sub),
     };
   }
-  // 三種樣子（#planCard 的 data-mode）：legacy＝後端還沒給新欄位的舊排法／free＝註冊送的分鐘還剩多少／
-  // plan＝有訂閱，這個月還剩多少。2026-11-25／26 Edward：沒有共用分鐘、沒有「免費幾天」，簡單、減法。
+  // 設定頁的方案只有一列（2026-12-29 減法；原本是大數字＋進度條＋「加買分鐘」大按鈕＋四個小連結，佔掉設定頁半個畫面）：
+  // 「Plus 方案・還有 72 分鐘」。分鐘＝真的還能聊多久（這個月剩的＋加買的），跟聊聊畫面同一個數；還沒問到就只寫方案。
+  // 續訂日、加買的還有幾分鐘，寫在點進去那一頁最上面的 #planTopUpRow。
+  // 2026-11-25／26 Edward：沒有共用分鐘、沒有「免費幾天」。
   function renderPlanCard() {
     const card = $('#planCard');
     if (!card) return;
@@ -13124,66 +13636,48 @@ function init() {
     // 有訂閱（本機記的方案）→ plan；其他 → free。分鐘數還沒到就只空著數字那行。
     const mode = plan === 'free' ? 'free' : 'plan';
     card.dataset.mode = mode;
-    const headTitle = $('#pcHeadTitle');
-    const headMeta = $('#pcHeadMeta');
-    const big = $('#pcBig');
-    const pending = () => { if (big) { big.replaceChildren(); big.classList.remove('is-note'); delete big.dataset.shown; } };
-    // 付費會員手上另外加買的分鐘：大數字講的是「方案這個月還剩多少」，加買的寫在量條下面一行；沒有就不出現
-    const extra = $('#pcExtra');
-    const boughtLeft = mode === 'plan' && facts ? muneaNonNegInt(CREDIT_META.purchased) : null;
-    if (extra) {
-      if (boughtLeft) {
-        extra.textContent = muneaT('settings.boughtLeft', 'Plus {minutes} extra minutes you bought', {
-          minutes: new Intl.NumberFormat(muneaLocale()).format(boughtLeft),
-        });
-        extra.hidden = false;
-      } else { extra.hidden = true; extra.textContent = ''; }
-    }
-    if (mode === 'free') {
-      if (headTitle) headTitle.textContent = muneaT('settings.trialTitle', 'Free plan');
-      if (headMeta) headMeta.textContent = '';
-      const st = authState();
+    const shownPlan = mode === 'free' ? '' : (facts ? facts.plan : plan) === 'pro' ? 'Pro' : 'Plus';
+    const planName = mode === 'free' ? muneaT('settings.trialTitle', 'Free plan') : muneaT('settings.planName', '{plan} plan', {
+      plan: muneaT('subscription.plan' + shownPlan, shownPlan),
+    });
+    const bought = mode === 'plan' && facts ? muneaNonNegInt(CREDIT_META.purchased) : 0;
+    const st = authState();
+    let left = null;
+    if (mode === 'plan') left = facts ? facts.remaining + bought : null;
+    else {
       // 免費會員能聊多久＝主機說的合計（登入送的＋手上還留著的加買分鐘）。以前只看登入送的那份，
       // 訂閱到期降回免費、手上還有加買分鐘的人會看到「還能聊 0 分鐘」，但其實撥得出去（聊聊畫面也寫還有幾分鐘）。
       const onceLeft = a && a.mode === 'free_once' ? muneaNonNegInt(a.remaining) : null;
       const totalLeft = st.status === 'signed-in' && Number.isFinite(POINTS.serverRemaining) ? Math.round(POINTS.serverRemaining) : null;
-      const freeLeft = onceLeft === null ? null : Math.max(onceLeft, totalLeft === null ? 0 : totalLeft);
-      if (freeLeft !== null) {
-        if (big) big.classList.remove('is-note');
-        setBigMinutes(big, 'settings.freeLeft', '{minutes} free minutes left', freeLeft);
-      } else if (st.status === 'guest' && st.event !== 'INITIAL') {
-        // 還沒登入：直接講登入送 5 分鐘（跟方案頁同一句）
-        if (big) { big.classList.add('is-note'); big.textContent = muneaT('subscription.freeTrial', 'Sign in and get 5 minutes to try it out.'); delete big.dataset.shown; }
-      } else pending();
-    } else {
-      const shownPlan = facts ? facts.plan : (plan === 'pro' ? 'pro' : 'plus');
-      const planKey = shownPlan === 'pro' ? 'subscription.planPro' : 'subscription.planPlus';
-      if (headTitle) headTitle.textContent = muneaT('settings.planName', '{plan} plan', {
-        plan: muneaT(planKey, shownPlan === 'pro' ? 'Pro' : 'Plus'),
-      });
-      const renew = facts ? muneaShortDate(facts.renewsAt) : '';
-      if (headMeta) headMeta.textContent = !renew ? '' : facts.ends
-        ? muneaT('settings.endsOn', 'Ends {date}', { date: renew })   // 已取消續訂：不能再寫「續訂」
-        : muneaT('settings.renewsOn', 'Renews {date}', { date: renew });
-      const bar = $('#pcBar');
-      let fill = bar && bar.querySelector('i');
-      if (bar && !fill) { fill = document.createElement('i'); fill.style.width = '0%'; bar.replaceChildren(fill); }
-      if (facts) {
-        if (big) big.classList.remove('is-note');
-        setBigMinutes(big, 'settings.monthLeft', '{minutes} minutes left this month', facts.remaining);
-        if (fill) fill.style.width = (facts.grant > 0 ? Math.min(100, (facts.remaining / facts.grant) * 100) : 0).toFixed(2) + '%';
-      } else pending();
+      left = onceLeft === null ? null : Math.max(onceLeft, totalLeft === null ? 0 : totalLeft);
+    }
+    // 整句由文字檔決定順序；方案名自己一塊，後半句（還有幾分鐘）放不下就整段換行
+    const line = left !== null
+      ? muneaT('subscription.planChip', '{plan} · {minutes} min left', { plan: '\u0001', minutes: new Intl.NumberFormat(muneaLocale()).format(left) })
+      : mode === 'free' && st.status === 'guest' && st.event !== 'INITIAL'
+        ? muneaT('settings.planRowGuest', '{plan} · 5 free minutes when you sign in', { plan: '\u0001' })
+        : '\u0001';
+    const headTitle = $('#pcHeadTitle'), big = $('#pcBig'), nowLeft = $('#planNowLeft');
+    // 中間那個「・」跟著方案名：字大或英日文折成兩行時，第二行才不會用標點開頭
+    const [, joint, rest] = (line.split('\u0001')[1] || '').match(/^([\s・·:：]*)([\s\S]*)$/);
+    if (headTitle) headTitle.textContent = planName + joint;
+    if (big) big.textContent = rest;
+    if (nowLeft) nowLeft.textContent = line.replace('\u0001', planName);
+    const renew = facts ? muneaShortDate(facts.renewsAt) : '';
+    const headMeta = $('#pcHeadMeta'), extra = $('#pcExtra');
+    // Plus 的人：下面不再擺一張一樣的「目前方案」卡，它講的「每月幾分鐘、家人圈幾人」併到這裡
+    const brief = $('#planNowBrief'), mine = document.querySelector('.ppk[data-t="' + circlePlan() + '"] .ppk-bt');
+    if (brief) brief.textContent = mine ? mine.textContent : '';
+    if (headMeta) headMeta.textContent = !renew ? '' : facts.ends
+      ? muneaT('settings.endsOn', 'Ends {date}', { date: renew })   // 已取消續訂：不能再寫「續訂」
+      : muneaT('settings.renewsOn', 'Renews {date}', { date: renew });
+    // 付費會員手上另外加買的分鐘：上面那個數字已經算進去了，這裡講其中有幾分鐘是加買的；沒有就不出現
+    if (extra) {
+      extra.hidden = !bought;
+      extra.textContent = bought ? muneaT('settings.boughtLeft', 'Includes {minutes} extra minutes you bought', { minutes: new Intl.NumberFormat(muneaLocale()).format(bought) }) : '';
     }
   }
   window.__muneaRenderPlanCard = renderPlanCard;
-  // 2026-11-26 質感互動：進設定頁時，分鐘數字從 0 滾到現在的數字、剩餘量條從 0 滑到現在的位置（減少動態時直接顯示）
-  window.__muneaReplayPlanCard = () => {
-    const big = $('#pcBig');
-    const fill = $('#pcBar i');
-    if (big) big.dataset.shown = '0';
-    if (fill) { fill.style.transition = 'none'; fill.style.width = '0%'; void fill.offsetWidth; fill.style.transition = ''; }
-    requestAnimationFrame(() => { try { renderPlanCard(); } catch (e) {} });
-  };
   // 手上真的還剩多少點＝伺服器錢包（ptsLeft 優先用 /credits/balance 回來的餘額）。
   // 不可以用 localStorage 的「歷史累計買過」（POINTS.bought）：那個數字只增不減，
   // 而且後台發的點從來不會寫進本機。
@@ -13270,9 +13764,6 @@ function init() {
     const _isFreeP = plan === 'free';
     renderCreditRow();   // 餘額與說明句統一在這支算（renderPoints 也會呼叫它）
     const _tBtn = $('#topUpBtn'); if (_tBtn) _tBtn.style.display = _isFreeP ? 'none' : '';
-    const _mBtn = $('#managePlanBtn'); if (_mBtn) _mBtn.textContent = localizedPlan
-      ? localizedPlan.manageLabel
-      : muneaT(_isFreeP ? 'settings.upgradePlan' : 'settings.managePlan', _isFreeP ? 'Upgrade plan' : 'Manage plan');
     renderPlanCard();
     renderSubUI();
   }
@@ -13672,9 +14163,6 @@ function init() {
     void refreshServerPlanEntitlement();
     void refreshServerCredits();   // 方案頁上也有分鐘數；只問方案的話，後台剛開通的人會看到舊分鐘
   });
-  if ($('#planChangeBtn')) $('#planChangeBtn').addEventListener('click', () => {
-    const open = $('#managePlanBtn'); if (open) open.click();
-  });
   // 免費額度用完那張「看看方案」（index.html 的 MMPLAN.upsell）是直接把付費頁打開，沒有向商店要價格：
   // 這次開 App 還沒載過價格的人，訂閱鍵會卡在「正在載入商品…」按不下去。這裡先走一次設定頁那顆鍵的開頁動作。
   // （那段是 index.html 的行內程式，有內容安全雜湊鎖著，所以補在這裡、不去改它。）
@@ -13714,7 +14202,7 @@ function init() {
   if ($('#legalTermsLink')) $('#legalTermsLink').addEventListener('click', e => { e.preventDefault(); openInAppReader('terms'); });
   if ($('#legalPrivacyLink')) $('#legalPrivacyLink').addEventListener('click', e => { e.preventDefault(); openInAppReader('privacy'); });
   if ($('#purchaseHistoryBtn')) $('#purchaseHistoryBtn').addEventListener('click', () => openPurchaseHistory());
-  // 付費頁上的「這個月不夠用？加買分鐘」：走設定頁「加買分鐘」那顆鍵同一條路（向商店要價格、確認單從乾淨狀態開始）
+  // 付費頁最上面「還有幾分鐘／加買分鐘」那一列：走加買分鐘唯一那扇門（向商店要價格、確認單從乾淨狀態開始）
   if ($('#planTopUpRow')) $('#planTopUpRow').addEventListener('click', () => {
     if (circlePlan() === 'free') return;   // 雙保險：免費不能加買
     hidePlanConfirm();
@@ -13808,6 +14296,13 @@ function init() {
   // ===== 家人頁走勢：跟狀態頁同一套柱圖（index.html window.MMTREND），活動量與睡眠一起切 7 天／30 天 =====
   // 資料＝那位家人同步來的日記帳（v.log，最多 35 天）。30 天內連兩天都湊不到就整張不出現，不畫空柱子。
   let _famRange = 'week';
+  function openFamTrends(open) {
+    const btn = $('#famTrendBtn'), body = $('#famTrendBody');
+    if (!btn || !body) return;
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    body.hidden = !open;
+  }
+  if ($('#famTrendBtn')) $('#famTrendBtn').addEventListener('click', () => { openFamTrends($('#famTrendBody').hidden); renderFamTrends(); });   // 打開才量得到圖的寬度，所以打開後再畫一次
   function renderFamTrends() {
     const wrap = $('#famTrends'), kit = window.MMTREND;
     if (!wrap || !kit) return;
@@ -13973,6 +14468,26 @@ function init() {
       return (part.type === 'weekday' && !alreadySeparated ? ' ' : '') + part.value;
     }).join('').trim();
   }
+  // 選時間的欄位：手機自己印的是「上午 09:00」，跟全 App 的 14:30 不是同一種寫法。
+  // 照日期欄的做法：字由我們寫，手機那顆欄位透明蓋在上面，點下去還是開手機的選時間畫面。
+  function paintTimeFields() {
+    document.querySelectorAll('.visit-time, .chal-input[type="time"]').forEach(input => {
+      let face = input.previousElementSibling;
+      if (!face || !face.classList.contains('time-face')) {
+        const box = document.createElement('label');
+        box.className = 'visit-datefield';
+        face = document.createElement('span');
+        face.className = 'visit-datetext time-face';
+        face.setAttribute('aria-hidden', 'true');
+        input.replaceWith(box);
+        box.append(face, input);
+        ['input', 'change'].forEach(type => input.addEventListener(type, paintTimeFields));
+      }
+      face.textContent = _clock12(input.value);
+    });
+  }
+  paintTimeFields();
+  ['munea:locale-ready', 'munea:locale-change'].forEach(type => window.addEventListener(type, paintTimeFields));
   function syncVisitDateField() {
     const input = $('#visitDate');
     const text = $('#visitDateText');
@@ -14398,6 +14913,20 @@ function init() {
       }
     } catch (e) { pushFamilyFeed(muneaT('feed.actEnded', '「{title}」結束了，收進{book}', actEndFeedValues(a))); }
   }
+  // 圈裡只有自己：整頁一張「圈裡還沒有家人／邀請家人」，下面不再擺空的活動區和空的全家狀態（2026-12-29）。
+  // 手上還有活動或記錄簿的人（以前有家人、後來退出）照樣看得到那一區。「本週摘要」看的是自己，一直都在。
+  function renderFamAlone() {
+    const view = $('#viewAll'), card = $('#famAlone');
+    if (!view || !card) return;
+    const alone = !loadCircle().some(m => !m.self);
+    const acts = !!view.querySelector('.quest-card') || !!($('#actEndedList') && $('#actEndedList').children.length) || loadFamilyBook().length > 0;
+    card.hidden = !alone;
+    $('#famSwitch').hidden = alone;
+    view.classList.toggle('alone', alone);
+    view.classList.toggle('no-acts', alone && !acts);
+  }
+  renderFamAlone();
+  if ($('#famAloneInvite')) $('#famAloneInvite').addEventListener('click', () => { const b = $('#famSwitch [data-person="invite"]'); if (b) b.click(); });
   // 空狀態 #actEmpty＝唯一插入錨點（示範卡 7/15 拆掉後，頁上可能一張卡都沒有）
   function updateActEmpty() {
     const empty = document.getElementById('actEmpty');
@@ -14407,6 +14936,7 @@ function init() {
     const ended = $('#actEnded'), count = $('#actEndedList') ? $('#actEndedList').children.length : 0;
     if (ended) ended.hidden = !count;
     if ($('#actEndedLabel')) $('#actEndedLabel').textContent = muneaT('activity.endedGroup', '已結束的活動 {count} 個', { count });
+    renderFamAlone();
   }
   // 過了截止時間、或大家都做完了＝已結束。聚會看那一天過完沒有：飯局正在吃，不能寫「已結束」。
   function actEnded(act) {
@@ -15458,11 +15988,6 @@ function init() {
   }
   function saveVisits(arr) { try { localStorage.setItem('munea.visits', JSON.stringify(arr)); } catch (e) {} if (window.MuneaNotify) window.MuneaNotify.sync(); }
   function nextVisit() { const today = isoOf(new Date()); const arr = loadVisits(); return arr.filter(v => v.dateISO >= today)[0] || arr[0] || null; }
-  function fmtVisitTime(tv) {  // "14:30" → "下午 2:30"
-    const p = String(tv || '09:00').split(':'); const hh = +p[0] || 9, mm = +p[1] || 0;
-    const ap = hh < 12 ? muneaT('common.am', '上午') : muneaT('common.pm', '下午'); const h12 = ((hh + 11) % 12) + 1;
-    return ap + ' ' + h12 + ':' + String(mm).padStart(2, '0');
-  }
   // 設定頁那一格的「什麼時候」：今天／明天／一週內寫星期幾，再遠才寫日期
   function visitWhenBrief(v) {
     const today = new Date(); today.setHours(0, 0, 0, 0);
@@ -15471,7 +15996,7 @@ function init() {
     const day = diff === 0 ? muneaT('common.today', '今天')
       : diff === 1 ? muneaT('common.tomorrow', '明天')
         : new Intl.DateTimeFormat(muneaLocale(), diff < 7 ? { weekday: 'short' } : { month: 'numeric', day: 'numeric' }).format(d);
-    return [day, _clock24(v.time)].filter(Boolean).join(' ');
+    return [day, _clock12(v.time)].filter(Boolean).join(' ');
   }
   function renderVisitRow() {
     const v = nextVisit();
@@ -15542,7 +16067,7 @@ function init() {
     resetVisitDate();
     resetVisitLead();
     if ($('#visitTitle')) $('#visitTitle').value = '';
-    if ($('#visitTime')) $('#visitTime').value = '09:00';
+    if ($('#visitTime')) { $('#visitTime').value = '09:00'; paintTimeFields(); }
     _visitEditing = false; _visitFormOpen = false;
     renderVisitList();
     $('#visitModal').classList.add('show');
@@ -15555,7 +16080,7 @@ function init() {
     const title = ((($('#visitTitle') && $('#visitTitle').value) || '').trim()) || muneaT('visit.defaultTitle', '回診');
     const tv = ($('#visitTime') && $('#visitTime').value) || '09:00';
     const d = new Date(pickedISO + 'T00:00');
-    const label = fmtDay(d) + ' ' + fmtVisitTime(tv);
+    const label = fmtDay(d) + ' ' + _clock12(tv);
     const visit = { id: Date.now(), title, dateISO: pickedISO, time: tv, label, remindBefore: visitLeadMinutes() };
     const arr = loadVisits(); arr.push(visit);
     saveVisits(arr);
@@ -15825,7 +16350,6 @@ function init() {
     s.addEventListener('change', pick);
   }
   function fbApplyType() {
-    if ($('#fbCatWrap')) $('#fbCatWrap').style.display = _fbType === 'bug' ? '' : 'none';
     if ($('#fbNpsWrap')) $('#fbNpsWrap').style.display = _fbType === 'nps' ? '' : 'none';
     const lbl = $('#fbTextLabel'), txt = $('#fbText');
     const feedbackCopy = {
@@ -15876,17 +16400,13 @@ function init() {
     $('#fbTypes').querySelectorAll('.topic-chip').forEach(x => x.classList.toggle('on', x === b));
     fbApplyType();
   });
-  if ($('#fbCats')) $('#fbCats').addEventListener('click', e => {
-    const b = e.target.closest('.topic-chip'); if (!b) return;
-    $('#fbCats').querySelectorAll('.topic-chip').forEach(x => x.classList.toggle('on', x === b));
-  });
   if ($('#fbSend')) $('#fbSend').addEventListener('click', async () => {
     const sendBtn = $('#fbSend');
     if (sendBtn.disabled) return;
     const text = ($('#fbText') && $('#fbText').value.trim()) || '';
     if (_fbType === 'nps' && _fbNps === null) { toast(muneaT('feedback.pickScoreFirst', "先拉一下分數條，選個 0～10 的分數")); return; }
     if (_fbType !== 'nps' && !text) { toast(muneaT('feedback.needText', '說一句就好，我們想聽')); return; }
-    const cat = _fbType === 'bug' ? ((document.querySelector('#fbCats .topic-chip.on') || { dataset: {} }).dataset.c || '其他') : '';
+    const cat = _fbType === 'bug' ? '其他' : '';   // 不再問「是哪一區的問題」（2026-12-29 減法；主機這一欄本來就不是必填），後台看內文就分得出來
     const body = { type: _fbType, category: cat, text: text, score: _fbNps, appVersion: (window.MuneaVersion && window.MuneaVersion.current) || '', plan: (window.MMPLAN && window.MMPLAN.get()) || '' };
     if (_fbImage) body.image = _fbImage;   // 選填附圖（已壓縮）
     // 主機真的收下才說收到；沒送出去就把字和圖留著，讓他等一下再按一次（2026-12-24）
@@ -16146,6 +16666,7 @@ function init() {
   // B1 提醒排程：app 開著就到點響（打包後升級推播）
   const SLOT_MIN = { '早餐後': ['b', 30], '午餐後': ['l', 30], '晚餐後': ['d', 30], '睡前': ['s', -30] };
   function slotDueMinutes(slot) {
+    if (/^\d\d:\d\d$/.test(slot)) return Number(slot.slice(0, 2)) * 60 + Number(slot.slice(3));   // 自己選的時間
     const m = SLOT_MIN[slot];
     if (!m) return null;
     const rt = loadRoutine();
@@ -16157,6 +16678,7 @@ function init() {
   let medHeldFrom = null, medCatchUp = null;   // 通話中先不跳：壓著的是幾分以後該吃的；掛斷後補跳到幾分（都是當天第幾分鐘）
   function fireMedReminder(med) {
     medShowing = med;
+    renderCompanionGreeting();   // 後面那張卡也一起換成「吃了嗎」：按叉叉或「等一下」關掉之後，卡片上就按得到
     renderMedicationReminderCopy(med);
     $('#medRemindModal').classList.remove('done');
     $('#medRemindModal').classList.add('show');
@@ -16177,10 +16699,12 @@ function init() {
     let done = {};
     try { done = JSON.parse(localStorage.getItem(todayKey())) || {}; } catch (e) {}
     // 同一餐有好幾種藥就一起提醒，不要吃一種跳一次
-    for (const slot of PILL_SLOT_ORDER) {
+    const own = [...new Set(loadMeds().map(med => String(med.time)))].filter(slot => /^\d\d:\d\d$/.test(slot)).sort();
+    for (const slot of PILL_SLOT_ORDER.concat(own)) {
       const due = slotDueMinutes(slot);
       if (due === null || nowMin < due || (nowMin > due + 20 && !(medCatchUp && due >= medCatchUp.from))) continue;
-      const meds = loadMeds().filter(med => String(med.time).split('、').map(x => x.trim()).includes(slot) && !done[slot + '|' + med.name]);
+      const today = window.MuneaMedication ? window.MuneaMedication.slotsFor(loadMeds(), careDayKey(now)).filter(dose => dose.slot === slot).map(dose => dose.medicationName) : null;   // 療程結束的不再跳
+      const meds = loadMeds().filter(med => String(med.time).split('、').map(x => x.trim()).includes(slot) && !done[slot + '|' + med.name] && (!today || today.includes(med.name)));
       if (!meds.length) continue;
       fireMedReminder({
         name: meds.map(med => muneaSafeDisplayText(med.name, '')).filter(Boolean).join(muneaListSeparator()),
@@ -16202,10 +16726,7 @@ function init() {
   if ($('#medTaken')) $('#medTaken').addEventListener('click', () => {
     if (!medShowing || $('#medRemindModal').classList.contains('done')) { if (!medShowing) $('#medRemindModal').classList.remove('show'); return; }
     if (window.MuneaMedication) {
-      for (const key of medShowing.keys || []) {
-        const dose = window.MuneaMedication.findDose(loadMeds(), key, pillDateKey());
-        if (dose) window.MuneaMedication.setStatus(dose, 'taken', 'notification');
-      }
+      markDosesTaken(medShowing.keys);
     } else {
       let done = {};
       try { done = JSON.parse(localStorage.getItem(todayKey())) || {}; } catch (e) {}
@@ -16226,8 +16747,7 @@ function init() {
     const mask = $('#medRemindModal');
     if ($('#medDueSay')) $('#medDueSay').textContent = muneaT('medicationReminder.takenToast', '好，記下了。');
     mask.classList.add('done');
-    renderPillTask();
-    setTimeout(() => { medShowing = null; mask.classList.remove('show', 'done'); }, 1400);
+    setTimeout(() => { medShowing = null; mask.classList.remove('show', 'done'); showDoseOnHome(_homeTaken ? 'taken' : ''); }, 1400);
   });
   if ($('#medSnooze')) $('#medSnooze').addEventListener('click', () => {
     snoozeMedReminder();

@@ -44,14 +44,17 @@ function block(startMarker, endMarker, label) {
 }
 
 // ---------- A. 畫面 ----------
-const planLinks = block('<div class="plan-links">', '</div>', '「訂閱與點數」卡的小連結列');
+const planLinks = block('<div class="plan-links">', '</div>', '方案頁的小連結列');
 assert.ok(planLinks.includes('id="planCancelBtn"') && planLinks.includes('id="restoreBtn"'),
   '小連結列原本的「管理訂閱」「恢復購買」不見了');
-const entryMatch = planLinks.match(/<button\b[^>]*\bid="seatCodeEntry"[^>]*>([^<]*)<\/button>/);
-assert.ok(entryMatch, '設定頁「訂閱與點數」卡的小連結列少了「機構開通碼」入口（#seatCodeEntry）');
-assert.ok(/\bdata-i18n="seatCode\.entry"/.test(entryMatch[0]), '入口連結要綁 seatCode.entry');
-assert.ok(/\btype="button"/.test(entryMatch[0]), '入口連結要是 type="button"');
-assert.equal(entryMatch[1], '機構開通碼', '入口的字要跟紙卡上印的「機構開通碼」一模一樣');
+// 2026-12-29：方案卡收成一列、小連結搬進方案頁；開通碼不能跟著搬——紙卡上印的是「設定」→「機構開通碼」，所以它在設定頁的清單裡。
+const settingsList = block('<div class="set-list">', '<details class="set-about">', '設定頁的「更多設定」清單');
+const entryMatch = settingsList.match(/<button\b[^>]*\bid="seatCodeEntry"[^>]*>[\s\S]*?<\/button>/);
+assert.ok(entryMatch, '設定頁少了「機構開通碼」入口（#seatCodeEntry）');
+const entryText = entryMatch[0].match(/<span data-i18n="seatCode\.entry">([^<]*)<\/span>/);
+assert.ok(entryText, '入口要綁 seatCode.entry');
+assert.ok(/\btype="button"/.test(entryMatch[0]), '入口要是 type="button"');
+assert.equal(entryText[1], '機構開通碼', '入口的字要跟紙卡上印的「機構開通碼」一模一樣');
 assert.equal(catalogs['zh-TW']['seatCode.entry'], '機構開通碼', '語系檔的入口文字要跟紙卡一樣');
 
 const modal = block('<div class="modal-mask" id="seatCodeModal">', '\n  </div>\n', '機構開通碼視窗');

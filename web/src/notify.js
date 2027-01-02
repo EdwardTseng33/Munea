@@ -102,7 +102,8 @@ window.MuneaNotify = (function () {
     if (dataConsentPending()) return null;   // 跟 app.js 的總出口同一條規矩：沒同意就不送（4.1.2.1.2）
     var auth = window.MuneaAuth;
     if (!auth || typeof auth.getAccessToken !== 'function') return null;
-    var token = await auth.getAccessToken();
+    var token = null;
+    try { token = await auth.getAccessToken(); } catch (e) {}   // 登入那一步壞掉＝這次送不出去，跟斷線一樣處理
     if (!token) return null;
     await waitForAccount(false);
     var headers = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token };
@@ -226,10 +227,22 @@ window.MuneaNotify = (function () {
     if (slot === '午餐後') return t('medication.slot.afterLunch', '中餐');
     if (slot === '晚餐後') return t('medication.slot.afterDinner', '晚餐');
     if (slot === '睡前') return t('medication.slot.bedtime', '睡前');
+    var own = ownClock(slot);
+    if (own) {
+      var locale = (window.MuneaI18n && window.MuneaI18n.current && window.MuneaI18n.current()) || 'zh-TW';
+      try { return new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' }).format(new Date(2024, 0, 1, own.hour, own.minute)); } catch (e) {}
+    }
     return slot;
   }
 
+  // 自己選的時間：時段直接寫「07:00」
+  function ownClock(slot) {
+    var match = /^(\d{2}):(\d{2})$/.exec(String(slot || ''));
+    return match ? { hour: +match[1], minute: +match[2] } : null;
+  }
+
   function slotTime(slot) {
+    if (ownClock(slot)) return ownClock(slot);
     var map = { '早餐後': ['b', 30], '午餐後': ['l', 30], '晚餐後': ['d', 30], '睡前': ['s', -30] };
     var match = map[slot];
     if (!match) return null;
@@ -263,7 +276,8 @@ window.MuneaNotify = (function () {
   function startDateFor(med, starts, finite) {
     var key = medKey(med);
     var value = med.startDate || med.start_date || starts[key];
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value || ''))) {
+    // 2000-01-01＝以前沒認出它有天數時蓋的章，不是真的開始日
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value || '')) || (finite && value === '2000-01-01')) {
       value = finite ? localDateKey(new Date()) : '2000-01-01';
       starts[key] = value;
     }
@@ -272,7 +286,10 @@ window.MuneaNotify = (function () {
 
   function durationDays(med) {
     if (med.endDate || med.end_date) return null;
-    var match = String(med.days || '').match(/(7|14|30|90)/);
+    // 以前只認 7、14、30、90：「一次」「60 天」被當成長期，鬧鐘每天響、停不下來（2026-12-28 查到）
+    var shared = window.MuneaMedicationScheduleI18n;
+    if (shared && shared.durationDays) return shared.durationDays(med.days);
+    var match = String(med.days || '').match(/(\d+)/);
     return match ? Number(match[1]) : null;
   }
 
@@ -289,39 +306,92 @@ window.MuneaNotify = (function () {
     };
   }
 
-  function buildMedicationItems(items) {
+  // 手機一次排得下幾則：iPhone 一個 App 最多 64，我們用 60；安卓那層最多 120，而且每天重複的會展開成 14 天。
+  var IPHONE_LIMIT = 60;
+  var ANDROID_LIMIT = 120;
+  var ANDROID_REPEAT_DAYS = 14;
+  var VISITS_FIRST = 20;
+
+  function daysBetween(from, to) { return Math.round((to - from) / 864e5); }
+
+  // 每天重複的，今天就會開始響：還沒開始的藥不能用；明天開始、而今天那個時間已經過了的可以。
+  function canRepeat(plan, at, today, now) {
+    var wait = daysBetween(today, plan.start);
+    return wait <= 0 || (wait === 1 && now.getHours() * 60 + now.getMinutes() >= at.time.hour * 60 + at.time.minute);
+  }
+
+  // 有結束日的一天一則（往後最多 120 天，再多手機也排不下），長期的每天重複一則。
+  // 還沒開始的長期藥也先一天一則，開始後打開 App 會換成每天重複；第 15 天起算候補（spare），有空名額才排。
+  function groupMedications(plans, today, now) {
+    var recurring = {};
+    var finite = {};
+    plans.forEach(function (plan) {
+      var from = plan.start < today ? today : plan.start;
+      var last = new Date(from.getFullYear(), from.getMonth(), from.getDate() + ANDROID_LIMIT, 12);
+      if (plan.end && plan.end < last) last = plan.end;
+      plan.slots.forEach(function (at) {
+        if (plan.repeats && canRepeat(plan, at, today, now)) {
+          var group = recurring[at.slot] = recurring[at.slot] || { time: at.time, names: [], until: plan.end };
+          group.names.push(plan.name);
+          group.until = group.until && plan.end && (plan.end > group.until ? plan.end : group.until);   // 有一顆是長期的，就沒有結束日
+          return;
+        }
+        for (var cursor = new Date(from); cursor <= last; cursor.setDate(cursor.getDate() + 1)) {
+          var key = localDateKey(cursor) + '|' + at.slot;
+          if (!finite[key]) finite[key] = { date: new Date(cursor), slot: at.slot, time: at.time, names: [], spare: true };
+          finite[key].names.push(plan.name);
+          if (plan.end || daysBetween(from, cursor) < 14) finite[key].spare = false;
+        }
+      });
+    });
+    return { recurring: recurring, finite: finite };
+  }
+
+  // 吃完了還一直叫他吃，比少響一兩次嚴重（2026-12-29）：有結束日的藥先照日期排，到最後一天自己停。
+  // iPhone 真的差很多排不進（例如一天兩次、90 天），才把最晚結束的那份先改成每天重複、寫上到哪一天；
+  // 之後打開 App，排得進就換回照日期。只差最後兩三天，或兩週內就吃完的，不換。
+  // 還沒開始的藥換了也沒差：canRepeat 不成立，照樣一天一則。
+  function repeatOneThatCannotFit(plans, groups, today, now, reserved) {
+    var dated = Object.keys(groups.finite).map(function (key) { return groups.finite[key]; }).filter(function (group) {
+      return !group.spare && new Date(group.date.getFullYear(), group.date.getMonth(), group.date.getDate(), group.time.hour, group.time.minute) > now;
+    }).sort(function (a, b) { return a.date - b.date; });
+    var room = Math.max(0, IPHONE_LIMIT - reserved - Object.keys(groups.recurring).length);
+    if (dated.length <= room) return false;
+    var firstLost = dated[room].date;
+    var longest = plans.filter(function (plan) {
+      return !plan.repeats && daysBetween(today, plan.end) >= 14 && daysBetween(firstLost, plan.end) >= 3;
+    }).sort(function (a, b) { return b.end - a.end; })[0];
+    if (longest) longest.repeats = true;
+    return !!longest;
+  }
+
+  function untilText(date) {
+    var locale = (window.MuneaI18n && window.MuneaI18n.current && window.MuneaI18n.current()) || 'zh-TW';
+    return new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' }).format(date);
+  }
+
+  // reserved：回診與家庭活動要先留幾個名額
+  function buildMedicationItems(items, reserved) {
     var meds = [];
     try { meds = JSON.parse(localStorage.getItem('munea.meds')) || []; } catch (e) {}
     var starts = medStartDates();
-    var recurring = {};
-    var finite = {};
     var now = new Date();
     var today = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12);
-    meds.forEach(function (med) {
+    var plans = meds.map(function (med) {
       var duration = durationDays(med);
       var explicitEnd = med.endDate || med.end_date;
       var start = startDateFor(med, starts, !!(duration || explicitEnd));
       var end = explicitEnd ? new Date(explicitEnd + 'T12:00:00') : null;
       if (!end && duration) { end = new Date(start); end.setDate(end.getDate() + duration - 1); }
-      String(med.time || '').split('、').forEach(function (raw) {
-        var slot = raw.trim();
-        var timing = slotTime(slot);
-        if (!slot || !timing) return;
-        var name = String(med.name || t('medication.genericName', '藥')).split(/\s+/)[0];
-        if (!end) {
-          (recurring[slot] = recurring[slot] || { time: timing, names: [] }).names.push(name);
-          return;
-        }
-        var cursor = new Date(start < today ? today : start);
-        while (cursor <= end) {
-          var dateKey = localDateKey(cursor);
-          var key = dateKey + '|' + slot;
-          if (!finite[key]) finite[key] = { date: new Date(cursor), slot: slot, time: timing, names: [] };
-          finite[key].names.push(name);
-          cursor.setDate(cursor.getDate() + 1);
-        }
-      });
+      var slots = String(med.time || '').split('、').map(function (raw) {
+        return { slot: raw.trim(), time: slotTime(raw.trim()) };
+      }).filter(function (at) { return at.slot && at.time; });
+      return { name: String(med.name || t('medication.genericName', '藥')).split(/\s+/)[0], start: start, end: end, repeats: !end, slots: slots };
     });
+    var groups = groupMedications(plans, today, now);
+    while (!isAndroid() && repeatOneThatCannotFit(plans, groups, today, now, reserved || 0)) groups = groupMedications(plans, today, now);
+    var recurring = groups.recurring;
+    var finite = groups.finite;
     try { localStorage.setItem('munea.medStartDates.v1', JSON.stringify(starts)); } catch (e) {}
     Object.keys(recurring).forEach(function (slot) {
       var group = recurring[slot];
@@ -337,7 +407,9 @@ window.MuneaNotify = (function () {
           medications: group.names.join(t('common.listSeparator', '、'))
         }),
         'medication_due', slot, 'munea://medications/' + encodeURIComponent(slot)
-      )));
+      ), group.until ? {   // 鎖定畫面只看得到這一句：不寫藥名，只寫到哪一天
+        publicBody: t('notification.publicBodyUntil', '你的健康提醒到了，解鎖後查看。這個提醒到 {date} 為止。', { date: untilText(group.until) })
+      } : null));
     });
     Object.keys(finite).sort().forEach(function (key) {
       var group = finite[key];
@@ -345,7 +417,8 @@ window.MuneaNotify = (function () {
       items.push(Object.assign({
         id: 'med-' + localDateKey(group.date) + '-' + group.slot,
         hour: group.time.hour,
-        minute: group.time.minute
+        minute: group.time.minute,
+        spare: group.spare
       }, parts, privacyFields(
         t('notification.medicationDueTitle', '該吃藥了'),
         t('notification.medicationDueBody', '{slot}的藥：{medications}。吃完回沐寧打個勾。', {
@@ -360,7 +433,7 @@ window.MuneaNotify = (function () {
 
   function buildItems() {
     var items = [];
-    buildMedicationItems(items);
+    var medicines = [];
     var activities = [];
     try { activities = JSON.parse(localStorage.getItem('munea.activities')) || []; } catch (e) {}
     if (Array.isArray(activities)) activities.forEach(function (activity) {
@@ -413,7 +486,25 @@ window.MuneaNotify = (function () {
         'clinic_upcoming', visit.id, 'munea://visits/' + visit.id
       )));
     });
-    return items;
+    buildMedicationItems(medicines, Math.min(VISITS_FIRST, items.filter(categoryIsOn).length));
+    return medicines.concat(items);
+  }
+
+  // 排不下時挑哪些。以前照「用藥、活動、回診」的順序直接截斷，藥一多，三天後的回診就默默不響（2026-12-29 查到）。
+  // 每天重複的先留；接著回診、再來家庭活動，合起來留 20 則；剩下的照時間先後，排不下的是最晚的幾天，下次打開 App 會補上。
+  function fitPhoneLimit(items) {
+    var at = function (item) { return new Date(item.year, item.month - 1, item.day, item.hour, item.minute).getTime(); };
+    var daily = items.filter(function (item) { return item.repeats; });
+    var room = isAndroid() ? ANDROID_LIMIT - daily.length * ANDROID_REPEAT_DAYS : IPHONE_LIMIT - daily.length;
+    if (items.length - daily.length <= room) return items;
+    var dated = items.filter(function (item) { return !item.repeats && at(item) > Date.now(); })
+      .sort(function (a, b) { return at(a) - at(b); });
+    var pick = function (type) { return dated.filter(function (item) { return item.eventType === type; }); };
+    var visits = pick('clinic_upcoming').concat(pick('family_activity')).slice(0, VISITS_FIRST);
+    var rest = dated.filter(function (item) { return visits.indexOf(item) === -1; });
+    var must = rest.filter(function (item) { return !item.spare; });
+    var spare = rest.filter(function (item) { return item.spare; });
+    return daily.concat(visits.concat(must, spare).slice(0, Math.max(visits.length, room)));
   }
 
   function notificationCategory(eventType) {
@@ -427,9 +518,11 @@ window.MuneaNotify = (function () {
 
   function enabledNotificationItems() {
     if (!_notificationSettings.pushEnabled) return [];
-    return buildItems().filter(function (item) {
-      return _notificationSettings.categories[notificationCategory(item.eventType)] !== false;
-    });
+    return buildItems().filter(categoryIsOn);
+  }
+
+  function categoryIsOn(item) {
+    return _notificationSettings.categories[notificationCategory(item.eventType)] !== false;
   }
 
   function emitPermission() {
@@ -644,7 +737,12 @@ window.MuneaNotify = (function () {
 
   async function enablePushNow(message) {
     clearEnableIntent();
-    var saved = await saveNotificationSettings({ pushEnabled: true });
+    var saving = saveNotificationSettings({ pushEnabled: true });
+    // 通知是現在才開的：開之前設好的藥和回診，要在這裡排進手機，不然要等 App 重開才會響（2026-12-29 查到）。
+    // 提醒是手機自己響，不等雲端存好；等的話，網路慢就晚排、斷在那裡就不排。
+    sync();
+    var saved = await saving;
+    sync();   // 雲端回來的設定可能不同（例如用藥提醒是關的），照最後的再排一次
     var native = plugin();
     if (native && typeof native.registerRemoteNotifications === 'function') {
       try {
@@ -999,34 +1097,44 @@ window.MuneaNotify = (function () {
       // 系統視窗剛關、原本那條流程還在跑的時候不插手，免得同一次按下存兩遍
       if (status.granted && !_notificationSettings.pushEnabled && hasEnableIntent() && !_permissionRequestBusy) {
         await enablePushNow(document.getElementById('notificationSaveState'));
-        sync();
-      }
+      } else if (notificationMasterOn()) sync();   // 名額有限、有天數的藥要換排法：每次回到 App 都重排一次
       renderSettingsRows();
       renderNotificationSettings();
     } finally { _resumeSyncBusy = false; }
   }
 
   function sync() {
-    var native = plugin();
-    if (!native) return;
+    if (!plugin()) return;
     clearTimeout(_syncTimer);
-    _syncTimer = setTimeout(async function () {
-      var status = await refreshPermission();
-      if (!status.granted) return;
-      var items = enabledNotificationItems();
-      try {
-        _lastSync = await native.sync({
-          items: items,
-          showSensitiveContent: false
-        });
-        renderSettingsRows();
-        renderNotificationSettings();
-      } catch (e) {
-        _lastSync = { error: true };
-        renderSettingsRows();
-        renderNotificationSettings();
-      }
-    }, 800);
+    _syncTimer = setTimeout(runSync, 800);
+  }
+
+  // 手機換排程是「看現在有哪些 → 拿掉舊的 → 加新的」，兩趟同時跑，後面那趟剛拿掉的會被前面那趟加回去。
+  // 所以一次只跑一趟：正在跑就記著，跑完用當下最新的設定再跑一趟。手機 10 秒沒回就不等了，免得從此都不排。
+  var _syncRunning = false;
+  var _syncAgain = false;
+  async function runSync() {
+    if (_syncRunning) { _syncAgain = true; return; }
+    _syncRunning = true;
+    try {
+      do {
+        _syncAgain = false;
+        await Promise.race([syncOnce(), new Promise(function (resolve) { setTimeout(resolve, 10000); })]);
+      } while (_syncAgain);
+    } finally { _syncRunning = false; }
+  }
+
+  async function syncOnce() {
+    var status = await refreshPermission();
+    if (!status.granted) return;
+    try {
+      _lastSync = await plugin().sync({
+        items: fitPhoneLimit(enabledNotificationItems()),
+        showSensitiveContent: false
+      });
+    } catch (e) { _lastSync = { error: true }; }
+    renderSettingsRows();
+    renderNotificationSettings();
   }
 
   async function boot() {
@@ -1146,13 +1254,30 @@ window.MuneaNotify = (function () {
     if (mask) { mask.classList.remove('show'); mask.setAttribute('aria-hidden', 'true'); }
   }
 
+  // 用講的設好提醒時，這支手機到時間會不會響？會響就回空字串；不會響就回一句實情，讓寧寧照實說。
+  // 瀏覽器沒有原生外掛、說不準，也回空字串。
+  async function notRingingNote(reasonKey) {
+    if (!plugin()) return '';
+    await refreshPermission();
+    if (notificationMasterOn() && _notificationSettings.categories[reasonKey] !== false) return '';
+    if (_permission.status === 'denied') {
+      return t('notification.voiceNote.blocked', '已經存好了，但這支手機把沐寧的通知關掉了，時間到了不會響。要到手機的設定裡打開沐寧的通知。');
+    }
+    if (notificationMasterOn() || askInContextThrottled(reasonKey)) {
+      return t('notification.voiceNote.off', '已經存好了，但沐寧的提醒現在是關著的，時間到了不會響。可以到沐寧的設定，從通知中心打開。');
+    }
+    return t('notification.voiceNote.askAfterCall', '已經存好了，但這支手機還沒打開沐寧的通知，時間到了不會響。掛斷以後，畫面會問要不要打開。');
+  }
+
   // 真正開通知：跟「設定→通知中心」手動開總開關走同一條路（saveNotificationSettings／
   // requestPermission／enablePushNow），差別只是觸發時機不同；拿不到授權就記「想開」意向，
   // 使用者之後去 iPhone 設定打開、回到沐寧會自動接上（既有 resumePermissionSync 機制）。
-  async function askInContext(reasonKey) {
+  // stillFree：查完手機權限後再確認一次能不能跳；那一下他可能又打了電話。不能跳就回 false，由呼叫的人晚點再問。
+  async function askInContext(reasonKey, stillFree) {
     if (!plugin()) return;                  // 瀏覽器沒有原生外掛，安靜結束
     if (notificationMasterOn()) return;      // 已經開了，什麼都不用做
     await refreshPermission();
+    if (stillFree && !stillFree()) return false;
     if (_permission.status === 'denied') {
       if (askInContextThrottled(reasonKey)) return;
       setAskInContextThrottle(reasonKey);
@@ -1208,6 +1333,7 @@ window.MuneaNotify = (function () {
     mark: function (id, action) { return api('/notifications', { id: id, action: action || 'read' }); },
     openInbox: openNotificationInbox,
     unregisterBeforeSignOut: unregisterBeforeSignOut,
-    askInContext: askInContext
+    askInContext: askInContext,
+    notRingingNote: notRingingNote
   };
 })();

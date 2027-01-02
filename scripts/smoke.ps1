@@ -3346,6 +3346,7 @@ allowed = {
     "medEntryStatus",
     "medTileBtn",
     "moodTrendBtn",
+    "notificationCenterRow",
     "npsRow",
     "pillDots",
     "price",

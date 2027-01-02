@@ -78,20 +78,23 @@
   function scheduledOn(med, day, starts) {
     med = med || {};
     const identity = medIdentity(med) + '|' + String(med.time || '');
-    const durationMatch = String(med.days || '').match(/(\d+)/);
+    const shared = global.MuneaMedicationScheduleI18n;   // 跟鬧鐘同一套換算
+    const duration = shared && shared.durationDays ? shared.durationDays(med.days)
+      : Number((String(med.days || '').match(/(\d+)/) || [])[1]) || null;
+    const finite = !!(duration || med.endDate || med.end_date);
     let start = med.startDate || med.start_date || starts[identity];
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(start || ''))) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(start || '')) || (finite && start === '2000-01-01')) {
       // Legacy long-term medicines predate this field and must keep their history.
       // Finite treatments start when first created unless an explicit date exists.
-      start = (durationMatch || med.endDate || med.end_date) ? dateKey() : '2000-01-01';
+      start = finite ? dateKey() : '2000-01-01';
       starts[identity] = start;
     }
     if (day < start) return false;
     let end = med.endDate || med.end_date || null;
     if (!end) {
-      if (durationMatch) {
+      if (duration) {
         const value = new Date(start + 'T12:00:00');
-        value.setDate(value.getDate() + Number(durationMatch[1]) - 1);
+        value.setDate(value.getDate() + duration - 1);
         end = dateKey(value);
       }
     }
@@ -110,6 +113,14 @@
 
   function doseKey(day, med, slot) {
     return [day, medIdentity(med), String(slot || '').trim()].join('|');
+  }
+
+  // 四個餐別今天幾點該吃（跟 notify.js slotTime 同一套：作息時間前後半小時）
+  function mealMinutes(index) {
+    let routine = {};
+    try { routine = JSON.parse(localStorage.getItem('munea.routine') || '{}') || {}; } catch (e) {}
+    const parts = String(routine['blds'[index]] || ['07:30', '12:00', '18:00', '22:00'][index]).split(':').map(Number);
+    return (((parts[0] || 0) * 60 + (parts[1] || 0) + (index === 3 ? -30 : 30)) + 1440) % 1440;
   }
 
   function slotsFor(meds, day) {
@@ -138,13 +149,23 @@
       localizedFallback('medication.slot.afterDinner', '晚餐後'),
       localizedFallback('medication.slot.bedtime', '睡前'),
     ];
-    const slotOrder = (slot) => order.findIndex(({ fallback, localized }) => (
+    const mealOrder = (slot) => order.findIndex(({ fallback, localized }) => (
       slot === fallback || slot === localized
     ));
+    // 有自己選的時間（「07:00」）時，全部照幾點排；睡前過了半夜的仍算那天最後一次
+    const shared = global.MuneaMedicationScheduleI18n;
+    const own = !!(shared && shared.minutesOf) && out.some(dose => shared.minutesOf(dose.slot) !== null);
+    const slotOrder = (slot) => {
+      const meal = mealOrder(slot);
+      if (!own) return meal;
+      if (meal < 0) return shared.minutesOf(slot) === null ? -1 : shared.minutesOf(slot);
+      const due = mealMinutes(meal);
+      return meal === 3 && due < 720 ? due + 1440 : due;
+    };
     out.sort((a, b) => {
       const ai = slotOrder(a.slot), bi = slotOrder(b.slot);
       if (ai === bi) return a.medicationName.localeCompare(b.medicationName, 'zh-Hant');
-      return (ai < 0 ? 999 : ai) - (bi < 0 ? 999 : bi);
+      return (ai < 0 ? 9999 : ai) - (bi < 0 ? 9999 : bi);
     });
     return out;
   }
@@ -593,6 +614,32 @@
     emit({ source: 'cloud-refresh' });
   }
 
+  // 自己選的時間改了（07:00 → 08:00）：今天已經按過「吃了」的跟著搬，不然到了新時間會再叫他吃一次
+  function moveSlot(med, fromSlot) {
+    const slot = String((med && med.time) || '').trim();
+    if (!med || !med.id || !slot || slot === fromSlot) return;
+    const starts = medicationStartStore();
+    const oldStart = med.id + '|' + fromSlot;
+    if (starts[oldStart]) {
+      starts[med.id + '|' + slot] = starts[oldStart];
+      delete starts[oldStart];
+      try { localStorage.setItem('munea.medStartDates.v1', JSON.stringify(starts)); } catch (e) {}
+    }
+    const store = loadStore();
+    const old = store[doseKey(dateKey(), med, fromSlot)];
+    if (!old) return;
+    delete store[old.doseKey];
+    const legacy = legacyMap(old.scheduledDate);
+    delete legacy[old.slot + '|' + old.medicationName];
+    try { localStorage.setItem(LEGACY_PREFIX + old.scheduledDate, JSON.stringify(legacy)); } catch (e) {}
+    if (!pressed(old)) { saveStore(store); return; }
+    const event = normalizeEvent({ ...old, id: null, doseKey: doseKey(dateKey(), med, slot), slot, updatedAt: new Date().toISOString() });
+    store[event.doseKey] = event;
+    saveStore(store);
+    updateLegacy(event);
+    if (!holdingForIdentity()) send(event);
+  }
+
   function mergeRemote(events) {
     if (!Array.isArray(events) || !events.length) return;
     const store = loadStore();
@@ -728,6 +775,7 @@
     reconcileMissed,
     adoptMedicationIds,
     copyMedicationRecords,
+    moveSlot,
     configured: () => configured,
     scope: () => scope,
     pendingWrites: () => pendingWrites.length,
